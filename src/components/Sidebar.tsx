@@ -95,7 +95,7 @@ function JobRow({
             }
           }}
           onBlur={(e) => a.endRename(j.id, e.currentTarget.value)}
-          className={`${ROW_BASE} w-full bg-fg/[0.06] px-2 text-fg outline-none ring-1 ring-fg/25`}
+          className={`${ROW_BASE} w-full bg-fg/[0.06] px-2 outline-none ring-1 ring-fg/25`}
         />
       ) : (
         <Link
@@ -174,49 +174,6 @@ export function Sidebar({ peek = false, onExpand }: { peek?: boolean; onExpand?:
   const navInFlight = useRef(0);
   // The job a click just recorded, so the path change that click causes doesn't record it again.
   const clickedId = useRef<string | null>(null);
-  // The scrolling part of the nav (everything but the header and the profile), its content, and whether more of it is
-  // below the fold: the fade above the profile shows only then.
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const contentRef = useRef<HTMLDivElement>(null);
-  const [fadeBelow, setFadeBelow] = useState(false);
-  useEffect(() => {
-    const el = scrollRef.current;
-    const inner = contentRef.current;
-    if (!el || !inner) return;
-    const check = () => setFadeBelow(el.scrollHeight - el.scrollTop - el.clientHeight > 1);
-    // While the list scrolls, its rows take no hover (globals.css keys on data-scrolling). This is DOM state, not React
-    // state, so a scroll doesn't re-render the sidebar.
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const stopScrolling = () => {
-      clearTimeout(timer);
-      timer = undefined;
-      el.removeAttribute("data-scrolling");
-    };
-    const onScroll = () => {
-      check();
-      el.setAttribute("data-scrolling", "");
-      clearTimeout(timer);
-      timer = setTimeout(stopScrolling, 150);
-    };
-    // A pointermove ends the suppression early. Browsers also send a move with no movement after a scroll, to refresh
-    // hover; that one is ignored, or the stale hover would come straight back.
-    const onMove = (e: PointerEvent) => {
-      if (el.hasAttribute("data-scrolling") && (e.movementX || e.movementY)) stopScrolling();
-    };
-    check();
-    const ro = new ResizeObserver(check);
-    ro.observe(el);
-    ro.observe(inner);
-    el.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("pointermove", onMove, { passive: true });
-    return () => {
-      ro.disconnect();
-      el.removeEventListener("scroll", onScroll);
-      window.removeEventListener("pointermove", onMove);
-      stopScrolling();
-    };
-  }, []);
-
   // The Jobs list's collapse, from this device's storage (read after mount; storage can be blocked, then it stays open).
   useEffect(() => {
     try {
@@ -524,13 +481,12 @@ export function Sidebar({ peek = false, onExpand }: { peek?: boolean; onExpand?:
         {/* Everything but the header and the profile scrolls together: the links, the search and the jobs. The list
             reaches the rail's right edge (-mr-3 undoes the nav's right padding), so the scrollbar sits against the canvas. */}
         <div
-          ref={scrollRef}
           tabIndex={0}
           role="region"
           aria-label="Sidebar contents"
-          className={`sidebar-scroll -mr-3 min-h-0 flex-1 overflow-y-auto overflow-x-hidden ${fadeBelow ? "sidebar-scroll-fade" : ""}`}
+          className="sidebar-scroll -mr-3 min-h-0 flex-1 overflow-y-auto overflow-x-hidden"
         >
-          <div ref={contentRef} className="flex flex-col gap-4">
+          <div className="flex flex-col gap-4">
             <div className="space-y-px">
               {link("/", "Dashboard", path === "/", <HomeIcon className={ICON} />)}
               {link("/resume", "Master resume", path.startsWith("/resume"), <DocIcon className={ICON} />)}
@@ -558,7 +514,7 @@ export function Sidebar({ peek = false, onExpand }: { peek?: boolean; onExpand?:
                       onClick={toggleJobs}
                       aria-expanded={!jobsCollapsed}
                       aria-controls={jobsListId}
-                      className="inline-flex cursor-pointer items-center gap-1 rounded-md hover:text-fg"
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-md"
                     >
                       Jobs
                       <svg
