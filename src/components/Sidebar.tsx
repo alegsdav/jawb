@@ -2,14 +2,14 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { isMissingRelation } from "@/lib/db";
 import { signOut } from "@/app/login/actions";
 import { STATUSES, type JobStatus } from "@/lib/types";
 import {
   NAV_JOB_COLS, clearLocalNav, localNavPresent, navJob, navStateFromRows, readPins, readVisits, recordVisit, savePins,
-  saveVisits, searchJobs, sidebarJobs, visitsToUpload, withPin, withVisit, withoutPin, withoutVisit,
+  saveVisits, sidebarJobs, visitsToUpload, withPin, withVisit, withoutPin, withoutVisit,
   type NavJob, type NavRow, type Visits,
 } from "@/lib/jobNav";
 import { jobLabel } from "@/lib/jobLabel";
@@ -20,11 +20,15 @@ import { Menu, MenuItem, MenuSeparator } from "./Menu";
 import { useAccount } from "./account";
 import { UsageMeter } from "./UsageMeter";
 import { SidebarAddJob } from "./SidebarAddJob";
+import { SearchJobsModal } from "./SearchJobsModal";
 import { DocIcon, HomeIcon, MoreIcon, SearchIcon, SidebarIcon, Wordmark } from "./icons";
 
 /** Module-wide: the one-time upload of this device's local pins and visits is running (dev StrictMode and a focus
  *  reload can start a second load meanwhile; that one skips the upload). */
 let uploadingLocalNav = false;
+
+/** This device's memory of whether the recent jobs list is collapsed ("1" or "0"). */
+const JOBS_COLLAPSED_KEY = "jawb:sidebar-jobs-collapsed";
 
 const STATUS_LABEL = Object.fromEntries(STATUSES.map((s) => [s.value, s.label])) as Record<JobStatus, string>;
 
@@ -131,8 +135,8 @@ const TOGGLE =
   "flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted hover:bg-fg/[0.06] hover:text-fg";
 
 /**
- * Desktop (lg and up) navigation: Dashboard, the master resume and Add job; a search and the jobs (pinned ones
- * first, then recent, or matching ones); then the usage meter (only when running low) and the profile button
+ * Desktop (lg and up) navigation: Dashboard, the master resume, Search (a dialog over the page) and Add job; then the
+ * jobs (pinned ones first, then recent, which can be collapsed); then the usage meter (only when running low) and the profile button
  * (Account and Sign out). Drawn two ways, by AppShell: the rail on the grey window chrome, or, while collapsed, the
  * same menu in the full-height panel that hovering the expand button opens (the "peek"). The menu sits at the same
  * window coordinates in both; the peek has no Wordmark, and its toggle floats over the expand button. `peek` changes
@@ -146,13 +150,17 @@ export function Sidebar({ peek = false, onExpand }: { peek?: boolean; onExpand?:
   const router = useRouter();
   const { setCollapsed } = useSidebar();
   const [jobs, setJobs] = useState<NavJob[]>([]);
-  const [query, setQuery] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
+  // The recent jobs list's collapse (the Jobs heading's chevron). Read from storage after mount, so the server and the
+  // first client render agree.
+  const [jobsCollapsed, setJobsCollapsed] = useState(false);
+  const jobsListId = useId();
   // Per-device memory (localStorage): when each job was last opened, and the pinned job ids, newest pin first.
   // Visits are recorded (here and on the account) but no longer order the list: jobs stay in creation order.
   const [, setVisits] = useState<Visits>({});
   const [pins, setPins] = useState<string[]>([]);
   const [renamingId, setRenamingId] = useState<string | null>(null);
-  // False until the first read: the job list stays empty instead of flashing "Jobs you add show up here."
+  // False until the first read: the Jobs section stays out of the sidebar until the list is known.
   const [loaded, setLoaded] = useState(false);
   // Mirrors renamingId for handlers: Enter unmounts the input, and that blur must not save a second time.
   const renamingRef = useRef<string | null>(null);
@@ -176,16 +184,57 @@ export function Sidebar({ peek = false, onExpand }: { peek?: boolean; onExpand?:
     const inner = contentRef.current;
     if (!el || !inner) return;
     const check = () => setFadeBelow(el.scrollHeight - el.scrollTop - el.clientHeight > 1);
+    // While the list scrolls, its rows take no hover (globals.css keys on data-scrolling). This is DOM state, not React
+    // state, so a scroll doesn't re-render the sidebar.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const stopScrolling = () => {
+      clearTimeout(timer);
+      timer = undefined;
+      el.removeAttribute("data-scrolling");
+    };
+    const onScroll = () => {
+      check();
+      el.setAttribute("data-scrolling", "");
+      clearTimeout(timer);
+      timer = setTimeout(stopScrolling, 150);
+    };
+    // A pointermove ends the suppression early. Browsers also send a move with no movement after a scroll, to refresh
+    // hover; that one is ignored, or the stale hover would come straight back.
+    const onMove = (e: PointerEvent) => {
+      if (el.hasAttribute("data-scrolling") && (e.movementX || e.movementY)) stopScrolling();
+    };
     check();
     const ro = new ResizeObserver(check);
     ro.observe(el);
     ro.observe(inner);
-    el.addEventListener("scroll", check, { passive: true });
+    el.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("pointermove", onMove, { passive: true });
     return () => {
       ro.disconnect();
-      el.removeEventListener("scroll", check);
+      el.removeEventListener("scroll", onScroll);
+      window.removeEventListener("pointermove", onMove);
+      stopScrolling();
     };
   }, []);
+
+  // The Jobs list's collapse, from this device's storage (read after mount; storage can be blocked, then it stays open).
+  useEffect(() => {
+    try {
+      setJobsCollapsed(localStorage.getItem(JOBS_COLLAPSED_KEY) === "1");
+    } catch {
+      // Storage is unavailable: the list stays open.
+    }
+  }, []);
+
+  function toggleJobs() {
+    const next = !jobsCollapsed;
+    setJobsCollapsed(next);
+    try {
+      localStorage.setItem(JOBS_COLLAPSED_KEY, next ? "1" : "0");
+    } catch {
+      // Storage is unavailable: the choice lasts until the page is left.
+    }
+  }
 
   // Load this device's visits and pins (storage is not read during render: the server has none).
   useEffect(() => {
@@ -407,11 +456,8 @@ export function Sidebar({ peek = false, onExpand }: { peek?: boolean; onExpand?:
 
   const actions: RowActions = { open: openJob, pin: togglePin, rename: startRename, endRename, remove: deleteJob };
 
-  const searching = query.trim().length > 0;
   const { pinned, recent } = sidebarJobs(jobs, pins);
   const pinnedIds = new Set(pins);
-  const shown = searching ? searchJobs(jobs, query, 20) : recent;
-  const heading = searching ? `Results (${shown.length})` : "Jobs";
 
   /** A nav row: icon, then its label. */
   const link = (href: string, text: string, active: boolean, icon: React.ReactNode) => (
@@ -475,66 +521,65 @@ export function Sidebar({ peek = false, onExpand }: { peek?: boolean; onExpand?:
           </div>
         )}
 
-        {/* Everything but the header and the profile scrolls together: the links, the search and the jobs. */}
+        {/* Everything but the header and the profile scrolls together: the links, the search and the jobs. The list
+            reaches the rail's right edge (-mr-3 undoes the nav's right padding), so the scrollbar sits against the canvas. */}
         <div
           ref={scrollRef}
           tabIndex={0}
           role="region"
           aria-label="Sidebar contents"
-          className={`sidebar-scroll min-h-0 flex-1 overflow-y-auto overflow-x-hidden ${fadeBelow ? "sidebar-scroll-fade" : ""}`}
-      >
+          className={`sidebar-scroll -mr-3 min-h-0 flex-1 overflow-y-auto overflow-x-hidden ${fadeBelow ? "sidebar-scroll-fade" : ""}`}
+        >
           <div ref={contentRef} className="flex flex-col gap-4">
             <div className="space-y-px">
               {link("/", "Dashboard", path === "/", <HomeIcon className={ICON} />)}
               {link("/resume", "Master resume", path.startsWith("/resume"), <DocIcon className={ICON} />)}
+              <button type="button" aria-haspopup="dialog" onClick={() => setSearchOpen(true)} className={`${ROW} ${ROW_IDLE} cursor-pointer`}>
+                <SearchIcon className={ICON} />
+                <span>Search</span>
+              </button>
               <SidebarAddJob />
             </div>
 
-            <div className="flex flex-col gap-2">
-              <label htmlFor="job-search" className="sr-only">Search jobs</label>
-              <div className="relative">
-                <SearchIcon className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
-                <input
-                  id="job-search"
-                  type="search"
-                  placeholder="Search jobs"
-                  className="h-8 w-full rounded-lg border border-transparent bg-fg/[0.06] pl-8 pr-2 text-[14px] outline-none placeholder:text-muted focus:border-fg/20"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                />
-              </div>
-
-              <div className="space-y-2">
-                {searching ? (
-                  <section>
-                    {sectionHeading(heading)}
-                    <ul className="space-y-px" aria-label={heading}>
-                      {shown.map(row)}
-                      {!shown.length && <li className="px-2 text-[14px] text-muted">No jobs match.</li>}
-                    </ul>
-                  </section>
-                ) : (
-                  <>
-                    {pinned.length > 0 && (
-                      <section>
-                        {sectionHeading("Pinned")}
-                        <ul className="space-y-px" aria-label="Pinned jobs">
-                          {pinned.map(row)}
-                        </ul>
-                      </section>
-                    )}
-                    <section hidden={!loaded}>
-                      {sectionHeading(heading)}
-                      <ul className="space-y-px" aria-label={heading}>
-                        {recent.map(row)}
-                        {loaded && !recent.length && !pinned.length && (
-                          <li className="whitespace-nowrap px-2 text-[14px] text-muted">Jobs you add show up here.</li>
-                        )}
-                      </ul>
-                    </section>
-                  </>
-                )}
-              </div>
+            <div className="space-y-2">
+              {pinned.length > 0 && (
+                <section>
+                  {sectionHeading("Pinned")}
+                  <ul className="space-y-px" aria-label="Pinned jobs">
+                    {pinned.map(row)}
+                  </ul>
+                </section>
+              )}
+              {loaded && recent.length > 0 && (
+                <section>
+                  <h2 className="overflow-hidden whitespace-nowrap px-2 pt-1 pb-0.5 text-[13px] font-medium text-muted">
+                    <button
+                      type="button"
+                      onClick={toggleJobs}
+                      aria-expanded={!jobsCollapsed}
+                      aria-controls={jobsListId}
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-md hover:text-fg"
+                    >
+                      Jobs
+                      <svg
+                        viewBox="0 0 12 12"
+                        aria-hidden="true"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.6"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        className={`h-3 w-3 shrink-0 transition-transform duration-150 motion-reduce:transition-none ${jobsCollapsed ? "-rotate-90" : ""}`}
+                      >
+                        <path d="M2.5 4.25 6 7.75l3.5-3.5" />
+                      </svg>
+                    </button>
+                  </h2>
+                  <ul id={jobsListId} hidden={jobsCollapsed} className="space-y-px" aria-label="Jobs">
+                    {recent.map(row)}
+                  </ul>
+                </section>
+              )}
             </div>
           </div>
         </div>
@@ -563,6 +608,7 @@ export function Sidebar({ peek = false, onExpand }: { peek?: boolean; onExpand?:
       </nav>
     {/* The rail's drag handle (not in the peek): it straddles the rail's right edge, outside the nav's clip. */}
     {!peek && <SidebarResizeHandle />}
+    <SearchJobsModal open={searchOpen} onClose={() => setSearchOpen(false)} jobs={jobs} onOpen={openJob} />
     </>
   );
 }

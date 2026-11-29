@@ -6,12 +6,6 @@ import { RevertIcon } from "@/components/icons";
  * aria-hidden: the form carries everything a screen reader needs.
  */
 
-const CHEVRON = Array.from({ length: 9 }, (_, i) => {
-  const r = Math.floor(i / 3);
-  const c = i % 3;
-  return (c + Math.abs(r - 1)) * 90;
-});
-
 const GREEN = "bg-[#e3f4ea]";
 const RED = "bg-[#fbe5e5]";
 const AMBER = "bg-[#fbefe0]";
@@ -82,15 +76,6 @@ export function LoginPreview() {
           }}
         >
           <div className="loading-state inline-flex items-center gap-2.5">
-            <span className="grid grid-cols-[repeat(3,4px)] gap-[1.5px]">
-              {CHEVRON.map((d, i) => (
-                <span
-                  key={i}
-                  className="loading-cell size-[4px] rounded-[1px] bg-fg"
-                  style={{ opacity: 0.15, animation: `pixel-on 650ms ease-in-out ${d}ms infinite` }}
-                />
-              ))}
-            </span>
             <span
               className="loading-label bg-clip-text text-[13px] font-medium text-transparent"
               style={{
@@ -99,9 +84,9 @@ export function LoginPreview() {
                 animation: "shimmer-text 1.4s linear infinite",
               }}
             >
-              Tailoring to the posting
+              Tailoring to the posting...
             </span>
-            <span className="font-mono text-[12px] text-[#a1a1a6] tabular-nums">2.4s</span>
+            <span className="font-mono text-[12px] text-[#a1a1a6] tabular-nums">2s</span>
           </div>
           <div className="flex flex-wrap gap-1.5">
             <Pill tone="green">Python</Pill>

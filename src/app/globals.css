@@ -112,18 +112,25 @@ body {
 /* The peek's toggle sits at the panel's top edge: keep its focus ring inside the nav's clip. */
 .sidebar-peek :focus-visible { outline-offset: -2px; }
 
-/* While there is more of the list below, its last 40px fade out (a mask on the list itself, so the fade needs no
-   colour and reads the same on the rail and on the peek's glass). The profile below the list is not affected. */
 /* The sidebar's Add job box is a plain tinted box: focus shows as a slightly darker tint, not the blue ring. */
 .sidebar-add-box:focus-visible { outline: none; }
-.sidebar-scroll-fade {
-  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 40px), transparent);
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 40px), transparent);
+/* The sidebar's one scroll container. Its mask is always on (so the layer never changes as the fade comes and goes,
+   which would flip the text's font smoothing); only the fade's height changes: 40px while more of the list is below
+   (.sidebar-scroll-fade), 0px otherwise, which leaves the mask fully opaque. The profile below is not masked. */
+.sidebar-scroll {
+  --fade: 0px;
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - var(--fade)), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - var(--fade)), transparent);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  scrollbar-width: thin; scrollbar-color: transparent transparent;
 }
-/* The sidebar's one scroll container: a thin scrollbar that shows only while the pointer is over the list. */
-.sidebar-scroll { scrollbar-width: thin; scrollbar-color: transparent transparent; }
+.sidebar-scroll-fade { --fade: 40px; }
 .sidebar-scroll:hover { scrollbar-color: rgb(127 127 127 / 0.45) transparent; }
 .sidebar-scroll:focus-visible { outline-offset: -2px; }
+/* While the list scrolls, its rows take no hover: a row under a stationary pointer would keep a stale :hover (and its
+   darker text) after the scroll. Sidebar sets data-scrolling on scroll and clears it shortly after. */
+.sidebar-scroll[data-scrolling] * { pointer-events: none; }
 
 /*
  * Long sidebar labels (job names, the profile name) fade out at the right edge instead of ending in "...".
@@ -321,11 +328,10 @@ li[data-job-id]:is(:hover, :focus-within, :has([aria-expanded="true"])) .row-fad
   .ai-fade { animation: none; }
 }
 
-/* The loading state (src/components/ui/loading-state.tsx): the pixel grid pulses in a wavefront and the label shimmers.
-   Reduced motion freezes the grid at its dim state and shows the label as plain muted text; the timer keeps going. */
-@keyframes pixel-on { 0%, 100% { opacity: 0.12; } 50% { opacity: 1; } }
+/* The loading state (src/components/ui/loading-state.tsx): the label shimmers. Reduced motion shows it as plain muted
+   text; the timer keeps going. */
 @keyframes shimmer-text { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
-/* Inside a filled button the loader takes the button's text colour, not the page's (the grid would vanish into the fill). */
+/* Inside a filled button the loader takes the button's text colour, not the page's (the shimmer would vanish into the fill). */
 .loading-state.loading-on-fill { --fg: var(--surface); --muted: color-mix(in srgb, var(--surface) 60%, transparent); }
 /* A button that is busy (its loader shows) is not "unavailable": keep it at full strength so the loader reads, and
    keep the button's own line height so it doesn't shrink while it works. */
@@ -333,7 +339,6 @@ li[data-job-id]:is(:hover, :focus-within, :has([aria-expanded="true"])) .row-fad
 .btn .loading-state { min-height: 1lh; }
 .btn-primary .loading-state.loading-on-fill { --fg: var(--primary-fg); --muted: color-mix(in srgb, var(--primary-fg) 60%, transparent); }
 @media (prefers-reduced-motion: reduce) {
-  .loading-state .loading-cell { animation: none !important; }
   .loading-state .loading-label {
     animation: none !important; background-image: none !important; color: var(--muted) !important;
     -webkit-background-clip: border-box; background-clip: border-box;

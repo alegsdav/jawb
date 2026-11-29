@@ -132,7 +132,16 @@ Master resume review rubric (judge SUBSTANCE for any recruiter, not a match to o
 - The question asks for the concrete definition.
 5. A bullet is strong when a recruiter reading it cold learns what the student did, what changed because of it, and at what scale.
 6. Questions surface what a recruiter would want to know: how success was measured, what changed because of the student's work,
-   and scale (users, revenue, time saved). They are still subject to the never-invent rules.`;
+   and scale (users, revenue, time saved). They are still subject to the never-invent rules.
+7. Concise and formatted like a recruiter's scan (Harvard FAS career services guidelines):
+- One page for an undergraduate. If the text is dense or repetitive, add a gap (severity "medium") whose fix cuts the weakest lines.
+- Reverse chronological order inside each section. Current students put Education first: school, degree, expected graduation, GPA if strong.
+- Each bullet opens with a strong, varied action verb (led, built, analyzed, designed, launched). A bullet that opens with "responsible for", "helped with", "worked on", or repeats the verb of the bullet above it rates "ok" at best, and its rewrite fixes the opener.
+- No personal pronouns ("I", "my", "we"), no full sentences or paragraphs in bullets, no slang or unexplained abbreviations. A bullet with a pronoun rates no better than "ok" and its rewrite removes it.
+- Tense: past tense for past roles, present tense for current roles, consistent within each entry. A mismatch is a "low" gap.
+- Dates, locations, punctuation and capitalization follow one pattern in every entry. Inconsistencies are a "low" gap.
+- Skills section lists specific technical skills, languages (with proficiency) and tools. Soft-skill buzzwords ("hard-working", "team player") listed as skills are a "low" gap.
+- Flag these as gaps with the severity shown: photos, age or other personal details, "References available upon request", an objective statement that says nothing (low), typos (medium).`;
 
 /**
  * One review of the whole master resume, for no particular job. The fixed instructions come first, with no

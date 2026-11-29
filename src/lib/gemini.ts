@@ -1,6 +1,6 @@
 import "server-only";
 
-const MODEL = process.env.GEMINI_MODEL || "gemini-3.8-flash";
+const MODEL = process.env.GEMINI_MODEL || "gemini-4-hydrogen";
 
 /**
  * Token counts from a response's `usageMetadata` (0 when the API leaves a field out), and the model that answered.

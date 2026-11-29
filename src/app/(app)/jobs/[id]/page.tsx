@@ -1175,9 +1175,7 @@ export default function JobPage() {
                   <div className="ml-auto flex shrink-0 items-center gap-1">
                     {docBar && (
                       <>
-                        {quiet ? null : analyzing ? (
-                          <LoadingState label="Analyzing" className="px-1" />
-                        ) : analyzeError ? (
+                        {!quiet && !analyzing && analyzeError ? (
                           <button type="button" className={`${quietText} text-bad lg:hidden`} onClick={() => selectTab("overview")}>
                             Analysis failed
                           </button>
