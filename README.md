@@ -77,7 +77,7 @@ so put the owner's email there (or set `invited: true` in that user's app metada
 | `SUPABASE_SERVICE_ROLE_KEY` | Server-only (Supabase → Project Settings → API → service_role / secret key). Used only to redeem invite codes, throttle sign-ups and create invited accounts. Never commit it, never prefix it with `NEXT_PUBLIC_`; the app never logs it or sends it to the browser. |
 | `ALLOWED_EMAILS` | Comma-separated emails allowed in without an invite (e.g. the owner's account made before invites). Invited accounts don't need to be listed. |
 | `GEMINI_API_KEY` | Server-only. Never commit it. |
-| `GEMINI_MODEL` | Optional, defaults to `gemini-3.8-flash` |
+| `GEMINI_MODEL` | Optional, defaults to `gemini-4-hydrogen` |
 | `AI_HEAVY_PER_DAY` | Optional, default `10`: analyses, re-analyses, resume imports and builder drafts per student per rolling 24 hours. |
 | `AI_LIGHT_PER_HOUR` | Optional, default `120`: coaching, fact extraction, cover letters and posting details per student per rolling 60 minutes. |
 
