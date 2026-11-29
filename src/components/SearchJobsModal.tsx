@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useId, useRef, useState, type ComponentType, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ComponentType, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { recentJobs, searchJobs, type NavJob } from "@/lib/jobNav";
@@ -13,6 +13,10 @@ const STATUS_LABEL = Object.fromEntries(STATUSES.map((s) => [s.value, s.label]))
 
 /** How many job rows the dialog shows (recents or matches), so it never needs to scroll. */
 const MAX_JOBS = 8;
+/** A job row's height (h-9), used to work out how many rows fit on a short screen. */
+const ROW_H = 36;
+/** Space kept clear below the dialog. */
+const BOTTOM_GAP = 16;
 
 /** The fixed actions listed under "Actions". Each is hidden while a query doesn't match its label. */
 const ACTIONS: { label: string; path: string; icon: ComponentType<{ className?: string }> }[] = [
@@ -57,6 +61,8 @@ function SearchPanel({ jobs, onClose, onOpen }: Omit<Props, "open">) {
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const [entered, setEntered] = useState(false);
+  // How many job rows fit on screen: 8, fewer on a short window (the dialog never scrolls). Measured below.
+  const [fit, setFit] = useState(MAX_JOBS);
   // Read before the input takes focus (its autoFocus runs at commit), so close can hand focus back to it.
   const [opener] = useState(() => document.activeElement as HTMLElement | null);
   const panel = useRef<HTMLDivElement>(null);
@@ -69,8 +75,25 @@ function SearchPanel({ jobs, onClose, onOpen }: Omit<Props, "open">) {
   useFocusTrap(panel);
 
   const trimmed = query.trim();
-  const shownJobs = trimmed ? searchJobs(jobs, trimmed, MAX_JOBS) : recentJobs(jobs).slice(0, MAX_JOBS);
+  const shownJobs = trimmed ? searchJobs(jobs, trimmed, fit) : recentJobs(jobs).slice(0, fit);
   const shownActions = ACTIONS.filter((a) => !trimmed || a.label.toLowerCase().includes(trimmed.toLowerCase()));
+
+  // Fit the job rows to the window: everything but the rows (header, labels, actions, footer) is measured as the
+  // dialog's height minus the rows shown, and the rows get what is left between the dialog's top and the window's
+  // bottom. At least one row always shows. Re-measured on resize and whenever the content changes.
+  const rowCount = shownJobs.length;
+  useLayoutEffect(() => {
+    const el = panel.current;
+    if (!el) return;
+    const measure = () => {
+      const rest = el.offsetHeight - rowCount * ROW_H;
+      const room = window.innerHeight - el.offsetTop - BOTTOM_GAP - rest;
+      setFit(Math.max(1, Math.min(MAX_JOBS, Math.floor(room / ROW_H))));
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [rowCount, trimmed]);
 
   // Close and give focus back to whatever had it before the modal opened. (Not an unmount effect: StrictMode's
   // dev remount would run it right after opening and pull focus out of the input.)
