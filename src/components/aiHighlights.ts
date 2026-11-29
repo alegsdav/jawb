@@ -7,7 +7,7 @@ import { RATING, bulletInfo } from "./docDecorations";
 
 /**
  * The AI's highlights drawn over the resume document, as ProseMirror decorations (never document data):
- * the rating tint for each rated paragraph, the [placeholder] marks and the navy outline around the paragraph
+ * the rating tint for each rated paragraph, the [placeholder] marks and the accent outline around the paragraph
  * the coaching panel is on. (Bullets that differ from the master are not marked here: selecting one offers
  * "Revert to master" in its card.)
  */
@@ -19,7 +19,7 @@ export type HighlightOptions = {
   /** Whether "Revert to master" is offered for bullets that differ from the master. Draws nothing itself. */
   showChanges: boolean;
   quiet: boolean;                               // after Applied: no placeholder tint
-  /** The paragraph the coaching panel is on: drawn with a navy outline (class doc-focus). Not document data. */
+  /** The paragraph the coaching panel is on: drawn with an accent outline (class doc-focus). Not document data. */
   focusId?: string | null;
 };
 

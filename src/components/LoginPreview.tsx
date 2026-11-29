@@ -43,7 +43,7 @@ export function LoginPreview() {
               </span>
             </li>
             <li className="relative">
-              <span className={`${RED} outline-3 outline-offset-2 outline-solid outline-[#1e1e7a]`}>
+              <span className={`${RED} outline-3 outline-offset-2 outline-solid outline-accent`}>
                 Worked with engineers and designers on internal tools.
               </span>
               <span className="absolute top-[-4px] left-[calc(100%+36px)] grid size-6 place-items-center rounded-full bg-fg/[0.06] text-[#111]">

@@ -55,7 +55,7 @@ type Props = {
   commandsRef?: React.RefObject<DocCommands | null>;
   /** Called when the caret's formatting state changes. */
   onFormatStateChange?: (s: FormatState) => void;
-  /** Paragraph id to outline in navy: the bullet (or entry's title line) the coaching panel is on. Editor only, never saved or printed. */
+  /** Paragraph id to outline in the accent colour: the bullet (or entry's title line) the coaching panel is on. Editor only, never saved or printed. */
   focusId?: string | null;
 };
 
