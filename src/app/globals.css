@@ -44,6 +44,9 @@
   --dot-grey: #c4c4c4;
   /* Window chrome behind the white work panel (app shell) */
   --chrome: #f0f0f0;
+  /* Sidebar row text: 80% of --fg over the chrome grey, as a solid colour (not fg at 80% alpha, so the text never
+     blends with whatever layer it is drawn on). The peek redefines it over its dark glass. */
+  --sidebar-row: color-mix(in srgb, var(--fg) 80%, var(--chrome));
   color-scheme: light;
 }
 
@@ -95,6 +98,7 @@ body {
    own text-fg / text-muted / bg-fg tints read light on dark. Opacity only, 120ms; the panel never moves. */
 .sidebar-peek {
   --fg: #f4f4f5; --muted: #a1a1a6; --border: rgb(255 255 255 / 0.1);
+  --sidebar-row: color-mix(in srgb, #f4f4f5 80%, rgb(44 44 46));
   color-scheme: dark;
   color: #f4f4f5;
   background: rgb(44 44 46 / 0.94);
