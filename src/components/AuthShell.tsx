@@ -8,7 +8,7 @@ import { Wordmark } from "@/components/icons";
 export const FIELD =
   "login-field h-12 w-full rounded-lg bg-fg/[0.04] px-3.5 text-base text-fg placeholder:text-muted focus:bg-fg/[0.06] lg:h-11 lg:text-[15px]";
 export const SUBMIT =
-  "flex h-12 w-full items-center justify-center rounded-full bg-accent text-base font-medium text-[#f4f4f5] transition-colors hover:bg-[#2a2a94] disabled:cursor-progress lg:h-11 lg:text-[15px]";
+  "flex h-12 w-full items-center justify-center rounded-full bg-accent text-base font-medium text-[#f4f4f5] transition-colors hover:bg-accent-hover disabled:cursor-progress lg:h-11 lg:text-[15px]";
 export const LABEL = "flex flex-col gap-1.5 text-[13px] font-medium text-[#525252]";
 
 /** The one-line link under the wordmark (lg) or at the bottom (phones): "Have an invite code? Create your account". */
