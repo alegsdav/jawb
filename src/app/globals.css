@@ -14,6 +14,8 @@
   --rail-pad: 0.75rem;
   --row-pad: 0.5rem;
   --toggle-left: calc(var(--rail-pad) + var(--row-pad) - (var(--toggle) - 18px) / 2);
+  /* THEME: the app's accent colour. Change this one value to re-theme the app (focus rings, primary buttons on the auth pages, coach outline, accent tints). */
+  --theme: #4B3B8B;
   /* After the Logip reference: white canvas, black and grey type, hairlines, one pale blue. */
   --bg: #ffffff;
   --surface: #ffffff;
@@ -21,8 +23,9 @@
   --border: #ededed;
   --fg: #171717;
   --muted: #737373;
-  --accent: #1e1e7a;
-  --accent-soft: #ececf6;
+  --accent: var(--theme);
+  --accent-hover: color-mix(in srgb, var(--theme) 85%, white);
+  --accent-soft: color-mix(in srgb, var(--theme) 9%, white);
   --accent-fg: #ffffff;
   --primary-bg: #bcdcf6;
   --primary-bg-hover: #a9d0f2;
@@ -53,6 +56,7 @@
   --color-fg: var(--fg);
   --color-muted: var(--muted);
   --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
   --color-accent-soft: var(--accent-soft);
   --color-good: var(--good);
   --color-ok: var(--ok);
@@ -194,7 +198,7 @@ li[data-job-id]:is(:hover, :focus-within, :has([aria-expanded="true"])) .row-fad
   .icon-chip { @apply inline-grid h-11 w-11 shrink-0 place-items-center rounded-full bg-surface-2 text-fg; }
 }
 
-/* The auth pages' fields (src/components/AuthShell.tsx): a navy 3px ring with a 2px gap on any focus, mouse or
+/* The auth pages' fields (src/components/AuthShell.tsx): an accent 3px ring with a 2px gap on any focus, mouse or
    keyboard. It is a plain :focus rule, not a utility, because the global :focus-visible outline would win over one. */
 .login-field:focus { outline: 3px solid var(--accent); outline-offset: 2px; }
 /* An invalid field (aria-invalid="true", set by the sign-up form) gets a red ring instead, focused or not. */
@@ -352,9 +356,9 @@ li[data-job-id]:is(:hover, :focus-within, :has([aria-expanded="true"])) .row-fad
   .doc-page-blank { min-height: 60vh; }
 }
 
-/* The coach's focus: a navy outline around the paragraph the coaching panel is on (ResumeDocument focusId), with
+/* The coach's focus: an accent outline around the paragraph the coaching panel is on (ResumeDocument focusId), with
    square corners. An outline adds no layout, and it is never printed. */
-.doc-focus { outline: 3px solid #1e1e7a; outline-offset: 2px; border-radius: 0; }
+.doc-focus { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 0; }
 @media print {
   .doc-focus { outline: none !important; }
 }

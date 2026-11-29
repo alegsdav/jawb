@@ -478,7 +478,7 @@ export function Sidebar({ peek = false, onExpand }: { peek?: boolean; onExpand?:
     />
   );
   const sectionHeading = (text: string) => (
-    <h2 className="overflow-hidden whitespace-nowrap px-2 pt-1 pb-0.5 text-[13px] font-medium text-muted">{text}</h2>
+    <h2 className="overflow-hidden whitespace-nowrap px-2 pt-1 pb-0.5 text-[13px] text-muted">{text}</h2>
   );
 
   return (
@@ -552,7 +552,7 @@ export function Sidebar({ peek = false, onExpand }: { peek?: boolean; onExpand?:
               )}
               {loaded && recent.length > 0 && (
                 <section>
-                  <h2 className="overflow-hidden whitespace-nowrap px-2 pt-1 pb-0.5 text-[13px] font-medium text-muted">
+                  <h2 className="overflow-hidden whitespace-nowrap px-2 pt-1 pb-0.5 text-[13px] text-muted">
                     <button
                       type="button"
                       onClick={toggleJobs}
@@ -597,7 +597,7 @@ export function Sidebar({ peek = false, onExpand }: { peek?: boolean; onExpand?:
             label={
               <>
                 <Avatar name={account?.name ?? ""} url={account?.avatarUrl ?? null} />
-                <FadeText text={account?.name ?? "Account"} className="flex-1 text-left font-medium text-fg" />
+                <FadeText text={account?.name ?? "Account"} className="flex-1 text-left text-fg" />
               </>
             }
           >
@@ -620,7 +620,7 @@ function Avatar({ name, url }: { name: string; url: string | null }) {
     return <img src={url} alt="" referrerPolicy="no-referrer" className="h-6 w-6 shrink-0 rounded-full object-cover" />;
   }
   return (
-    <span aria-hidden className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-fg/[0.12] text-[11px] font-semibold uppercase text-fg">
+    <span aria-hidden className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-fg/[0.12] text-[11px] uppercase text-fg">
       {name.trim().charAt(0) || "?"}
     </span>
   );
