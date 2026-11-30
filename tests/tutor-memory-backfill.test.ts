@@ -88,7 +88,7 @@ describe("backfillExperiences", () => {
 
   it("returns nothing for a master with no entries", () => {
     const empty: Resume = { header: { name: "", contact: "" }, sections: [] };
-    expect(backfillExperiences(empty, [], [])).toEqual({ toCreate: [], toUnlink: [], factLinks: [] });
+    expect(backfillExperiences(empty, [], [])).toEqual({ toCreate: [], toUnlink: [], toDelete: [], toRefresh: [], factLinks: [] });
     expect(masterEntryIds(empty).size).toBe(0);
     expect(backfillNeeded(empty, [])).toBe(false);
   });
@@ -100,19 +100,19 @@ describe("runBackfill", () => {
     const f = seedFact(state, ME, { text: "Cut ETL runtime by 40%", source: "tutor", entry_id: "entlumen" });
 
     const first = await runBackfill(store, ME, FIXTURE_MASTER);
-    expect(first).toEqual({ created: 5, unlinked: 0, linked: 1 });
+    expect(first).toEqual({ created: 5, unlinked: 0, linked: 1, deleted: 0 });
     expect(state.experiences.map((e) => e.entry_id)).toEqual(ENTRY_IDS);
     const lumen = state.experiences.find((e) => e.entry_id === "entlumen");
     expect(state.facts.find((x) => x.id === f.id)?.experience_id).toBe(lumen?.id);
 
     const second = await runBackfill(store, ME, FIXTURE_MASTER);
-    expect(second).toEqual({ created: 0, unlinked: 0, linked: 0 });
+    expect(second).toEqual({ created: 0, unlinked: 0, linked: 0, deleted: 0 });
     expect(state.experiences).toHaveLength(5);
   });
 
   it("does nothing without a master resume", async () => {
     const { store, state } = fakeMemoryStore();
-    expect(await runBackfill(store, ME, null)).toEqual({ created: 0, unlinked: 0, linked: 0 });
+    expect(await runBackfill(store, ME, null)).toEqual({ created: 0, unlinked: 0, linked: 0, deleted: 0 });
     expect(state.experiences).toEqual([]);
   });
 

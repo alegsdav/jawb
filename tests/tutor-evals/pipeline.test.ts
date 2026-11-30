@@ -221,7 +221,7 @@ describe("numbers in propose_edit are cited or placeholders", () => {
     expect(invented.out.actions[0].action).toMatchObject({ after: "Cut nightly ETL runtime [# — strong: 70%] by moving a join into SQL" });
   });
 
-  it("does not placeholder a year or a date token in an edit", async () => {
+  it("placeholders years and date tokens in an edit too (no exemption); the bullet's own 15 is backed", async () => {
     const { out } = await turn({
       student: "polished",
       text: "Can you add the dates to my help desk bullet?",
@@ -233,7 +233,7 @@ describe("numbers in propose_edit are cited or placeholders", () => {
       })],
     });
     expect(out.actions[0].action).toMatchObject({
-      after: "Student Technician, Sep 2023 – Present: resolved about 15 tickets a week, Summer 2026 cohort, Jan 2025 onward",
+      after: "Student Technician, Sep [# — strong: 2023] – Present: resolved about 15 tickets a week, Summer [# cohort — strong: 2026], Jan [# onward — strong: 2025]",
     });
   });
 

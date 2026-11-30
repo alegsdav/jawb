@@ -65,9 +65,8 @@ export type EditSource = "edit" | "example";
  * The edit as the document will show it, or why it can't be shown. A bullet_id rewrites that bullet; with only an
  * entry_id it is a new bullet at the end of that entry.
  *
- * Numbers (see ./numbers.ts): years and date tokens are kept in both sources. An example keeps nothing else: every
- * other number, durations included, becomes a placeholder. An edit also keeps a number that a cited fact or the target
- * bullet's current text states; the rest become placeholders.
+ * Numbers (see ./numbers.ts): a number is kept only when a cited fact or the target bullet's current text states the
+ * same value. An example has no cited facts, so every number not already in the bullet becomes a placeholder.
  */
 export function prepareEdit(
   resume: Resume,
@@ -85,14 +84,11 @@ export function prepareEdit(
       ? resolveTarget(resume, { entry_id: edit.entry_id })
       : null;
 
-  // Backing: for an edit, the cited facts and the target bullet's current text. A `before` backs nothing of its own:
-  // when it is the bullet's text it is already counted here. Examples are backed by nothing (see the note above).
-  let backing: string[] = [];
-  if (source === "edit") {
-    const cited = new Set(edit.sources.flatMap((s) => (s.kind === "fact" ? [s.fact_id] : [])));
-    backing = facts.filter((f) => cited.has(f.id)).map((f) => f.text);
-    if (target?.kind === "bullet") backing.push(target.text);
-  }
+  // Backing: the cited facts (edits only) and the target bullet's current text (both sources). A `before` backs
+  // nothing of its own: when it is the bullet's text it is already counted here.
+  const cited = new Set(source === "edit" ? edit.sources.flatMap((s) => (s.kind === "fact" ? [s.fact_id] : [])) : []);
+  const backing = facts.filter((f) => cited.has(f.id)).map((f) => f.text);
+  if (target?.kind === "bullet") backing.push(target.text);
   const text = guardNumbers(after, backingKeys(backing));
 
   if (edit.bullet_id) {

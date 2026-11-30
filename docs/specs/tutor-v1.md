@@ -44,13 +44,16 @@ stay in the codebase (job pages use some of them); they're just no longer render
   or "job posting"). **Apply** puts it into the document as a pending suggestion (tracked change) the
   student accepts or rejects in the doc. Nothing changes the document without that click.
 - **Example bullets:** a teaching tool. May be aspirational and contain invented numbers *in the chat*.
-  Clicking one inserts it as a pending suggestion; any number **not** backed by a fact is converted to a
+  Clicking one inserts it as a pending suggestion; any number **not** already in the target bullet is converted to a
   benchmark placeholder `[# users — strong: 1,000+]` before insertion. Unpicked examples are discarded
   and **never** stored anywhere.
 - **Honesty rule — "aspirational is fine; unlabeled is not":** the tutor may restructure, merge, split,
   re-keyword, and propose entirely new bullets, and may quote benchmarks in chat. Every number that
   reaches the document must come from a fact or be a labeled `[…]` placeholder. PDF/export **warns**
-  when placeholders remain; it never blocks.
+  when placeholders remain; it never blocks. **The number rule (one rule, `src/lib/tutor/numbers.ts`):** a number is
+  a run of digits with optional commas, a decimal point, a leading `$` or a trailing `%`. It is backed when the same
+  value (commas ignored) appears in a cited fact or the target bullet's current text, or is already inside `[…]`. Any
+  other number becomes `[# <noun> — strong: <as written>]`. No number is special: years, dates and durations included.
 - **Master editor:** no strong/ok/weak colouring on the master. Only the bullet currently being
   discussed gets a neutral accent-purple marker.
 - **Chips:** show 3–4 context-picked chips + "Show all". Typing is general help. Catalogue (id → label):
@@ -265,7 +268,7 @@ Files: `src/components/tutor/{TutorPane,TutorThread,Composer,ChipBar,FactChip,Un
 - Streaming text renders progressively; tool cards appear when their action arrives. Errors use the
   existing notice style; 429 shows the budget message.
 - Acceptance: `pickChips` tests; components typecheck and build; a dev-only route
-  `src/app/(app)/dev/tutor/page.tsx` renders TutorPane with fixtures (guarded to `NODE_ENV !== "production"`)
+  `src/app/dev/tutor/page.tsx` renders TutorPane with fixtures (guarded to `NODE_ENV !== "production"`)
   so it can be screenshotted without a backend.
 
 ### D — About Me
@@ -278,7 +281,7 @@ Files: `src/components/tutor/AboutMe.tsx`, `src/components/tutor/AboutMeTree.tsx
   add experience/fact. "Open in tutor" on an experience calls `onOpenInTutor`.
 - Footer: data-consent toggle with one-line explanation; **Delete all memory** with typed confirmation.
 - `aboutMeTree.ts`: pure `buildTree(memory)` → node tree; unit-tested (grouping, badges, ordering).
-- Acceptance: tree tests; typecheck/build; dev route `src/app/(app)/dev/about-me/page.tsx` with fixtures.
+- Acceptance: tree tests; typecheck/build; dev route `src/app/dev/about-me/page.tsx` with fixtures.
 
 ### E — Master editor & page wiring
 Files: `src/app/(app)/resume/page.tsx`, `src/components/ResumeDocument.tsx`, `src/components/aiHighlights.ts`,
@@ -421,8 +424,8 @@ requires a version nibble 1-8 and a variant of 8, 9, a or b. Fixture uuids are s
   `undoFact`, B before executing actions). Never trust an id from the client or the model.
 - **`message_id`** is set by the server from the persisted user message of the current turn. The model never
   supplies it.
-- **`propose_edit` with `sources: []`.** Every number in `after` that doesn't appear in a cited fact becomes a
-  benchmark placeholder (guard), so a rewrite with no sources can't carry unbacked numbers.
+- **`propose_edit` with `sources: []`.** Every number in `after` that is not in a cited fact or the target bullet's
+  current text becomes a benchmark placeholder (guard), so a rewrite with no sources can't carry unbacked numbers.
 - **Evals.** evalite 0.19 bundles AI SDK provider v2, while the app is on `ai@7`. LLM-judge scorers call Gemini
   through our own small helper, not evalite's built-in AI scorers.
 - **Migration** creates `vector` in the `extensions` schema (Supabase convention; needs pgvector ≥ 0.7) and caps
@@ -440,9 +443,10 @@ requires a version nibble 1-8 and a variant of 8, 9, a or b. Fixture uuids are s
    pending suggestion in the document.
 
 **Numbers and provenance.** One rule, in `src/lib/tutor/numbers.ts`, is used by the server guard (`guard.ts`), the
-document bridge (`docBridge.ts`) and the eval checks. Placeholders are always `[# <noun> — strong: <as written>]`. A
-duration ("3 years") is a claim; a date token and a 1950–2100 year are not. An edit's number is backed by a cited fact
-or by the target bullet's current text. A saved fact's numbers must appear in the student's own messages.
+document bridge (`docBridge.ts`) and the eval checks: the rule in §2, with no exemptions (years and dates are placeholdered
+when unbacked; accepted trade-off). Placeholders are always `[# <noun> — strong: <as written>]`. An example is backed
+by the target bullet's current text only; an edit by its cited facts and that text. A saved fact's numbers must appear
+in the student's own messages.
 
 **Saving facts.** `TutorDeps.saveFact` calls `saveTutorFact` (memory.ts): ownership of the experience and message,
 exact then embedding dedupe (cosine ≥ 0.92), and the insert with its embedding. A duplicate returns the existing fact

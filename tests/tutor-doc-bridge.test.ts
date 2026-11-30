@@ -106,20 +106,22 @@ describe("prepareEdit", () => {
     expect(prepareEdit(resumeOf(), edit({ bullet_id: "b1", after: "   " }), "edit")).toEqual({ ok: false, error: "The edit is empty." });
   });
 
-  it("an example turns every number that is not a year or date into a labelled placeholder", () => {
+  it("an example turns every number into a labelled placeholder", () => {
     const r = prepareEdit(resumeOf(), edit({ entry_id: "e1", after: "Grew membership to 1,000+ members in 2019" }), "example");
-    expect(r).toMatchObject({ ok: true, edit: { text: "Grew membership to [# members — strong: 1,000+] in 2019" } });
+    expect(r).toMatchObject({ ok: true, edit: { text: "Grew membership to [# members — strong: 1,000+] in [# — strong: 2019]" } });
   });
 
-  it("an example leaves numbers already inside [brackets] alone", () => {
+  it("an example leaves numbers already inside [brackets] alone, and backs a number the target bullet states", () => {
+    // b3 says "Grew membership to 40 members": its 40 backs the 40% (the rule compares values, not units).
     const r = prepareEdit(resumeOf(), edit({ bullet_id: "b3", after: "Cut costs [team size] by 40%" }), "example");
-    expect(r).toMatchObject({ ok: true, edit: { text: "Cut costs [team size] by [# — strong: 40%]" } });
+    expect(r).toMatchObject({ ok: true, edit: { text: "Cut costs [team size] by 40%" } });
+    const s = prepareEdit(resumeOf(), edit({ bullet_id: "b3", after: "Cut costs [team size] by 50%" }), "example");
+    expect(s).toMatchObject({ ok: true, edit: { text: "Cut costs [team size] by [# — strong: 50%]" } });
   });
 
-  it("an example keeps date and duration tokens, but a plain count is a placeholder", () => {
+  it("an example placeholders durations and dates alike", () => {
     const r = prepareEdit(resumeOf(), edit({ entry_id: "e1", after: "Led 7 teams over 3 years, Summer 2026" }), "example");
-    // A duration is a claim, not a date: "3 years" is a placeholder. The date "Summer 2026" is kept.
-    expect(r).toMatchObject({ ok: true, edit: { text: "Led [# teams — strong: 7] over [# years — strong: 3], Summer 2026" } });
+    expect(r).toMatchObject({ ok: true, edit: { text: "Led [# teams — strong: 7] over [# years — strong: 3], Summer [# — strong: 2026]" } });
   });
 
   it("an edit keeps a number that a cited fact has; a number no source backs becomes a placeholder", () => {
@@ -152,14 +154,14 @@ describe("prepareEdit", () => {
     });
   });
 
-  it("years 1950 to 2100 are kept; other four-digit numbers are not", () => {
+  it("a year is a number like any other: unbacked years are placeholders", () => {
     const r = prepareEdit(resumeOf(), edit({ bullet_id: "b1", after: "Built it in 2024, not 1800 or 9999" }), "edit");
-    expect(r).toMatchObject({ ok: true, edit: { text: "Built it in 2024, not [# — strong: 1800] or [# — strong: 9999]" } });
+    expect(r).toMatchObject({ ok: true, edit: { text: "Built it in [# — strong: 2024], not [# — strong: 1800] or [# — strong: 9999]" } });
   });
 
-  it("digits inside a word are not numbers (Q3, 3rd, v2), and a placeholder is never guarded twice", () => {
+  it("no digit is special (Q3 and 3rd are numbers too), and a placeholder is never guarded twice", () => {
     const r = prepareEdit(resumeOf(), edit({ entry_id: "e1", after: "Shipped the Q3 release, the 3rd milestone [# — strong: 9]" }), "example");
-    expect(r).toMatchObject({ ok: true, edit: { text: "Shipped the Q3 release, the 3rd milestone [# — strong: 9]" } });
+    expect(r).toMatchObject({ ok: true, edit: { text: "Shipped the Q[# release — strong: 3], the [# — strong: 3]rd milestone [# — strong: 9]" } });
   });
 });
 
@@ -170,13 +172,15 @@ describe("guardNumbers", () => {
     expect(guardNumbers("Grew to 1,000+", new Set())).toBe("Grew to [# — strong: 1,000+]");
   });
 
-  it("date ranges and months are kept; a 5K run is not", () => {
-    expect(guardNumbers("Jan 2025 to May 5, 2025, 2024–2025, Summer 2026", new Set())).toBe("Jan 2025 to May 5, 2025, 2024–2025, Summer 2026");
-    expect(guardNumbers("Ran a 5K in 2019", new Set())).toBe("Ran a [# — strong: 5K] in 2019");
+  it("no number is special: years, dates and 5K are placeholdered when unbacked", () => {
+    expect(guardNumbers("Summer 2026", new Set())).toBe("Summer [# — strong: 2026]");
+    expect(guardNumbers("Ran a 5K in 2019", new Set())).toBe("Ran a [# — strong: 5]K in [# — strong: 2019]");
+    expect(guardNumbers("Ran a 5K in 2019", new Set(["5", "2019"]))).toBe("Ran a 5K in 2019");
   });
 
   it("is idempotent", () => {
     const once = guardNumbers("Saved 40% across 3 teams", new Set());
+    expect(once).toBe("Saved [# — strong: 40%] across [# teams — strong: 3]");
     expect(guardNumbers(once, new Set())).toBe(once);
   });
 });
