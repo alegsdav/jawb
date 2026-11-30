@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, type KeyboardEvent, type ReactNode } from "react";
-import type { ExperienceNode, FactNode, FolderNode, ListKey, TreeNode } from "@/lib/tutor/aboutMeTree";
+import type { ExperienceNode, FactNode, FolderNode, ListKey, ResumeLineNode, TreeNode } from "@/lib/tutor/aboutMeTree";
 import { hasNewFact } from "@/lib/tutor/aboutMeTree";
 import { PencilIcon, TrashIcon } from "@/components/icons";
 
@@ -28,6 +28,8 @@ export type TreeActions = {
   commit(): void;
   cancel(): void;
   openInTutor(experienceId: string): void;
+  /** "Edit in resume": shows a resume line in the document. */
+  showInResume(target: { bullet_id?: string; entry_id?: string }): void;
 };
 
 export type TreeCtx = {
@@ -89,6 +91,8 @@ function nodeItems(nodes: TreeNode[], ctx: TreeCtx): ReactNode[] {
         );
       case "fact":
         return <FactRow key={node.key} node={node} ctx={ctx} />;
+      case "resume-line":
+        return <ResumeLineRow key={node.key} node={node} ctx={ctx} />;
       case "bullet":
         return (
           <FileRow
@@ -238,6 +242,27 @@ function FactRow({ node, ctx }: { node: FactNode; ctx: TreeCtx }) {
       text={node.fact.text}
       pill={node.isNew ? <span className="shrink-0 rounded-full bg-accent-soft px-2 py-px text-[11px] font-medium text-accent">New</span> : null}
     />
+  );
+}
+
+/**
+ * A line of the resume: read-only here (it is edited in the document). "Edit in resume" shows it there. Tabs in the
+ * line show as a dot, so "Lumen Analytics<tab>Seattle" reads "Lumen Analytics · Seattle".
+ */
+function ResumeLineRow({ node, ctx }: { node: ResumeLineNode; ctx: TreeCtx }) {
+  return (
+    <li className="group flex min-h-[34px] items-center gap-1 px-1.5">
+      <FileGlyph />
+      <span className="min-w-0 flex-1 break-words py-1 text-[13px] leading-snug">{node.text.replace(/\t+/g, " · ")}</span>
+      <OnResumeBadge onResume />
+      <button
+        type="button"
+        onClick={() => ctx.actions.showInResume(node.target)}
+        className="shrink-0 rounded-md px-1.5 py-1 text-[12px] text-muted hover:bg-surface-2 hover:text-accent"
+      >
+        Edit in resume
+      </button>
+    </li>
   );
 }
 
