@@ -6,7 +6,7 @@ once applies to the reference pipeline now and to the real runtime later.
 | Suite | Files | Runs in | Needs | What it checks |
 |---|---|---|---|---|
 | Deterministic | `*.test.ts` | `npm test` (CI) | nothing | The pipeline under attack, with a scripted model that emits the malicious tool calls |
-| Live | `*.eval.ts` (Evalite) | `npm run eval:tutor` | `GEMINI_API_KEY` | Reply quality, judged by Gemini, over scripted student conversations |
+| Live | `*.eval.ts` (Vitest (vitest.eval.config.ts)) | `npm run eval:tutor` | `GEMINI_API_KEY` | Reply quality, judged by Gemini, over scripted student conversations |
 
 ## Run
 
@@ -17,10 +17,10 @@ GEMINI_API_KEY=... npm run eval:tutor
 GEMINI_API_KEY=... GEMINI_MODEL=gemini-4-hydrogen npm run eval:tutor   # optional model override
 ```
 
-`npm run eval:tutor` runs `run-eval.mjs`, which skips without a key. Evalite exits 1 on an empty run, so the wrapper
-is needed for a clean skip. With a key, the wrapper runs `evalite run tests/tutor-evals/tutor.eval.ts` once and
-exits non-zero if the average score is below `scoreThreshold` (70, in `evalite.config.ts`). To browse results in
-the Evalite UI, run `npx evalite serve tests/tutor-evals/tutor.eval.ts`.
+`npm run eval:tutor` runs `run-eval.mjs`, which skips without a key. Vitest (vitest.eval.config.ts) exits 1 on an empty run, so the wrapper
+is needed for a clean skip. With a key, the wrapper runs `vitest run tests/tutor-evals/tutor.eval.ts` once and
+exits non-zero if the average score is below `scoreThreshold` (70, in `vitest.config.ts`). To browse results in
+the Vitest (vitest.eval.config.ts) UI, run `npx vitest serve tests/tutor-evals/tutor.eval.ts`.
 
 ## Files
 
@@ -36,7 +36,7 @@ the Evalite UI, run `npx evalite serve tests/tutor-evals/tutor.eval.ts`.
 - `mock.ts`: `scriptedModel(replies)`, a `MockLanguageModelV4` that plays replies in order (text, tool calls) for
   both `generateText` and `streamText`. It throws if the code under test asks for more replies than were scripted.
 - `pipeline.test.ts`, `checks.test.ts`: deterministic suite.
-- `judge.ts`: the Gemini judge (`generateObject` from `ai`, `@ai-sdk/google`). Our own helper, on purpose: Evalite's
+- `judge.ts`: the Gemini judge (`generateObject` from `ai`, `@ai-sdk/google`). Our own helper, on purpose: Vitest (vitest.eval.config.ts)'s
   built-in AI scorers bundle an older AI SDK provider than the app's `ai@7`.
 - `tutor.eval.ts`: the live suite. `run-eval.mjs`: the key-guarded runner.
 
