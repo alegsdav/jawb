@@ -8,7 +8,7 @@ import { findProposeEdit, isNudgeParts, nextFewerNudges } from "@/lib/tutor/nudg
 import { loadNudgeLevel, saveNudgeLevel } from "@/lib/tutor/nudgeClient";
 import type { TutorUIMessage } from "@/lib/tutor/api-contract";
 import { countRevealWords, isRevealed, nextRevealCount, parseTutorText, type RichBlock, type RichSpan } from "@/lib/tutor/richText";
-import { hasLaterUserMessage, saveFactChipKind, type UndoEntry } from "@/lib/tutor/useTutor";
+import { hasLaterUserMessage, saveFactChipKind, structuralLine, type StructuralOutcome, type UndoEntry } from "@/lib/tutor/useTutor";
 import type { Target } from "@/lib/tutor/targets";
 import { LoadingState } from "@/components/ui/loading-state";
 import { ActionNote, FactChip } from "./FactChip";
@@ -18,6 +18,10 @@ import { QuestionCard } from "./QuestionCard";
 import type { DocBridge } from "./contracts";
 
 export type TutorThreadProps = {
+  /** The outcome of each structural edit applied live, by action id (see StructuralOutcome). */
+  structural?: Record<string, StructuralOutcome>;
+  /** Takes back a structural edit the chat row offers Undo for. */
+  onStructuralUndo?(actionId: string): void;
   messages: TutorUIMessage[];
   loaded: boolean;
   /** The first open is taking a while: the loading line reassures. */
@@ -254,6 +258,8 @@ export function TutorThread(props: TutorThreadProps) {
                     undo={undoEntries.find((e) => e.actionId === result.id)}
                     undone={!!undone[result.id]}
                     onUndo={onUndo}
+                    structural={props.structural?.[result.id]}
+                    onStructuralUndo={props.onStructuralUndo}
                     onAsk={onAsk}
                     busy={busy}
                     answered={answered}
@@ -308,6 +314,40 @@ function FewerNudges() {
   );
 }
 
+/**
+ * The compact note for a structural edit. Live rows (the page applied it on arrival) offer Undo until it is taken; history
+ * rows, which have no outcome, show the note alone.
+ */
+function StructuralRow({
+  result,
+  outcome,
+  onUndo,
+}: {
+  result: TutorActionResult;
+  outcome?: StructuralOutcome;
+  onUndo?(actionId: string): void;
+}) {
+  const canUndo = outcome?.ok === true && !outcome.undone && typeof outcome.undo === "function" && !!onUndo;
+  return (
+    <ActionNote>
+      <span>{structuralLine(result.applied, outcome)}</span>
+      {canUndo ? (
+        <>
+          {" "}
+          <button
+            type="button"
+            onClick={() => onUndo?.(result.id)}
+            className="min-h-9 rounded px-1 font-medium text-fg underline-offset-2 hover:underline"
+          >
+            Undo
+          </button>
+        </>
+      ) : null}
+      {outcome?.ok === true && outcome.undone ? <span> Undone.</span> : null}
+    </ActionNote>
+  );
+}
+
 function ActionView({
   result,
   bridge,
@@ -316,6 +356,8 @@ function ActionView({
   undo,
   undone,
   onUndo,
+  structural,
+  onStructuralUndo,
   onAsk,
   busy,
   answered,
@@ -328,6 +370,8 @@ function ActionView({
   undo: UndoEntry | undefined;
   undone: boolean;
   onUndo(entry: UndoEntry): void;
+  structural?: StructuralOutcome;
+  onStructuralUndo?(actionId: string): void;
   onAsk(text: string): void;
   busy: boolean;
   answered: boolean;
@@ -367,6 +411,15 @@ function ActionView({
       return action.goals.length > 0 ? <ActionNote>Goal saved: {action.goals.join("; ")}</ActionNote> : null;
     case "link_fact":
       return null;
+    case "add_entry":
+    case "replace_entry":
+    case "remove_entry":
+    case "move_entry":
+    case "add_bullet":
+    case "remove_bullet":
+    case "reorder_bullets":
+    case "edit_entry":
+      return <StructuralRow result={result} outcome={structural} onUndo={onStructuralUndo} />;
     case "propose_edit": {
       // The cited facts' text and date come with the action (applied.sources), so the card works after a reload too.
       const sourceFacts = new Map(facts);

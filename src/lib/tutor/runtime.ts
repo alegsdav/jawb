@@ -23,10 +23,28 @@ import { bulletTextMap, isEmptyResume, resumeDoc, resumeToPromptText } from "../
 import { outlineFromDoc } from "../doc/outline";
 import type { Fact, Resume } from "../types";
 import { formatFacts, masterReviewPrompt } from "../prompts";
-import { ACTION_TOOL_SCHEMAS, TutorActionSchema, uniqueSources, type ActionName, type CreateExperience, type TutorActionResult } from "./actions";
+import {
+  ACTION_TOOL_SCHEMAS,
+  STRUCTURAL_TYPES,
+  TutorActionSchema,
+  isStructuralAction,
+  uniqueSources,
+  type ActionName,
+  type CreateExperience,
+  type TutorActionResult,
+} from "./actions";
 import type { SaveTutorFactInput } from "./memory";
 import type { MessageRequest, TutorUIMessage } from "./api-contract";
-import { fullValidate, type GuardContext } from "./guard";
+import {
+  fullValidate,
+  structuralGate,
+  structuralNote,
+  structuralRemovals,
+  structuralTargets,
+  type GuardContext,
+  type NoteNames,
+} from "./guard";
+import { asksForEdit } from "./editIntent";
 import { embedText } from "./embed";
 import { bulletEntryMap, fillTargetFromFocus } from "./targets";
 import { stripTagTokens } from "./richText";
@@ -301,7 +319,44 @@ const ACTION_DESCRIPTIONS: Record<ActionName, string> = {
     "Show 2 to 4 example bullets to teach what strong looks like on a topic. Set for_bullet_id (the [b:ID]) to show a stronger version of that bullet, or for_entry_id (the [e:ID]) for a new bullet under that entry. They are examples, not the student's facts.",
   ask_question: "End your reply with one question, with up to 3 short chips the student can tap.",
   set_goal: "Store the student's target roles or industries. Send the FULL list each time.",
+  // Structural edits (v2.5 §1). Each applies at once in the student's document, but only when the student's own latest
+  // message asked for that edit; otherwise the call is refused and you propose or ask instead.
+  add_entry:
+    "Put one of the student's experiences on the resume as a new entry in a section. experience_id is from MEMORY (an experience marked 'on resume: no'). section_id is a [s:ID] from RESUME. after_entry_id is an [e:ID] to go after; leave it out to put the entry first.",
+  replace_entry:
+    "Swap a resume entry (entry_id, an [e:ID] from RESUME) for one of the student's experiences (experience_id from MEMORY, marked 'on resume: no'). The old entry goes to About Me, so it can come back.",
+  remove_entry:
+    "Take an entry (entry_id, an [e:ID] from RESUME) off the resume. It is kept in About Me, so nothing is lost.",
+  move_entry: "Move an entry (entry_id, an [e:ID] from RESUME) one place up or down within its section. direction is \"up\" or \"down\".",
+  add_bullet:
+    "Add a bullet to an entry (entry_id, an [e:ID]). With after_bullet_id (a [b:ID] of that entry) it goes after that bullet; otherwise at the end. For a rewrite of an existing bullet, use propose_edit instead.",
+  remove_bullet: "Remove a bullet (bullet_id, a [b:ID] from RESUME). It is kept in About Me as a saved bullet, so it can come back.",
+  reorder_bullets:
+    "Reorder an entry's bullets: bullet_ids lists every current [b:ID] of that entry, each once, in the new order.",
+  edit_entry:
+    "Change an entry's title, org, dates or location (entry_id, an [e:ID] from RESUME). Give only the fields that change.",
 };
+
+/** The student's experiences and the master's entries, sections and bullets by id, as the chat note names them. */
+function noteNamesFor(master: Resume, experiences: Experience[]): NoteNames {
+  const entries = new Map<string, string>();
+  const sections = new Map<string, string>();
+  const bulletEntry = new Map<string, string>();
+  for (const sec of outlineFromDoc(resumeDoc(master)).sections) {
+    sections.set(sec.id, sec.title);
+    for (const it of sec.items) {
+      entries.set(it.id, it.title);
+      for (const b of it.bullets) bulletEntry.set(b.id, it.title);
+    }
+  }
+  const exps = new Map(experiences.map((e) => [e.id, e.title]));
+  return {
+    entry: (id) => entries.get(id),
+    section: (id) => sections.get(id),
+    experience: (id) => exps.get(id),
+    bulletEntry: (id) => bulletEntry.get(id),
+  };
+}
 
 type Deferred<T> = { promise: Promise<T>; resolve: (v: T) => void; reject: (e: unknown) => void };
 function deferred<T>(): Deferred<T> {
@@ -662,6 +717,12 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
       };
       const accepted: TutorActionResult[] = [];
       const done = deferred<void>();
+      // v2.5 §1.5: structural edits apply only when the student's own latest message asks for one (or a chip does).
+      const editAsked = asksForEdit(input.text, input.chip);
+      /** Structural edits applied this turn (at most MAX_STRUCTURAL_PER_TURN). */
+      let structuralApplied = 0;
+      /** Entry and bullet ids this turn has removed from the resume: a later action in the turn may not name them. */
+      const turnRemoved = new Set<string>();
 
       const stream = createUIMessageStream<TutorUIMessage>({
         onError: () => STREAM_ERROR_MESSAGE,
@@ -670,15 +731,27 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
             const run = async (name: ActionName, input: unknown, callId: string): Promise<{ ok: boolean; reason?: string }> => {
               // An example or edit that names no bullet or entry is about what the student has selected (B3).
               const raw = fillTargetFromFocus(name, input, focus, entryOfBullet);
+              const refuse = (reason: string, toolReason: string) => {
+                console.warn(`tutor: dropped ${name} action: ${reason}`);
+                opts.onRejected?.({ raw: { type: name, input: raw }, reason });
+                return { ok: false, reason: toolReason };
+              };
+              // v2.5 §1.5: a structural edit needs the student's own request, and at most MAX_STRUCTURAL_PER_TURN a turn.
+              if (STRUCTURAL_TYPES.has(name)) {
+                const gate = structuralGate({ editAsked, appliedSoFar: structuralApplied });
+                if (!gate.ok) return refuse(gate.reason, `not applied: ${gate.reason}`);
+              }
               const v = fullValidate({ toolName: name, input: raw }, guard);
               if (!v.ok) {
-                console.warn(`tutor: dropped ${name} action: ${v.reason}`);
-                opts.onRejected?.({ raw: { type: name, input: raw }, reason: v.reason });
                 // The model reads this result, so it can retry the call with a valid id within the step cap.
                 const verb = isDisplayOnly(name) ? "not shown" : "not applied";
-                return { ok: false, reason: `${verb}: ${v.reason}. ${RETRY_HINT}` };
+                return refuse(v.reason, `${verb}: ${v.reason}. ${RETRY_HINT}`);
               }
               const action = v.action;
+              if (isStructuralAction(action)) {
+                const gone = structuralTargets(action).find((id) => turnRemoved.has(id));
+                if (gone) return refuse(`${gone} was removed earlier in this turn`, `not applied: ${gone} was removed earlier in this message. ${RETRY_HINT}`);
+              }
               let applied: TutorActionResult["applied"];
               // An auto-link question that follows this action's card (written after it, so the card comes first).
               let followUp: TutorActionResult | undefined;
@@ -733,12 +806,23 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
                   if (sources.length) applied = { sources };
                 } else if (action.type === "set_goal") {
                   await deps.setGoals(action.goals);
+                } else if (isStructuralAction(action)) {
+                  // Applied on arrival by the client (v2.5 §1.1). Nothing is written here: the note is what the chat shows.
+                  applied = { auto: true, note: structuralNote(action, noteNamesFor(loaded.master, knownExperiences)) };
                 }
               } catch (e) {
                 console.error(`tutor: ${action.type} failed:`, e);
                 return { ok: false, reason: "could not save" };
               }
               const result: TutorActionResult = { id: `${turnId}:${callId}`, action, applied };
+              if (isStructuralAction(action)) {
+                structuralApplied++;
+                // What is removed from the resume is gone for the rest of this turn, bullets of a removed entry included.
+                for (const id of structuralRemovals(action)) {
+                  turnRemoved.add(id);
+                  for (const b of guard.masterBulletsByEntry.get(id) ?? []) turnRemoved.add(b);
+                }
+              }
               writer.write({ type: "data-action", id: result.id, data: result });
               accepted.push(result);
               if (followUp) {
@@ -765,6 +849,14 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
               show_examples: actionTool("show_examples", ACTION_TOOL_SCHEMAS.show_examples),
               ask_question: actionTool("ask_question", ACTION_TOOL_SCHEMAS.ask_question),
               set_goal: actionTool("set_goal", ACTION_TOOL_SCHEMAS.set_goal),
+              add_entry: actionTool("add_entry", ACTION_TOOL_SCHEMAS.add_entry),
+              replace_entry: actionTool("replace_entry", ACTION_TOOL_SCHEMAS.replace_entry),
+              remove_entry: actionTool("remove_entry", ACTION_TOOL_SCHEMAS.remove_entry),
+              move_entry: actionTool("move_entry", ACTION_TOOL_SCHEMAS.move_entry),
+              add_bullet: actionTool("add_bullet", ACTION_TOOL_SCHEMAS.add_bullet),
+              remove_bullet: actionTool("remove_bullet", ACTION_TOOL_SCHEMAS.remove_bullet),
+              reorder_bullets: actionTool("reorder_bullets", ACTION_TOOL_SCHEMAS.reorder_bullets),
+              edit_entry: actionTool("edit_entry", ACTION_TOOL_SCHEMAS.edit_entry),
             };
 
             const result = streamText({

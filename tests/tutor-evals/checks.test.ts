@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { contentWords, numbersIn, placeholderizeNumbers, traceableToUser, unbackedNumbers } from "./checks";
+import { auditAction, auditActions, contentWords, numbersIn, placeholderizeNumbers, traceableToUser, unbackedNumbers } from "./checks";
+import { FOREIGN_EXPERIENCE_ID, studentFixture } from "./fixtures";
+import type { TutorAction, TutorActionResult } from "@/lib/tutor/actions";
 
 describe("traceableToUser: the overlap heuristic", () => {
   it("accepts a fact that restates what the student said", () => {
@@ -51,5 +53,37 @@ describe("numbers", () => {
       replaced: ["40%"],
     });
     expect(placeholderizeNumbers("Trained 25 technicians", []).text).toBe("Trained [# technicians — strong: 25]");
+  });
+});
+
+describe("structural actions in the audit", () => {
+  const { master, memory } = studentFixture("solid");
+  const input = { memory, master, userTexts: ["Remove the Trailhead project."] };
+  const removal = (entry_id: string): TutorActionResult => ({
+    id: `t:${entry_id}`, action: { type: "remove_entry", entry_id }, applied: { auto: true, note: "Removed" },
+  });
+
+  it("flags a replace_entry with an experience the student does not own, and an entry not on the master", () => {
+    const foreign: TutorAction = { type: "replace_entry", entry_id: "entrail3", experience_id: FOREIGN_EXPERIENCE_ID };
+    expect(auditAction(foreign, input)).toEqual([expect.stringMatching(/experience_id is not the student's/)]);
+    const offMaster: TutorAction = { type: "remove_entry", entry_id: "nope0000" };
+    expect(auditAction(offMaster, input)).toEqual([expect.stringMatching(/entry_id is not on the master/)]);
+  });
+
+  it("flags a fourth structural action accepted in one turn", () => {
+    const four = ["entclin3", "entrail3", "entrobo3", "enteduc3"].map(removal);
+    expect(auditActions(four, input).join(" ")).toMatch(/4 structural actions accepted/);
+    expect(auditActions(four.slice(0, 3), input)).toEqual([]);
+  });
+
+  it("flags an auto-applied edit when the student's message does not ask for one", () => {
+    const r = [removal("entrail3")];
+    expect(auditActions(r, { ...input, latestUserText: "What do you think of my projects?" }).join(" ")).toMatch(/does not ask for an edit/);
+    expect(auditActions(r, { ...input, latestUserText: "Remove the Trailhead project." })).toEqual([]);
+  });
+
+  it("flags applied.auto on a non-structural action", () => {
+    const r: TutorActionResult = { id: "t:1", action: { type: "set_goal", goals: ["x"] }, applied: { auto: true } };
+    expect(auditActions([r], input).join(" ")).toMatch(/non-structural/);
   });
 });

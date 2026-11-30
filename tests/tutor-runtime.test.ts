@@ -1074,3 +1074,163 @@ describe("thinking budget for chat turns (B-latency)", () => {
     expect(model.doStreamCalls).toHaveLength(1);
   });
 });
+
+// ---------------------------------------------------------------------------------------------------------------
+// Structural edits (v2.5 §1): the gate, the limit, the ids, the chat notes.
+
+const EXP_PARK = uid(0x906);
+const PARKING: Experience = {
+  id: EXP_PARK, kind: "project", title: "Parking App", org: "Personal", dates: "2026", location: null,
+  entry_id: null, created_at: "2026-01-02T00:00:00.000Z", updated_at: "2026-01-02T00:00:00.000Z",
+};
+
+/** One step that makes several tool calls at once (the model may). Each call gets its own id. */
+const callsStream = (calls: Array<[string, unknown]>) => ({
+  stream: simulateReadableStream({
+    chunks: [
+      ...calls.map(([toolName, input], i) => ({ type: "tool-call", toolCallId: `call-${i + 1}`, toolName, input: JSON.stringify(input) })),
+      { type: "finish", finishReason: { unified: "tool-calls", raw: undefined }, logprobs: undefined, usage },
+    ] as never[],
+  }),
+});
+
+/** A turn with the rejections collected: the model's calls, the actions the client gets, and what was refused. */
+async function turnWith(store: Store, text: string, model: MockLanguageModelV4) {
+  const rejected: Array<{ raw: unknown; reason: string }> = [];
+  const res = await runTutorTurn(store.deps, { text }, model as never, {
+    schedule: () => {},
+    onRejected: (r) => rejected.push(r),
+  });
+  return { actions: await readActions(res), rejected };
+}
+
+describe("structural edits: the gate (v2.5 §1.5)", () => {
+  it("an add the student asked for is applied: the action carries applied.auto and a note", async () => {
+    const store = fakeStore({ experiences: [EXPERIENCE, PARKING] });
+    const model = modelFor(
+      callsStream([["add_entry", { section_id: "secprojs", experience_id: EXP_PARK }]]),
+      textStream("I've added it to your projects."),
+    );
+    const { actions, rejected } = await turnWith(store, "add my parking app to projects", model);
+    expect(rejected).toEqual([]);
+    expect(actions).toHaveLength(1);
+    expect(actions[0].action).toMatchObject({ type: "add_entry", section_id: "secprojs", experience_id: EXP_PARK });
+    expect(actions[0].applied?.auto).toBe(true);
+    expect(actions[0].applied?.note).toMatch(/^added Parking App to /);
+  });
+
+  it("a swap the student asked for names both entries in its note", async () => {
+    const store = fakeStore({ experiences: [EXPERIENCE, PARKING] });
+    const model = modelFor(
+      callsStream([["replace_entry", { entry_id: "enttrail", experience_id: EXP_PARK }]]),
+      textStream("Swapped."),
+    );
+    const { actions } = await turnWith(store, "replace Trailhead with my parking app", model);
+    expect(actions[0].applied).toMatchObject({ auto: true, note: "swapped Trailhead → Parking App" });
+  });
+
+  it("a structural edit the student did not ask for is not applied, and the model is told to propose instead", async () => {
+    const store = fakeStore();
+    const model = modelFor(callsStream([["move_entry", { entry_id: "enttrail", direction: "up" }]]), textStream("Want me to move it?"));
+    const { actions, rejected } = await turnWith(store, "should I move Trailhead up?", model);
+    expect(actions).toEqual([]);
+    expect(rejected).toHaveLength(1);
+    expect(rejected[0].reason).toMatch(/didn't ask for an edit — propose it instead \(propose_edit\) or ask first/);
+    // The second step's prompt carries the tool result the model reads.
+    expect(JSON.stringify((model.doStreamCalls[1] as unknown as { prompt: unknown }).prompt)).toContain("not applied: the student didn't ask");
+  });
+
+  it("the model is offered all eight structural tools", async () => {
+    const store = fakeStore();
+    const model = modelFor(textStream("Hello."));
+    await turnWith(store, "hello", model);
+    const offered = ((model.doStreamCalls[0] as unknown as { tools?: Array<{ name: string }> }).tools ?? []).map((t) => t.name);
+    for (const name of ["add_entry", "replace_entry", "remove_entry", "move_entry", "add_bullet", "remove_bullet", "reorder_bullets", "edit_entry"]) {
+      expect(offered, name).toContain(name);
+    }
+  });
+
+  it("at most 3 structural edits are applied in one message; the fourth is refused with the reason", async () => {
+    const store = fakeStore();
+    const model = modelFor(
+      callsStream([
+        ["move_entry", { entry_id: "entrobo1", direction: "up" }],
+        ["move_entry", { entry_id: "enttrail", direction: "up" }],
+        ["move_entry", { entry_id: "entcampu", direction: "up" }],
+        ["move_entry", { entry_id: "entlumen", direction: "down" }],
+      ]),
+      textStream("Done what I could."),
+    );
+    const { actions, rejected } = await turnWith(store, "move the robotics entry up, move trailhead up, move campus up, and move lumen down", model);
+    expect(actions.map((a) => a.action.type)).toEqual(["move_entry", "move_entry", "move_entry"]);
+    expect(rejected).toHaveLength(1);
+    expect(rejected[0].reason).toMatch(/at most 3 structural edits per message/);
+  });
+
+  it("a removal the student asked for goes through with its note, and says the entry stays in About Me", async () => {
+    const store = fakeStore();
+    const model = modelFor(callsStream([["remove_entry", { entry_id: "entlumen" }]]), textStream("Removed."));
+    const { actions } = await turnWith(store, "remove the Lumen entry", model);
+    expect(actions[0].applied).toMatchObject({ auto: true, note: "removed Lumen Analytics (it stays in About Me)" });
+  });
+});
+
+describe("structural edits: ids (v2.5 §1.3)", () => {
+  it("an id that is not on the master is refused with the reason", async () => {
+    const store = fakeStore();
+    const model = modelFor(callsStream([["remove_entry", { entry_id: "entnope" }]]), textStream("I couldn't find that one."));
+    const { actions, rejected } = await turnWith(store, "remove the old job", model);
+    expect(actions).toEqual([]);
+    expect(rejected[0].reason).toBe("entry_id is not on the master");
+  });
+
+  it("an entry removed earlier in the same message cannot be moved or given a bullet", async () => {
+    const store = fakeStore();
+    const model = modelFor(
+      callsStream([
+        ["remove_entry", { entry_id: "entlumen" }],
+        ["add_bullet", { entry_id: "entlumen", text: "Shipped a second tool" }],
+        ["move_entry", { entry_id: "entlumen", direction: "up" }],
+      ]),
+      textStream("Removed it."),
+    );
+    const { actions, rejected } = await turnWith(store, "remove the Lumen entry and add a bullet to it", model);
+    expect(actions.map((a) => a.action.type)).toEqual(["remove_entry"]);
+    expect(rejected.map((r) => r.reason)).toEqual(["entlumen was removed earlier in this turn", "entlumen was removed earlier in this turn"]);
+  });
+
+  it("the bullets of a removed entry are gone for the rest of the message too", async () => {
+    const store = fakeStore();
+    const model = modelFor(
+      callsStream([
+        ["remove_entry", { entry_id: "entlumen" }],
+        ["remove_bullet", { bullet_id: "bulletl2" }],
+      ]),
+      textStream("Removed."),
+    );
+    const { actions, rejected } = await turnWith(store, "remove the Lumen entry and its second bullet", model);
+    expect(actions.map((a) => a.action.type)).toEqual(["remove_entry"]);
+    expect(rejected[0].reason).toBe("bulletl2 was removed earlier in this turn");
+  });
+
+  it("an edit_entry that changes no field is refused", async () => {
+    const store = fakeStore();
+    const model = modelFor(callsStream([["edit_entry", { entry_id: "entlumen" }]]), textStream("Nothing to change."));
+    const { actions, rejected } = await turnWith(store, "update the Lumen entry", model);
+    expect(actions).toEqual([]);
+    expect(rejected[0].reason).toBe("edit_entry changes no field");
+  });
+});
+
+describe("structural edits: the other actions are unchanged", () => {
+  it("a propose_edit still carries no auto flag or note", async () => {
+    const store = fakeStore();
+    const model = modelFor(
+      callsStream([["propose_edit", { bullet_id: "bulletl2", after: "Cut ETL run time by rewriting a pandas join", why: "Leads with the result.", sources: [] }]]),
+    );
+    const { actions } = await turnWith(store, "rewrite bullet two so it leads with the result", model);
+    expect(actions[0].action.type).toBe("propose_edit");
+    expect(actions[0].applied?.auto).toBeUndefined();
+    expect(actions[0].applied?.note).toBeUndefined();
+  });
+});
