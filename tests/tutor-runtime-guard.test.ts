@@ -47,7 +47,7 @@ describe("guardEditNumbers", () => {
   it("with no sources, every number is a placeholder", () => {
     const g = guardEditNumbers("Grew sign-ups 3x across 5 campuses", []);
     expect(g.placeholders).toHaveLength(2);
-    expect(g.text).toBe("Grew sign-ups [# — strong: 3]x across [# campuses — strong: 5]");
+    expect(g.text).toBe("Grew sign-ups [# — strong: 3x] across [# campuses — strong: 5]");
   });
 
   it("a year is a number like any other, and a bracketed slot is left alone", () => {

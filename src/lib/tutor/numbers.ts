@@ -17,8 +17,28 @@
 /** Minimum share of a fact's content words that must come from the student's text (or the fact's previous text). */
 export const OVERLAP_THRESHOLD = 0.6;
 
-/** A run of digits with optional thousands commas or a decimal, an optional leading $ and trailing % or +. */
-const NUMBER_RE = /\$?\d{1,3}(?:,\d{3})+(?:\.\d+)?%?\+?|\$?\d+(?:\.\d+)?%?\+?/g;
+/**
+ * A number as a token: digits with optional thousands commas or a decimal, an optional leading $, and an optional
+ * trailing magnitude or multiplier (k, K, M, B, x) or % or +. The token must not be part of a word: a letter, digit or
+ * dot right before it, or any other letter right after it, means it is not a number ("EC2", "S3", "Python3", "H100",
+ * "3rd", "3D", "5G", "ES6" are not numbers). "200k", "$1.2M", "10x", "40%" and "1,000+" are.
+ */
+const NUMBER_RE = /(?<![A-Za-z0-9.])\$?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:%|\+|[kKMBx])?(?![A-Za-z0-9])/g;
+const MAGNITUDE: Record<string, number> = { k: 1e3, K: 1e3, M: 1e6, B: 1e9 };
+
+/** The value of a number token: "2,000" is 2000, "200k" is 200000, "$1.2M" is 1200000, "40%" is 40, "10x" is 10. */
+function valueOf(raw: string): number {
+  let digits = raw.replace(/^\$/, "");
+  let scale = 1;
+  const last = digits.slice(-1);
+  if (last in MAGNITUDE) {
+    scale = MAGNITUDE[last];
+    digits = digits.slice(0, -1);
+  } else if (last === "%" || last === "+" || last === "x") {
+    digits = digits.slice(0, -1);
+  }
+  return Math.round(Number(digits.replace(/,/g, "")) * scale * 1e6) / 1e6;
+}
 /** A bracketed placeholder or template slot, which is never a claim. */
 const BRACKET_RE = /\[[^\]\n]*\]/g;
 /** Words that do not name what is counted ("40% of users", "3x faster"): no noun is taken from them. */
@@ -38,7 +58,7 @@ function scan(text: string): Token[] {
     const start = m.index!;
     const end = start + m[0].length;
     if (skip.some(([a, b]) => start < b && a < end)) continue;
-    out.push({ start, end, raw: m[0], value: Number(m[0].replace(/[$,%+]/g, "")) });
+    out.push({ start, end, raw: m[0], value: valueOf(m[0]) });
   }
   return out;
 }
@@ -81,7 +101,8 @@ export function applyNumberGuard(text: string, backed: ReadonlySet<string>): Num
     if (backed.has(String(t.value))) continue;
     let end = t.end;
     let label = "";
-    const next = t.raw.endsWith("%") ? null : LABEL_RE.exec(text.slice(t.end));
+    // A percent or multiplier takes no noun: "3x across" is not "3x across-things".
+    const next = /[%x]$/.test(t.raw) ? null : LABEL_RE.exec(text.slice(t.end));
     if (next && !NOT_LABEL.has(next[1].toLowerCase())) {
       label = `${next[1]} `;
       end = t.end + next[0].length;
@@ -136,7 +157,7 @@ export function contentWords(text: string): string[] {
 
 /** The numbers in a text as plain values ("40%" gives "40", "$2,000" gives "2000", "2.5" gives "2.5"). */
 export function numbersIn(text: string): string[] {
-  return [...text.matchAll(NUMBER_RE)].map((m) => String(Number(m[0].replace(/[$,%+]/g, ""))));
+  return [...text.matchAll(NUMBER_RE)].map((m) => String(valueOf(m[0])));
 }
 
 export type Traceability = { ok: true } | { ok: false; reason: string };

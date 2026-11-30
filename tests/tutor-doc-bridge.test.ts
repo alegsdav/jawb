@@ -159,9 +159,9 @@ describe("prepareEdit", () => {
     expect(r).toMatchObject({ ok: true, edit: { text: "Built it in [# — strong: 2024], not [# — strong: 1800] or [# — strong: 9999]" } });
   });
 
-  it("no digit is special (Q3 and 3rd are numbers too), and a placeholder is never guarded twice", () => {
+  it("digits inside a word are not numbers (Q3, 3rd), and a placeholder is never guarded twice", () => {
     const r = prepareEdit(resumeOf(), edit({ entry_id: "e1", after: "Shipped the Q3 release, the 3rd milestone [# — strong: 9]" }), "example");
-    expect(r).toMatchObject({ ok: true, edit: { text: "Shipped the Q[# release — strong: 3], the [# — strong: 3]rd milestone [# — strong: 9]" } });
+    expect(r).toMatchObject({ ok: true, edit: { text: "Shipped the Q3 release, the 3rd milestone [# — strong: 9]" } });
   });
 });
 
@@ -174,8 +174,8 @@ describe("guardNumbers", () => {
 
   it("no number is special: years, dates and 5K are placeholdered when unbacked", () => {
     expect(guardNumbers("Summer 2026", new Set())).toBe("Summer [# — strong: 2026]");
-    expect(guardNumbers("Ran a 5K in 2019", new Set())).toBe("Ran a [# — strong: 5]K in [# — strong: 2019]");
-    expect(guardNumbers("Ran a 5K in 2019", new Set(["5", "2019"]))).toBe("Ran a 5K in 2019");
+    expect(guardNumbers("Ran a 5K in 2019", new Set())).toBe("Ran a [# — strong: 5K] in [# — strong: 2019]");
+    expect(guardNumbers("Ran a 5K in 2019", new Set(["5000", "2019"]))).toBe("Ran a 5K in 2019");
   });
 
   it("is idempotent", () => {

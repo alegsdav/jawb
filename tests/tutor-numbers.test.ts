@@ -36,7 +36,17 @@ const ROWS: Row[] = [
   { after: "Grew to 2,000 users", cited: ["2000 users"], expected: "Grew to 2,000 users" },
   { after: "Cut build time by 40%", cited: ["Cut build time by 40%"], expected: "Cut build time by 40%" },
   { after: "Cut build time by 40%", cited: ["Cut build time by 30%"], expected: "Cut build time by [# — strong: 40%]" },
-  { after: "Grew sign-ups 3x across 5 campuses", expected: "Grew sign-ups [# — strong: 3]x across [# campuses — strong: 5]" },
+  { after: "Grew sign-ups 3x across 5 campuses", expected: "Grew sign-ups [# — strong: 3x] across [# campuses — strong: 5]" },
+  // Digits inside a word or a tech name are not numbers: they stay as written.
+  { after: "Deployed on AWS EC2 and S3", expected: "Deployed on AWS EC2 and S3" },
+  { after: "Built on Python3 with ES6 and OAuth2", expected: "Built on Python3 with ES6 and OAuth2" },
+  { after: "Ran H100 GPUs for 3D renders and 5G tests", expected: "Ran H100 GPUs for 3D renders and 5G tests" },
+  { after: "Won 3rd place", expected: "Won 3rd place" },
+  // Magnitude and multiplier suffixes are part of the number.
+  { after: "Served 200k users", expected: "Served [# users — strong: 200k]" },
+  { after: "Served 200k users", cited: ["200k users"], expected: "Served 200k users" },
+  { after: "Made it 10x faster", expected: "Made it [# — strong: 10x] faster" },
+  { after: "Raised $1.2M", expected: "Raised [# — strong: $1.2M]" },
   { after: "Built tooling in 2025 for [N users]", expected: "Built tooling in [# — strong: 2025] for [N users]" },
   { after: "Doubled sign-ups", expected: "Doubled sign-ups" },
   { after: "Led five teams", cited: ["Led five teams"], expected: "Led five teams" },
@@ -83,6 +93,8 @@ describe("one number rule: guard.ts, docBridge.ts and the eval checks agree", ()
 describe("the shared rule's keys", () => {
   it("a number has one key: commas and the sign do not change its value", () => {
     expect(numberKey("1,000+")).toBe(numberKey("1000"));
+    expect(numberKey("200k")).toBe(numberKey("200,000"));
+    expect(numberKey("200k")).not.toBe(numberKey("200"));
     expect(numberKey("2,000")).toBe(numberKey("2000"));
     expect(numberKey("$10")).toBe(numberKey("10"));
   });
