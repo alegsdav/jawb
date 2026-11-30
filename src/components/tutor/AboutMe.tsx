@@ -14,6 +14,7 @@ import {
   type TreeNode,
 } from "@/lib/tutor/aboutMeTree";
 import type { NudgeLevel } from "@/lib/tutor/config";
+import { NUDGE_LEVELS, NUDGES_CHANGED_EVENT, nudgeLevelOf, withNudgeLevel } from "@/lib/tutor/nudges";
 import type { Experience, ExperienceKind, Memory, SavedBullet, TutorProfile } from "@/lib/tutor/types";
 
 const NUDGE_OPTIONS: readonly (readonly [NudgeLevel, string])[] = [
@@ -422,6 +423,17 @@ export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: bool
     void commit(profileChange({ settings: { ...settings, nudges: level } }));
   };
 
+  // "Fewer nudges" in the thread changes the level while this tab may be open: follow it.
+  useEffect(() => {
+    const onChanged = (e: Event) => {
+      const level = (e as CustomEvent<NudgeLevel>).detail;
+      if (!NUDGE_LEVELS.includes(level) || !memoryRef.current) return;
+      setAll(withNudgeLevel(memoryRef.current, level));
+    };
+    window.addEventListener(NUDGES_CHANGED_EVENT, onChanged);
+    return () => window.removeEventListener(NUDGES_CHANGED_EVENT, onChanged);
+  }, [setAll]);
+
   const deleteAll = async () => {
     setBusy(true);
     setActionError(undefined);
@@ -566,7 +578,8 @@ export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: bool
   const tree = memory ? buildTree(memory, new Date(), master) : null;
   const ctx: TreeCtx = { overrides, draft, actions };
   const profile = memory?.profile;
-  const nudgeLevel: NudgeLevel = profile?.settings.nudges ?? "on";
+  // The stored level of the loaded memory; null until it loads, so no level is shown as if it were the stored one.
+  const nudgeLevel = nudgeLevelOf(memory);
 
   return (
     <section aria-label="About me" className="space-y-4 text-[14px]">
@@ -667,6 +680,7 @@ export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: bool
                     key={level}
                     type="button"
                     aria-pressed={nudgeLevel === level}
+                    disabled={!memory}
                     onClick={() => setNudgeLevel(level)}
                     className={`min-h-9 rounded-md border px-3 text-[13px] ${
                       nudgeLevel === level ? "border-accent bg-accent-soft text-fg" : "border-border text-muted hover:text-fg"

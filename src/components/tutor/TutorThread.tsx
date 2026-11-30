@@ -2,9 +2,9 @@
 
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { WORD_MS } from "@/components/FlowText";
-import type { TutorActionResult } from "@/lib/tutor/actions";
+import type { ProposeEdit, TutorActionResult } from "@/lib/tutor/actions";
 import type { NudgeLevel } from "@/lib/tutor/config";
-import { isNudgeParts, nextFewerNudges } from "@/lib/tutor/nudges";
+import { findProposeEdit, isNudgeParts, nextFewerNudges } from "@/lib/tutor/nudges";
 import { loadNudgeLevel, saveNudgeLevel } from "@/lib/tutor/nudgeClient";
 import type { TutorUIMessage } from "@/lib/tutor/api-contract";
 import { countRevealWords, isRevealed, nextRevealCount, parseTutorText, type RichBlock, type RichSpan } from "@/lib/tutor/richText";
@@ -133,10 +133,22 @@ function ReplyText({ text, live }: { text: string; live: boolean }) {
   );
 }
 
+/** What a nudge message's cards need: its own edit, whether it was already used, and how to apply the edit. */
+type NudgeView = {
+  edit: ProposeEdit | null;
+  /** A chip was used (or the edit applied): the question stops offering its chips. */
+  picked: boolean;
+  onPicked(): void;
+  apply(edit: ProposeEdit): { ok: true } | { ok: false; error: string };
+};
+
 /** The conversation: AI replies as plain text, student messages as soft-accent bubbles, cards where actions land. */
 export function TutorThread(props: TutorThreadProps) {
   const { messages, loaded, busy, status, bridge, facts, undoEntries, undone, onUndo, onAsk } = props;
   const scrollRef = useRef<HTMLDivElement>(null);
+  /** Nudge messages whose question was used (by "Apply it" or another chip), by message id. */
+  const [pickedNudges, setPickedNudges] = useState<ReadonlySet<string>>(() => new Set());
+  const markPicked = (id: string) => setPickedNudges((prev) => (prev.has(id) ? prev : new Set(prev).add(id)));
   /** Still at the bottom (within a line or two): new content and a growing footer keep the newest text in view. */
   const nearBottom = useRef(true);
   const last = messages[messages.length - 1];
@@ -212,6 +224,14 @@ export function TutorThread(props: TutorThreadProps) {
           const live = streaming || liveIds.has(message.id);
           // A question's quick replies stop working once the student has written anything after it (B9).
           const answered = hasLaterUserMessage(messages, index);
+          const nudge: NudgeView | null = isNudgeParts(message.parts)
+            ? {
+                edit: findProposeEdit(message.parts),
+                picked: pickedNudges.has(message.id),
+                onPicked: () => markPicked(message.id),
+                apply: (edit) => bridge.applyEdit(edit, { source: "edit" }),
+              }
+            : null;
           return (
             <li key={message.id} aria-live={live ? "polite" : undefined} aria-busy={streaming || undefined} className="space-y-3 text-sm leading-relaxed text-fg">
               {message.parts.map((part, i) => {
@@ -237,10 +257,11 @@ export function TutorThread(props: TutorThreadProps) {
                     onAsk={onAsk}
                     busy={busy}
                     answered={answered}
+                    nudge={nudge}
                   />
                 );
               })}
-              {isNudgeParts(message.parts) ? <FewerNudges /> : null}
+              {nudge ? <FewerNudges /> : null}
             </li>
           );
         })}
@@ -298,6 +319,7 @@ function ActionView({
   onAsk,
   busy,
   answered,
+  nudge,
 }: {
   result: TutorActionResult;
   bridge: DocBridge;
@@ -309,6 +331,8 @@ function ActionView({
   onAsk(text: string): void;
   busy: boolean;
   answered: boolean;
+  /** Set when the message is a nudge: its edit card and question then share the nudge's state. */
+  nudge: NudgeView | null;
 }) {
   const { action, applied } = result;
   switch (action.type) {
@@ -347,11 +371,19 @@ function ActionView({
       // The cited facts' text and date come with the action (applied.sources), so the card works after a reload too.
       const sourceFacts = new Map(facts);
       for (const s of applied?.sources ?? []) sourceFacts.set(s.fact_id, { text: s.text, created_at: s.created_at });
-      return <EditCard edit={action} bridge={bridge} facts={sourceFacts} />;
+      return <EditCard edit={action} bridge={bridge} facts={sourceFacts} applied={nudge?.picked} onApplied={nudge?.onPicked} />;
     }
     case "show_examples":
       return <ExamplesCard action={action} bridge={bridge} selection={selection} />;
     case "ask_question":
-      return <QuestionCard action={action} onReply={onAsk} disabled={busy} answered={answered} />;
+      return (
+        <QuestionCard
+          action={action}
+          onReply={onAsk}
+          disabled={busy}
+          answered={answered || nudge?.picked === true}
+          nudge={nudge ? { edit: nudge.edit, apply: nudge.apply, onPicked: nudge.onPicked } : undefined}
+        />
+      );
   }
 }

@@ -3,26 +3,25 @@
 import { useState } from "react";
 import type { MemoryPatch } from "@/lib/tutor/api-contract";
 import type { TutorSettings } from "@/lib/tutor/types";
+import { parseConsentState, type ConsentState } from "@/lib/tutor/consent";
+
+export { consentToAsk, parseConsentState, type ConsentState } from "@/lib/tutor/consent";
 
 /** The one-time question (spec v2 §1.7). Shown after the first pick, only if the student was never asked. */
 export const CONSENT_QUESTION =
   "Help improve Jawb by sharing which suggestions you pick? Anonymized. Your facts and resume are never shared.";
 
-export type ConsentState = { asked: boolean; granted: boolean; settings: TutorSettings };
-
 /** Reads the consent flags from the student's memory. Null when it can't be read; the card then stays hidden. */
 export async function readConsentState(): Promise<ConsentState | null> {
   try {
     const res = await fetch("/api/tutor/memory", { cache: "no-store" });
-    if (!res.ok) return null;
-    const memory = (await res.json()) as { profile?: { data_consent?: boolean; settings?: TutorSettings } };
-    const settings = memory.profile?.settings ?? {};
-    return {
-      asked: settings.consent_asked === true,
-      granted: memory.profile?.data_consent === true,
-      settings,
-    };
-  } catch {
+    if (!res.ok) {
+      console.warn("tutor consent check failed:", res.status);
+      return null;
+    }
+    return parseConsentState(await res.json());
+  } catch (e) {
+    console.warn("tutor consent check failed:", e);
     return null;
   }
 }

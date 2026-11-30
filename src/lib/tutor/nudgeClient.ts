@@ -8,6 +8,7 @@ import { getApi, patchApi, postApi } from "@/lib/api";
 import type { NudgeLevel } from "./config";
 import type { ReactRequest, ReactResponse, MemoryResponse } from "./api-contract";
 import type { TutorSettings } from "./types";
+import { NUDGES_CHANGED_EVENT } from "./nudges";
 
 export const REACT_API = "/api/tutor/react";
 export const MEMORY_API = "/api/tutor/memory";
@@ -33,10 +34,19 @@ export async function loadNudgeLevel(): Promise<NudgeLevel> {
   return (await loadTutorSettings())?.nudges ?? "on";
 }
 
-/** Saves the nudge level, keeping the other settings. Returns false when the save failed. */
+/**
+ * Saves the nudge level, keeping the other settings. Returns false when the save failed. On success it tells the page
+ * (NUDGES_CHANGED_EVENT), so an About Me that is already open shows the new level.
+ */
 export async function saveNudgeLevel(level: NudgeLevel): Promise<boolean> {
   const settings = await loadTutorSettings();
   if (!settings) return false;
   const res = await patchApi<MemoryResponse>(MEMORY_API, { op: "profile", settings: { ...settings, nudges: level } });
-  return !res.error;
+  if (res.error) return false;
+  try {
+    window.dispatchEvent(new CustomEvent<NudgeLevel>(NUDGES_CHANGED_EVENT, { detail: level }));
+  } catch {
+    // The save went through; only the live update of an open About Me is lost.
+  }
+  return true;
 }
