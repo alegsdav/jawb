@@ -4,8 +4,9 @@ import { MockEmbeddingModelV4, MockLanguageModelV4 } from "ai/test";
 import { AiBudgetError } from "@/lib/aiBudget";
 import { FIXTURE_MASTER, FIXTURE_PROFILE } from "@/lib/tutor/fixtures";
 import type { TutorActionResult } from "@/lib/tutor/actions";
-import { runOnboarding, runTutorTurn, type TutorDeps, type TutorContextData } from "@/lib/tutor/runtime";
-import { buildTutorContext, TUTOR_RULES } from "@/lib/tutor/prompt";
+import { dedupeSegments, runOnboarding, runTutorTurn, type TutorDeps, type TutorContextData } from "@/lib/tutor/runtime";
+import { buildTutorContext, TUTOR_RULES, tutorResumeText } from "@/lib/tutor/prompt";
+import { resumeToPromptText } from "@/lib/resume";
 import type { Experience, TutorMessage, TutorProfile } from "@/lib/tutor/types";
 import type { Fact } from "@/lib/types";
 import { saveTutorFact } from "@/lib/tutor/memory";
@@ -113,6 +114,18 @@ const textStream = (text: string) => ({
     ] as never[],
   }),
 });
+/** One step that says some text and then calls a tool, as the model often does (the card follows the sentence). */
+const textThenCallStream = (text: string, toolName: string, input: unknown, toolCallId = "call-1") => ({
+  stream: simulateReadableStream({
+    chunks: [
+      { type: "text-start", id: "t1" },
+      { type: "text-delta", id: "t1", delta: text },
+      { type: "text-end", id: "t1" },
+      { type: "tool-call", toolCallId, toolName, input: JSON.stringify(input) },
+      { type: "finish", finishReason: { unified: "tool-calls", raw: undefined }, logprobs: undefined, usage },
+    ] as never[],
+  }),
+});
 const callStream = (toolName: string, input: unknown, toolCallId = "call-1") => ({
   stream: simulateReadableStream({
     chunks: [
@@ -163,8 +176,7 @@ describe("runTutorTurn: actions", () => {
   it("a valid tool call becomes one data-action, and the reply is saved with its actions", async () => {
     const store = fakeStore();
     const model = modelFor(
-      callStream("ask_question", { question: "Which role are you aiming for?", chips: ["Data", "Backend"] }),
-      textStream("Good place to start."),
+      textThenCallStream("Good place to start.", "ask_question", { question: "Which role are you aiming for?", chips: ["Data", "Backend"] }),
     );
     const { actions } = await turn(store, "I want to get into data work", model);
     expect(actions).toHaveLength(1);
@@ -434,7 +446,7 @@ describe("client stream and background work", () => {
 
   it("no raw tool part reaches the client; the validated action arrives only as data-action", async () => {
     const store = fakeStore();
-    const model = modelFor(callStream("ask_question", { question: "Which role?" }), textStream("Okay."));
+    const model = modelFor(textThenCallStream("Okay.", "ask_question", { question: "Which role?" }));
     const res = await runTutorTurn(store.deps, { text: "hi" }, model as never, { schedule: () => {} });
     const types = (await readFrames(res)).map((f) => f.type);
     expect(types.filter((t) => t.startsWith("tool-"))).toEqual([]);
@@ -583,5 +595,152 @@ describe("runOnboarding", () => {
     const { emptyResume } = await import("@/lib/resume");
     store.state.master = emptyResume();
     await expect(runOnboarding(store.deps, new MockLanguageModelV4() as never)).rejects.toThrow(/Add your experience/);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Targets, focus and repeated text (B1, B3, B8, B11).
+
+const BULLET_L2 = "bulletl2"; // "Sped up the nightly ETL job by rewriting a pandas join", in entlumen
+const ENTRY_LUMEN = "entlumen";
+
+describe("the resume the tutor sees (B3)", () => {
+  it("tags every entry [e:ID] and every bullet [b:ID], with the ids the validator checks", () => {
+    const text = tutorResumeText(FIXTURE_MASTER);
+    expect(text).toContain(`- [e:${ENTRY_LUMEN}] Lumen Analytics`);
+    expect(text).toContain(`[b:${BULLET_L2}] Sped up the nightly ETL job`);
+  });
+
+  it("leaves resumeToPromptText alone: the job flow's rendering has no entry tags", () => {
+    expect(resumeToPromptText(FIXTURE_MASTER)).not.toContain("[e:");
+  });
+
+  it("the rules tell the model which id each action takes", () => {
+    expect(TUTOR_RULES).toMatch(/for_entry_id/);
+    expect(TUTOR_RULES).toMatch(/entry_id/);
+    expect(TUTOR_RULES).toMatch(/bullet_id/);
+    expect(TUTOR_RULES).toMatch(/\[e:ID\]/);
+  });
+});
+
+describe("focus from the student's selection (B1, B3)", () => {
+  it("the selected bullet reaches the prompt by its id and text", async () => {
+    const store = fakeStore();
+    const model = modelFor(textStream("Let's make it hit harder."));
+    await turn(store, "Make this bullet hit harder", model, { focus: { bullet_id: BULLET_L2 } });
+    const sent = JSON.stringify((model.doStreamCalls[0] as unknown as { prompt: unknown }).prompt);
+    expect(sent).toContain(`selected bullet [b:${BULLET_L2}]`);
+    expect(sent).toContain("Sped up the nightly ETL job");
+  });
+
+  it("a focus on an entry names it by [e:ID] and says which id an edit takes", () => {
+    const ctx = buildTutorContext({
+      profile: FIXTURE_PROFILE,
+      daySummary: "",
+      experiences: [],
+      facts: [],
+      master: FIXTURE_MASTER,
+      history: [],
+      text: "hi",
+      focus: { entry_id: ENTRY_LUMEN, entryTitle: "Lumen Analytics" },
+    });
+    expect(ctx.prompt).toContain(`entry [e:${ENTRY_LUMEN}]`);
+    expect(ctx.prompt).toContain(`entry_id "${ENTRY_LUMEN}"`);
+  });
+
+  it("a show_examples with no target takes the focused bullet, and its entry", async () => {
+    const store = fakeStore();
+    const model = modelFor(callStream("show_examples", { topic: "ETL speed", bullets: ["Cut nightly ETL runtime 40%", "Halved ETL runtime"] }));
+    const { actions } = await turn(store, "Show me stronger versions", model, { focus: { bullet_id: BULLET_L2 } });
+    expect(actions).toHaveLength(1);
+    expect(actions[0].action).toMatchObject({ type: "show_examples", for_bullet_id: BULLET_L2, for_entry_id: ENTRY_LUMEN });
+  });
+
+  it("a show_examples with no target takes the focused entry", async () => {
+    const store = fakeStore();
+    const model = modelFor(callStream("show_examples", { topic: "New bullet", bullets: ["Built X", "Shipped Y"] }));
+    const { actions } = await turn(store, "Give me a bullet for this", model, { focus: { entry_id: ENTRY_LUMEN } });
+    expect(actions[0].action).toMatchObject({ type: "show_examples", for_entry_id: ENTRY_LUMEN });
+    expect(actions[0].action).not.toHaveProperty("for_bullet_id");
+  });
+
+  it("a propose_edit with no target and an entry focus is a new bullet under that entry", async () => {
+    const store = fakeStore();
+    const model = modelFor(callStream("propose_edit", { after: "Built offline map caching", why: "Shows a shipped feature.", sources: [] }));
+    const { actions } = await turn(store, "Add a bullet", model, { focus: { entry_id: ENTRY_LUMEN } });
+    expect(actions[0].action).toMatchObject({ type: "propose_edit", entry_id: ENTRY_LUMEN });
+  });
+
+  it("a model-named target is kept, even when the focus points elsewhere", async () => {
+    const store = fakeStore();
+    const model = modelFor(callStream("show_examples", { topic: "t", bullets: ["a", "b"], for_entry_id: ENTRY_LUMEN }));
+    const { actions } = await turn(store, "x", model, { focus: { bullet_id: BULLET_L2 } });
+    expect(actions[0].action).toMatchObject({ for_entry_id: ENTRY_LUMEN });
+    expect(actions[0].action).not.toHaveProperty("for_bullet_id");
+  });
+});
+
+describe("sources on an edit (B8)", () => {
+  it("applied.sources carries the cited facts' text and date", async () => {
+    const store = fakeStore();
+    const model = modelFor(
+      callStream("propose_edit", {
+        bullet_id: BULLET_L2,
+        after: "Cut nightly ETL runtime 40% by rewriting a pandas join",
+        why: "Leads with the result.",
+        sources: [{ kind: "fact", fact_id: FACT_A }],
+      }),
+    );
+    const { actions } = await turn(store, "Use my 40% number", model);
+    expect(actions).toHaveLength(1);
+    expect(actions[0].applied?.sources).toEqual([{ fact_id: FACT_A, text: "Cut build time by 40% on the CI pipeline", created_at: "2026-11-12T10:00:00.000Z" }]);
+  });
+});
+
+describe("repeated text (B11)", () => {
+  it("a display-only action ends the turn: the model is asked once, and the sentence is shown once", async () => {
+    const store = fakeStore();
+    const sentence = "Here is a stronger version of that bullet.";
+    const model = modelFor(
+      textThenCallStream(sentence, "propose_edit", { bullet_id: BULLET_L2, after: "Rewrote the nightly ETL join for speed", why: "Leads with the verb.", sources: [] }),
+      textStream(sentence), // what the old loop did: a second step that repeats the sentence
+    );
+    const res = await runTutorTurn(store.deps, { text: "Make it stronger" }, model as never, { schedule: () => {} });
+    const frames = await readFrames(res);
+    const streamed = frames.filter((f) => f.type === "text-delta").map((f) => (f as unknown as { delta: string }).delta);
+    expect(streamed).toEqual([sentence]);
+    expect(model.doStreamCalls).toHaveLength(1);
+    expect(store.messages.find((m) => m.role === "assistant")?.content).toBe(sentence);
+  });
+
+  it("after a non-display action, a repeated sentence is dropped from the stream and the saved reply", async () => {
+    const store = fakeStore();
+    const sentence = "Noted: data engineering is the target.";
+    const model = modelFor(textThenCallStream(sentence, "set_goal", { goals: ["Data engineering internship"] }), textStream(sentence));
+    const res = await runTutorTurn(store.deps, { text: "I want data engineering" }, model as never, { schedule: () => {} });
+    const frames = await readFrames(res);
+    const streamed = frames.filter((f) => f.type === "text-delta").map((f) => (f as unknown as { delta: string }).delta);
+    expect(streamed).toEqual([sentence]);
+    expect(model.doStreamCalls).toHaveLength(2);
+    expect(store.messages.find((m) => m.role === "assistant")?.content).toBe(sentence);
+  });
+
+  it("after a non-display action, a new sentence is kept in the stream and the saved reply", async () => {
+    const store = fakeStore();
+    const model = modelFor(
+      textThenCallStream("Noted: data engineering is the target.", "set_goal", { goals: ["Data engineering internship"] }),
+      textStream("What city would you like to work in?"),
+    );
+    const res = await runTutorTurn(store.deps, { text: "I want data engineering" }, model as never, { schedule: () => {} });
+    const frames = await readFrames(res);
+    const streamed = frames.filter((f) => f.type === "text-delta").map((f) => (f as unknown as { delta: string }).delta);
+    expect(streamed).toEqual(["Noted: data engineering is the target.", "What city would you like to work in?"]);
+    expect(store.messages.find((m) => m.role === "assistant")?.content).toBe(
+      "Noted: data engineering is the target.\n\nWhat city would you like to work in?",
+    );
+  });
+
+  it("dedupeSegments keeps the first of each sentence, ignoring case, spacing and empty segments", () => {
+    expect(dedupeSegments(["A.", "a.  ", "", "B.", "A."])).toEqual(["A.", "B."]);
   });
 });

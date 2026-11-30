@@ -11,7 +11,8 @@ export function FactChip({
   undone,
   onUndo,
 }: {
-  kind: "saved" | "updated";
+  /** "known": the student already had this fact, so nothing was saved and there is nothing to undo. */
+  kind: "saved" | "updated" | "known";
   text: string;
   /** For "updated": the wording before the change. */
   previous?: string;
@@ -30,6 +31,16 @@ export function FactChip({
       {label}
     </button>
   );
+
+  if (kind === "known") {
+    return (
+      <div className={row}>
+        <span className="min-w-0 flex-1 break-words">
+          <span className="font-medium text-fg">Already knew:</span> {text}
+        </span>
+      </div>
+    );
+  }
 
   if (kind === "saved") {
     if (undone) {
