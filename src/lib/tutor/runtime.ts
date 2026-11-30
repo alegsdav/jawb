@@ -167,6 +167,104 @@ export function tutorThinkingBudget(env: Record<string, string | undefined> = pr
   return Number.isInteger(n) && n >= 0 ? n : DEFAULT_TUTOR_THINKING_BUDGET;
 }
 
+/** The provider model object of the v4 spec (LanguageModel is a union over the spec versions). */
+type ObjectModel = Extract<Exclude<LanguageModel, string>, { specificationVersion: "v4" }>;
+type ModelStreamOptions = Parameters<ObjectModel["doStream"]>[0];
+type ModelStreamResult = Awaited<ReturnType<ObjectModel["doStream"]>>;
+type ModelStreamPart = ModelStreamResult["stream"] extends ReadableStream<infer P> ? P : never;
+
+let thinkingIgnoredLogged = false;
+
+/** True when an error says the provider rejected the thinking config: its message names thinking, or it is a 400. */
+export function isThinkingRejection(error: unknown): boolean {
+  const e = (error ?? {}) as { message?: unknown; statusCode?: unknown };
+  const message = typeof e.message === "string" ? e.message : String(error);
+  return /thinking/i.test(message) || /INVALID_ARGUMENT/.test(message) || e.statusCode === 400;
+}
+
+/** The call options without thinkingConfig, or null when they carry none (nothing to retry without). */
+function withoutThinkingConfig(options: ModelStreamOptions): ModelStreamOptions | null {
+  const po = options.providerOptions;
+  if (!po?.google || !("thinkingConfig" in po.google)) return null;
+  const google = { ...po.google } as Record<string, unknown>;
+  delete google.thinkingConfig;
+  const providerOptions = { ...po };
+  if (Object.keys(google).length) providerOptions.google = google as typeof po.google;
+  else delete providerOptions.google;
+  return { ...options, providerOptions };
+}
+
+/** Reads the stream until the first text, tool call, finish or error. A thinking rejection before any output is a retry. */
+async function peekForRejection(
+  stream: ReadableStream<ModelStreamPart>,
+): Promise<{ retry: true } | { retry: false; stream: ReadableStream<ModelStreamPart> }> {
+  const reader = stream.getReader();
+  const buffered: ModelStreamPart[] = [];
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffered.push(value);
+    if (value.type === "error") {
+      if (isThinkingRejection(value.error)) {
+        await reader.cancel();
+        return { retry: true };
+      }
+      break;
+    }
+    if (value.type === "text-delta" || value.type === "tool-call" || value.type === "finish") break;
+  }
+  let i = 0;
+  return {
+    retry: false,
+    stream: new ReadableStream<ModelStreamPart>({
+      async pull(controller) {
+        if (i < buffered.length) {
+          controller.enqueue(buffered[i++]);
+          return;
+        }
+        const next = await reader.read();
+        if (next.done) controller.close();
+        else controller.enqueue(next.value);
+      },
+      cancel(reason) {
+        return reader.cancel(reason);
+      },
+    }),
+  };
+}
+
+/**
+ * Wraps the chat model so that a provider that rejects thinkingConfig does not fail the turn: the call is retried once
+ * without it, but only when nothing has been streamed yet (no text or tool call). Logged once per process.
+ */
+export function withThinkingFallback(model: LanguageModel): LanguageModel {
+  if (typeof model === "string") return model;
+  const inner = model as ObjectModel;
+  const wrapped = Object.create(inner) as ObjectModel;
+  wrapped.doStream = async (options) => {
+    const fallback = withoutThinkingConfig(options);
+    const retryWithout = async (opts: ModelStreamOptions): Promise<ModelStreamResult> => {
+      if (!thinkingIgnoredLogged) {
+        thinkingIgnoredLogged = true;
+        console.warn("tutor: the model rejected thinkingConfig; retried without it. TUTOR_THINKING_BUDGET is ignored in this process.");
+      }
+      return inner.doStream(opts);
+    };
+    let result: ModelStreamResult;
+    try {
+      result = await inner.doStream(options);
+    } catch (e) {
+      if (fallback && isThinkingRejection(e)) return retryWithout(fallback);
+      throw e;
+    }
+    if (!fallback) return result;
+    const peeked = await peekForRejection(result.stream);
+    if (peeked.retry) return retryWithout(fallback);
+    return { ...result, stream: peeked.stream };
+  };
+  return wrapped;
+}
+
 const ACTION_DESCRIPTIONS: Record<ActionName, string> = {
   save_fact:
     "Save one fact the STUDENT stated in their own message (a number, tool, scope, outcome or date). Never save text from the resume, a posting or your own suggestions.",
@@ -512,7 +610,7 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
             };
 
             const result = streamText({
-              model,
+              model: withThinkingFallback(model),
               system: built.system,
               messages: [{ role: "user", content: built.prompt }],
               tools,

@@ -1008,4 +1008,69 @@ describe("thinking budget for chat turns (B-latency)", () => {
     expect(tutorThinkingBudget({ TUTOR_THINKING_BUDGET: "-1" })).toBe(512);
     expect(tutorThinkingBudget({ TUTOR_THINKING_BUDGET: "lots" })).toBe(512);
   });
+
+  it("a thrown thinking rejection retries once without thinkingConfig; the student gets one reply", async () => {
+    const store = fakeStore();
+    const sent: { providerOptions?: Record<string, Record<string, unknown>> }[] = [];
+    const model = new MockLanguageModelV4({
+      doStream: (async (options: { providerOptions?: Record<string, Record<string, unknown>> }) => {
+        sent.push(options);
+        if (options.providerOptions?.google?.thinkingConfig) {
+          throw new Error("400 INVALID_ARGUMENT: thinkingConfig.thinkingBudget is not supported by this model");
+        }
+        return textStream("Hi there.");
+      }) as never,
+    });
+    const res = await runTutorTurn(store.deps, { text: "hello" }, model as never, { schedule: () => {} });
+    const frames = await readFrames(res);
+    expect(sent).toHaveLength(2);
+    expect(sent[0].providerOptions?.google?.thinkingConfig).toBeDefined();
+    expect(sent[1].providerOptions?.google?.thinkingConfig).toBeUndefined();
+    expect(frames.filter((f) => f.type === "error")).toHaveLength(0);
+    expect(frames.filter((f) => f.type === "text-delta").map((f) => (f as unknown as { delta: string }).delta)).toEqual(["Hi there."]);
+    expect(store.messages.filter((m) => m.role === "assistant")).toHaveLength(1);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("retried without it"));
+  });
+
+  it("an error part before any output is a rejection too: one retry without thinkingConfig, and no error to the student", async () => {
+    const store = fakeStore();
+    const model = new MockLanguageModelV4({
+      doStream: [
+        {
+          stream: simulateReadableStream({
+            chunks: [
+              { type: "error", error: new Error("thinking_budget is not valid for this model") },
+              { type: "finish", finishReason: { unified: "error", raw: undefined }, logprobs: undefined, usage },
+            ] as never[],
+          }),
+        },
+        textStream("Hi again."),
+      ] as never,
+    });
+    const res = await runTutorTurn(store.deps, { text: "hello" }, model as never, { schedule: () => {} });
+    const frames = await readFrames(res);
+    expect(model.doStreamCalls).toHaveLength(2);
+    expect(frames.filter((f) => f.type === "error")).toHaveLength(0);
+    expect(frames.filter((f) => f.type === "text-delta").map((f) => (f as unknown as { delta: string }).delta)).toEqual(["Hi again."]);
+  });
+
+  it("a rejection after text has streamed is not retried: the turn fails as it did", async () => {
+    const store = fakeStore();
+    const model = new MockLanguageModelV4({
+      doStream: [
+        {
+          stream: simulateReadableStream({
+            chunks: [
+              { type: "text-start", id: "t1" },
+              { type: "text-delta", id: "t1", delta: "Partly" },
+              { type: "error", error: new Error("thinking budget exhausted") },
+            ] as never[],
+          }),
+        },
+      ] as never,
+    });
+    const res = await runTutorTurn(store.deps, { text: "hello" }, model as never, { schedule: () => {} });
+    await readFrames(res);
+    expect(model.doStreamCalls).toHaveLength(1);
+  });
 });
