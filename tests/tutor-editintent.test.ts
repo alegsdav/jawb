@@ -143,3 +143,46 @@ describe("asksForEdit: the edit chips", () => {
     expect(asksForEdit("should I replace CardSniffer?", undefined)).toBe(false);
   });
 });
+
+describe("asksForEdit: natural phrasings (v2.5)", () => {
+  const yes = [
+    "let's replace CardSniffer with my parking app",
+    "Let's move VSee above Ellis Chi",
+    "lets swap the two entries",
+    "Let us delete the second bullet",
+    "I want you to move VSee above Ellis Chi",
+    "I'd like you to remove the Campus IT entry",
+    "I’d like you to put the parking app first",
+    "I would like you to rewrite bullet two",
+    "I need you to drop the GPA line",
+    "please go ahead and replace CardSniffer",
+    "make this my second entry",
+    "Make VSee come first",
+    "make the parking app the top entry",
+    "swap in the parking app for CardSniffer",
+    "put the parking app first",
+  ];
+  for (const text of yes) {
+    it(`is true for "${text}"`, () => expect(asksForEdit(text)).toBe(true));
+  }
+
+  const no = [
+    "let's talk about replacing CardSniffer",
+    "let's not replace it yet",
+    "make sure the page still fits on one sheet",
+    "make certain it is a single page",
+    "I want to replace CardSniffer at some point",
+    "I want you to tell me what to replace?",
+    "I'd like you to explain why this bullet is weak",
+    "should I make this my second entry?",
+    "let's see whether it fits",
+  ];
+  for (const text of no) {
+    it(`is false for "${text}"`, () => expect(asksForEdit(text)).toBe(false));
+  }
+
+  it("make is an edit verb, but make sure and make certain are not", () => {
+    expect(EDIT_VERBS.has("make")).toBe(true);
+    expect(asksForEdit("make sure it fits")).toBe(false);
+  });
+});

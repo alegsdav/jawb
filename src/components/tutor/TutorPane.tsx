@@ -4,7 +4,16 @@ import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } 
 import type { ChipId } from "@/lib/tutor/api-contract";
 import { chipRequest, pickChips } from "@/lib/tutor/chips";
 import { nextHeldSelection, pickSendFocus, type Target } from "@/lib/tutor/targets";
-import { factsFromMessages, latestActionTarget, useTutor, type Focus, type StoredMessage } from "@/lib/tutor/useTutor";
+import {
+  factsFromMessages,
+  flushWithTimeout,
+  latestActionTarget,
+  useTutor,
+  type Focus,
+  type StoredMessage,
+  type StructuralOutcome,
+} from "@/lib/tutor/useTutor";
+import { isStructuralAction, type TutorActionResult } from "@/lib/tutor/actions";
 import type { TutorMessage } from "@/lib/tutor/types";
 import { firstLine } from "./sheetMath";
 import { ChipBar } from "./ChipBar";
@@ -89,7 +98,24 @@ export function TutorPane({
   /** The first line of the thread's latest message (the phone sheet's peek bar). */
   onLatestLine?: (line: string | null) => void;
 }) {
-  const chat = useTutor({ offline });
+  /**
+   * Structural edits the page applied on arrival (v2.5 §1.4), by action id: the chat row shows the outcome and its Undo.
+   * The hook calls applyLive once per live auto action (never for history, a reload or a remount).
+   */
+  const [structural, setStructural] = useState<Record<string, StructuralOutcome>>({});
+  const applyLive = (result: TutorActionResult) => {
+    if (!isStructuralAction(result.action)) return;
+    const out = bridge.applyStructural(result.action, { auto: true });
+    const outcome: StructuralOutcome = out.ok ? { ok: true, note: out.note, undo: out.undo } : { ok: false, error: out.error };
+    setStructural((prev) => ({ ...prev, [result.id]: outcome }));
+  };
+  const undoStructural = (actionId: string) => {
+    const o = structural[actionId];
+    if (!o || !o.ok || !o.undo || o.undone) return;
+    o.undo();
+    setStructural((prev) => ({ ...prev, [actionId]: { ...o, undone: true } }));
+  };
+  const chat = useTutor({ offline, onLiveAction: applyLive });
   const lastMessage = chat.messages[chat.messages.length - 1];
   const latestText = lastMessage ? lastMessage.parts.map((p) => (p.type === "text" ? p.text : "")).join("") : "";
   const latestLine = useMemo(() => firstLine(latestText), [latestText]);
@@ -119,12 +145,20 @@ export function TutorPane({
 
   /**
    * Every send from this pane: the text, the chip, and `focus` (the explicit one, else the selection). A send that carries
-   * a focus also moves the purple "discussing" marker to it at once.
+   * a focus also moves the purple "discussing" marker to it at once. Before the send, the page writes any pending autosave
+   * (bridge.flushSave, at most 3 s), so the tutor reads the current resume. A send made while one is still flushing is
+   * ignored, so a double press cannot send the same message twice.
    */
+  const pendingSend = useRef(false);
   const submit = (text: string, chip?: ChipId, explicit?: Target | null) => {
+    if (pendingSend.current) return;
     const focus = pickSendFocus(explicit, selection);
     if (focus) bridge.focus(focus);
-    chat.send(text, { chip, focus });
+    pendingSend.current = true;
+    void flushWithTimeout(bridge.flushSave?.bind(bridge)).then(() => {
+      pendingSend.current = false;
+      chat.send(text, { chip, focus });
+    });
   };
   const submitRef = useRef(submit);
   submitRef.current = submit;
@@ -225,6 +259,8 @@ export function TutorPane({
           undoEntries={chat.undoEntries}
           undone={chat.undone}
           onUndo={chat.undo}
+          structural={structural}
+          onStructuralUndo={undoStructural}
           onAsk={(text) => submit(text)}
           hasMore={chat.hasMore}
           loadingEarlier={chat.loadingEarlier}

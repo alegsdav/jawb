@@ -162,11 +162,8 @@ export const ACTION_TOOL_SCHEMAS = {
   edit_entry: EditEntryInput,
 } as const;
 
-/**
- * The names of the actions the model is offered (the chat tools). The structural actions are not offered yet: workstream B
- * adds them to the runtime's tool list, so they are left out of this type until then.
- */
-export type ActionName = Exclude<keyof typeof ACTION_TOOL_SCHEMAS, StructuralActionType>;
+/** The names of the actions the model is offered (the chat tools), structural ones included (v2.5 §1). */
+export type ActionName = keyof typeof ACTION_TOOL_SCHEMAS;
 
 /** The structural actions, discriminated on `type`: the ones the document applies (DocBridge.applyStructural). */
 export const StructuralActionSchema = z.discriminatedUnion("type", [
@@ -182,6 +179,16 @@ export const StructuralActionSchema = z.discriminatedUnion("type", [
 
 export type StructuralAction = z.infer<typeof StructuralActionSchema>;
 export type StructuralActionType = StructuralAction["type"];
+
+/** The structural action types, as a set (client-safe: this file imports only zod and types). */
+export const STRUCTURAL_TYPES: ReadonlySet<string> = new Set<StructuralActionType>([
+  "add_entry", "replace_entry", "remove_entry", "move_entry", "add_bullet", "remove_bullet", "reorder_bullets", "edit_entry",
+]);
+
+/** True for the structural actions (the ones the document applies). */
+export function isStructuralAction(action: { type: string }): action is StructuralAction {
+  return STRUCTURAL_TYPES.has(action.type);
+}
 
 /** Every action, discriminated on `type`. Parse the model's output with this before using it. */
 export const TutorActionSchema = z.discriminatedUnion("type", [

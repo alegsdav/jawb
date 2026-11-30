@@ -20,8 +20,8 @@ export const MIGRATION_0012_MESSAGE = "Run supabase/migrations/0012_tutor.sql fi
 
 /** An error with the HTTP status the route should send (400 bad input, 404 not the student's, 409 conflict). */
 export class MemoryError extends Error {
-  readonly status: 400 | 404 | 409 | 501;
-  constructor(status: 400 | 404 | 409 | 501, message: string) {
+  readonly status: 400 | 404 | 409;
+  constructor(status: 400 | 404 | 409, message: string) {
     super(message);
     this.name = "MemoryError";
     this.status = status;
@@ -231,13 +231,74 @@ export async function applyPatch(store: MemoryStore, userId: string, patch: Memo
       await store.deleteBullet(userId, patch.id);
       return {};
     }
-    // v2.5 membership ops: the route answers them 501 until workstream C builds them.
-    case "experience.toResume":
-    case "experience.offResume":
-    case "bullet.toResume":
-    case "bullet.offResume":
-      throw new MemoryError(501, "not implemented yet");
+    // ---- v2.5 membership: the library side of a change made on the resume (the document change is client-side). ----
+
+    case "experience.toResume": {
+      const current = await ownedExperience(store, userId, patch.id);
+      requireOnMaster(patch.entry_id, master);
+      if (current.entry_id === patch.entry_id) return { experience: current };
+      if (current.entry_id) throw new MemoryError(409, "That experience is already on your resume.");
+      const other = await store.findExperienceByEntry(userId, patch.entry_id);
+      if (other) throw new MemoryError(409, "That entry already has an experience.");
+      return { experience: await store.updateExperience(userId, current.id, { entry_id: patch.entry_id }) };
+    }
+
+    case "experience.offResume": {
+      const current = await ownedExperience(store, userId, patch.id);
+      // Kept in About Me: only the link goes. Its removed bullets become saved bullets (once each, by text).
+      const experience = current.entry_id ? await store.updateExperience(userId, current.id, { entry_id: null }) : current;
+      await saveBulletsOnce(store, userId, current.id, patch.bullets ?? []);
+      return { experience };
+    }
+
+    case "bullet.toResume": {
+      if (!isUuid(patch.saved_bullet_id)) throw notFound("saved bullet");
+      const bullet = await store.getBullet(userId, patch.saved_bullet_id);
+      if (!bullet) throw notFound("saved bullet");
+      requireOnMaster(patch.entry_id, master);
+      // The bullet now lives on the resume, so it leaves About Me's saved bullets.
+      await store.deleteBullet(userId, bullet.id);
+      return {};
+    }
+
+    case "bullet.offResume": {
+      const experience = await ownedExperience(store, userId, patch.experience_id);
+      const [bullet] = await saveBulletsOnce(store, userId, experience.id, [patch.text]);
+      if (!bullet) throw new MemoryError(400, "Write something first.");
+      return { bullet };
+    }
   }
+}
+
+/** A master entry id the change refers to. The client saves the resume first, so an entry not on it yet is a retry (409). */
+function requireOnMaster(entryId: string, master: Resume | null): void {
+  if (!masterEntryIds(master).has(entryId)) {
+    throw new MemoryError(409, "That entry isn't on your saved resume yet. Save the resume, then try again.");
+  }
+}
+
+/**
+ * Saves each text as a saved bullet of the experience, unless one with the same text (normalized) is already saved
+ * there. Returns the saved bullets for the texts, in order (an existing one when it was a duplicate). Empty texts are
+ * skipped, so a retried or undone change never saves a bullet twice.
+ */
+async function saveBulletsOnce(store: MemoryStore, userId: string, experienceId: string, texts: string[]): Promise<SavedBullet[]> {
+  const known = (await store.listBullets(userId)).filter((b) => b.experience_id === experienceId);
+  const saved: SavedBullet[] = [];
+  for (const raw of texts) {
+    const text = raw.trim();
+    if (!text) continue;
+    const key = normalizeForDedupe(text);
+    const existing = known.find((b) => normalizeForDedupe(b.text) === key);
+    if (existing) {
+      saved.push(existing);
+      continue;
+    }
+    const bullet = await store.insertBullet(userId, experienceId, text);
+    known.push(bullet);
+    saved.push(bullet);
+  }
+  return saved;
 }
 
 /**

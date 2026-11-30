@@ -1,16 +1,19 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { AboutMeProps } from "@/components/tutor/contracts";
+import type { AboutMeProps, DocBridge } from "@/components/tutor/contracts";
 import type { MemoryPatch } from "@/lib/tutor/api-contract";
 import {
   buildTree,
   createRequestSequencer,
+  membershipDecision,
+  membershipTargetOf,
   remapIds,
   restoreExperienceOps,
   restoreFactOps,
   temporaryIdsIn,
   type ListKey,
+  type MembershipState,
   type TreeNode,
 } from "@/lib/tutor/aboutMeTree";
 import type { NudgeLevel } from "@/lib/tutor/config";
@@ -40,7 +43,7 @@ const KIND_OPTIONS: { value: ExperienceKind; label: string }[] = [
 ];
 
 const LIST_NOUN: Record<ListKey, string> = { goals: "goal", skills: "skill", avoid: "topic" };
-const RESUME_LOCK = "It's on your resume — remove it there first.";
+const RESUME_LOCK = "It's on your resume. Click its dot to take it off first.";
 
 const EMPTY_PROFILE: TutorProfile = {
   summary: "",
@@ -144,14 +147,18 @@ async function deleteAllRequest(): Promise<{ ok: true } | { ok: false; error: st
 }
 
 /**
- * The About Me tab: everything the tutor knows, as a folder tree: the resume (read-only lines, "Edit in resume" moves to
- * the document) with what the tutor remembers. Click a file to edit it; deletes can be undone for a few seconds. With
- * `initial` (or `offline`) it works on local state only, which the dev preview uses.
+ * The About Me tab: the source of truth for what the tutor knows, as a folder tree: the resume's lines and what the
+ * tutor remembers. Every row is edited the same way; a line on the resume is edited in the resume, live (`bridge`).
+ * The membership dot moves an experience or a bullet onto or off the resume. Deletes can be undone for a few seconds.
+ * With `initial` (or `offline`) it works on local state only, which the dev preview uses; without `bridge` the
+ * resume cannot be changed from here and the dots only show the state.
  */
-export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: boolean }) {
-  const { onOpenInTutor, initial, offline = false, master = null, onShowInResume } = props;
+export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: boolean; bridge?: DocBridge }) {
+  const { onOpenInTutor, initial, offline = false, master = null, bridge } = props;
 
   const [memory, setMemory] = useState<Memory | null>(() => initial ?? (offline ? EMPTY_MEMORY : null));
+  /** Experiences put on the resume whose library link has not come back yet: shown as on the resume meanwhile. */
+  const [pendingOn, setPendingOn] = useState<ReadonlySet<string>>(() => new Set());
   const memoryRef = useRef(memory);
   const [sequencer] = useState(createRequestSequencer);
   /** Temporary ids of rows being created on the server, each resolving to the server's id (or null on failure). */
@@ -191,6 +198,18 @@ export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: bool
       cancelled = true;
     };
   }, [initial, offline, setAll]);
+
+  // A pending experience stops being pending once the library has its entry link.
+  useEffect(() => {
+    if (!memory) return;
+    setPendingOn((prev) => {
+      const landed = [...prev].filter((id) => memory.experiences.some((e) => e.id === id && e.entry_id));
+      if (landed.length === 0) return prev;
+      const next = new Set(prev);
+      for (const id of landed) next.delete(id);
+      return next;
+    });
+  }, [memory]);
 
   /**
    * Shows the change on screen at once, then sends its ops. Edits that refer to a row still being created wait
@@ -455,6 +474,47 @@ export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: bool
     setBusy(false);
   };
 
+  /**
+   * The membership dot. The document changes first (the bridge's structural action, which also records the library
+   * side of an experience); a bullet's library change is then sent here. An experience taken off the resume loses its
+   * link at once; one put on is pending until the library has its link. No memory reload follows: a reload could
+   * unlink an entry the saved resume does not show yet.
+   */
+  const toggleMembership = async (node: TreeNode, membership: MembershipState) => {
+    const m = memoryRef.current;
+    if (!bridge || !m) return;
+    setActionError(undefined);
+    const target = membershipTargetOf(node, { experiences: m.experiences, master, membership });
+    if (!target) return;
+    const decision = membershipDecision(target);
+    if (decision.type === "disabled") {
+      setActionError(decision.reason);
+      return;
+    }
+    const applied = bridge.applyStructural(decision.action, { auto: false });
+    if (!applied.ok) {
+      setActionError(applied.error);
+      return;
+    }
+    if (target.kind === "experience") {
+      const id = target.experience.id;
+      if (target.on) {
+        setAll({ ...m, experiences: m.experiences.map((e) => (e.id === id ? { ...e, entry_id: null } : e)) });
+        setPendingOn((prev) => (prev.has(id) ? new Set([...prev].filter((x) => x !== id)) : prev));
+      } else {
+        setPendingOn((prev) => new Set([...prev, id]));
+      }
+      return;
+    }
+    if (!decision.then) return;
+    const bulletId = target.kind === "saved-bullet" ? target.bullet.id : null;
+    await commit({
+      optimistic: (cur) =>
+        bulletId ? { ...cur, saved_bullets: cur.saved_bullets.filter((b) => b.id !== bulletId) } : cur,
+      ops: [decision.then],
+    });
+  };
+
   // --- Draft (the one open inline editor) ---------------------------------------------------------------------
 
   const startEdit = (node: TreeNode) => {
@@ -480,6 +540,13 @@ export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: bool
         });
       case "experience":
         return setDraft({ key: node.key, target: { t: "experience", id: node.experience.id }, label: "Experience title", value: node.experience.title });
+      case "resume-line":
+        return setDraft({
+          key: node.key,
+          target: { t: "line", lineId: node.lineId, multiline: node.isBullet },
+          label: node.isBullet ? "Edit resume bullet" : "Edit resume line",
+          value: node.text,
+        });
       default:
         return;
     }
@@ -512,7 +579,7 @@ export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: bool
     const limit =
       t.t === "summary" ? LIMIT.summary
       : t.t === "list" || t.t === "add-list" ? LIMIT.listItem
-      : t.t === "bullet" ? LIMIT.bullet
+      : t.t === "bullet" || t.t === "line" ? LIMIT.bullet
       : t.t === "experience" ? LIMIT.title
       : LIMIT.fact;
     if (value.length > limit) {
@@ -547,8 +614,18 @@ export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: bool
         const exp = m.experiences.find((e) => e.id === t.id);
         return exp && exp.title !== value && renameExperience(exp, value);
       }
+      case "line": {
+        // A resume line is edited in the document, live. A line holds no line breaks, so Shift+Enter becomes a space.
+        if (!bridge) return setActionError("Open the resume to edit this line.");
+        const text = value.replace(/\s*\n\s*/g, " ");
+        if (!bridge.setLineText(t.lineId, text)) setActionError("That line is no longer on your resume.");
+        return;
+      }
     }
   };
+
+  /** What is on the resume now: the document's paragraph ids when the page is connected, the library's links otherwise. */
+  const membership: MembershipState = { resumeIds: bridge ? bridge.onResumeIds() : null, pendingOn };
 
   const actions: TreeActions = {
     toggle: (key, defaultOpen) =>
@@ -570,13 +647,13 @@ export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: bool
       const exp = memoryRef.current?.experiences.find((e) => e.id === experienceId);
       if (exp) onOpenInTutor({ experience_id: exp.id, title: exp.title, entry_id: exp.entry_id });
     },
-    showInResume: (target) => onShowInResume?.(target),
+    toggleMembership: (node) => void toggleMembership(node, membership),
   };
 
   // --- Render ------------------------------------------------------------------------------------------------
 
-  const tree = memory ? buildTree(memory, new Date(), master) : null;
-  const ctx: TreeCtx = { overrides, draft, actions };
+  const tree = memory ? buildTree(memory, new Date(), master, membership) : null;
+  const ctx: TreeCtx = { overrides, draft, actions, membership: Boolean(bridge) };
   const profile = memory?.profile;
   // The stored level of the loaded memory; null until it loads, so no level is shown as if it were the stored one.
   const nudgeLevel = nudgeLevelOf(memory);
@@ -585,7 +662,7 @@ export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: bool
     <section aria-label="About me" className="space-y-4 text-[14px]">
       <p className="text-[13px] text-muted">
         Everything your tutor knows about you: your resume, what you&apos;ve told it and what it saved. Click anything to
-        edit it. Resume lines are edited in the resume.
+        edit it; a resume line changes on the resume too. The dot marks what is on your resume: click it to add or remove.
       </p>
 
       {actionError && (
