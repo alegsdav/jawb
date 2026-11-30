@@ -10,7 +10,7 @@ import { DefaultChatTransport, type UIMessage } from "ai";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { API_CALLED_EVENT, friendlyError, GENERIC_MESSAGE, getApi, postApi, SERVER_DOWN_MESSAGE, SIGNED_OUT_MESSAGE } from "@/lib/api";
 import type { ChipId, OkResponse, ThreadResponse, TutorUIMessage } from "./api-contract";
-import type { TutorAction, TutorActionResult } from "./actions";
+import { isStructuralAction, type TutorAction, type TutorActionResult } from "./actions";
 import type { TutorMessage } from "./types";
 
 export const MESSAGE_API = "/api/tutor/message";
@@ -162,6 +162,69 @@ export function undoEntriesFromHistory(messages: StoredMessage[], now: number): 
 /** The action ids in a list of UI messages: the undo stack marks these as already seen (history never re-arms). */
 export function actionIds(messages: UIMessage[]): string[] {
   return messages.flatMap((m) => m.parts.flatMap((p) => (p.type === "data-action" ? [(p.data as TutorActionResult).id] : [])));
+}
+
+/** How long a send waits for the page to write its pending autosave (bridge.flushSave) before it goes anyway. */
+export const FLUSH_TIMEOUT_MS = 3_000;
+
+/**
+ * Runs the page's flush before a send, for at most `ms`. Resolves when the flush settles, fails, or the timeout passes,
+ * whichever is first. No flush (an older page, the offline preview) resolves at once.
+ */
+export function flushWithTimeout(flush: (() => Promise<void>) | undefined, ms: number = FLUSH_TIMEOUT_MS): Promise<void> {
+  if (!flush) return Promise.resolve();
+  return new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    Promise.resolve()
+      .then(flush)
+      .catch(() => {})
+      .finally(() => {
+        clearTimeout(timer);
+        resolve();
+      });
+  });
+}
+
+/**
+ * The action results in `messages` that `seen` does not have yet, in order. Marks them seen: history is marked seen when
+ * it loads, so only actions that arrive live come back here, and each one comes back once (never again on a re-render).
+ */
+export function takeNewActions(messages: UIMessage[], seen: Set<string>): TutorActionResult[] {
+  const fresh: TutorActionResult[] = [];
+  for (const m of messages) {
+    for (const p of m.parts) {
+      if (p.type !== "data-action") continue;
+      const result = p.data as TutorActionResult;
+      if (seen.has(result.id)) continue;
+      seen.add(result.id);
+      fresh.push(result);
+    }
+  }
+  return fresh;
+}
+
+/**
+ * Of the live results, the ones the client applies on arrival (v2.5 §1.1): structural actions the server marked
+ * `applied.auto`. Everything else stays as it was.
+ */
+export function autoArrivals(fresh: TutorActionResult[]): TutorActionResult[] {
+  return fresh.filter((r) => r.applied?.auto === true && isStructuralAction(r.action));
+}
+
+/**
+ * What the page said when the client applied a structural edit on arrival (v2.5 §1.4). `undo` takes the step back; `undone`
+ * is set once it has been taken. Keyed by the action id in the pane; history rows have none.
+ */
+export type StructuralOutcome = { ok: true; note: string; undo?: () => void; undone?: boolean } | { ok: false; error: string };
+
+/**
+ * The chat line for an applied structural edit: "Edited your resume: <note>" (the page's note when it gave one, else the
+ * server's), or "Couldn't edit your resume: <error>" when the page refused. Pure.
+ */
+export function structuralLine(applied: TutorActionResult["applied"], outcome?: StructuralOutcome): string {
+  if (outcome && !outcome.ok) return `Couldn't edit your resume: ${outcome.error}`;
+  const note = (outcome?.ok ? outcome.note : "") || applied?.note || "";
+  return note ? `Edited your resume: ${note}` : "Edited your resume.";
 }
 
 /**
@@ -361,9 +424,17 @@ export function resetOpenEntry(): void {
 export type UseTutorOptions = {
   /** Dev preview: no network. The thread is these messages and sends get a canned reply. */
   offline?: { messages: StoredMessage[] };
+  /**
+   * Called once for each action that arrives live (never for history, a reload or a remount), with the result as the
+   * server sent it. The pane applies the auto structural ones here (see autoArrivals).
+   */
+  onLiveAction?: (result: TutorActionResult) => void;
 };
 
-export function useTutor({ offline }: UseTutorOptions = {}) {
+export function useTutor({ offline, onLiveAction }: UseTutorOptions = {}) {
+  /** The latest callback, read by the effect below without re-running it. */
+  const onLiveRef = useRef(onLiveAction);
+  onLiveRef.current = onLiveAction;
   const [transport] = useState(
     () =>
       new DefaultChatTransport<TutorUIMessage>({
@@ -481,21 +552,18 @@ export function useTutor({ offline }: UseTutorOptions = {}) {
     setAttempt((a) => a + 1);
   }, []);
 
-  // Each new fact action joins the undo stack once (live actions carry the saved or previous fact, arriving now).
+  // Each new fact action joins the undo stack once (live actions carry the saved or previous fact, arriving now). Each
+  // live auto structural action is handed to the page once, here (history was marked seen when it loaded).
   useEffect(() => {
-    const fresh: UndoEntry[] = [];
+    const arrived = takeNewActions(messages, seen.current);
     const now = Date.now();
-    for (const m of messages) {
-      for (const p of m.parts) {
-        if (p.type !== "data-action") continue;
-        const result = p.data as TutorActionResult;
-        if (seen.current.has(result.id)) continue;
-        seen.current.add(result.id);
-        const entry = undoEntryFor(result, now);
-        if (entry) fresh.push(entry);
-      }
+    const fresh: UndoEntry[] = [];
+    for (const result of arrived) {
+      const entry = undoEntryFor(result, now);
+      if (entry) fresh.push(entry);
     }
     if (fresh.length) setUndoEntries((es) => [...es, ...fresh]);
+    for (const result of autoArrivals(arrived)) onLiveRef.current?.(result);
   }, [messages]);
 
   // Drop undo entries when their linger ends.

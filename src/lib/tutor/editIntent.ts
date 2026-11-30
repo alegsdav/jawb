@@ -20,16 +20,23 @@ import type { ChipId } from "./api-contract";
 /** The imperative verbs that ask for an edit (spec v2.5 §1.5). */
 export const EDIT_VERBS: ReadonlySet<string> = new Set([
   "replace", "swap", "switch", "add", "put", "insert", "remove", "delete", "drop", "cut", "move", "reorder",
-  "rewrite", "change", "update", "edit", "rename", "use", "apply",
+  "rewrite", "change", "update", "edit", "rename", "use", "apply", "make",
 ]);
+
+/** "make sure ..." and "make certain ..." ask for a check, not an edit. */
+const NOT_AN_EDIT = /^make (?:sure|certain)\b/;
 
 /** The quick-reply chips that are edit actions: each asks the tutor to propose a change to a bullet. */
 export const EDIT_CHIPS: ReadonlySet<ChipId> = new Set<ChipId>(["hit_harder", "numbers"]);
 
 /** Filler words the message may open with before the request. */
 const FILLER = /^(?:ok(?:ay)?|yes|yeah|yep|sure|so|and|but|then|now|also|just|hey|thanks|thank you|please|pls|plz)\b[\s,]*/;
-/** A polite request prefix: "can you", "could you", "would you", "will you", "go ahead and". */
-const POLITE = /^(?:(?:can|could|would|will) you\b[\s,]*|go ahead and\b[\s,]*)/;
+/**
+ * A polite request prefix: "can you", "could you", "would you", "will you", "go ahead and", "I want you to",
+ * "I'd like you to", "I need you to", and "let's" / "let us" (a suggestion to do it now).
+ */
+const POLITE =
+  /^(?:(?:can|could|would|will) you\b[\s,]*|go ahead and\b[\s,]*|(?:i want|i'd like|i would like|i need) you to\b[\s,]*|let(?:'?s| us)\b[\s,]*)/;
 /** A sentence that opens with a question word is a question, unless it is a polite request ("would you ..."). */
 const QUESTION_START = /^(?:should|would|what|how|why|which|where|when|who|whose|is|are|was|were|do|does|did|am|have|has|had|shall|might|may|if|can i|could i|will i|can it|could it|would it)\b/;
 
@@ -45,14 +52,17 @@ function stripPrefixes(clause: string): string {
 
 /** The first word of a lowercased clause, if it is an edit verb. */
 function clauseIsEdit(clause: string): boolean {
-  const first = stripPrefixes(clause).match(/^[a-z]+/)?.[0];
+  const s = stripPrefixes(clause);
+  if (NOT_AN_EDIT.test(s)) return false;
+  const first = s.match(/^[a-z]+/)?.[0];
   return first !== undefined && EDIT_VERBS.has(first);
 }
 
 /** Whether the student's message (and optionally the chip they tapped) asks the tutor to edit the resume. */
 export function asksForEdit(text: string, chip?: ChipId): boolean {
   if (chip && EDIT_CHIPS.has(chip)) return true;
-  for (const sentence of text.toLowerCase().split(/[.!?\n]+/)) {
+  // Curly apostrophes count as straight ones ("I’d like you to").
+  for (const sentence of text.toLowerCase().replace(/[‘’]/g, "'").split(/[.!?\n]+/)) {
     const s = sentence.trim();
     if (!s) continue;
     // stripPrefixes has already removed a polite request ("would you ..."), so a question word here is a real question.
