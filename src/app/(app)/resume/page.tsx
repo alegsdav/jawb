@@ -11,8 +11,7 @@ import { PAGE_DEFAULTS } from "@/lib/doc/types";
 import type { Fact, Resume } from "@/lib/types";
 import type { ProposeEdit } from "@/lib/tutor/actions";
 import {
-  addBulletToEntry, liveIds, prepareEdit, pruneMissing, withPending, withoutPending, type DocTarget, type PendingMap,
-  type PendingNewMap,
+  applyPreparedEdit, GONE_BULLET, GONE_ENTRY, prepareEdit, undoApplied, type AppliedEdit, type DocTarget,
 } from "@/lib/tutor/docBridge";
 import { outlineFromDoc } from "@/lib/doc/outline";
 import type { AboutMeProps, DocBridge, TutorRequest, TutorTab } from "@/components/tutor/contracts";
@@ -197,10 +196,11 @@ export default function MasterResumePage() {
   const [selection, setSelection] = useState<DocTarget | null>(null);
   /** The bullet or entry the tutor is discussing: its paragraph gets the discussing marker. */
   const [discussing, setDiscussing] = useState<string | null>(null);
-  /** Rewrites waiting for Accept or Reject, by bullet id. Shown inline and in the bullet's card; the document is unchanged. */
-  const [suggestions, setSuggestions] = useState<PendingMap>({});
-  /** New bullets waiting for Accept or Reject, by entry id. Shown as a row at the end of the entry; not in the document. */
-  const [newSuggestions, setNewSuggestions] = useState<PendingNewMap>({});
+  /**
+   * The last tutor edit put into the document, for the "Applied to your resume" toast's Undo. `n` is new per apply, so a
+   * second apply restarts the toast's clock.
+   */
+  const [applied, setApplied] = useState<{ n: number; change: AppliedEdit } | null>(null);
   /** Puts the caret on a bullet and shows its card (see the editor's reveal). */
   const [reveal, setReveal] = useState<{ id: string; n: number } | null>(null);
   /**
@@ -211,6 +211,8 @@ export default function MasterResumePage() {
   /** The last message the About Me tab asked the tutor to send ("Open in tutor"). The pane sends it once per key. */
   const [tutorRequest, setTutorRequest] = useState<TutorRequest | null>(null);
   const requestSeq = useRef(0);
+  /** The timer that clears the changed bullet's discussing marker. */
+  const flashTimer = useRef<number>(0);
   // Print and save shortcuts, and the File/toolbar actions. Hooks run before the early returns below.
   useEditorShortcuts({ onPrint: () => window.print(), onSave: () => {} });
   const actions = useResumeActions(resume ?? emptyResume(), `${resume?.header.name ?? ""} Resume`, { placeholderNotice: true });
@@ -227,42 +229,57 @@ export default function MasterResumePage() {
     setSelection(sel.kind === "bullet" ? { entry_id: sel.entryId, bullet_id: sel.bulletId } : { entry_id: sel.entryId });
   }, []);
 
+  /** Puts a new document value in place: the editor takes it as one undoable step (Ctrl+Z reverses it too). */
+  function commitResume(next: Resume) {
+    latestDoc.current = next;
+    setResume(next);
+  }
+
+  /** The changed bullet's marker: purple "discussing" for a few seconds, so the student sees where it went. */
+  function flashBullet(bulletId: string) {
+    window.clearTimeout(flashTimer.current);
+    setDiscussing(bulletId);
+    flashTimer.current = window.setTimeout(() => setDiscussing((d) => (d === bulletId ? null : d)), 3000);
+  }
+
   /**
-   * The tutor's edit, shown but not applied: a rewrite is pending on its bullet (inline and in its card); a new bullet
-   * is pending at the end of its entry. Nothing enters the document until Accept.
+   * The tutor's edit, applied to the document at once as one undoable step: a rewrite replaces its bullet's text, a
+   * new bullet is inserted at the end of its entry. The toast offers Undo.
    */
   function applyTutorEdit(edit: ProposeEdit, source: "edit" | "example"): { ok: true } | { ok: false; error: string } {
     const cur = latestDoc.current;
     if (!cur) return { ok: false, error: "The resume isn't loaded yet." };
     const prepared = prepareEdit(cur, edit, source, facts.facts);
     if (!prepared.ok) return prepared;
-    const e = prepared.edit;
-    if (e.kind === "rewrite") {
-      setSuggestions((m) => withPending(m, e.bullet_id, { text: e.text, why: e.why }));
-      setReveal({ id: e.bullet_id, n: Date.now() });
-      return { ok: true };
-    }
-    setNewSuggestions((m) => withPending(m, e.entry_id, { text: e.text, why: e.why }));
-    setDiscussing(e.entry_id);
+    const result = applyPreparedEdit(cur, prepared.edit, uid());
+    if (!result) return { ok: false, error: prepared.edit.kind === "rewrite" ? GONE_BULLET : GONE_ENTRY };
+    commitResume(result.resume);
+    flashBullet(result.applied.bullet_id);
+    setApplied((a) => ({ n: (a?.n ?? 0) + 1, change: result.applied }));
     return { ok: true };
   }
 
-  /** Accept a pending new bullet: it is inserted at the end of its entry (one undoable step) and no longer pending. */
-  function acceptNewBullet(entryId: string) {
-    const s = newSuggestions[entryId];
-    setNewSuggestions((m) => withoutPending(m, entryId));
+  /** Undo of the last applied edit: its bullet gets its old text back, or the bullet it added is removed. */
+  function undoLastApply() {
+    const a = applied;
+    setApplied(null);
     const cur = latestDoc.current;
-    if (!s || !cur) return;
-    const next = addBulletToEntry(cur, entryId, uid(), s.text);
-    if (!next) return;
-    latestDoc.current = next;
-    setResume(next);
+    if (!a || !cur) return;
+    const back = undoApplied(cur, a.change);
+    if (back) commitResume(back);
   }
 
-  /** Reject a pending new bullet: it is dropped; the document never had it. */
-  function rejectNewBullet(entryId: string) {
-    setNewSuggestions((m) => withoutPending(m, entryId));
-  }
+  /**
+   * About Me's "Edit in resume": on desktop the bullet (or entry) is focused and the caret goes there; on phones the
+   * document tab is shown first (the tutor's panel is not the document).
+   */
+  const showInResume = (target: DocTarget) => {
+    const id = target.bullet_id ?? target.entry_id;
+    if (!id) return;
+    if (!window.matchMedia("(min-width: 1024px)").matches) setTab("resume");
+    flashBullet(id);
+    setReveal({ id, n: Date.now() });
+  };
 
   /** What the tutor's panel may do to the document (spec §4.5). */
   const bridge: DocBridge = {
@@ -290,13 +307,14 @@ export default function MasterResumePage() {
     );
   }, [supabase]);
 
-  // Pending suggestions follow the document: one whose bullet or entry was undone or deleted is dropped (never saved).
+  // The "Applied to your resume" toast goes on its own after a few seconds (Ctrl+Z still undoes the edit).
   useEffect(() => {
-    if (!resume) return;
-    const live = liveIds(resume);
-    setSuggestions((m) => pruneMissing(m, live.bullets));
-    setNewSuggestions((m) => pruneMissing(m, live.entries));
-  }, [resume]);
+    if (!applied) return;
+    const t = setTimeout(() => setApplied(null), 6000);
+    return () => clearTimeout(t);
+  }, [applied]);
+
+  useEffect(() => () => window.clearTimeout(flashTimer.current), []);
 
   // The account email prefills the builder's contact details.
   useEffect(() => {
@@ -610,11 +628,6 @@ export default function MasterResumePage() {
                   value={resume}
                   onChange={setResume}
                   mode="master"
-                  suggestions={suggestions}
-                  onSuggestionsChange={setSuggestions}
-                  newSuggestions={newSuggestions}
-                  onAcceptNew={acceptNewBullet}
-                  onRejectNew={rejectNewBullet}
                   reveal={reveal}
                   onMeasure={setMeasure}
                   actionsSlot={slot}
@@ -684,7 +697,7 @@ export default function MasterResumePage() {
                 onTab={(t) => setTab(t)}
                 showTabs={false}
                 outline={outlineCounts}
-                aboutMe={<AboutMe onOpenInTutor={openInTutor} />}
+                aboutMe={<AboutMe onOpenInTutor={openInTutor} master={resume} onShowInResume={showInResume} />}
                 request={tutorRequest}
               />
             </div>
@@ -707,6 +720,14 @@ export default function MasterResumePage() {
           tone="bad"
           raised={status === "error" || !!conflict}
           onClose={() => setDismissedError(errorText)}
+        />
+      ) : applied ? (
+        <FlashToast
+          key={applied.n}
+          message="Applied to your resume"
+          raised={status === "error" || !!conflict}
+          action={{ label: "Undo", onClick: undoLastApply }}
+          onClose={() => setApplied(null)}
         />
       ) : review ? (
         <FlashToast

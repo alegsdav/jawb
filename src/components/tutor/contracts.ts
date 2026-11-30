@@ -4,13 +4,14 @@
  */
 import type { ProposeEdit } from "../../lib/tutor/actions";
 import type { ChipId } from "../../lib/tutor/api-contract";
+import type { Resume } from "../../lib/types";
 
 /** What the tutor UI may do to the master document. */
 export type DocBridge = {
   /** What the student has selected in the document. */
   selection: { bullet_id?: string; entry_id?: string } | null;
   bulletText(id: string): string | null;
-  /** Shows the edit as a pending suggestion (tracked change). Nothing changes until the student accepts it. */
+  /** Applies the edit to the document at once, as one undoable step (a rewrite, or a new bullet at the end of its entry). */
   applyEdit(edit: ProposeEdit, opts: { source: "edit" | "example" }): { ok: true } | { ok: false; error: string };
   /** Purple "discussing" marker and scroll to the target. null clears it. */
   focus(target: { bullet_id?: string; entry_id?: string } | null): void;
@@ -31,6 +32,13 @@ export type TutorPaneProps = {
  */
 export type AboutMeProps = {
   onOpenInTutor(target: { experience_id: string; title: string; entry_id: string | null }): void;
+  /** The master resume as it is now (live): About Me lists its lines, read-only, under the folders they belong to. */
+  master?: Resume | null;
+  /**
+   * "Edit in resume" on a resume line: the page shows it in the document. `bullet_id` for a bullet; otherwise `entry_id`
+   * is the paragraph id of the entry (or header or skills line) the line belongs to.
+   */
+  onShowInResume?(target: { bullet_id?: string; entry_id?: string }): void;
 };
 
 /** A message the About Me tab asks the tutor to send. `key` is new per request, so the same text can be sent again. */

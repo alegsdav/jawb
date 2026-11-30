@@ -1,14 +1,16 @@
 /**
  * The pure helpers behind the master page's DocBridge (spec §4.5, §5 E): where a tutor edit lands in the document,
- * what text it puts there, and the pending suggestions the editor shows until the student accepts or rejects them.
- * Pure: no DOM, no React, no network.
+ * what text it puts there, and how to undo it. A suggested edit is applied at once, as one step; the undo puts the
+ * bullet's previous text back, or removes the bullet the edit added. Pure: no DOM, no React, no network.
  */
 import type { ProposeEdit } from "./actions";
 import type { Fact, Resume } from "../types";
-import { flattenDoc, insertParagraphsAfter, paragraph, type FlatEntry } from "../doc/model";
+import {
+  findParagraph, flattenDoc, insertParagraphsAfter, paragraph, removeParagraphs, setParagraphText, type FlatEntry,
+} from "../doc/model";
 import { outlineFromDoc, outlineGroups } from "../doc/outline";
 import type { FlatParagraph } from "../doc/types";
-import { resumeDoc, withDoc } from "../resume";
+import { bulletTextMap, resumeDoc, withDoc } from "../resume";
 import { PLACEHOLDER_RE } from "../facts";
 import { applyNumberGuard, backingKeys } from "./numbers";
 
@@ -128,19 +130,15 @@ export function addBulletToEntry(resume: Resume, entryId: string, bulletId: stri
   return withDoc(resume, insertParagraphsAfter(doc, anchor.id, [entry]));
 }
 
-// ---------- pending suggestions (session only; never saved) ----------
+// ---------- applying an edit, and undoing it ----------
 
-/** A suggestion on screen: the text and why it is stronger. */
+/**
+ * The text of a pending suggestion, as the resume's own components type it (the job page's tailoring still uses the
+ * pending maps in ResumeDocument). Kept so those types keep their names.
+ */
 export type PendingSuggestion = { text: string; why: string };
-/** Rewrites waiting in their bullet's card, by bullet (paragraph) id. The document is unchanged until Accept. */
 export type PendingMap = Record<string, PendingSuggestion>;
-/** New bullets waiting at the end of their entry, by entry id. Not in the document until Accept. */
 export type PendingNewMap = Record<string, PendingSuggestion>;
-
-/** Sets one key of a pending map (a new object; the old one is untouched). */
-export function withPending<T extends PendingSuggestion>(map: Record<string, T>, key: string, value: T): Record<string, T> {
-  return { ...map, [key]: value };
-}
 
 /** Drops one key; the same object when the key is not there. */
 export function withoutPending<T>(map: Record<string, T>, key: string): Record<string, T> {
@@ -150,29 +148,50 @@ export function withoutPending<T>(map: Record<string, T>, key: string): Record<s
   return next;
 }
 
-/** The ids of the bullets and entries the resume has now (entries are keyed by their first paragraph's id). */
-export function liveIds(resume: Resume): { bullets: Set<string>; entries: Set<string> } {
-  const bullets = new Set<string>();
-  const entries = new Set<string>();
-  for (const sec of outlineFromDoc(resumeDoc(resume)).sections) {
-    for (const it of sec.items) {
-      entries.add(it.id);
-      for (const b of it.bullets) bullets.add(b.id);
-    }
+/** The resume with one bullet's text replaced (its id and marks kept). Null when there is no such paragraph. */
+export function setBulletText(resume: Resume, bulletId: string, text: string): Resume | null {
+  const doc = resumeDoc(resume);
+  if (!findParagraph(doc, bulletId)) return null;
+  return withDoc(resume, setParagraphText(doc, bulletId, text));
+}
+
+/** The resume without one bullet. Null when there is no such paragraph. */
+export function removeBullet(resume: Resume, bulletId: string): Resume | null {
+  const doc = resumeDoc(resume);
+  if (!findParagraph(doc, bulletId)) return null;
+  return withDoc(resume, removeParagraphs(doc, [bulletId]));
+}
+
+/** What applying an edit changed, so Undo can reverse it: the bullet's text before, or the bullet the edit added. */
+export type AppliedEdit = { kind: "rewrite"; bullet_id: string; previous: string } | { kind: "new"; bullet_id: string };
+
+/**
+ * The resume with a prepared edit applied: a rewrite replaces its bullet's text; a new bullet is inserted at the end of
+ * its entry under `newBulletId`. Null when the target is no longer on the resume.
+ */
+export function applyPreparedEdit(
+  resume: Resume,
+  edit: PreparedEdit,
+  newBulletId: string,
+): { resume: Resume; applied: AppliedEdit } | null {
+  if (edit.kind === "rewrite") {
+    const previous = bulletTextMap(resume).get(edit.bullet_id);
+    const next = setBulletText(resume, edit.bullet_id, edit.text);
+    if (previous === undefined || !next) return null;
+    return { resume: next, applied: { kind: "rewrite", bullet_id: edit.bullet_id, previous } };
   }
-  return { bullets, entries };
+  const next = addBulletToEntry(resume, edit.entry_id, newBulletId, edit.text);
+  if (!next) return null;
+  return { resume: next, applied: { kind: "new", bullet_id: newBulletId } };
 }
 
 /**
- * The map without the keys that are no longer on the resume (a bullet or entry undone or deleted). The same object
- * when nothing goes, so a React state update can bail out.
+ * The resume as it was before `applied`: the old text is put back, or the added bullet is removed. Null when that bullet
+ * is no longer on the resume (the student already changed or removed it), so there is nothing to undo.
  */
-export function pruneMissing<T>(map: Record<string, T>, live: Set<string>): Record<string, T> {
-  const gone = Object.keys(map).filter((k) => !live.has(k));
-  if (!gone.length) return map;
-  const next = { ...map };
-  for (const k of gone) delete next[k];
-  return next;
+export function undoApplied(resume: Resume, applied: AppliedEdit): Resume | null {
+  if (applied.kind === "rewrite") return setBulletText(resume, applied.bullet_id, applied.previous);
+  return removeBullet(resume, applied.bullet_id);
 }
 
 // ---------- export ----------
