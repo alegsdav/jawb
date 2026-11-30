@@ -6,6 +6,9 @@ import { simulateReadableStream } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 
 export type ScriptedCall = { name: string; input: unknown };
+
+/** The actions whose card is the reply: the runtime ends the turn after one (src/lib/tutor/runtime.ts DISPLAY_ONLY_TOOLS). */
+const DISPLAY_ONLY = ["propose_edit", "show_examples", "ask_question"];
 export type ScriptedReply = { text?: string; calls?: ScriptedCall[] };
 
 const usage = {
@@ -40,7 +43,9 @@ export function scriptedModel(replies: ScriptedReply[], opts: ScriptedOptions = 
     if (turn >= replies.length) throw new Error(`scriptedModel: no reply left (${replies.length} scripted)`);
     const reply = replies[turn++];
     served.replies++;
-    afterCalls = Boolean(reply.calls?.length);
+    // The runtime stops after a display-only call (a card is the reply), so only a step with calls and no display-only
+    // call gets a follow-up step.
+    afterCalls = Boolean(reply.calls?.length) && !reply.calls?.some((c) => DISPLAY_ONLY.includes(c.name));
     return { reply, n };
   };
   const toolCallId = (n: number, k: number) => `call-${n}-${k}`;

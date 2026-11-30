@@ -4,7 +4,14 @@ import { MockEmbeddingModelV4, MockLanguageModelV4 } from "ai/test";
 import { AiBudgetError } from "@/lib/aiBudget";
 import { FIXTURE_MASTER, FIXTURE_PROFILE } from "@/lib/tutor/fixtures";
 import type { TutorActionResult } from "@/lib/tutor/actions";
-import { dedupeSegments, runOnboarding, runTutorTurn, type TutorDeps, type TutorContextData } from "@/lib/tutor/runtime";
+import {
+  dedupeSegments,
+  dropRepeatedTextSegments,
+  runOnboarding,
+  runTutorTurn,
+  type TutorDeps,
+  type TutorContextData,
+} from "@/lib/tutor/runtime";
 import { buildTutorContext, TUTOR_RULES, tutorResumeText } from "@/lib/tutor/prompt";
 import { resumeToPromptText } from "@/lib/resume";
 import type { Experience, TutorMessage, TutorProfile } from "@/lib/tutor/types";
@@ -738,6 +745,63 @@ describe("repeated text (B11)", () => {
     expect(store.messages.find((m) => m.role === "assistant")?.content).toBe(
       "Noted: data engineering is the target.\n\nWhat city would you like to work in?",
     );
+  });
+
+  it("the first step's text streams token by token: each delta reaches the reader before its step finishes", async () => {
+    const guard = dropRepeatedTextSegments();
+    const reader = guard.readable.getReader();
+    const writer = guard.writable.getWriter();
+    const got: string[] = [];
+    const pump = (async () => {
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        got.push(value.type);
+      }
+    })();
+    const tick = () => new Promise((r) => setTimeout(r, 0));
+    await writer.write({ type: "start-step" } as never);
+    await writer.write({ type: "text-start", id: "t1" } as never);
+    await writer.write({ type: "text-delta", id: "t1", delta: "Here " } as never);
+    await tick();
+    expect(got).toContain("text-delta"); // the first token is out while the step is still running
+    await writer.write({ type: "text-delta", id: "t1", delta: "is it." } as never);
+    await writer.write({ type: "text-end", id: "t1" } as never);
+    await writer.write({ type: "finish-step" } as never);
+    await writer.close();
+    await pump;
+    expect(got.filter((t) => t === "text-delta")).toHaveLength(2);
+  });
+
+  it("a later step's text is held until it ends, so a repeat can be dropped before it is shown", async () => {
+    const guard = dropRepeatedTextSegments();
+    const reader = guard.readable.getReader();
+    const writer = guard.writable.getWriter();
+    const got: { type: string; delta?: string }[] = [];
+    const pump = (async () => {
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        got.push(value as { type: string; delta?: string });
+      }
+    })();
+    const tick = () => new Promise((r) => setTimeout(r, 0));
+    const deltas = () => got.filter((c) => c.type === "text-delta").map((c) => c.delta);
+    await writer.write({ type: "start-step" } as never);
+    await writer.write({ type: "text-start", id: "a" } as never);
+    await writer.write({ type: "text-delta", id: "a", delta: "Noted." } as never);
+    await writer.write({ type: "text-end", id: "a" } as never);
+    await writer.write({ type: "finish-step" } as never);
+    await writer.write({ type: "start-step" } as never);
+    await writer.write({ type: "text-start", id: "b" } as never);
+    await writer.write({ type: "text-delta", id: "b", delta: "Noted." } as never);
+    await tick();
+    expect(deltas()).toEqual(["Noted."]); // step 2's text is still held
+    await writer.write({ type: "text-end", id: "b" } as never);
+    await writer.write({ type: "finish-step" } as never);
+    await writer.close();
+    await pump;
+    expect(deltas()).toEqual(["Noted."]); // the repeat was dropped
   });
 
   it("dedupeSegments keeps the first of each sentence, ignoring case, spacing and empty segments", () => {
