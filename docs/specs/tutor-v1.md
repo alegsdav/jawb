@@ -407,3 +407,23 @@ await embed({ model: embedder, value: text,
 
 **Zod (verified).** `z.uuid()`, `z.iso.datetime()`, `z.discriminatedUnion(key, [...])`, `schema.shape`. Zod 4's `z.uuid()`
 requires a version nibble 1-8 and a variant of 8, 9, a or b. Fixture uuids are shaped to pass that.
+
+## 9. Orchestrator decisions after Step 0 review (binding)
+- **Request body.** The server owns the history (it loads it from `tutor_messages`), so the client sends only the new
+  turn. Workstream C configures `new DefaultChatTransport({ api: "/api/tutor/message", prepareSendMessagesRequest:
+  ({ messages, body }) => ({ body: { text: <last user message's text>, ...body } }) })`, so the POST body is exactly
+  `MessageRequest` (`{ text, chip?, focus? }`). B validates with `MessageRequestSchema` and ignores anything else.
+- **Fact columns.** `src/lib/factStore.ts` `FACT_COLS`/`factRow()` don't read or write `experience_id`/`message_id`
+  yet. Workstream A owns that change (it ships with 0012). Until then the fields are `undefined` at runtime; code
+  must treat `undefined` like `null`.
+- **Cross-user links.** RLS checks `user_id` only, and foreign keys bypass RLS. Every route that writes an
+  `experience_id`, `fact_id` or `message_id` must first check the row belongs to the user (A in `applyPatch` and
+  `undoFact`, B before executing actions). Never trust an id from the client or the model.
+- **`message_id`** is set by the server from the persisted user message of the current turn. The model never
+  supplies it.
+- **`propose_edit` with `sources: []`.** Every number in `after` that doesn't appear in a cited fact becomes a
+  benchmark placeholder (guard), so a rewrite with no sources can't carry unbacked numbers.
+- **Evals.** evalite 0.19 bundles AI SDK provider v2, while the app is on `ai@7`. LLM-judge scorers call Gemini
+  through our own small helper, not evalite's built-in AI scorers.
+- **Migration** creates `vector` in the `extensions` schema (Supabase convention; needs pgvector ≥ 0.7) and caps
+  `tutor_messages.content` at 20,000 characters.
