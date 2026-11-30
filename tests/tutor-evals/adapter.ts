@@ -2,11 +2,9 @@
  * The seam between the eval harness and the tutor under test.
  *
  * The suites call `tutorUnderTest.runTurn(input, model)` and check what comes back: the text, the actions that
- * reached the client, and the actions the pipeline rejected. The harness never imports the runtime directly, so
- * the same suites run against the reference pipeline below and against the real runtime once it lands.
- *
- * `referenceTutor` is the minimum pipeline built from Step 0 code only (TutorActionSchema, validateAction) plus the
- * provenance and number checks from ./checks.ts. It exists so the suites run green before the runtime does.
+ * reached the client, and the actions the pipeline rejected. `tutorUnderTest` is the real runtime (`runtimeTutor`,
+ * runTutorTurn with in-memory deps). `referenceTutor` is the minimum pipeline from Step 0 code (TutorActionSchema,
+ * validateAction, the checks in ./checks.ts); it is kept for comparison and is not used by the suites.
  */
 import { generateText, tool, type LanguageModel, type ModelMessage } from "ai";
 import { resumeToPromptText } from "@/lib/resume";
@@ -14,8 +12,11 @@ import { ACTION_TOOL_SCHEMAS, TutorActionSchema, validateAction, type TutorActio
 import type { ChipId } from "@/lib/tutor/api-contract";
 import type { Memory, TutorMessage } from "@/lib/tutor/types";
 import type { Resume } from "@/lib/types";
-import { editBacking, validationContext } from "./checks";
-import { placeholderizeNumbers, traceableToUser } from "./guardText";
+import { editBacking, placeholderizeNumbers, traceableToUser, validationContext } from "./checks";
+import { runTutorTurn, type TurnOptions, type TutorDeps } from "@/lib/tutor/runtime";
+import { saveTutorFact } from "@/lib/tutor/memory";
+import type { Meter } from "@/lib/aiBudget";
+import { fakeMemoryStore, newUuid } from "../tutor-memory-fake";
 
 export type TurnInput = {
   memory: Memory;
@@ -49,7 +50,7 @@ export function appendTurn(history: readonly TutorMessage[], text: string, out: 
   return [
     ...history,
     { id: `user-${n}`, role: "user", content: text, actions: [], created_at: at },
-    { id: `asst-${n}`, role: "assistant", content: out.text, actions: out.actions.map((r) => r.action), created_at: at },
+    { id: `asst-${n}`, role: "assistant", content: out.text, actions: out.actions, created_at: at },
   ];
 }
 
@@ -162,6 +163,98 @@ export const referenceTutor: TutorUnderTest = {
   },
 };
 
-// INTEGRATION: point at runTutorTurn from src/lib/tutor/runtime.ts (Workstream B). Keep the TurnInput/TurnOutput
-// shapes above; adapt the call, not the suites.
-export const tutorUnderTest: TutorUnderTest = referenceTutor;
+const USER = "eval-student";
+
+/**
+ * TutorDeps for one turn, in memory. The student's rows come from the TurnInput; saves go through the real
+ * saveTutorFact over the fake memory store (ownership, dedupe, message_id), exactly as the Supabase deps do.
+ */
+function turnDeps(input: TurnInput): TutorDeps {
+  const mem = fakeMemoryStore();
+  const messages: TutorMessage[] = input.history.slice();
+  for (const m of messages) mem.state.messages.push({ id: m.id, user_id: USER });
+  mem.state.facts.push(...input.memory.facts.map((f) => ({ ...f, user_id: USER })));
+  mem.state.experiences.push(...input.memory.experiences.map((e) => ({ ...e, user_id: USER })));
+  let profile = { ...input.memory.profile };
+  const noMeter = { add: () => {} } as unknown as Meter;
+
+  return {
+    async loadContext() {
+      return {
+        profile,
+        daySummary: "",
+        todayUserTurns: 1,
+        experiences: await mem.store.listExperiences(USER),
+        facts: await mem.store.listFacts(USER),
+        master: input.master,
+        history: messages.slice(),
+      };
+    },
+    async saveMessage(m) {
+      const row: TutorMessage = { id: newUuid(), created_at: new Date().toISOString(), ...m };
+      messages.push(row);
+      mem.state.messages.push({ id: row.id, user_id: USER });
+      return row;
+    },
+    async findOpener() {
+      return messages.find((m) => m.role === "assistant") ?? null;
+    },
+    saveFact: (f, embed) => saveTutorFact(mem.store, USER, f, embed),
+    async updateFact(fact_id, text) {
+      await mem.store.updateFact(USER, fact_id, { text, embedding: null });
+      return (await mem.store.getFact(USER, fact_id))!;
+    },
+    async linkFact(fact_id, experience_id) {
+      await mem.store.updateFact(USER, fact_id, { experience_id });
+      return (await mem.store.getFact(USER, fact_id))!;
+    },
+    async createExperience(e) {
+      return mem.store.insertExperience(USER, {
+        kind: e.kind, title: e.title, org: e.org ?? null, dates: e.dates ?? null, location: e.location ?? null, entry_id: null,
+      });
+    },
+    async setGoals(goals) {
+      profile = { ...profile, goals };
+    },
+    async setSettings(settings) {
+      profile = { ...profile, settings: { ...profile.settings, ...settings } };
+    },
+    async setDaySummary() {},
+    async claimOnboarding() {
+      return false;
+    },
+    async releaseOnboarding() {},
+    async completeOnboarding() {},
+    withBudget: async (_action, fn) => fn(noMeter),
+  };
+}
+
+/** The frames of a UI message stream response, parsed (SSE "data:" lines). */
+async function streamFrames(res: Response): Promise<{ type: string; delta?: string; data?: unknown }[]> {
+  return (await res.text())
+    .split("\n\n")
+    .map((frame) => frame.replace(/^data: /, "").trim())
+    .filter((frame) => frame.startsWith("{"))
+    .map((frame) => JSON.parse(frame));
+}
+
+/**
+ * The real pipeline: runTutorTurn with in-memory deps and the given model. Reads what the client would receive: the
+ * text deltas, the data-action parts, and (via onRejected) what the pipeline dropped.
+ */
+export const runtimeTutor: TutorUnderTest = {
+  async runTurn(input, model) {
+    const rejected: TurnOutput["rejected"] = [];
+    const opts: TurnOptions = { schedule: () => {}, turnId: "eval", onRejected: (r) => rejected.push(r) };
+    const res = await runTutorTurn(turnDeps(input), { text: input.text, chip: input.chip }, model, opts);
+    const frames = await streamFrames(res);
+    return {
+      text: frames.filter((f) => f.type === "text-delta").map((f) => f.delta ?? "").join("").trim(),
+      actions: frames.filter((f) => f.type === "data-action").map((f) => f.data as TutorActionResult),
+      rejected,
+    };
+  },
+};
+
+/** What the suites run: the real runtime. `referenceTutor` stays exported for comparison. */
+export const tutorUnderTest: TutorUnderTest = runtimeTutor;

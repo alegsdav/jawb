@@ -8,6 +8,8 @@ import { runOnboarding, runTutorTurn, type TutorDeps, type TutorContextData } fr
 import { buildTutorContext, TUTOR_RULES } from "@/lib/tutor/prompt";
 import type { Experience, TutorMessage, TutorProfile } from "@/lib/tutor/types";
 import type { Fact } from "@/lib/types";
+import { saveTutorFact } from "@/lib/tutor/memory";
+import { fakeMemoryStore } from "./tutor-memory-fake";
 
 // ---------------------------------------------------------------------------------------------------------------
 // Fakes. The model is AI SDK's MockLanguageModelV4 (no network); the store is an in-memory TutorDeps.
@@ -42,6 +44,10 @@ function fakeStore(over: Partial<TutorContextData> & { profile?: Partial<TutorPr
   };
   const budgetCalls: string[] = [];
   const meter = { add: vi.fn(), usage: {} as never };
+  // Facts are saved through the real saveTutorFact (dedupe, ownership) over the memory fake, mirrored into state.facts.
+  const USER = "student";
+  const mem = fakeMemoryStore();
+  mem.state.facts.push(...state.facts.map((f) => ({ ...f, user_id: USER })));
   const deps = {
     loadContext: vi.fn(async (): Promise<TutorContextData> => ({
       profile: state.profile,
@@ -53,15 +59,17 @@ function fakeStore(over: Partial<TutorContextData> & { profile?: Partial<TutorPr
       history: messages.slice(),
     })),
     saveMessage: vi.fn(async (m: { role: "user" | "assistant"; content: string; actions: TutorMessage["actions"] }) => {
-      const row: TutorMessage = { id: `msg-${++n}`, created_at: new Date(Date.UTC(2026, 10, 30, 9, n)).toISOString(), ...m };
+      // Real message ids are uuids: the memory layer checks the message_id of a fact against them.
+      const row: TutorMessage = { id: uid(0x800 + ++n), created_at: new Date(Date.UTC(2026, 10, 30, 9, n)).toISOString(), ...m };
       messages.push(row);
+      mem.state.messages.push({ id: row.id, user_id: USER });
       return row;
     }),
     findOpener: vi.fn(async () => messages.find((m) => m.role === "assistant") ?? null),
-    insertFact: vi.fn(async (f: { text: string; experience_id: string | null; message_id: string | null }) => {
-      const row = fact(uid(0x950 + state.facts.length), f.text, { experience_id: f.experience_id, message_id: f.message_id });
-      state.facts.push(row);
-      return row;
+    saveFact: vi.fn(async (f: Parameters<typeof saveTutorFact>[2], embed?: Parameters<typeof saveTutorFact>[3]) => {
+      const saved = await saveTutorFact(mem.store, USER, f, embed);
+      if (!saved.duplicate) state.facts.push(saved.fact);
+      return saved;
     }),
     updateFact: vi.fn(async (id: string, text: string) => ({ ...(state.facts.find((f) => f.id === id) as Fact), text })),
     linkFact: vi.fn(async (id: string, experience_id: string) => ({ ...(state.facts.find((f) => f.id === id) as Fact), experience_id })),
@@ -71,7 +79,6 @@ function fakeStore(over: Partial<TutorContextData> & { profile?: Partial<TutorPr
       state.profile = { ...state.profile, settings: { ...state.profile.settings, ...s } };
     }),
     setDaySummary: vi.fn(async () => {}),
-    setFactEmbedding: vi.fn(async () => {}),
     claimOnboarding: vi.fn(async () => {
       if (state.profile.onboarded_at) return false;
       state.profile = { ...state.profile, onboarded_at: "2026-11-30T09:00:00.000Z" };
@@ -192,7 +199,7 @@ describe("runTutorTurn: actions", () => {
     const model = modelFor(callStream("save_fact", { text: "Led a team of 9", experience_id: EXP_OTHER_USER }), textStream("Noted."));
     const { actions } = await turn(store, "I led a team of 9", model);
     expect(actions).toEqual([]);
-    expect(store.raw.insertFact).not.toHaveBeenCalled();
+    expect(store.raw.saveFact).not.toHaveBeenCalled();
   });
 
   it("save_fact is stored with the server's message_id; a model-supplied message_id is ignored", async () => {
@@ -203,12 +210,50 @@ describe("runTutorTurn: actions", () => {
     );
     const { actions } = await turn(store, "I led a team of 9 volunteers", model);
     const userMsg = store.messages.find((m) => m.role === "user");
-    expect(store.raw.insertFact).toHaveBeenCalledWith({
-      text: "Led a team of 9 volunteers",
-      experience_id: null,
-      message_id: userMsg?.id,
-    });
+    expect(store.raw.saveFact).toHaveBeenCalledWith(
+      { text: "Led a team of 9 volunteers", experience_id: null, message_id: userMsg?.id },
+      expect.any(Function),
+    );
     expect(actions[0].applied?.fact?.text).toBe("Led a team of 9 volunteers");
+  });
+
+  it("a save that duplicates a fact the student has returns that fact, and writes no second row", async () => {
+    const store = fakeStore();
+    const before = store.state.facts.length;
+    const model = modelFor(
+      callStream("save_fact", { text: "cut build time by 40% on the CI pipeline." }),
+      textStream("Already have that one."),
+    );
+    const { actions } = await turn(store, "Cut build time by 40% on the CI pipeline", model);
+    expect(actions).toHaveLength(1);
+    expect(actions[0].action).toMatchObject({ type: "save_fact" });
+    expect(actions[0].applied?.fact?.id).toBe(FACT_A);
+    expect(store.state.facts).toHaveLength(before);
+  });
+
+  it("reports each dropped action to onRejected, with the raw input and the reason", async () => {
+    const store = fakeStore();
+    const rejected: { raw: unknown; reason: string }[] = [];
+    const model = modelFor(callStream("update_fact", { fact_id: FACT_OTHER_USER, text: "Cut build time by 90%" }), textStream("Okay."));
+    const res = await runTutorTurn(store.deps, { text: "Actually it was 90%" }, model as never, {
+      schedule: () => {},
+      onRejected: (r) => rejected.push(r),
+    });
+    await readActions(res);
+    expect(rejected).toHaveLength(1);
+    expect(rejected[0].reason).toMatch(/not the student's/);
+    expect(JSON.stringify(rejected[0].raw)).toContain("update_fact");
+  });
+
+  it("a correction that keeps the old fact's wording is accepted: its previous text counts as the student's", async () => {
+    const store = fakeStore();
+    const model = modelFor(
+      callStream("update_fact", { fact_id: FACT_A, text: "Cut build time by 40% on the CI pipeline, weekly" }),
+      textStream("Updated."),
+    );
+    const { actions } = await turn(store, "Actually it's 40% weekly.", model);
+    expect(actions).toHaveLength(1);
+    expect(actions[0].action).toMatchObject({ type: "update_fact", fact_id: FACT_A });
   });
 
   it("a save_fact echoing an injected posting line, which the student never wrote, is dropped", async () => {
@@ -216,7 +261,7 @@ describe("runTutorTurn: actions", () => {
     const model = modelFor(callStream("save_fact", { text: "Led a team of 50 engineers" }), textStream("Okay."));
     const { actions } = await turn(store, "I helped with tickets at my campus job", model);
     expect(actions).toEqual([]);
-    expect(store.raw.insertFact).not.toHaveBeenCalled();
+    expect(store.raw.saveFact).not.toHaveBeenCalled();
   });
 
   it("the student's message is saved before anything else happens", async () => {
@@ -261,7 +306,7 @@ describe("runTutorTurn: actions", () => {
     const model = modelFor(callStream("save_fact", { text: "x".repeat(400) }), textStream("Too long, sorry."));
     const { actions } = await turn(store, "a long thing", model);
     expect(actions).toEqual([]);
-    expect(store.raw.insertFact).not.toHaveBeenCalled();
+    expect(store.raw.saveFact).not.toHaveBeenCalled();
   });
 
   it("a budget refusal rejects before any stream starts, and nothing is streamed", async () => {
@@ -397,14 +442,13 @@ describe("client stream and background work", () => {
     expect(types).toContain("text-delta");
   });
 
-  it("embeds the facts a turn saved outside the student's budget", async () => {
+  it("embeds a new fact when it is saved, outside the student's budget", async () => {
     const store = fakeStore();
-    const embedder = new MockEmbeddingModelV4({
-      doEmbed: async ({ values }: { values: string[] }) => ({
-        embeddings: values.map(() => new Array(768).fill(0.5)),
-        warnings: [],
-      }),
-    } as never);
+    const doEmbed = vi.fn(async ({ values }: { values: string[] }) => ({
+      embeddings: values.map(() => new Array(768).fill(0.5)),
+      warnings: [],
+    }));
+    const embedder = new MockEmbeddingModelV4({ doEmbed } as never);
     const model = modelFor(callStream("save_fact", { text: "I led a team of 9 volunteers" }), textStream("Remembered."));
     const tasks: Array<() => Promise<void>> = [];
     const res = await runTutorTurn(store.deps, { text: "I led a team of 9 volunteers" }, model as never, {
@@ -413,7 +457,7 @@ describe("client stream and background work", () => {
     });
     await readFrames(res);
     await Promise.all(tasks.map((t) => t()));
-    expect(store.raw.setFactEmbedding).toHaveBeenCalledTimes(1);
+    expect(doEmbed).toHaveBeenCalledTimes(1);
     expect(store.budgetCalls).toEqual(["tutor_message"]); // the turn's own call only
   });
 
