@@ -10,7 +10,7 @@ export const PICK_TARGET_HINT = "Click the experience in your resume you want th
 
 /**
  * Example bullets to show what "strong" looks like. They are not the student's facts: picking one puts it into the
- * document as a pending suggestion, and the other examples are dropped (never stored). Numbers the student has not
+ * document at once, and the other examples are dropped (never stored). Numbers the student has not
  * given become placeholders when applied (the bridge's number guard).
  *
  * The target is the example's own (for_bullet_id / for_entry_id), else the student's selection (`selection`, the pane's
@@ -68,7 +68,7 @@ export function ExamplesCard({ action, bridge, selection }: { action: ShowExampl
       {picked === null ? (
         <p className="mt-2 text-xs text-muted">Pick one to try it on your resume. Numbers you haven&apos;t told me become placeholders.</p>
       ) : (
-        <p className="mt-2 text-xs text-muted">Added to your resume as a suggestion — accept or reject it there.</p>
+        <p className="mt-2 text-xs text-muted">Applied to your resume.</p>
       )}
       {hint && picked === null ? (
         <p role="status" className="mt-2 text-xs text-muted">
