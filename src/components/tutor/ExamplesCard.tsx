@@ -3,7 +3,9 @@
 import { useState } from "react";
 import type { ShowExamples } from "@/lib/tutor/actions";
 import { examplesTarget, type Target } from "@/lib/tutor/targets";
+import type { TutorSettings } from "@/lib/tutor/types";
 import type { DocBridge } from "./contracts";
+import { ConsentCard, readConsentState, sendChoice } from "./ConsentCard";
 
 /** Shown when an example names no bullet or entry and nothing is selected (B3): a hint, not an error. */
 export const PICK_TARGET_HINT = "Click the experience in your resume you want this for, then pick again.";
@@ -20,6 +22,8 @@ export function ExamplesCard({ action, bridge, selection }: { action: ShowExampl
   const [picked, setPicked] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [hint, setHint] = useState(false);
+  /** Set once the student has picked and was never asked about sharing choices: the settings to keep on answer. */
+  const [askSettings, setAskSettings] = useState<TutorSettings | null>(null);
 
   const pick = (index: number) => {
     const target = examplesTarget(action, selection ?? bridge.selection);
@@ -35,6 +39,11 @@ export function ExamplesCard({ action, bridge, selection }: { action: ShowExampl
       setError(null);
       setHint(false);
       setPicked(index);
+      // Every pick is sent; the server decides whether it is kept (consent and the logging flag).
+      sendChoice(action.bullets, index);
+      void readConsentState().then((state) => {
+        if (state && !state.asked && !state.granted) setAskSettings(state.settings);
+      });
     } else {
       setError(result.error);
     }
@@ -70,6 +79,7 @@ export function ExamplesCard({ action, bridge, selection }: { action: ShowExampl
       ) : (
         <p className="mt-2 text-xs text-muted">Applied to your resume.</p>
       )}
+      {askSettings && picked !== null ? <ConsentCard settings={askSettings} onAnswered={() => setAskSettings(null)} /> : null}
       {hint && picked === null ? (
         <p role="status" className="mt-2 text-xs text-muted">
           {PICK_TARGET_HINT}

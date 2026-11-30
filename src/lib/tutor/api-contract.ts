@@ -103,6 +103,7 @@ const nullableText = (max: number) => z.string().max(max).nullable();
 const SettingsSchema = z.object({
   brutal: z.boolean().optional(),
   nudges: z.enum(["on", "low", "off"]).optional(),
+  consent_asked: z.boolean().optional(),
 });
 
 export const MemoryPatchSchema = z.discriminatedUnion("op", [
@@ -196,7 +197,7 @@ export type ChoiceContext = z.infer<typeof ChoiceContextSchema>;
  */
 export const ChoiceRequestSchema = z
   .object({
-    shown: z.array(z.string().min(1).max(300)).min(2).max(4),
+    shown: z.array(z.string().min(1).max(400)).min(2).max(4),
     picked: z.number().int().min(0),
     context: ChoiceContextSchema,
   })
