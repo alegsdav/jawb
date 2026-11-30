@@ -94,7 +94,7 @@ export type Resume = {
 };
 
 /** Where a fact came from (shown as a small label in the Facts panel). */
-export type FactSource = "resume" | "builder" | "answer" | "coaching" | "manual" | "extracted" | "legacy";
+export type FactSource = "resume" | "builder" | "answer" | "coaching" | "manual" | "extracted" | "legacy" | "tutor";
 
 /**
  * One true thing about the student (migration 0005), fed to the AI so it doesn't re-ask. Never printed,
@@ -111,6 +111,10 @@ export type Fact = {
   resume_id: string | null;
   bullet_id: string | null;
   entry_id: string | null;
+  /** The tutor experience this fact belongs to (migration 0012). Null for facts not linked to one. */
+  experience_id: string | null;
+  /** The tutor chat message (a user message) this fact came from (migration 0012). Null for other facts. */
+  message_id: string | null;
   created_at: string;
   updated_at: string;
 };

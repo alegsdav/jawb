@@ -230,7 +230,7 @@ describe("putting the bullet on the resume, and its fact", () => {
 
   it("replacing a bullet that already has a fact updates that fact instead of adding a second one", () => {
     const existing: Fact = {
-      id: "f1", text: "Made study guides", source: "resume", active: true, resume_id: "M", bullet_id: "b2", entry_id: "e1", created_at: "", updated_at: "",
+      id: "f1", text: "Made study guides", source: "resume", active: true, resume_id: "M", bullet_id: "b2", entry_id: "e1", experience_id: null, message_id: null, created_at: "", updated_at: "",
     };
     expect(coachedFactPlan([existing], { resumeId: "M", bulletId: "b2", entryId: "e1" }, "Wrote guides for [N] classmates")).toEqual({
       kind: "update", id: "f1", patch: { text: "Wrote guides for [N] classmates", active: false },
