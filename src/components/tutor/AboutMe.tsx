@@ -3,7 +3,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AboutMeProps } from "@/components/tutor/contracts";
 import type { MemoryPatch } from "@/lib/tutor/api-contract";
-import { buildTree, type ListKey, type TreeNode } from "@/lib/tutor/aboutMeTree";
+import {
+  buildTree,
+  createRequestSequencer,
+  remapIds,
+  temporaryIdsIn,
+  type ListKey,
+  type TreeNode,
+} from "@/lib/tutor/aboutMeTree";
 import type { Experience, ExperienceKind, Memory, TutorProfile } from "@/lib/tutor/types";
 import type { Fact } from "@/lib/types";
 import { GENERIC_MESSAGE, NETWORK_MESSAGE, getApi, patchApi } from "@/lib/api";
@@ -23,6 +30,7 @@ const KIND_OPTIONS: { value: ExperienceKind; label: string }[] = [
 ];
 
 const LIST_NOUN: Record<ListKey, string> = { goals: "goal", skills: "skill", avoid: "topic" };
+const RESUME_LOCK = "It's on your resume — remove it there first.";
 
 const EMPTY_PROFILE: TutorProfile = {
   summary: "",
@@ -38,9 +46,11 @@ const EMPTY_MEMORY: Memory = { profile: EMPTY_PROFILE, experiences: [], facts: [
 
 /**
  * One user action: what it does to the memory on screen (`optimistic`) and the server calls that make it true
- * (`ops`, sent one at a time). A failed op rolls the screen back to the state before the action.
+ * (`ops`, sent one at a time). `creates` marks a row this action adds on screen under a temporary id: its
+ * `find` picks the server's id for that row out of the response, so queued edits can use it.
  */
-type Change = { optimistic: (m: Memory) => Memory; ops: MemoryPatch[] };
+type Creates = { tmpId: string; find: (before: Memory, after: Memory) => string | undefined };
+type Change = { optimistic: (m: Memory) => Memory; ops: MemoryPatch[]; creates?: Creates };
 type ProfilePatch = Omit<Extract<MemoryPatch, { op: "profile" }>, "op">;
 
 const profileChange = (patch: ProfilePatch): Change => ({
@@ -93,10 +103,13 @@ export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: bool
 
   const [memory, setMemory] = useState<Memory | null>(() => initial ?? (offline ? EMPTY_MEMORY : null));
   const memoryRef = useRef(memory);
+  const [sequencer] = useState(createRequestSequencer);
+  /** Temporary ids of rows being created on the server, each resolving to the server's id (or null on failure). */
+  const pendingTemp = useRef(new Map<string, { promise: Promise<string | null>; settle: (id: string | null) => void }>());
   const [loadError, setLoadError] = useState<string>();
   const [actionError, setActionError] = useState<string>();
   const [draft, setDraft] = useState<Draft | null>(null);
-  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
+  const [overrides, setOverrides] = useState<ReadonlyMap<string, boolean>>(() => new Map());
   const [toast, setToast] = useState<{ id: number; message: string; undo: Change } | null>(null);
   const [adding, setAdding] = useState<{ kind: ExperienceKind; title: string } | null>(null);
   const [confirming, setConfirming] = useState(false);
@@ -129,24 +142,56 @@ export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: bool
     };
   }, [initial, offline, setAll]);
 
-  /** Shows the change on screen at once, then sends its ops. Resolves true when the server accepted all of them. */
+  /**
+   * Shows the change on screen at once, then sends its ops. Edits that refer to a row still being created wait
+   * for that create and then use the server's id. A response is applied only while it is the newest request.
+   * Resolves true when the server accepted all of the ops.
+   */
   const commit = async (change: Change): Promise<boolean> => {
     const snapshot = memoryRef.current;
     if (!snapshot) return false;
     setActionError(undefined);
     setAll(change.optimistic(snapshot));
     if (offline) return true;
+
+    let settle: ((id: string | null) => void) | null = null;
+    if (change.creates) {
+      let resolve!: (id: string | null) => void;
+      const promise = new Promise<string | null>((r) => {
+        resolve = r;
+      });
+      pendingTemp.current.set(change.creates.tmpId, { promise, settle: resolve });
+      settle = resolve;
+    }
+    const fail = (message: string) => {
+      settle?.(null);
+      setActionError(message);
+      return false;
+    };
+
+    const map = new Map<string, string>();
+    for (const tmp of new Set(change.ops.flatMap((op) => temporaryIdsIn(op)))) {
+      const real = await (pendingTemp.current.get(tmp)?.promise ?? Promise.resolve(tmp));
+      if (real === null) {
+        setAll(snapshot);
+        return fail("That item didn't save, so this change was undone. Try again.");
+      }
+      map.set(tmp, real);
+    }
+    const ops = change.ops.map((op) => remapIds(op, map));
+
     let latest: Memory | undefined;
-    for (const op of change.ops) {
+    for (const op of ops) {
+      const reqId = sequencer.next();
       const res = await patchApi<Memory>("/api/tutor/memory", op);
       if (!res.data) {
-        setAll(snapshot);
-        setActionError(res.error ?? GENERIC_MESSAGE);
-        return false;
+        if (sequencer.isLatest(reqId)) setAll(snapshot);
+        return fail(res.error ?? GENERIC_MESSAGE);
       }
       latest = res.data;
+      if (sequencer.isLatest(reqId)) setAll(res.data);
     }
-    if (latest) setAll(latest);
+    if (settle) settle(latest && change.creates ? (change.creates.find(snapshot, latest) ?? null) : null);
     return true;
   };
 
@@ -188,14 +233,20 @@ export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: bool
   };
 
   const addFact = (experience_id: string, text: string) => {
+    const tmpId = tempId();
     const now = new Date().toISOString();
     const fact: Fact = {
-      id: tempId(), text, source: "manual", active: true, resume_id: null, bullet_id: null, entry_id: null,
+      id: tmpId, text, source: "manual", active: true, resume_id: null, bullet_id: null, entry_id: null,
       experience_id, message_id: null, created_at: now, updated_at: now,
     };
     void commit({
       optimistic: (m) => ({ ...m, facts: [...m.facts, fact] }),
       ops: [{ op: "fact.upsert", fact: { text, experience_id } }],
+      creates: {
+        tmpId,
+        find: (before, after) =>
+          after.facts.find((f) => !before.facts.some((b) => b.id === f.id) && f.text === text)?.id,
+      },
     });
   };
 
@@ -225,6 +276,7 @@ export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: bool
   };
 
   const removeBullet = (bullet: { id: string; experience_id: string; text: string }) => {
+    const tmpId = tempId();
     void withUndo(
       "Deleted a saved bullet",
       {
@@ -232,8 +284,18 @@ export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: bool
         ops: [{ op: "bullet.delete", id: bullet.id }],
       },
       {
-        optimistic: (m) => ({ ...m, saved_bullets: [...m.saved_bullets, { ...bullet, id: tempId(), created_at: new Date().toISOString() }] }),
+        optimistic: (m) => ({
+          ...m,
+          saved_bullets: [...m.saved_bullets, { ...bullet, id: tmpId, created_at: new Date().toISOString() }],
+        }),
         ops: [{ op: "bullet.save", experience_id: bullet.experience_id, text: bullet.text }],
+        creates: {
+          tmpId,
+          find: (before, after) =>
+            after.saved_bullets.find(
+              (b) => !before.saved_bullets.some((x) => x.id === b.id) && b.text === bullet.text && b.experience_id === bullet.experience_id,
+            )?.id,
+        },
       },
     );
   };
@@ -283,15 +345,23 @@ export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: bool
     if (!adding) return;
     const title = adding.title.trim();
     if (!title) return;
+    const tmpId = tempId();
     const now = new Date().toISOString();
     const exp: Experience = {
-      id: tempId(), kind: adding.kind, title, org: null, dates: null, location: null, entry_id: null,
+      id: tmpId, kind: adding.kind, title, org: null, dates: null, location: null, entry_id: null,
       created_at: now, updated_at: now,
     };
     setBusy(true);
     const ok = await commit({
       optimistic: (m) => ({ ...m, experiences: [...m.experiences, exp] }),
       ops: [{ op: "experience.upsert", experience: { kind: adding.kind, title } }],
+      creates: {
+        tmpId,
+        find: (before, after) =>
+          after.experiences.find(
+            (e) => !before.experiences.some((b) => b.id === e.id) && e.title === title && e.kind === adding.kind,
+          )?.id,
+      },
     });
     setBusy(false);
     if (ok) setAdding(null);
@@ -362,6 +432,10 @@ export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: bool
       case "bullet":
         return removeBullet(node.bullet);
       case "experience":
+        if (node.experience.entry_id) {
+          setActionError(RESUME_LOCK);
+          return;
+        }
         return removeExperience(node.experience);
       default:
         return;
@@ -415,11 +489,10 @@ export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: bool
   };
 
   const actions: TreeActions = {
-    toggle: (key) =>
-      setCollapsed((prev) => {
-        const next = new Set(prev);
-        if (next.has(key)) next.delete(key);
-        else next.add(key);
+    toggle: (key, defaultOpen) =>
+      setOverrides((prev) => {
+        const next = new Map(prev);
+        next.set(key, !(prev.get(key) ?? defaultOpen));
         return next;
       }),
     edit: startEdit,
@@ -437,7 +510,7 @@ export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: bool
   // --- Render ------------------------------------------------------------------------------------------------
 
   const tree = memory ? buildTree(memory, new Date()) : null;
-  const ctx: TreeCtx = { collapsed, draft, actions };
+  const ctx: TreeCtx = { overrides, draft, actions };
   const profile = memory?.profile;
 
   return (

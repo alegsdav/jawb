@@ -1,7 +1,8 @@
 "use client";
 
-import type { KeyboardEvent, ReactNode } from "react";
-import type { FactNode, FolderNode, ListKey, TreeNode } from "@/lib/tutor/aboutMeTree";
+import { useId, type KeyboardEvent, type ReactNode } from "react";
+import type { ExperienceNode, FactNode, FolderNode, ListKey, TreeNode } from "@/lib/tutor/aboutMeTree";
+import { hasNewFact } from "@/lib/tutor/aboutMeTree";
 import { PencilIcon, TrashIcon } from "@/components/icons";
 
 /** What an open edit (or add) row is changing. Built by AboutMe from the node or the add row. */
@@ -18,7 +19,8 @@ export type EditTarget =
 export type Draft = { key: string; target: EditTarget; label: string; value: string };
 
 export type TreeActions = {
-  toggle(key: string): void;
+  /** Flips a folder. `defaultOpen` is what the folder shows before the student has touched it. */
+  toggle(key: string, defaultOpen: boolean): void;
   edit(node: TreeNode): void;
   remove(node: TreeNode): void;
   startAdd(key: string, target: EditTarget, label: string): void;
@@ -29,8 +31,8 @@ export type TreeActions = {
 };
 
 export type TreeCtx = {
-  /** Keys of folders the student has closed. Everything else is open. */
-  collapsed: ReadonlySet<string>;
+  /** Folder states the student has set by clicking. Folders not in here show their default. */
+  overrides: ReadonlyMap<string, boolean>;
   draft: Draft | null;
   actions: TreeActions;
 };
@@ -42,8 +44,15 @@ export function isMultiline(t: EditTarget): boolean {
 
 const ROW = "flex min-h-[34px] w-full items-center gap-2 rounded-md px-1.5 py-1 text-left text-[14px] hover:bg-surface-2";
 const CHILDREN = "ml-[13px] space-y-px border-l border-border pl-[10px]";
+/** Row actions: hidden until the row is hovered or has keyboard focus (opacity, so they stay reachable). */
+const REVEAL = "opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 focus-within:opacity-100";
 const LIST_FOLDERS: ListKey[] = ["goals", "skills", "avoid"];
 const ADD_LABEL: Record<ListKey, string> = { goals: "Add goal", skills: "Add skill", avoid: "Add topic to avoid" };
+const RESUME_LOCK = "It's on your resume — remove it there first.";
+
+function isOpen(ctx: TreeCtx, key: string, defaultOpen: boolean): boolean {
+  return ctx.overrides.get(key) ?? defaultOpen;
+}
 
 export function AboutMeTree({ nodes, ctx }: { nodes: TreeNode[]; ctx: TreeCtx }) {
   return <ul className="space-y-px">{nodeItems(nodes, ctx)}</ul>;
@@ -102,7 +111,7 @@ function nodeItems(nodes: TreeNode[], ctx: TreeCtx): ReactNode[] {
 }
 
 function FolderItem({ node, ctx }: { node: FolderNode; ctx: TreeCtx }) {
-  const open = !ctx.collapsed.has(node.key);
+  const open = isOpen(ctx, node.key, true);
   const list = LIST_FOLDERS.find((l) => l === node.id);
   const addKey = list ? `add:list:${list}` : null;
   const adding = addKey !== null && ctx.draft?.key === addKey;
@@ -111,7 +120,7 @@ function FolderItem({ node, ctx }: { node: FolderNode; ctx: TreeCtx }) {
       <button
         type="button"
         aria-expanded={open}
-        onClick={() => ctx.actions.toggle(node.key)}
+        onClick={() => ctx.actions.toggle(node.key, true)}
         className={`${ROW} font-medium`}
       >
         <Caret open={open} />
@@ -122,29 +131,33 @@ function FolderItem({ node, ctx }: { node: FolderNode; ctx: TreeCtx }) {
       {open && (
         <ul className={`${CHILDREN} mt-px`}>
           {nodeItems(node.children, ctx)}
-          {list && addKey && (adding ? (
+          {list && addKey && (
             <li key={addKey}>
-              <DraftForm ctx={ctx} />
+              {adding ? (
+                <DraftForm ctx={ctx} />
+              ) : (
+                <AddButton
+                  label={ADD_LABEL[list]}
+                  onClick={() => ctx.actions.startAdd(addKey, { t: "add-list", list }, ADD_LABEL[list])}
+                />
+              )}
             </li>
-          ) : (
-            <li key={addKey}>
-              <AddButton
-                label={ADD_LABEL[list]}
-                onClick={() => ctx.actions.startAdd(addKey, { t: "add-list", list }, ADD_LABEL[list])}
-              />
-            </li>
-          ))}
+          )}
         </ul>
       )}
     </li>
   );
 }
 
-function ExperienceItem({ node, ctx }: { node: Extract<TreeNode, { type: "experience" }>; ctx: TreeCtx }) {
-  const open = !ctx.collapsed.has(node.key);
+function ExperienceItem({ node, ctx }: { node: ExperienceNode; ctx: TreeCtx }) {
+  // Experiences start collapsed, except one that holds a "New" fact.
+  const defaultOpen = hasNewFact(node);
+  const open = isOpen(ctx, node.key, defaultOpen);
   const renaming = ctx.draft?.key === node.key;
   const addKey = `add:fact:${node.experience.id}`;
   const { experience } = node;
+  const factCount = node.children.filter((c) => c.type === "fact").length;
+  const locked = Boolean(experience.entry_id); // mirrored from the resume: the server refuses the delete
   return (
     <li>
       {renaming ? (
@@ -152,12 +165,12 @@ function ExperienceItem({ node, ctx }: { node: Extract<TreeNode, { type: "experi
           <DraftForm ctx={ctx} />
         </div>
       ) : (
-        <div className="flex min-h-[34px] items-start gap-1">
+        <div className="group relative flex min-h-[34px] items-start">
           <button
             type="button"
             aria-expanded={open}
-            onClick={() => ctx.actions.toggle(node.key)}
-            className={`${ROW} min-w-0 flex-1 items-start whitespace-normal`}
+            onClick={() => ctx.actions.toggle(node.key, defaultOpen)}
+            className={`${ROW} items-start whitespace-normal`}
           >
             <span className="mt-[7px] flex shrink-0 items-center gap-2">
               <Caret open={open} />
@@ -165,41 +178,49 @@ function ExperienceItem({ node, ctx }: { node: Extract<TreeNode, { type: "experi
             </span>
             <span className="min-w-0 flex-1 break-words py-0.5 font-medium">
               {node.label}
-              <span className="ml-2 align-middle">
+              <span className="ml-2 inline-block whitespace-nowrap text-[12px] font-normal text-muted">
+                · {factCount} {factCount === 1 ? "fact" : "facts"}
+              </span>
+              <span className="ml-2 inline-block align-middle">
                 <OnResumeBadge onResume={node.onResume} />
               </span>
             </span>
           </button>
-          <button
-            type="button"
-            onClick={() => ctx.actions.openInTutor(experience.id)}
-            className="shrink-0 rounded-md px-1.5 py-1 text-[12px] text-muted hover:bg-surface-2 hover:text-accent"
-          >
-            Open in tutor
-          </button>
-          <IconButton label={`Rename ${experience.title}`} onClick={() => ctx.actions.edit(node)}>
-            <PencilIcon className="h-3.5 w-3.5" />
-          </IconButton>
-          <IconButton label={`Delete ${experience.title}`} danger onClick={() => ctx.actions.remove(node)}>
-            <TrashIcon className="h-3.5 w-3.5" />
-          </IconButton>
+          <div className={`absolute right-1 top-[3px] flex items-center gap-0.5 rounded-md bg-surface ${REVEAL}`}>
+            <button
+              type="button"
+              onClick={() => ctx.actions.openInTutor(experience.id)}
+              className="rounded-md px-1.5 py-1 text-[12px] text-muted hover:bg-surface-2 hover:text-accent"
+            >
+              Open in tutor
+            </button>
+            <IconButton label={`Rename ${experience.title}`} onClick={() => ctx.actions.edit(node)}>
+              <PencilIcon className="h-3.5 w-3.5" />
+            </IconButton>
+            <IconButton
+              label={`Delete ${experience.title}`}
+              danger
+              onClick={() => ctx.actions.remove(node)}
+              lockedReason={locked ? RESUME_LOCK : undefined}
+            >
+              <TrashIcon className="h-3.5 w-3.5" />
+            </IconButton>
+          </div>
         </div>
       )}
       {open && !renaming && (
         <ul className={`${CHILDREN} mt-px`}>
           {nodeItems(node.children, ctx)}
-          {ctx.draft?.key === addKey ? (
-            <li>
+          <li>
+            {ctx.draft?.key === addKey ? (
               <DraftForm ctx={ctx} />
-            </li>
-          ) : (
-            <li>
+            ) : (
               <AddButton
                 label="Add fact"
                 onClick={() => ctx.actions.startAdd(addKey, { t: "add-fact", experience_id: experience.id }, `Fact for ${experience.title}`)}
               />
-            </li>
-          )}
+            )}
+          </li>
         </ul>
       )}
     </li>
@@ -220,7 +241,10 @@ function FactRow({ node, ctx }: { node: FactNode; ctx: TreeCtx }) {
   );
 }
 
-/** A file row: click to edit (the row turns into the draft form), optional remove button. */
+/**
+ * A file row: click to edit (the row turns into the draft form). The remove button appears on hover or focus,
+ * overlaying the row's right edge, so the text keeps the full width.
+ */
 function FileRow({
   rowKey, ctx, text, pill = null, onEdit, onRemove, removeLabel,
 }: {
@@ -240,16 +264,18 @@ function FileRow({
     );
   }
   return (
-    <li className="flex min-h-[34px] items-center gap-1">
-      <button type="button" onClick={onEdit} className={`${ROW} min-w-0 flex-1 py-1`}>
+    <li className="group relative flex min-h-[34px] items-center">
+      <button type="button" onClick={onEdit} className={`${ROW} min-w-0 flex-1 py-1 ${onRemove ? "pr-9" : ""}`}>
         <FileGlyph />
         <span className="min-w-0 flex-1 break-words text-[13px] leading-snug">{text}</span>
         {pill}
       </button>
       {onRemove && (
-        <IconButton label={removeLabel ?? "Delete"} danger onClick={onRemove}>
-          <TrashIcon className="h-3.5 w-3.5" />
-        </IconButton>
+        <div className={`absolute right-1 top-1/2 -translate-y-1/2 ${REVEAL}`}>
+          <IconButton label={removeLabel ?? "Delete"} danger onClick={onRemove}>
+            <TrashIcon className="h-3.5 w-3.5" />
+          </IconButton>
+        </div>
       )}
     </li>
   );
@@ -334,26 +360,39 @@ function OnResumeBadge({ onResume }: { onResume: boolean }) {
   );
 }
 
+/** A small icon button. `lockedReason` disables it and explains why (the title and accessible description). */
 function IconButton({
-  label, danger = false, onClick, children,
+  label, danger = false, onClick, lockedReason, children,
 }: {
   label: string;
   danger?: boolean;
   onClick: () => void;
+  lockedReason?: string;
   children: ReactNode;
 }) {
+  const locked = lockedReason !== undefined;
+  const reasonId = useId();
   return (
-    <button
-      type="button"
-      aria-label={label}
-      title={label}
-      onClick={onClick}
-      className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted hover:bg-surface-2 ${
-        danger ? "hover:text-bad" : "hover:text-fg"
-      }`}
-    >
-      {children}
-    </button>
+    <>
+      <button
+        type="button"
+        aria-label={label}
+        title={locked ? lockedReason : label}
+        aria-describedby={locked ? reasonId : undefined}
+        disabled={locked}
+        onClick={onClick}
+        className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent ${
+          danger ? "hover:text-bad" : "hover:text-fg"
+        }`}
+      >
+        {children}
+      </button>
+      {locked && (
+        <span id={reasonId} className="sr-only">
+          {lockedReason}
+        </span>
+      )}
+    </>
   );
 }
 

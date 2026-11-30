@@ -193,3 +193,45 @@ export function buildTree(memory: Memory, now: Date = new Date()): TreeNode[] {
   tree.push(listFolder("avoid", profile?.avoid ?? []));
   return tree;
 }
+
+/** True when an experience folder holds a "New" fact, so it starts expanded. */
+export function hasNewFact(node: ExperienceNode): boolean {
+  return node.children.some((c) => c.type === "fact" && c.isNew);
+}
+
+/**
+ * Orders the PATCH requests the About Me tab sends. Each request takes the next number; a response may be
+ * applied only while its number is still the newest, so a slow older response never overwrites a newer state.
+ */
+export function createRequestSequencer() {
+  let last = 0;
+  return {
+    next(): number {
+      last += 1;
+      return last;
+    },
+    isLatest(id: number): boolean {
+      return id === last;
+    },
+  };
+}
+
+/** Ids created on screen before the server answers look like `tmp-xxxxxxxx`. */
+export const TEMP_ID_PREFIX = "tmp-";
+const TEMP_ID = /"(tmp-[a-z0-9]+)"/g;
+
+/** The distinct temporary ids a JSON-serialisable value (a request body) refers to. */
+export function temporaryIdsIn(value: unknown): string[] {
+  const found = new Set<string>();
+  for (const m of JSON.stringify(value).matchAll(TEMP_ID)) found.add(m[1]);
+  return [...found];
+}
+
+/** Returns a copy of `value` with every string id in `map` swapped for its server id (any depth). */
+export function remapIds<T>(value: T, map: ReadonlyMap<string, string>): T {
+  if (map.size === 0) return value;
+  const text = JSON.stringify(value);
+  let out = text;
+  for (const [from, to] of map) out = out.split(`"${from}"`).join(`"${to}"`);
+  return JSON.parse(out) as T;
+}
