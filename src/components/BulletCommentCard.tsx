@@ -20,8 +20,10 @@ export function BulletCommentCard(props: {
   onClose: () => void;
   /** Select a [placeholder] in the bullet (char offsets within the bullet text). */
   onSelectPlaceholder: (start: number, length: number) => void;
+  /** Where the card is: the job page's wording, or the master's (no job to apply to). Default "job". */
+  context?: "job" | "master";
 }): ReactElement | null {
-  const { bulletId, info, showChanges, quiet, onAccept, onReject, onClose, onSelectPlaceholder } = props;
+  const { bulletId, info, showChanges, quiet, onAccept, onReject, onClose, onSelectPlaceholder, context = "job" } = props;
   const { view, fb, isNew, changed, suggestion, why, placeholders } = info;
   const placeholder = !quiet && placeholders.length > 0;
 
@@ -112,7 +114,7 @@ export function BulletCommentCard(props: {
               </button>
             </span>
           ))}{" "}
-          before you apply.
+          {context === "master" ? "before you download." : "before you apply."}
         </p>
       )}
 

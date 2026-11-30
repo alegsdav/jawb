@@ -6,15 +6,17 @@ import { Extension, type Editor } from "@tiptap/core";
 import { EditorContent, useEditor } from "@tiptap/react";
 import { Selection, TextSelection } from "@tiptap/pm/state";
 import { closeHistory } from "@tiptap/pm/history";
+import type { Node as PMNode } from "@tiptap/pm/model";
 import type { BulletFeedback } from "@/lib/analysis";
 import type { Resume } from "@/lib/types";
+import { withoutPending, type PendingMap, type PendingNewMap } from "@/lib/tutor/docBridge";
 import { PAGE_DEFAULTS, type DocJSON, type PageSetup } from "@/lib/doc/types";
 import { docEquals, normalizeDoc, normalizeHref } from "@/lib/doc/model";
 import { docExtensions } from "@/lib/doc/extensions";
 import { PAGE_HEIGHT_IN, PX_PER_IN, firstLineOnNextPage } from "@/lib/docRender";
 import { resumeDoc, withDoc } from "@/lib/resume";
-import { bulletInfo } from "./docDecorations";
-import { AiHighlights, paragraphPlainText, sameOptions, type HighlightOptions } from "./aiHighlights";
+import { bulletInfo, pendingInfo } from "./docDecorations";
+import { AiHighlights, paragraphPlainText, sameOptions, type HighlightOptions, type PendingActions } from "./aiHighlights";
 import { BulletCommentCard } from "./BulletCommentCard";
 import { RevertIcon } from "./icons";
 import { FormatToolbar } from "./FormatToolbar";
@@ -57,6 +59,18 @@ type Props = {
   onFormatStateChange?: (s: FormatState) => void;
   /** Paragraph id to outline in the accent colour: the bullet (or entry's title line) the coaching panel is on. Editor only, never saved or printed. */
   focusId?: string | null;
+  /**
+   * "master" (the master page): no rating colours. The focused paragraph is the tutor's discussing marker (scrolled to),
+   * and `suggestions` (pending, by bullet id) show in the bullet's card with Accept and Reject. Default "job".
+   */
+  mode?: "master" | "job";
+  /** Master only: pending rewrites, shown inline and in their bullet's card. Accept / Reject report through onSuggestionsChange. */
+  suggestions?: PendingMap;
+  onSuggestionsChange?: (next: PendingMap) => void;
+  /** Master only: pending new bullets, shown as rows at the end of their entry. Accept inserts, Reject clears (the page does both). */
+  newSuggestions?: PendingNewMap;
+  onAcceptNew?: (entryId: string) => void;
+  onRejectNew?: (entryId: string) => void;
 };
 
 /** Transaction meta: the change came from the page (an accepted rewrite, a pull, an import), not from typing. */
@@ -247,6 +261,17 @@ function replaceCaretText(editor: Editor, text: string) {
   editor.view.dispatch(tr);
 }
 
+/** The position (before the node) of the paragraph with this id, or null. */
+function positionOfParagraph(doc: PMNode, id: string): number | null {
+  let at: number | null = null;
+  doc.descendants((node, pos) => {
+    if (at !== null) return false;
+    if (node.type.name === "paragraph" && node.attrs.id === id) at = pos;
+    return at === null;
+  });
+  return at;
+}
+
 /** The revert arrow's diameter, in px. */
 const REVERT_SIZE = 26;
 /** Where the revert arrow's top-left corner sits, in the page's own px (unscaled), inside the page (position: relative). */
@@ -330,7 +355,18 @@ const EMPTY_FMT: Omit<FormatState, "active"> = {
 export function ResumeDocument({
   value, onChange, feedback, showHighlights = true, baseline, showChanges = true, onReject, onMeasure, actionsSlot,
   commentSlot, reveal, quiet = false, onSelectionChange, commandsRef, onFormatStateChange, focusId = null,
+  mode = "job", suggestions, onSuggestionsChange, newSuggestions, onAcceptNew, onRejectNew,
 }: Props) {
+  // The new-bullet rows call these; they are read at click time, so the rows always reach the page's current handlers.
+  const newHandlers = useRef({ accept: onAcceptNew, reject: onRejectNew });
+  newHandlers.current = { accept: onAcceptNew, reject: onRejectNew };
+  const pendingActions = useMemo<PendingActions>(
+    () => ({
+      accept: (entryId) => newHandlers.current.accept?.(entryId),
+      reject: (entryId) => newHandlers.current.reject?.(entryId),
+    }),
+    [],
+  );
   // Whether the document counts as selected: on while the editor or its toolbar/card is in use.
   const [selActive, setSelActive] = useState(false);
   const [caret, setCaret] = useState<CaretState>(NO_CARET);
@@ -456,11 +492,22 @@ export function ResumeDocument({
   // (arrow keys) and ProseMirror reading it, and would put the caret back.
   const lastHighlights = useRef<HighlightOptions | null>(null);
   useEffect(() => {
-    const opts: HighlightOptions = { feedback, showHighlights, baseline, showChanges, quiet, focusId };
+    const opts: HighlightOptions = {
+      feedback, showHighlights, baseline, showChanges, quiet, focusId, mode,
+      pending: suggestions, pendingNew: newSuggestions, pendingActions,
+    };
     if (!editor || (lastHighlights.current && sameOptions(lastHighlights.current, opts))) return;
     lastHighlights.current = opts;
     editor.commands.setHighlightOptions(opts);
-  }, [editor, feedback, showHighlights, baseline, showChanges, quiet, focusId]);
+  }, [editor, feedback, showHighlights, baseline, showChanges, quiet, focusId, mode, suggestions, newSuggestions, pendingActions]);
+
+  // The master's discussing marker: bring its paragraph into view. The caret stays where it is.
+  useEffect(() => {
+    if (mode !== "master" || !focusId || !editor) return;
+    const at = positionOfParagraph(editor.state.doc, focusId);
+    if (at === null) return;
+    (editor.view.nodeDOM(at) as HTMLElement | null)?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, [focusId, mode, editor]);
 
   // Selection is cleared by a pointer or focus outside the document, its toolbar and the comment card.
   // Menus and toolbars marked data-doc-keep-selection don't count as outside.
@@ -623,16 +670,37 @@ export function ResumeDocument({
       ? createPortal(<FormatToolbar fmt={fmtState} commands={commands} />, actionsSlot)
       : null;
 
+  /** Master: the pending suggestion for a bullet is dropped (accepted or rejected). */
+  function dropSuggestion(bulletId: string) {
+    if (suggestions && onSuggestionsChange) onSuggestionsChange(withoutPending(suggestions, bulletId));
+  }
+
+  /** Accept in the card: the rewrite replaces the bullet's text (on the master, the same path, then the suggestion is dropped). */
+  function acceptCard(bulletId: string, text: string) {
+    if (editor) replaceCaretText(editor, text);
+    if (mode === "master") dropSuggestion(bulletId);
+  }
+
+  /** Master: Reject a pending rewrite. The document is unchanged. */
+  function rejectCard(bulletId: string) {
+    dropSuggestion(bulletId);
+  }
+
   const card =
     commentSlot && cardId && commands
       ? createPortal(
           <BulletCommentCard
             bulletId={cardId}
-            info={bulletInfo(cardId, caret.text, { feedback, baseline })}
-            showChanges={showChanges}
+            info={
+              mode === "master"
+                ? pendingInfo(bulletInfo(cardId, caret.text, {}), suggestions?.[cardId])
+                : bulletInfo(cardId, caret.text, { feedback, baseline })
+            }
+            showChanges={mode === "master" ? false : showChanges}
+            context={mode === "master" ? "master" : "job"}
             quiet={quiet}
-            onAccept={(text) => editor && replaceCaretText(editor, text)}
-            onReject={onReject}
+            onAccept={(text) => acceptCard(cardId, text)}
+            onReject={mode === "master" ? rejectCard : onReject}
             onClose={() => setSelActive(false)}
             onSelectPlaceholder={(start, length) => selectInCaret(start, length)}
           />,

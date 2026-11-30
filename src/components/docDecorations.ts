@@ -1,5 +1,6 @@
 import type { BulletFeedback, Rating } from "@/lib/analysis";
 import { PLACEHOLDER_RE } from "@/lib/facts";
+import type { PendingSuggestion } from "@/lib/tutor/docBridge";
 
 /**
  * What the AI said about one paragraph, as the UI shows it: the rating colours and the view of the feedback
@@ -13,6 +14,12 @@ export const RATING: Record<Rating, { label: string; tint: string; text: string;
   ok: { label: "Okay", tint: "bg-[#c98a121f]", text: "text-[#f0b84a]", light: "text-[#b06000]" },
   weak: { label: "Weak", tint: "bg-[#c530301f]", text: "text-[#ff8a8a]", light: "text-[#d93025]" },
 };
+
+/**
+ * The master page's discussing marker: the neutral accent outline (the job page's `doc-focus` style, in the accent
+ * colour) on the bullet or entry the tutor is talking about. Only the master draws it; never printed.
+ */
+export const DISCUSSING_CLASS = "doc-discussing doc-focus";
 
 export type BulletInfo = {
   view?: BulletFeedback;            // feedback?.[bid]
@@ -41,4 +48,14 @@ export function bulletInfo(bid: string, text: string, opts: BulletSources): Bull
   const why = fb?.why ?? "";
   const placeholders = [...text.matchAll(PLACEHOLDER_RE)].map((m) => ({ text: m[0], start: m.index! }));
   return { view, fb, original, isNew, changed, suggestion, why, placeholders };
+}
+
+/**
+ * The card's view of a pending suggestion on the master page: its text and why, with Accept and Reject. Only the
+ * suggestion counts; no rating (there is none on the master). `isNew` makes the card show for the bullet: the master
+ * never shows the job page's "added in this copy" line (showChanges is off there).
+ */
+export function pendingInfo(info: BulletInfo, pending: PendingSuggestion | undefined): BulletInfo {
+  if (!pending) return info;
+  return { ...info, isNew: true, suggestion: pending.text, why: pending.why };
 }
