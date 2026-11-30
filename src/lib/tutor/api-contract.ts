@@ -206,11 +206,11 @@ export type ChoiceRequest = z.infer<typeof ChoiceRequestSchema>;
 
 export type ChoiceResponse = { ok: true };
 
-/** One usage bucket of the tutor (spec §1.6): how many tutor messages were used in the window and when a slot frees. */
-export type TutorUsageBucket = { used: number; limit: number; remaining: number; resets_at: string | null };
-
-/** One AI usage bucket (analyses, quick actions). `resetAt` is when a full bucket frees up, or null. */
+/** One AI usage bucket (analyses, quick actions, tutor messages). `resetAt` is when a full bucket frees up, or null. */
 export type UsageBucket = { used: number; limit: number; remaining: number; resetAt: string | null };
+
+/** Alias kept for existing imports: the tutor's buckets have the same shape as the others (spec §1.6). */
+export type TutorUsageBucket = UsageBucket;
 
 /**
  * What GET /api/usage returns. `tutor` is absent when the tutor limits can't be read yet (migration 0013 not run),
@@ -221,6 +221,6 @@ export type UsageSummary =
       available: true;
       heavy: UsageBucket;
       light: UsageBucket;
-      tutor?: { hour: TutorUsageBucket; day: TutorUsageBucket };
+      tutor?: { hour: UsageBucket; day: UsageBucket };
     }
   | { available: false };

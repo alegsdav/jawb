@@ -3,19 +3,15 @@
 import { useEffect, useState } from "react";
 import { API_CALLED_EVENT, getApi } from "@/lib/api";
 import { MIGRATION_HINT } from "@/lib/db";
+import type { UsageSummary } from "@/lib/tutor/api-contract";
 
-type Bucket = { used: number; limit: number; remaining: number; resetAt: string | null };
-export type Usage = { available: true; heavy: Bucket; light: Bucket } | { available: false };
-
-/** "7 of 10 analyses left today" (rolling 24 hours). */
-export const heavyLine = (b: Bucket) =>
-  `${b.remaining} of ${b.limit} ${b.limit === 1 ? "analysis" : "analyses"} left today`;
+export type Usage = UsageSummary;
 
 /** Time of day a limit frees up, in the viewer's time zone ("3:40 PM"). */
-const clock = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+export const clock = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 
-/** The student's AI usage, refreshed on focus and after every API call. */
-function useUsage(): Usage | null {
+/** The student's AI usage, refreshed on focus and after every API call. Null until the first load. */
+export function useUsage(): Usage | null {
   const [usage, setUsage] = useState<Usage | null>(null);
   useEffect(() => {
     let alive = true;
@@ -41,40 +37,66 @@ function useUsage(): Usage | null {
   return usage;
 }
 
-/** Quiet one-line meter for the sidebar footer: text and a thin bar, no card. Shows only when 2 or fewer analyses are left. Renders nothing until loaded or without migration 0004. */
-export function UsageMeter() {
-  const usage = useUsage();
-  if (!usage?.available || usage.heavy.remaining > 2) return null;
-  const { heavy } = usage;
-  const pct = heavy.limit ? Math.round((heavy.remaining / heavy.limit) * 100) : 0;
+/** One line of the breakdown: "Analyses 7 of 10 today", and when a full bucket frees up (or null). */
+export type UsageLine = { key: string; text: string; resetsAt: string | null };
+
+/**
+ * The usage breakdown, one line per bucket, used of limit. A bucket with limit 0 means that AI is off for the
+ * student, so the line says so. The tutor line is left out until migration 0013 is run.
+ */
+export function usageLines(usage: Usage): UsageLine[] {
+  if (!usage.available) return [];
+  const { heavy, light, tutor } = usage;
+  const lines: UsageLine[] = [
+    heavy.limit
+      ? { key: "heavy", text: `Analyses ${heavy.used} of ${heavy.limit} today`, resetsAt: heavy.resetAt }
+      : { key: "heavy", text: "Analyses are off for your account", resetsAt: null },
+    light.limit
+      ? { key: "light", text: `Quick actions ${light.used} of ${light.limit} this hour`, resetsAt: light.resetAt }
+      : { key: "light", text: "Quick actions are off for your account", resetsAt: null },
+  ];
+  if (tutor) {
+    const { hour, day } = tutor;
+    lines.push(
+      hour.limit
+        ? {
+            key: "tutor",
+            text: `Tutor messages ${hour.used} of ${hour.limit} this hour · ${day.used} of ${day.limit} today`,
+            resetsAt: hour.resetAt ?? day.resetAt,
+          }
+        : { key: "tutor", text: "Tutor messages are off for your account", resetsAt: null },
+    );
+  }
+  return lines;
+}
+
+/**
+ * The usage breakdown at the bottom of the profile popup (spec §1.6): plain text rows, not menu items, so the
+ * arrow keys skip them. Labelled as its own group for screen readers. Renders nothing until usage loads or
+ * without migration 0004.
+ */
+export function UsageBreakdown({ usage }: { usage: Usage | null }) {
+  if (!usage?.available) return null;
   return (
-    <div className="space-y-1.5 px-2 text-[13px]" title="Job analyses, resume imports and resume drafts. Rolling 24 hours.">
-      <p className={heavy.remaining ? "text-muted" : "text-bad"}>
-        {heavyLine(heavy)}
-        {!heavy.remaining && heavy.resetAt && <> · next one at {clock(heavy.resetAt)}</>}
-      </p>
-      <div
-        className="h-[3px] overflow-hidden rounded-full bg-fg/10"
-        role="meter"
-        aria-label="Analyses left today"
-        aria-valuemin={0}
-        aria-valuemax={heavy.limit}
-        aria-valuenow={heavy.remaining}
-      >
-        <div className={`h-full rounded-full ${heavy.remaining ? "bg-[var(--dot-blue)]" : "bg-bad"}`} style={{ width: `${pct}%` }} />
-      </div>
+    <div role="group" aria-label="AI usage" className="w-64 max-w-full space-y-1 px-3 pb-2 pt-1 text-[12px] leading-snug float-muted">
+      {usageLines(usage).map((l) => (
+        <div role="none" key={l.key}>
+          {l.text}
+          {l.resetsAt && <> · resets {clock(l.resetsAt)}</>}
+        </div>
+      ))}
     </div>
   );
 }
 
-/** The Account page's card: both limits, in plain words. */
+/** The Account page's card: every bucket, in the same words as the profile popup. */
 export function UsageCard() {
   const usage = useUsage();
   return (
     <section className="space-y-2" aria-labelledby="usage-heading">
       <h2 id="usage-heading" className="font-semibold">AI usage</h2>
       {!usage ? (
-        // Blank space the height of the two loaded lines (text-sm = 20px), so the page doesn't shift when usage arrives.
+        // Blank space the height of the loaded lines (text-sm = 20px), so the page doesn't shift when usage arrives.
         <>
           <div aria-hidden className="h-5" />
           <div aria-hidden className="h-5" />
@@ -82,16 +104,12 @@ export function UsageCard() {
       ) : !usage.available ? (
         <p className="text-sm text-muted">{MIGRATION_HINT} Until then there are no AI limits.</p>
       ) : (
-        <>
-          <p className="text-sm">
-            <strong>{heavyLine(usage.heavy)}</strong>
-            {!usage.heavy.remaining && usage.heavy.resetAt && <> · next one at {clock(usage.heavy.resetAt)}</>}
+        usageLines(usage).map((l) => (
+          <p key={l.key} className="text-sm">
+            {l.text}
+            {l.resetsAt && <> · resets {clock(l.resetsAt)}</>}
           </p>
-          <p className="text-sm">
-            {usage.light.remaining} of {usage.light.limit} quick AI actions left this hour
-            {!usage.light.remaining && usage.light.resetAt && <> · more at {clock(usage.light.resetAt)}</>}
-          </p>
-        </>
+        ))
       )}
     </section>
   );
