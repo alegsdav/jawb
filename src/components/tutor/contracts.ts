@@ -26,6 +26,11 @@ export type DocBridge = {
   setLineText(paragraph_id: string, text: string): boolean;
   /** v2.5 §1.8: the paragraph ids currently on the resume, for the About Me membership dot. */
   onResumeIds(): Set<string>;
+  /**
+   * v2.5 §1.7: saves any pending autosave now and resolves when the saves in flight are done. TutorPane awaits it before
+   * a message is sent, so the tutor reads the resume as the student sees it. Optional: without it nothing is awaited.
+   */
+  flushSave?: () => Promise<void>;
 };
 
 export type { StructuralAction } from "../../lib/tutor/actions";

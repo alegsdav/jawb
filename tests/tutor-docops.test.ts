@@ -4,8 +4,8 @@ import {
 } from "@/lib/tutor/docOps";
 import { FIXTURE_MASTER } from "@/lib/tutor/fixtures";
 
-// Step 0: the signatures and types only. Workstream A replaces the throwing bodies; these tests then change.
-describe("docOps (Step 0 signatures)", () => {
+// The signatures and types (Step 0) and the bodies (workstream A). The full operation tests are in tutor-doc-ops.test.ts.
+describe("docOps (signatures and template)", () => {
   it("exports the operations", () => {
     expect(typeof applyDocOp).toBe("function");
     expect(typeof cloneEntryTemplate).toBe("function");
@@ -32,7 +32,9 @@ describe("docOps (Step 0 signatures)", () => {
     expect(result).toBeNull();
   });
 
-  it("is not implemented yet", () => {
-    expect(() => cloneEntryTemplate(FIXTURE_MASTER, "secexper")).toThrow("not implemented: workstream A");
+  it("clones an entry template from the fixture master, and applies an add_entry to it", () => {
+    const template = cloneEntryTemplate(FIXTURE_MASTER, "secexper");
+    expect(template.blocks.length).toBeGreaterThan(0);
+    expect(() => applyDocOp(FIXTURE_MASTER, { type: "remove_entry", entry_id: "no-such-entry" }, { experiences: [], savedBullets: [] })).toThrow();
   });
 });

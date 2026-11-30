@@ -16,7 +16,10 @@ import { docExtensions } from "@/lib/doc/extensions";
 import { PAGE_HEIGHT_IN, PX_PER_IN, firstLineOnNextPage } from "@/lib/docRender";
 import { resumeDoc, withDoc } from "@/lib/resume";
 import { bulletInfo, pendingInfo } from "./docDecorations";
-import { AiHighlights, paragraphPlainText, sameOptions, type HighlightOptions, type PendingActions } from "./aiHighlights";
+import {
+  AiHighlights, TYPE_IN_KEY, paragraphPlainText, sameOptions, typeInDurationMs, type HighlightOptions, type PendingActions,
+  type TypeInRequest,
+} from "./aiHighlights";
 import { BulletCommentCard } from "./BulletCommentCard";
 import { RevertIcon } from "./icons";
 import { FormatToolbar } from "./FormatToolbar";
@@ -71,7 +74,14 @@ type Props = {
   newSuggestions?: PendingNewMap;
   onAcceptNew?: (entryId: string) => void;
   onRejectNew?: (entryId: string) => void;
+  /**
+   * v2.5 §1.6: the paragraphs the tutor just put in (revealed word by word) and the flash for removed content. Read with
+   * `value`: pass it in the same render as the new value it belongs to. Each `n` is revealed once.
+   */
+  typeIn?: TypeInRequest | null;
 };
+
+export type { TypeInRequest } from "./aiHighlights";
 
 /** Transaction meta: the change came from the page (an accepted rewrite, a pull, an import), not from typing. */
 const EXTERNAL = "docExternal";
@@ -236,7 +246,7 @@ function insertHorizontalLine(editor: Editor) {
  * Replaces the whole document with `doc` as ONE undoable step, keeping the caret where it was (clamped).
  * Not reported back to the page: the page already has this value.
  */
-function applyExternalDoc(editor: Editor, doc: DocJSON) {
+function applyExternalDoc(editor: Editor, doc: DocJSON, typeIn?: TypeInRequest | null) {
   if (docEquals(doc, editor.getJSON() as DocJSON)) return;
   const node = editor.schema.nodeFromJSON(normalizeDoc(doc));
   const { state } = editor;
@@ -244,6 +254,8 @@ function applyExternalDoc(editor: Editor, doc: DocJSON) {
   const at = Math.min(state.selection.from, tr.doc.content.size);
   tr.setSelection(Selection.near(tr.doc.resolve(at)));
   tr.setMeta(EXTERNAL, true);
+  // The reveal rides on the same transaction: it is drawn over the text this change put in (one undo step).
+  if (typeIn) tr.setMeta(TYPE_IN_KEY, { request: typeIn });
   editor.view.dispatch(tr);
   editor.view.dispatch(closeHistory(editor.state.tr));
 }
@@ -355,7 +367,7 @@ const EMPTY_FMT: Omit<FormatState, "active"> = {
 export function ResumeDocument({
   value, onChange, feedback, showHighlights = true, baseline, showChanges = true, onReject, onMeasure, actionsSlot,
   commentSlot, reveal, quiet = false, onSelectionChange, commandsRef, onFormatStateChange, focusId = null,
-  mode = "job", suggestions, onSuggestionsChange, newSuggestions, onAcceptNew, onRejectNew,
+  mode = "job", suggestions, onSuggestionsChange, newSuggestions, onAcceptNew, onRejectNew, typeIn,
 }: Props) {
   // The new-bullet rows call these; they are read at click time, so the rows always reach the page's current handlers.
   const newHandlers = useRef({ accept: onAcceptNew, reject: onRejectNew });
@@ -388,6 +400,12 @@ export function ResumeDocument({
   const valueRef = useRef<Resume>(value);
   /** The last resume this editor emitted or was given; a value prop equal to it is our own echo. */
   const lastEmitted = useRef<Resume>(value);
+  /** The latest type-in request from the page, the last `n` revealed, and the timer that clears the reveal. */
+  const typeInRef = useRef<TypeInRequest | null>(null);
+  typeInRef.current = typeIn ?? null;
+  const typeInSeen = useRef(0);
+  const typeInTimer = useRef<number>(0);
+  useEffect(() => () => window.clearTimeout(typeInTimer.current), []);
   const caretRef = useRef<CaretState>(NO_CARET);
   // Latest callbacks for the editor's event handlers (read there, never during render).
   const latest = useRef({ onChange, onSelectionChange, onFormatStateChange });
@@ -480,11 +498,21 @@ export function ResumeDocument({
   };
 
   // The page's value changed from outside (an accepted rewrite, a pull, an import): apply it as one undoable step.
+  // A type-in request that arrives with it is revealed once (its `n` is new), then cleared on its timer.
   useEffect(() => {
     valueRef.current = value;
     if (!editor || value === lastEmitted.current) return;
     lastEmitted.current = value;
-    applyExternalDoc(editor, resumeDoc(value));
+    const req = typeInRef.current;
+    const reveal = req && req.n !== typeInSeen.current ? req : null;
+    if (reveal) typeInSeen.current = reveal.n;
+    applyExternalDoc(editor, resumeDoc(value), reveal);
+    if (!reveal) return;
+    window.clearTimeout(typeInTimer.current);
+    typeInTimer.current = window.setTimeout(() => {
+      if (editor.isDestroyed) return;
+      editor.view.dispatch(editor.state.tr.setMeta(TYPE_IN_KEY, { clear: true }).setMeta("addToHistory", false));
+    }, typeInDurationMs(editor.state.doc, reveal) + 50);
   }, [value, editor]);
 
   // AI highlights: options change the decorations only, never the document or its history.

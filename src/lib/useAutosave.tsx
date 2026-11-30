@@ -29,7 +29,7 @@ export function useAutosaveWithRetry<T>(
   value: T | null,
   save: (v: T) => Promise<unknown>,
   delay = 800,
-): { status: SaveState; retry: () => void } {
+): { status: SaveState; retry: () => void; settle: () => Promise<void> } {
   const [status, setStatus] = useState<SaveState>("saved");
   const first = useRef(true);
   const saveRef = useRef(save);
@@ -45,6 +45,16 @@ export function useAutosaveWithRetry<T>(
   }
 
   const retry = useCallback(() => queue.current?.flush(), []);
+  /**
+   * Saves what is pending now and resolves once the saves in flight have finished (v2.5: the tutor awaits it before it
+   * sends, so it reads the current resume). A failed save still resolves: its value stays pending for the retry.
+   */
+  const settle = useCallback(async () => {
+    const q = queue.current;
+    if (!q) return;
+    q.flush();
+    await q.idle();
+  }, []);
 
   useEffect(() => {
     if (value === null) return;
@@ -82,7 +92,7 @@ export function useAutosaveWithRetry<T>(
     };
   }, [retry]);
 
-  return { status, retry };
+  return { status, retry, settle };
 }
 
 /** Combine several autosave statuses into the one to show: error > saving > unsaved > saved. */
