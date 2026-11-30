@@ -504,7 +504,10 @@ export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: bool
     setDraftValue: (value) => setDraft((d) => (d ? { ...d, value } : d)),
     commit: commitDraft,
     cancel: () => setDraft(null),
-    openInTutor: (experienceId) => onOpenInTutor({ experience_id: experienceId }),
+    openInTutor: (experienceId) => {
+      const exp = memoryRef.current?.experiences.find((e) => e.id === experienceId);
+      if (exp) onOpenInTutor({ experience_id: exp.id, title: exp.title, entry_id: exp.entry_id });
+    },
   };
 
   // --- Render ------------------------------------------------------------------------------------------------

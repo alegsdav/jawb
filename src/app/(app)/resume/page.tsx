@@ -15,9 +15,10 @@ import {
   type PendingNewMap,
 } from "@/lib/tutor/docBridge";
 import { outlineFromDoc } from "@/lib/doc/outline";
-import type { DocBridge, TutorTab } from "@/components/tutor/contracts";
-// INTEGRATION: swap for ./TutorPane (@/components/tutor/TutorPane)
-import { TutorPane } from "@/components/tutor/TutorPanePlaceholder";
+import type { AboutMeProps, DocBridge, TutorRequest, TutorTab } from "@/components/tutor/contracts";
+import { TutorPane } from "@/components/tutor/TutorPane";
+import { AboutMe } from "@/components/tutor/AboutMe";
+import { openInTutorRequest } from "@/lib/tutor/chips";
 import { ResumeDocument } from "@/components/ResumeDocument";
 import { EditorSkeleton } from "@/components/EditorSkeleton";
 import { REVIEW_SPLIT_KEY, ReviewPanelToggle, SplitPane } from "@/components/SplitPane";
@@ -205,6 +206,9 @@ export default function MasterResumePage() {
    * the others are the tutor's tabs. Both halves stay mounted; the hidden one is only hidden with CSS.
    */
   const [tab, setTab] = useState<Tab>("resume");
+  /** The last message the About Me tab asked the tutor to send ("Open in tutor"). The pane sends it once per key. */
+  const [tutorRequest, setTutorRequest] = useState<TutorRequest | null>(null);
+  const requestSeq = useRef(0);
   // Print and save shortcuts, and the File/toolbar actions. Hooks run before the early returns below.
   useEditorShortcuts({ onPrint: () => window.print(), onSave: () => {} });
   const actions = useResumeActions(resume ?? emptyResume(), `${resume?.header.name ?? ""} Resume`, { placeholderNotice: true });
@@ -543,6 +547,12 @@ export default function MasterResumePage() {
   );
 
   const tutorTab: TutorTab = tab === "about" ? "about" : "tutor";
+  /** About Me's "Open in tutor": switch to the Tutor tab and ask about that experience. */
+  const openInTutor: AboutMeProps["onOpenInTutor"] = (target) => {
+    requestSeq.current += 1;
+    setTutorRequest({ key: requestSeq.current, ...openInTutorRequest(target) });
+    setTab("tutor");
+  };
 
   // Onboarding (an empty master isn't a document yet) takes the whole canvas. Otherwise the page is the editor's split:
   // the document on the left, the tutor on the right; phones show one of them at a time.
@@ -637,13 +647,13 @@ export default function MasterResumePage() {
               }`}
             />
             <div className="flex min-h-0 flex-1 flex-col">
-              {/* INTEGRATION: pass <AboutMe onOpenInTutor={...} /> as aboutMe once Workstream D's AboutMe is in. */}
               <TutorPane
                 bridge={bridge}
                 tab={tutorTab}
                 onTab={(t) => setTab(t)}
                 outline={outlineCounts}
-                aboutMe={<p className="text-[13px] text-muted">About Me loads here.</p>}
+                aboutMe={<AboutMe onOpenInTutor={openInTutor} />}
+                request={tutorRequest}
               />
             </div>
           </section>
