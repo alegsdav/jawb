@@ -275,8 +275,11 @@ export async function deleteAllMemory(store: MemoryStore, userId: string): Promi
  * Undoes a tutor change to one fact. Without previousText, deletes the fact (a just-saved fact). With it, restores
  * that text (a correction). Only facts the tutor saved can be undone this way; anything else is refused (400).
  */
-/** How long after saving a fact the chat's "Don't save" may delete it (the chip itself lingers ~20s). */
-export const UNDO_WINDOW_MS = 10 * 60 * 1000;
+/**
+ * How long after saving a fact the chat's "Don't save" may delete it. The button shows for 30s (UNDO_LINGER_MS in
+ * useTutor.ts); the extra 15s covers a slow network between the click and this check.
+ */
+export const UNDO_WINDOW_MS = 45 * 1000;
 
 export async function undoFact(store: MemoryStore, userId: string, factId: string, previousText?: string): Promise<void> {
   const fact = await ownedFact(store, userId, factId);

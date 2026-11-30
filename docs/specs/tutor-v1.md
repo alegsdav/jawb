@@ -36,7 +36,7 @@ stay in the codebase (job pages use some of them); they're just no longer render
 - **Goals:** asked conversationally within the first few exchanges (target roles/industries); re-asked
   when answers suggest drift. Stored via `set_goal`.
 - **Facts auto-save.** Each saved fact shows a "Remembered: …" chip with **Don't save**. The undo stays
-  available ~20s after the chip fades (undo stack in the composer area). Undo is by **fact id**.
+  available for 30s (server allows 45s for network delay) (undo stack in the composer area). Undo is by **fact id**.
   A correction ("actually 6, not 4") is `update_fact` on the existing id → "Updated: 4 → 6 · undo".
 - **Only user-authored chat text can become a fact.** Resume text, job postings, and AI text are context
   only. Every tutor fact records `message_id` of the user message it came from.
@@ -256,7 +256,7 @@ Files: `src/components/tutor/{TutorPane,TutorThread,Composer,ChipBar,FactChip,Un
 - `TutorPane` renders toolbar tabs **Tutor | About Me** (About Me body = `<AboutMe/>` from D) and the thread.
 - `useTutor`: `useChat` against `/api/tutor/message`; loads history from `/api/tutor/thread`; calls
   `/api/tutor/onboard` on first open when the thread is empty; maps `data-action` parts to cards.
-- Cards: `FactChip` (Remembered / Updated, Don't save → undo route, lingering undo stack ~20s),
+- Cards: `FactChip` (Remembered / Updated, Don't save → undo route, lingering undo stack 30s),
   `EditCard` (before/after diff, why, source chips "From what you said Nov 12" / "Job posting",
   Apply → `bridge.applyEdit`, Dismiss), `ExamplesCard` (2–4 bullets, labeled "Examples — not your
   facts yet", click → `bridge.applyEdit(…, {source:"example"})`, others discarded),
