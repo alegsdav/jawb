@@ -52,6 +52,7 @@ import {
 import { tutorConfig, type TutorConfig } from "./config";
 import type { RetrievalOptions } from "./retrieval";
 import type { Experience, TutorMessage, TutorPriorities, TutorProfile, TutorSettings } from "./types";
+import { masterIdsOf } from "./masterIds";
 
 /**
  * The tutor's model calls and writes, behind one injected interface (spec §5B). The Supabase implementation is in
@@ -329,20 +330,10 @@ function meterUsage(u: LanguageModelUsage): TokenUsage {
 
 /** The validation context: the student's own ids, and the master's paragraph ids and bullet texts. */
 function guardContext(ctx: TutorContextData): GuardContext {
-  const outline = outlineFromDoc(resumeDoc(ctx.master));
-  const masterBulletIds = new Set<string>();
-  const masterEntryIds = new Set<string>();
-  for (const s of outline.sections) {
-    for (const it of s.items) {
-      masterEntryIds.add(it.id);
-      for (const b of it.bullets) masterBulletIds.add(b.id);
-    }
-  }
   return {
     ownedFactIds: new Set(ctx.facts.map((f) => f.id)),
     ownedExperienceIds: new Set(ctx.experiences.map((e) => e.id)),
-    masterBulletIds,
-    masterEntryIds,
+    ...masterIdsOf(ctx.master),
     factsById: new Map(ctx.facts.map((f) => [f.id, f])),
     bulletTexts: bulletTextMap(ctx.master),
   };

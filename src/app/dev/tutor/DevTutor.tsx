@@ -33,6 +33,9 @@ export function DevTutor() {
       },
       focus: (target) => setFocus(target ? JSON.stringify(target) : "none"),
       pageCount: 1,
+      applyStructural: () => ({ ok: false, error: "not implemented" }),
+      setLineText: () => false,
+      onResumeIds: () => new Set<string>(),
     }),
     [],
   );

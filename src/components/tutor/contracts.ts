@@ -2,7 +2,7 @@
  * Props between the master page and the tutor UI (spec §4.5). Types only: the page implements DocBridge,
  * the tutor components consume it.
  */
-import type { ProposeEdit } from "../../lib/tutor/actions";
+import type { ProposeEdit, StructuralAction } from "../../lib/tutor/actions";
 import type { ChipId } from "../../lib/tutor/api-contract";
 import type { Resume } from "../../lib/types";
 
@@ -16,7 +16,19 @@ export type DocBridge = {
   /** Purple "discussing" marker and scroll to the target. null clears it. */
   focus(target: { bullet_id?: string; entry_id?: string } | null): void;
   pageCount: number;
+  /**
+   * v2.5 §1: applies a structural action (entry add/replace/remove/move, bullet add/remove/reorder, entry details) as one
+   * undoable step. `auto` is true when the client applies it on arrival (the student asked for it in their message).
+   * `note` is the chat line that describes what changed.
+   */
+  applyStructural(action: StructuralAction, opts: { auto: boolean }): { ok: true; note: string } | { ok: false; error: string };
+  /** v2.5 §1.8: About Me edits a line of the resume in place (live). Returns false when the paragraph is not on the resume. */
+  setLineText(paragraph_id: string, text: string): boolean;
+  /** v2.5 §1.8: the paragraph ids currently on the resume, for the About Me membership dot. */
+  onResumeIds(): Set<string>;
 };
+
+export type { StructuralAction } from "../../lib/tutor/actions";
 
 export type TutorTab = "tutor" | "about";
 

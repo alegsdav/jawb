@@ -2,26 +2,17 @@ import { describe, expect, it } from "vitest";
 import { fullValidate, guardEditNumbers, type GuardContext } from "@/lib/tutor/guard";
 import { FIXTURE_FACTS, FIXTURE_MASTER } from "@/lib/tutor/fixtures";
 import { bulletTextMap } from "@/lib/resume";
-import { outlineFromDoc } from "@/lib/doc/outline";
-import { resumeDoc } from "@/lib/resume";
+import { masterIdsOf } from "@/lib/tutor/masterIds";
 
 const uid = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
 const F1 = uid(0x7001);
 
 function ctx(): GuardContext {
-  const outline = outlineFromDoc(resumeDoc(FIXTURE_MASTER));
-  const bullets = new Set<string>();
-  const entries = new Set<string>();
-  for (const s of outline.sections) for (const it of s.items) {
-    entries.add(it.id);
-    for (const b of it.bullets) bullets.add(b.id);
-  }
   const facts = [{ ...FIXTURE_FACTS[0], id: F1, text: "Cut CI build time by 40%" }];
   return {
     ownedFactIds: new Set([F1]),
     ownedExperienceIds: new Set(),
-    masterBulletIds: bullets,
-    masterEntryIds: entries,
+    ...masterIdsOf(FIXTURE_MASTER),
     factsById: new Map(facts.map((f) => [f.id, f])),
     bulletTexts: bulletTextMap(FIXTURE_MASTER),
   };

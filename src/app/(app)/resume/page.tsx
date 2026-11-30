@@ -314,6 +314,10 @@ export default function MasterResumePage() {
     },
     focus: (target) => setDiscussing(target ? (target.bullet_id ?? target.entry_id ?? null) : null),
     pageCount: measure.pages,
+    // v2.5 workstream A fills these in (docOps.ts, the line editing for About Me).
+    applyStructural: () => ({ ok: false, error: "not implemented" }),
+    setLineText: () => false,
+    onResumeIds: () => new Set<string>(),
   };
 
   // ----- load, autosave and conflicts -----

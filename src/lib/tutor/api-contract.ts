@@ -94,9 +94,19 @@ export type MemoryPatch =
   | { op: "fact.upsert"; fact: { id?: string; text: string; experience_id?: string | null } }
   | { op: "fact.delete"; id: string }
   | { op: "bullet.save"; experience_id: string; text: string }
-  | { op: "bullet.delete"; id: string };
+  | { op: "bullet.delete"; id: string }
+  /** v2.5 §2: an experience goes onto the resume (the doc change is client-side; the server records the link). */
+  | { op: "experience.toResume"; id: string; section_id?: string }
+  /** v2.5 §2: an experience comes off the resume (kept in About Me). */
+  | { op: "experience.offResume"; id: string }
+  /** v2.5 §2: a saved bullet goes onto the resume under `entry_id`. */
+  | { op: "bullet.toResume"; saved_bullet_id: string; entry_id: string }
+  /** v2.5 §2: a resume bullet goes off the resume and is kept as a saved bullet of `experience_id`. */
+  | { op: "bullet.offResume"; bullet_id: string; experience_id: string };
 
 const shortList = z.array(z.string().min(1).max(200)).max(50);
+/** A paragraph id on the master (8+ characters) or another short id. */
+const docId = z.string().min(1).max(64);
 const kindSchema = z.enum(["work", "project", "leadership", "education", "other"]);
 const nullableText = (max: number) => z.string().max(max).nullable();
 
@@ -144,6 +154,22 @@ export const MemoryPatchSchema = z.discriminatedUnion("op", [
     text: z.string().min(1).max(400),
   }),
   z.object({ op: z.literal("bullet.delete"), id: z.uuid() }),
+  z.object({
+    op: z.literal("experience.toResume"),
+    id: z.uuid(),
+    section_id: docId.optional(),
+  }),
+  z.object({ op: z.literal("experience.offResume"), id: z.uuid() }),
+  z.object({
+    op: z.literal("bullet.toResume"),
+    saved_bullet_id: z.uuid(),
+    entry_id: docId,
+  }),
+  z.object({
+    op: z.literal("bullet.offResume"),
+    bullet_id: docId,
+    experience_id: z.uuid(),
+  }),
 ]);
 
 // Compile-time check: whatever the schema accepts is a valid MemoryPatch.

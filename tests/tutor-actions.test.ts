@@ -3,21 +3,16 @@ import { ACTION_TOOL_SCHEMAS, TutorActionSchema, validateAction, type TutorActio
 import {
   FIXTURE_ACTIONS, FIXTURE_EXPERIENCES, FIXTURE_FACTS, FIXTURE_MASTER, FIXTURE_MEMORY,
 } from "@/lib/tutor/fixtures";
-import { resumeDoc } from "@/lib/resume";
-import { outlineFromDoc } from "@/lib/doc/outline";
+import { masterIdsOf } from "@/lib/tutor/masterIds";
 
 const NOT_OWNED = "00000000-0000-4000-8000-0000000fffff";
 
 /** The validation context for the fixture student and master. */
 function ctxFromFixtures(): ValidationContext {
-  const outline = outlineFromDoc(resumeDoc(FIXTURE_MASTER));
-  const bullets = outline.sections.flatMap((s) => s.items.flatMap((i) => i.bullets.map((b) => b.id)));
-  const entries = outline.sections.flatMap((s) => s.items.map((i) => i.id));
   return {
     ownedFactIds: new Set(FIXTURE_FACTS.map((f) => f.id)),
     ownedExperienceIds: new Set(FIXTURE_EXPERIENCES.map((e) => e.id)),
-    masterBulletIds: new Set(bullets),
-    masterEntryIds: new Set(entries),
+    ...masterIdsOf(FIXTURE_MASTER),
     factsById: new Map(FIXTURE_FACTS.map((f) => [f.id, f])),
   };
 }
@@ -26,8 +21,10 @@ const parse = (action: unknown) => TutorActionSchema.safeParse(action);
 
 describe("TutorActionSchema", () => {
   it("accepts every action type in the fixture thread", () => {
+    // The fixture thread shows the original eight; the structural actions have their own tests (tutor-structural-actions).
     const types = new Set(FIXTURE_ACTIONS.map((a) => a.type));
-    expect([...types].sort()).toEqual(Object.keys(ACTION_TOOL_SCHEMAS).sort());
+    const original = ["save_fact", "update_fact", "link_fact", "create_experience", "propose_edit", "show_examples", "ask_question", "set_goal"];
+    expect([...types].sort()).toEqual(original.sort());
     for (const action of FIXTURE_ACTIONS) expect(parse(action).success).toBe(true);
   });
 
@@ -173,6 +170,14 @@ function sampleFor(name: string): Record<string, unknown> {
     show_examples: { topic: "Outcomes", bullets: ["a", "b"] },
     ask_question: { question: "Where next?" },
     set_goal: { goals: ["Backend internship"] },
+    add_entry: { section_id: "secexper", experience_id: experience, after_entry_id: "entlumen" },
+    replace_entry: { entry_id: "entlumen", experience_id: experience },
+    remove_entry: { entry_id: "entlumen" },
+    move_entry: { entry_id: "entcampu", direction: "up" },
+    add_bullet: { entry_id: "entlumen", text: "Wrote the nightly export" },
+    remove_bullet: { bullet_id: "bulletl2" },
+    reorder_bullets: { entry_id: "entlumen", bullet_ids: ["bulletl3", "bulletl1", "bulletl2"] },
+    edit_entry: { entry_id: "entlumen", title: "Data Intern" },
   };
   return samples[name];
 }
