@@ -3,8 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ChipId } from "@/lib/tutor/api-contract";
 import { chipPrompt, pickChips } from "@/lib/tutor/chips";
-import { factsFromMessages, latestActionTarget, useTutor, type Focus } from "@/lib/tutor/useTutor";
-import type { TutorMessage } from "@/lib/tutor/types";
+import { factsFromMessages, latestActionTarget, useTutor, type Focus, type StoredMessage } from "@/lib/tutor/useTutor";
 import { ChipBar } from "./ChipBar";
 import { Composer } from "./Composer";
 import { TutorThread } from "./TutorThread";
@@ -35,7 +34,7 @@ export function TutorPane({
   aboutMe,
   outline,
   offline,
-}: TutorPaneProps & { aboutMe?: ReactNode; outline?: TutorOutline; offline?: { messages: TutorMessage[] } }) {
+}: TutorPaneProps & { aboutMe?: ReactNode; outline?: TutorOutline; offline?: { messages: StoredMessage[] } }) {
   const chat = useTutor({ offline });
   const [showAll, setShowAll] = useState(false);
   const facts = useMemo(() => factsFromMessages(chat.messages), [chat.messages]);
@@ -63,7 +62,7 @@ export function TutorPane({
   const send = (text: string, chip?: ChipId) => chat.send(text, { chip, focus: selection });
 
   return (
-    <section className="flex h-full min-h-0 flex-col bg-surface">
+    <section className="flex h-full min-h-0 flex-col bg-surface [container-type:size]">
       <div role="tablist" aria-label="Right pane" className="flex shrink-0 gap-1 border-b border-border px-2">
         {TABS.map((t) => {
           const active = t.id === tab;

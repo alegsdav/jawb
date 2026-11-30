@@ -43,11 +43,14 @@ export function Composer({ onSend, disabled }: { onSend(text: string): void; dis
         placeholder="Ask the tutor, or tell it what changed"
         className="field-sizing-content max-h-32 min-h-11 flex-1 resize-none rounded-lg border border-border bg-surface px-3 py-2.5 text-sm text-fg placeholder:text-muted focus:border-accent focus:outline-none disabled:opacity-60"
       />
+      {/* aria-disabled (not disabled) keeps the button focusable, so its focus ring shows; submit() ignores the click. */}
       <button
         type="submit"
-        disabled={!canSend}
+        aria-disabled={!canSend}
         aria-label="Send message"
-        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-accent text-white hover:bg-accent-hover disabled:opacity-40"
+        className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-accent text-white hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+          canSend ? "" : "cursor-default opacity-40"
+        }`}
       >
         <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
           <path d="M12 19V5" />

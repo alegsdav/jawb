@@ -77,6 +77,6 @@ describe("chip labels and prompts", () => {
   it("sends the catalogue label as the student's message", () => {
     expect(chipPrompt("deeper")).toBe("Go deeper on this experience");
     expect(chipPrompt("thin")).toBe("I don't have much experience");
-    expect(chipPrompt("brutal")).toBe("Be brutally honest.");
+    expect(chipPrompt("brutal")).toBe("Be brutally honest");
   });
 });

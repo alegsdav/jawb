@@ -4,12 +4,14 @@ import { FIXTURE_FACTS, FIXTURE_OPENER, FIXTURE_THREAD } from "../src/lib/tutor/
 import {
   actionTarget,
   factsFromMessages,
+  isActionResult,
   lastUserText,
   latestActionTarget,
   toUIMessage,
   toUIMessages,
   undoEntryFor,
   UNDO_LINGER_MS,
+  type StoredMessage,
 } from "../src/lib/tutor/useTutor";
 import type { TutorMessage } from "../src/lib/tutor/types";
 
@@ -56,6 +58,46 @@ describe("history to UI messages", () => {
     const [ui] = toUIMessages([FIXTURE_OPENER]);
     expect(ui.parts[0]).toEqual({ type: "text", text: FIXTURE_OPENER.content });
     expect(ui.parts.filter((p) => p.type === "data-action")).toHaveLength(1);
+  });
+});
+
+describe("stored actions: bare and persisted result shapes", () => {
+  const fact = FIXTURE_FACTS[0];
+  const msg = (actions: StoredMessage["actions"]): StoredMessage => ({
+    id: "m-shape",
+    role: "assistant",
+    content: "ok",
+    actions,
+    created_at: "2026-11-12T18:00:00.000Z",
+  });
+
+  it("maps a persisted result as-is, keeping its id and applied data", () => {
+    const result: TutorActionResult = { id: "stable-1", action: { type: "save_fact", text: fact.text }, applied: { fact } };
+    const ui = toUIMessage(msg([result]));
+    const part = ui.parts.find((p) => p.type === "data-action");
+    expect(part?.id).toBe("stable-1");
+    expect(part?.type === "data-action" && part.data).toEqual(result);
+    expect(undoEntryFor(result, 0)?.factId).toBe(fact.id);
+  });
+
+  it("wraps a bare action with the deterministic id message:index", () => {
+    const ui = toUIMessage(msg([{ type: "save_fact", text: fact.text }, { type: "set_goal", goals: ["a"] }]));
+    const parts = ui.parts.flatMap((p) => (p.type === "data-action" ? [p] : []));
+    expect(parts.map((p) => p.id)).toEqual(["m-shape:0", "m-shape:1"]);
+    expect(parts[0].data).toEqual({ id: "m-shape:0", action: { type: "save_fact", text: fact.text } });
+  });
+
+  it("maps a mixed list in order, with each shape handled on its own", () => {
+    const result: TutorActionResult = { id: "r", action: { type: "set_goal", goals: ["b"] } };
+    const ui = toUIMessage(msg([{ type: "ask_question", question: "Where?" }, result]));
+    const parts = ui.parts.flatMap((p) => (p.type === "data-action" ? [p] : []));
+    expect(parts.map((p) => p.id)).toEqual(["m-shape:0", "r"]);
+    expect(parts[1].data).toEqual(result);
+  });
+
+  it("recognises a result by its id and action, not by a field of a bare action", () => {
+    expect(isActionResult({ type: "set_goal", goals: [] })).toBe(false);
+    expect(isActionResult({ id: "x", action: { type: "set_goal", goals: [] } })).toBe(true);
   });
 });
 

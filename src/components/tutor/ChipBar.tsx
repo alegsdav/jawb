@@ -18,7 +18,8 @@ export function ChipBar({
   disabled: boolean;
 }) {
   return (
-    <div className="flex max-h-40 flex-wrap items-center gap-1.5 overflow-y-auto px-3 pb-2">
+    // Capped at 40% of the pane (the pane is a size container): an expanded list scrolls inside itself.
+    <div className="flex max-h-[40cqh] flex-wrap items-center gap-1.5 overflow-y-auto px-3 pb-2">
       {chips.map((chip) => (
         <button
           key={chip.id}

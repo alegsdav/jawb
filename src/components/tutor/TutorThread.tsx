@@ -30,18 +30,40 @@ export type TutorThreadProps = {
 /** The conversation: AI replies as plain text, student messages as soft-accent bubbles, cards where actions land. */
 export function TutorThread(props: TutorThreadProps) {
   const { messages, loaded, busy, status, bridge, facts, undoEntries, undone, onUndo, onAsk } = props;
-  const endRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  /** Still at the bottom (within a line or two): new content and a growing footer keep the newest text in view. */
+  const nearBottom = useRef(true);
   const last = messages[messages.length - 1];
 
-  // Keep the newest message in view as the reply streams in.
+  const pin = () => {
+    const el = scrollRef.current;
+    if (el && nearBottom.current) el.scrollTop = el.scrollHeight;
+  };
+  // Follow the stream, but only while the student has not scrolled up to read.
   useEffect(() => {
-    endRef.current?.scrollIntoView?.({ block: "end" });
-  }, [messages.length, last?.parts.length]);
+    pin();
+  }, [messages, busy]);
+  // The footer (undo strip, chips, composer) changes this region's height; re-pin when that happens.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => pin());
+    observer.observe(el);
+    return () => observer.disconnect();
+    // pin reads refs only, so the observer is set up once.
+  }, []);
 
   const streamingId = status === "streaming" ? last?.id : undefined;
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
+    <div
+      ref={scrollRef}
+      onScroll={() => {
+        const el = scrollRef.current;
+        if (el) nearBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
+      }}
+      className="min-h-0 flex-1 overflow-y-auto px-4 py-4"
+    >
       {props.hasMore ? (
         <div className="mb-4 flex justify-center">
           <button
@@ -110,7 +132,6 @@ export function TutorThread(props: TutorThreadProps) {
           <LoadingState label="Thinking" />
         </div>
       ) : null}
-      <div ref={endRef} />
     </div>
   );
 }
