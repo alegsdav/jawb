@@ -1,0 +1,394 @@
+/**
+ * The tutor's memory logic (spec §4.4, §5 A, §9): read the whole memory, apply one MemoryPatch, delete all of it,
+ * undo a fact, save a fact the tutor learned (with de-duplication). Everything goes through a MemoryStore, so the
+ * tests run on a fake. Every id that comes from the client or the model is checked against the student's own rows
+ * (and entry ids against the master) before anything is written; a foreign or missing id is a 404.
+ */
+import { factIsActive } from "../facts";
+import { isMissingColumn, isMissingRelation, isUniqueViolation } from "../db";
+import type { Fact, Resume } from "../types";
+import { masterEntryIds } from "./backfill";
+import type { MemoryPatch } from "./api-contract";
+import { parseVector, type FactUpdate, type MemoryStore, type NewExperience, type ProfileRow } from "./memoryStore";
+import type { Experience, Memory, SavedBullet, TutorPriorities, TutorProfile } from "./types";
+
+/** Cosine similarity at or above which a new fact duplicates an existing one (spec §5 A). */
+export const DUPLICATE_COSINE = 0.92;
+
+export const MIGRATION_0012_MESSAGE = "Run supabase/migrations/0012_tutor.sql first.";
+
+/** An error with the HTTP status the route should send (400 bad input, 404 not the student's, 409 conflict). */
+export class MemoryError extends Error {
+  readonly status: 400 | 404 | 409;
+  constructor(status: 400 | 404 | 409, message: string) {
+    super(message);
+    this.name = "MemoryError";
+    this.status = status;
+  }
+}
+
+const notFound = (what: string) => new MemoryError(404, `That ${what} isn't in your memory.`);
+/** Refusal for an experience that mirrors a master entry (see backfill.ts). */
+const onResume = (fix: string) => new MemoryError(409, `It's on your resume, so ${fix}.`);
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const isUuid = (v: unknown): v is string => typeof v === "string" && UUID_RE.test(v);
+
+/**
+ * Maps an error to the response a route sends: a MemoryError as is, a missing 0012 table or column as 503 with the
+ * migration hint, a unique violation as 409. Anything else is null (the route reports it as a server error).
+ */
+export function memoryFailure(e: unknown): { status: number; error: string } | null {
+  if (e instanceof MemoryError) return { status: e.status, error: e.message };
+  const dbErr = (e ?? {}) as { code?: string; message?: string };
+  if (isMissingRelation(dbErr) || isMissingColumn(dbErr)) return { status: 503, error: MIGRATION_0012_MESSAGE };
+  if (isUniqueViolation(dbErr)) return { status: 409, error: "That entry already has an experience." };
+  return null;
+}
+
+// ---------- profile ----------
+
+const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+
+function toPriorities(v: unknown): TutorPriorities {
+  const p = isObject(v) ? v : {};
+  const out: TutorPriorities = { strengths: strings(p.strengths), gaps: strings(p.gaps), weakest_bullet_ids: strings(p.weakest_bullet_ids) };
+  if (typeof p.opener_strength === "string") out.opener_strength = p.opener_strength;
+  return out;
+}
+
+/** The app's view of a profile row. A missing row reads as the defaults. */
+export function toProfile(row: ProfileRow | null): TutorProfile {
+  return {
+    summary: row?.summary ?? "",
+    goals: strings(row?.goals),
+    avoid: strings(row?.avoid),
+    skills: strings(row?.skills),
+    settings: isObject(row?.settings) ? row.settings : {},
+    priorities: toPriorities(row?.priorities),
+    data_consent: row?.data_consent ?? false,
+    onboarded_at: row?.onboarded_at ?? null,
+  };
+}
+
+/** The profile, created with defaults on first read. */
+export async function loadProfile(store: MemoryStore, userId: string): Promise<TutorProfile> {
+  return toProfile(await ensureProfileRow(store, userId));
+}
+
+async function ensureProfileRow(store: MemoryStore, userId: string): Promise<ProfileRow | null> {
+  const row = await store.getProfile(userId);
+  if (row) return row;
+  await store.ensureProfile(userId);
+  return store.getProfile(userId);
+}
+
+// ---------- read ----------
+
+/** The whole memory: profile, experiences, every fact (resume and tutor facts), saved bullets. */
+export async function loadMemory(store: MemoryStore, userId: string): Promise<Memory> {
+  const [profile, experiences, facts, saved_bullets] = await Promise.all([
+    loadProfile(store, userId),
+    store.listExperiences(userId),
+    store.listFacts(userId),
+    store.listBullets(userId),
+  ]);
+  return { profile, experiences, facts, saved_bullets };
+}
+
+// ---------- patch ----------
+
+/** What a patch created or changed, so the caller can show it (e.g. the tutor's "Remembered" chip). */
+export type PatchResult = { experience?: Experience; fact?: Fact; bullet?: SavedBullet };
+
+async function ownedExperience(store: MemoryStore, userId: string, id: string): Promise<Experience> {
+  if (!isUuid(id)) throw notFound("experience");
+  const e = await store.getExperience(userId, id);
+  if (!e) throw notFound("experience");
+  return e;
+}
+
+async function ownedFact(store: MemoryStore, userId: string, id: string): Promise<Fact> {
+  if (!isUuid(id)) throw notFound("fact");
+  const f = await store.getFact(userId, id);
+  if (!f) throw notFound("fact");
+  return f;
+}
+
+/**
+ * Applies one change. `master` is the student's current master resume (null when there is none): an entry id
+ * must be on it. Throws MemoryError for a bad or foreign id.
+ */
+export async function applyPatch(store: MemoryStore, userId: string, patch: MemoryPatch, master: Resume | null): Promise<PatchResult> {
+  switch (patch.op) {
+    case "profile": {
+      await ensureProfileRow(store, userId);
+      const update: Parameters<MemoryStore["updateProfile"]>[1] = {};
+      if (patch.summary !== undefined) update.summary = patch.summary;
+      if (patch.goals !== undefined) update.goals = patch.goals;
+      if (patch.avoid !== undefined) update.avoid = patch.avoid;
+      if (patch.skills !== undefined) update.skills = patch.skills;
+      if (patch.settings !== undefined) update.settings = patch.settings;
+      if (patch.data_consent !== undefined) update.data_consent = patch.data_consent;
+      if (Object.keys(update).length) await store.updateProfile(userId, update);
+      return {};
+    }
+
+    case "experience.upsert": {
+      const e = patch.experience;
+      if (typeof e.entry_id === "string" && !masterEntryIds(master).has(e.entry_id)) {
+        throw new MemoryError(404, "That entry isn't on your resume.");
+      }
+      if (e.id) {
+        const current = await ownedExperience(store, userId, e.id);
+        // A mirrored experience keeps its master entry: changing or clearing it here would fork it from the resume.
+        if (current.entry_id && e.entry_id !== undefined && e.entry_id !== current.entry_id) throw onResume("its entry can't be changed here");
+        if (typeof e.entry_id === "string") {
+          const other = await store.findExperienceByEntry(userId, e.entry_id);
+          if (other && other.id !== current.id) throw new MemoryError(409, "That entry already has an experience.");
+        }
+        const change: Partial<NewExperience> = { kind: e.kind, title: e.title };
+        if (e.org !== undefined) change.org = e.org;
+        if (e.dates !== undefined) change.dates = e.dates;
+        if (e.location !== undefined) change.location = e.location;
+        if (e.entry_id !== undefined) change.entry_id = e.entry_id;
+        return { experience: await store.updateExperience(userId, e.id, change) };
+      }
+      const entryId = e.entry_id ?? null;
+      if (entryId && (await store.findExperienceByEntry(userId, entryId))) {
+        throw new MemoryError(409, "That entry already has an experience.");
+      }
+      const experience = await store.insertExperience(userId, {
+        kind: e.kind,
+        title: e.title,
+        org: e.org ?? null,
+        dates: e.dates ?? null,
+        location: e.location ?? null,
+        entry_id: entryId,
+      });
+      return { experience };
+    }
+
+    case "experience.delete": {
+      const current = await ownedExperience(store, userId, patch.id);
+      if (current.entry_id) throw new MemoryError(409, "It's on your resume — remove it from your resume first, then delete it here.");
+      await store.deleteExperience(userId, patch.id);
+      return {};
+    }
+
+    case "fact.upsert": {
+      const f = patch.fact;
+      const text = f.text.trim();
+      if (!text) throw new MemoryError(400, "Write something first.");
+      const experience = typeof f.experience_id === "string" ? await ownedExperience(store, userId, f.experience_id) : null;
+      if (f.id) {
+        const current = await ownedFact(store, userId, f.id);
+        await setFactText(store, userId, current, text);
+        if (f.experience_id !== undefined) {
+          // A fact from the resume keeps its master entry; only its experience changes.
+          await store.updateFact(userId, current.id, current.resume_id
+            ? { experience_id: experience?.id ?? null }
+            : { experience_id: experience?.id ?? null, entry_id: experience?.entry_id ?? null });
+        }
+        return { fact: await ownedFact(store, userId, current.id) };
+      }
+      const fact = await store.insertFact(userId, {
+        text,
+        source: "manual",
+        active: factIsActive(text),
+        experience_id: experience?.id ?? null,
+        entry_id: experience?.entry_id ?? null,
+        message_id: null,
+      });
+      return { fact };
+    }
+
+    case "fact.delete": {
+      await ownedFact(store, userId, patch.id);
+      await store.deleteFact(userId, patch.id);
+      return {};
+    }
+
+    case "bullet.save": {
+      await ownedExperience(store, userId, patch.experience_id);
+      const text = patch.text.trim();
+      if (!text) throw new MemoryError(400, "Write something first.");
+      return { bullet: await store.insertBullet(userId, patch.experience_id, text) };
+    }
+
+    case "bullet.delete": {
+      if (!isUuid(patch.id)) throw notFound("saved bullet");
+      const bullet = await store.getBullet(userId, patch.id);
+      if (!bullet) throw notFound("saved bullet");
+      await store.deleteBullet(userId, patch.id);
+      return {};
+    }
+  }
+}
+
+/**
+ * Changes a fact's text. A fact that mirrors a bullet on the resume is changed by editing the resume, not here.
+ * Writes the active flag (a [placeholder] makes it a draft).
+ */
+async function setFactText(store: MemoryStore, userId: string, current: Fact, text: string): Promise<void> {
+  if (text === current.text) return;
+  if (current.bullet_id) throw new MemoryError(400, "This fact comes from a bullet on your resume. Edit the bullet there.");
+  // The embedding is cleared in the same write: dedupe must never compare against the old text's vector.
+  await store.updateFact(userId, current.id, { text, active: factIsActive(text), embedding: null });
+}
+
+/**
+ * Corrects one fact in place (the tutor's update_fact). Returns the fact and the text it had, for the
+ * "Updated: 4 → 6 · undo" chip. Any fact of the student's may be corrected; one that mirrors a resume bullet may not.
+ */
+export async function updateFactText(
+  store: MemoryStore,
+  userId: string,
+  factId: string,
+  text: string,
+): Promise<{ fact: Fact; previous_text: string }> {
+  const next = text.trim();
+  if (!next) throw new MemoryError(400, "Write something first.");
+  const current = await ownedFact(store, userId, factId);
+  await setFactText(store, userId, current, next);
+  return { fact: await ownedFact(store, userId, factId), previous_text: current.text };
+}
+
+// ---------- delete all ----------
+
+/**
+ * Deletes the tutor's memory: experiences (and their saved bullets), tutor facts, the chat, the profile. Keeps the
+ * resume and the student's other facts (those lose their experience link, as the database does).
+ */
+export async function deleteAllMemory(store: MemoryStore, userId: string): Promise<void> {
+  await store.deleteTutorFacts(userId);
+  await store.deleteAllMessages(userId);
+  await store.deleteAllBullets(userId);
+  await store.deleteAllExperiences(userId);
+  await store.deleteProfile(userId);
+}
+
+// ---------- undo ----------
+
+/**
+ * Undoes a tutor change to one fact. Without previousText, deletes the fact (a just-saved fact). With it, restores
+ * that text (a correction). Only facts the tutor saved can be undone this way; anything else is refused (400).
+ */
+export async function undoFact(store: MemoryStore, userId: string, factId: string, previousText?: string): Promise<void> {
+  const fact = await ownedFact(store, userId, factId);
+  if (fact.source !== "tutor") throw new MemoryError(400, "Only facts the tutor saved can be undone here.");
+  if (previousText === undefined) {
+    await store.deleteFact(userId, fact.id);
+    return;
+  }
+  const text = previousText.trim();
+  if (!text) throw new MemoryError(400, "Write something first.");
+  await store.updateFact(userId, fact.id, { text, active: factIsActive(text), embedding: null } satisfies FactUpdate);
+}
+
+// ---------- de-duplication ----------
+
+/** The normalized form compared for exact duplicates: lowercase, whitespace collapsed, trailing punctuation removed. */
+export function normalizeForDedupe(text: string): string {
+  return text.toLowerCase().replace(/\s+/g, " ").trim().replace(/[\s.,;:!?]+$/, "");
+}
+
+export function cosine(a: number[], b: number[]): number {
+  if (a.length === 0 || a.length !== b.length) return 0;
+  let dot = 0;
+  let na = 0;
+  let nb = 0;
+  for (let i = 0; i < a.length; i++) {
+    dot += a[i] * b[i];
+    na += a[i] * a[i];
+    nb += b[i] * b[i];
+  }
+  return na && nb ? dot / Math.sqrt(na * nb) : 0;
+}
+
+/**
+ * The id of the existing fact that `text` duplicates, or null. An exact match (normalized) wins; otherwise the most
+ * similar candidate with cosine >= DUPLICATE_COSINE, when `embed` and the candidates' vectors are given. The embedding
+ * function is injected (no network in tests). A failing embedding is treated as "no vector" (exact match only).
+ */
+export async function dedupeFact(
+  text: string,
+  candidates: Fact[],
+  embed?: (text: string) => Promise<number[]>,
+  candidateVectors?: Map<string, number[]>,
+): Promise<string | null> {
+  const key = normalizeForDedupe(text);
+  const exact = candidates.find((c) => normalizeForDedupe(c.text) === key);
+  if (exact) return exact.id;
+  if (!embed || !candidateVectors || candidateVectors.size === 0) return null;
+  let vector: number[];
+  try {
+    vector = await embed(text);
+  } catch {
+    return null;
+  }
+  let best: { id: string; sim: number } | null = null;
+  for (const c of candidates) {
+    const v = candidateVectors.get(c.id);
+    if (!v) continue;
+    const sim = cosine(vector, v);
+    if (sim >= DUPLICATE_COSINE && (!best || sim > best.sim)) best = { id: c.id, sim };
+  }
+  return best?.id ?? null;
+}
+
+// ---------- facts the tutor learns ----------
+
+export type SaveTutorFactInput = {
+  text: string;
+  /** The student's experience the fact belongs to (checked against the student's rows). */
+  experience_id?: string | null;
+  /** The student's user message this fact came from (set by the server, never by the model). */
+  message_id: string;
+};
+
+/**
+ * Saves a fact the tutor learned from the student's own message. Returns the existing fact when it duplicates one
+ * (`duplicate: true`, nothing written). The embedding is stored with a new fact when `embed` is given.
+ */
+export async function saveTutorFact(
+  store: MemoryStore,
+  userId: string,
+  input: SaveTutorFactInput,
+  embed?: (text: string) => Promise<number[]>,
+): Promise<{ fact: Fact; duplicate: boolean }> {
+  const text = input.text.trim();
+  if (!text) throw new MemoryError(400, "Write something first.");
+  if (!isUuid(input.message_id) || !(await store.messageBelongsTo(userId, input.message_id))) throw notFound("message");
+  const experience = typeof input.experience_id === "string" ? await ownedExperience(store, userId, input.experience_id) : null;
+
+  const candidates = (await store.listFacts(userId)).filter((f) => f.active);
+  const vector = embed ? await embedOrNull(embed, text) : null;
+  const vectors = vector ? await store.listFactEmbeddings(userId) : undefined;
+  const dupId = await dedupeFact(text, candidates, vector ? async () => vector : undefined, vectors);
+  if (dupId) {
+    const existing = candidates.find((c) => c.id === dupId);
+    if (existing) return { fact: existing, duplicate: true };
+  }
+
+  const fact = await store.insertFact(userId, {
+    text,
+    source: "tutor",
+    active: factIsActive(text),
+    experience_id: experience?.id ?? null,
+    entry_id: experience?.entry_id ?? null,
+    message_id: input.message_id,
+    embedding: vector,
+  });
+  return { fact, duplicate: false };
+}
+
+async function embedOrNull(embed: (text: string) => Promise<number[]>, text: string): Promise<number[] | null> {
+  try {
+    const v = parseVector(await embed(text));
+    return v && v.length ? v : null;
+  } catch {
+    return null;
+  }
+}
