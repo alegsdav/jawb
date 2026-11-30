@@ -216,6 +216,109 @@ function freshState(state: EditorState): HighlightState {
   return { opts: NO_HIGHLIGHTS, decorations: buildHighlights(state.doc, NO_HIGHLIGHTS) };
 }
 
+/**
+ * The type-in reveal (v2.5 §1.6): after the tutor puts new text in, the inserted paragraphs' words appear one by one,
+ * each on a purple highlight that fades ~600 ms after the last word. Purely visual: decorations over text that is
+ * already in the document, never a document change. A user edit clears it; so does the page's timer for its duration.
+ * Under prefers-reduced-motion the paragraphs get one short purple flash instead.
+ */
+export type TypeInRequest = {
+  /** New per request, so the same paragraphs can be revealed again. */
+  n: number;
+  /** The inserted paragraphs (ids in the document after the change). */
+  ids: string[];
+  /** Existing paragraphs to flash once (the text next to removed content). */
+  flash?: string[];
+};
+
+/** Milliseconds between two words. */
+export const TYPE_IN_WORD_MS = 28;
+/** How long the highlight takes to fade once the last word is in. */
+export const TYPE_IN_FADE_MS = 600;
+
+/** The meta the editor puts on a transaction: a request to reveal, or a clear (the timer, or a user edit). */
+export type TypeInMeta = { request: TypeInRequest } | { clear: true };
+export const TYPE_IN_KEY = new PluginKey<DecorationSet>("typeIn");
+
+/** Paragraphs of a document by id, with their positions. */
+function paragraphsById(doc: PMNode): Map<string, { pos: number; node: PMNode }> {
+  const at = new Map<string, { pos: number; node: PMNode }>();
+  doc.descendants((node, pos) => {
+    if (node.type.name !== "paragraph") return true;
+    at.set(node.attrs.id as string, { pos, node });
+    return false;
+  });
+  return at;
+}
+
+/** The words of the request's paragraphs as text ranges, in document order (ids that are not in the doc are skipped). */
+function typeInWords(doc: PMNode, ids: string[]): { from: number; to: number }[] {
+  const at = paragraphsById(doc);
+  const words: { from: number; to: number }[] = [];
+  for (const id of ids) {
+    const hit = at.get(id);
+    if (!hit) continue;
+    hit.node.descendants((child, childPos) => {
+      if (!child.isText || !child.text) return true;
+      for (const m of child.text.matchAll(/\S+/g)) {
+        const from = hit.pos + 1 + childPos + m.index!;
+        words.push({ from, to: from + m[0].length });
+      }
+      return false;
+    });
+  }
+  return words;
+}
+
+const reducedMotion = () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+/** How long the reveal runs for this request in this document; the page clears it after this. */
+export function typeInDurationMs(doc: PMNode, req: TypeInRequest): number {
+  if (reducedMotion()) return TYPE_IN_FADE_MS;
+  return typeInWords(doc, req.ids).length * TYPE_IN_WORD_MS + TYPE_IN_FADE_MS;
+}
+
+/** The decorations of one request. Each word is revealed at its own delay; all words share the fade's start. */
+export function buildTypeIn(doc: PMNode, req: TypeInRequest): DecorationSet {
+  const decos: Decoration[] = [];
+  const at = paragraphsById(doc);
+  const flash = (id: string) => {
+    const hit = at.get(id);
+    if (hit) decos.push(Decoration.node(hit.pos, hit.pos + hit.node.nodeSize, { class: "doc-typein-flash" }));
+  };
+  if (reducedMotion()) {
+    req.ids.forEach(flash);
+  } else {
+    const words = typeInWords(doc, req.ids);
+    const fadeAt = words.length * TYPE_IN_WORD_MS;
+    words.forEach((w, i) => {
+      decos.push(Decoration.inline(w.from, w.to, {
+        class: "doc-typein-word",
+        style: `animation-delay: ${i * TYPE_IN_WORD_MS}ms, ${fadeAt}ms`,
+      }));
+    });
+  }
+  (req.flash ?? []).forEach(flash);
+  return DecorationSet.create(doc, decos);
+}
+
+/** The reveal's own plugin: a request is drawn on the document it arrives with; any user edit clears it. */
+export const typeInPlugin = new Plugin<DecorationSet>({
+  key: TYPE_IN_KEY,
+  state: {
+    init: () => DecorationSet.empty,
+    apply(tr, prev, _oldState, next) {
+      const meta = tr.getMeta(TYPE_IN_KEY) as TypeInMeta | undefined;
+      if (meta) return "request" in meta ? buildTypeIn(next.doc, meta.request) : DecorationSet.empty;
+      if (tr.docChanged) return DecorationSet.empty;
+      return prev.map(tr.mapping, tr.doc);
+    },
+  },
+  props: {
+    decorations: (state) => TYPE_IN_KEY.getState(state),
+  },
+});
+
 export const AiHighlights = Extension.create({
   name: "aiHighlights",
 
@@ -250,6 +353,7 @@ export const AiHighlights = Extension.create({
           decorations: (state) => highlightKey.getState(state)?.decorations,
         },
       }),
+      typeInPlugin,
     ];
   },
 });

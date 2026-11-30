@@ -354,6 +354,26 @@ li[data-job-id]:is(:hover, :focus-within, :has([aria-expanded="true"])) .row-fad
   .doc-focus { outline: none !important; }
 }
 
+/* The tutor's type-in (ResumeDocument typeIn, aiHighlights): each new word appears on a purple highlight at its own
+   delay (inline style), and every highlight fades together ~600 ms after the last word. Print never shows it. Reduced
+   motion: the paragraph gets one short purple flash (doc-typein-flash) and no word reveal. */
+@keyframes doc-typein-show { from { opacity: 0; } to { opacity: 1; } }
+@keyframes doc-typein-glow {
+  from { background-color: rgba(124, 58, 237, 0.22); }
+  to { background-color: rgba(124, 58, 237, 0); }
+}
+.doc-typein-word {
+  animation: doc-typein-show 1ms linear both, doc-typein-glow 600ms linear both;
+  border-radius: 2px;
+}
+.doc-typein-flash { animation: doc-typein-glow 600ms linear both; }
+@media print {
+  .doc-typein-word, .doc-typein-flash { animation: none !important; background-color: transparent !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .doc-typein-word { animation: none; }
+}
+
 /* Text that shimmers while the AI works (the coach's status line, the Overview's "Reading the
    posting…"). A light band sweeps across muted text; reduced motion keeps plain muted text. */
 .ai-shimmer {

@@ -4,16 +4,20 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
-import { bulletTextMap, emptyResume, isEmptyResume, normalizeResume, reconcileIds, resumeDoc, uid } from "@/lib/resume";
+import { bulletTextMap, emptyResume, isEmptyResume, normalizeResume, reconcileIds, resumeDoc, uid, withDoc } from "@/lib/resume";
 import { dbErrorMessage, isUniqueViolation } from "@/lib/db";
 import { keepMineVersion, mergeResumes, sameJson, saveMasterDocument, type MergeConflict } from "@/lib/master";
 import { PAGE_DEFAULTS } from "@/lib/doc/types";
 import type { Fact, Resume } from "@/lib/types";
-import type { ProposeEdit } from "@/lib/tutor/actions";
+import type { ProposeEdit, StructuralAction } from "@/lib/tutor/actions";
 import {
   applyPreparedEdit, GONE_BULLET, GONE_ENTRY, prepareEdit, undoApplied, type AppliedEdit, type DocTarget,
 } from "@/lib/tutor/docBridge";
+import { applyDocOp, libraryPatchOps, structuralNote, type DocOpContext, type LibraryUpdate } from "@/lib/tutor/docOps";
+import type { Memory } from "@/lib/tutor/types";
 import { outlineFromDoc } from "@/lib/doc/outline";
+import { findParagraph, flattenDoc, setParagraphText } from "@/lib/doc/model";
+import type { DocJSON } from "@/lib/doc/types";
 import type { AboutMeProps, DocBridge, TutorRequest, TutorTab } from "@/components/tutor/contracts";
 import { TutorPane, type TutorNudge } from "@/components/tutor/TutorPane";
 import { TutorSheet, type SheetSnap } from "@/components/tutor/TutorSheet";
@@ -21,7 +25,7 @@ import { AboutMe } from "@/components/tutor/AboutMe";
 import { openInTutorRequest } from "@/lib/tutor/chips";
 import { useEditWatcher, type MaterialChange } from "@/lib/tutor/editWatch";
 import { postReact } from "@/lib/tutor/nudgeClient";
-import { ResumeDocument } from "@/components/ResumeDocument";
+import { ResumeDocument, type TypeInRequest } from "@/components/ResumeDocument";
 import { EditorSkeleton } from "@/components/EditorSkeleton";
 import { REVIEW_SPLIT_KEY, ReviewPanelToggle, SplitPane } from "@/components/SplitPane";
 import { EMPTY_FORMAT_STATE, type DocCommands, type DocSelection, type FormatState } from "@/components/editorTypes";
@@ -38,7 +42,7 @@ import { ReimportDialog } from "@/components/ReimportDialog";
 import { type ImportSource } from "@/components/ResumeImport";
 import { FlashToast } from "@/components/FlashToast";
 import { resumePlainText } from "@/lib/importReview";
-import { postApi } from "@/lib/api";
+import { getApi, patchApi, postApi } from "@/lib/api";
 import { Builder } from "@/components/Builder";
 import { Onboarding } from "@/components/Onboarding";
 import { useFacts } from "@/lib/useFacts";
@@ -51,6 +55,15 @@ const REBUILD_CONFIRM =
 
 /** Re-import keeps bullet ids stable (so jobs' "changes vs master" and linked facts stay right). */
 const mergeImport = (prev: Resume, imported: Resume): Resume => reconcileIds(prev, normalizeResume(imported));
+
+/** The experiences and saved bullets the tutor's structural edits read, from the student's memory. */
+const libraryFrom = (m: Memory): DocOpContext => ({ experiences: m.experiences, savedBullets: m.saved_bullets });
+
+/** GET /api/tutor/memory as the structural edits' library; null when the load failed. */
+async function fetchLibrary(): Promise<DocOpContext | null> {
+  const res = await getApi<Memory>("/api/tutor/memory");
+  return res.data ? libraryFrom(res.data) : null;
+}
 
 type MasterRow = { id: string; content: unknown; updated_at: string };
 const MASTER_COLS = "id, content, updated_at";
@@ -203,6 +216,16 @@ export default function MasterResumePage() {
    * second apply restarts the toast's clock.
    */
   const [applied, setApplied] = useState<{ n: number; change: AppliedEdit } | null>(null);
+  /**
+   * v2.5: the last structural change the tutor made (its chat note, the document before it, and the library ops that
+   * undo it). The toast offers Undo; the document step is one undoable transaction.
+   */
+  const [structural, setStructural] = useState<{ n: number; note: string; previous: Resume; library: LibraryUpdate[] } | null>(null);
+  /** v2.5: the type-in reveal for the paragraphs the tutor just put in (ResumeDocument typeIn). */
+  const [typeIn, setTypeIn] = useState<TypeInRequest | null>(null);
+  const typeInCount = useRef(0);
+  /** v2.5: the experiences and saved bullets the structural edits read; loaded from /api/tutor/memory. */
+  const library = useRef<DocOpContext | null>(null);
   /** Puts the caret on a bullet and shows its card (see the editor's reveal). */
   const [reveal, setReveal] = useState<{ id: string; n: number } | null>(null);
   /**
@@ -263,9 +286,77 @@ export default function MasterResumePage() {
     const result = applyPreparedEdit(cur, prepared.edit, uid());
     if (!result) return { ok: false, error: prepared.edit.kind === "rewrite" ? GONE_BULLET : GONE_ENTRY };
     commitResume(result.resume);
+    revealTyping([result.applied.bullet_id]);
     flashBullet(result.applied.bullet_id);
     setApplied((a) => ({ n: (a?.n ?? 0) + 1, change: result.applied }));
     return { ok: true };
+  }
+
+  /** Puts a type-in reveal on the paragraphs the change just inserted (ResumeDocument draws it with the new value). */
+  function revealTyping(ids: string[], flash: string[] = []) {
+    typeInCount.current += 1;
+    setTypeIn({ n: typeInCount.current, ids, flash });
+  }
+
+  /** Sends the library side effects of a change, one memory op each. A failed op is logged; the document is already changed. */
+  async function syncLibrary(updates: LibraryUpdate[], opts: { undo?: boolean } = {}) {
+    for (const op of libraryPatchOps(updates, opts)) {
+      const res = await patchApi<Memory>("/api/tutor/memory", op);
+      if (res.data) library.current = libraryFrom(res.data);
+      else console.warn("Recording a resume change in About Me failed:", res.error);
+    }
+  }
+
+  /**
+   * The removed content's neighbour: the nearest non-empty paragraph before the first removed one that is still in the
+   * document. It gets the flash, so the removal is seen where it happened.
+   */
+  function flashNeighbour(before: DocJSON, after: DocJSON, removed: string[]): string[] {
+    if (!removed.length) return [];
+    const old = flattenDoc(before);
+    const first = old.findIndex((p) => removed.includes(p.id));
+    const survivors = new Set(flattenDoc(after).map((p) => p.id));
+    for (let i = first - 1; i >= 0; i--) {
+      if (survivors.has(old[i].id) && old[i].text.trim()) return [old[i].id];
+    }
+    return [];
+  }
+
+  /**
+   * The tutor's structural edit (v2.5 §1): one document step (Ctrl+Z reverses it), the reveal on what it inserted, the
+   * library ops, and the note. `auto` only says the client applied it on arrival; the change and its Undo are the same.
+   */
+  function applyStructuralEdit(action: StructuralAction): { ok: true; note: string } | { ok: false; error: string } {
+    const cur = latestDoc.current;
+    if (!cur) return { ok: false, error: "The resume isn't loaded yet." };
+    const ctx = library.current;
+    if (!ctx) {
+      void fetchLibrary().then((fresh) => {
+        if (fresh) library.current = fresh;
+      });
+      return { ok: false, error: "Your saved experiences are still loading. Try again in a moment." };
+    }
+    let result: ReturnType<typeof applyDocOp>;
+    try {
+      result = applyDocOp(cur, action, ctx);
+    } catch (e) {
+      return { ok: false, error: e instanceof Error ? e.message : "That edit doesn't fit the resume." };
+    }
+    const note = structuralNote(action, cur, ctx);
+    commitResume(result.resume);
+    revealTyping(result.inserted, flashNeighbour(result.previous, resumeDoc(result.resume), result.removed));
+    setStructural((s) => ({ n: (s?.n ?? 0) + 1, note, previous: cur, library: result.library }));
+    void syncLibrary(result.library);
+    return { ok: true, note };
+  }
+
+  /** Undo of the last structural edit: the document goes back as it was, and About Me follows. */
+  function undoStructural() {
+    const s = structural;
+    setStructural(null);
+    if (!s) return;
+    commitResume(s.previous);
+    void syncLibrary(s.library, { undo: true });
   }
 
   /** Undo of the last applied edit: its bullet gets its old text back, or the bullet it added is removed. */
@@ -314,10 +405,29 @@ export default function MasterResumePage() {
     },
     focus: (target) => setDiscussing(target ? (target.bullet_id ?? target.entry_id ?? null) : null),
     pageCount: measure.pages,
-    // v2.5 workstream A fills these in (docOps.ts, the line editing for About Me).
-    applyStructural: () => ({ ok: false, error: "not implemented" }),
-    setLineText: () => false,
-    onResumeIds: () => new Set<string>(),
+    applyStructural: (action) => applyStructuralEdit(action),
+    // About Me's live edit of a line on the resume: one document step, no reveal (typing is not a tutor edit).
+    setLineText: (paragraphId, text) => {
+      const cur = latestDoc.current;
+      if (!cur) return false;
+      const doc = resumeDoc(cur);
+      if (!findParagraph(doc, paragraphId)) return false;
+      commitResume(withDoc(cur, setParagraphText(doc, paragraphId, text)));
+      return true;
+    },
+    onResumeIds: () => {
+      const ids = new Set<string>();
+      const cur = latestDoc.current;
+      if (!cur) return ids;
+      for (const sec of outlineFromDoc(resumeDoc(cur)).sections) {
+        for (const it of sec.items) {
+          ids.add(it.id);
+          for (const b of it.bullets) ids.add(b.id);
+        }
+      }
+      return ids;
+    },
+    flushSave: () => settle(),
   };
 
   // ----- load, autosave and conflicts -----
@@ -343,6 +453,20 @@ export default function MasterResumePage() {
     const t = setTimeout(() => setApplied(null), 6000);
     return () => clearTimeout(t);
   }, [applied]);
+
+  // The structural edit's toast goes on its own the same way.
+  useEffect(() => {
+    if (!structural) return;
+    const t = setTimeout(() => setStructural(null), 6000);
+    return () => clearTimeout(t);
+  }, [structural]);
+
+  // The tutor's library for structural edits: loaded once when the page opens (each change refreshes it).
+  useEffect(() => {
+    void fetchLibrary().then((ctx) => {
+      if (ctx) library.current = ctx;
+    });
+  }, []);
 
   useEffect(() => () => window.clearTimeout(flashTimer.current), []);
 
@@ -394,7 +518,7 @@ export default function MasterResumePage() {
     },
     [id, supabase],
   );
-  const { status, retry } = useAutosaveWithRetry(resume, save);
+  const { status, retry, settle } = useAutosaveWithRetry(resume, save);
 
   // While a conflict is open nothing is saved, so ask before the tab closes.
   useEffect(() => {
@@ -627,6 +751,7 @@ export default function MasterResumePage() {
                   onChange={setResume}
                   mode="master"
                   reveal={reveal}
+                  typeIn={typeIn}
                   onMeasure={setMeasure}
                   actionsSlot={slot}
                   commentSlot={commentEl}
@@ -714,6 +839,14 @@ export default function MasterResumePage() {
           tone="bad"
           raised={status === "error" || !!conflict}
           onClose={() => setDismissedError(errorText)}
+        />
+      ) : structural ? (
+        <FlashToast
+          key={`structural-${structural.n}`}
+          message={`Edited your resume: ${structural.note}`}
+          raised={status === "error" || !!conflict}
+          action={{ label: "Undo", onClick: undoStructural }}
+          onClose={() => setStructural(null)}
         />
       ) : applied ? (
         <FlashToast
