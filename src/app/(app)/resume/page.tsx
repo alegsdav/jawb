@@ -4,13 +4,17 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
-import { bulletTextMap, emptyResume, isEmptyResume, normalizeResume, reconcileIds, uid } from "@/lib/resume";
+import { bulletTextMap, emptyResume, isEmptyResume, normalizeResume, reconcileIds, resumeDoc, uid } from "@/lib/resume";
 import { dbErrorMessage, isUniqueViolation } from "@/lib/db";
 import { keepMineVersion, mergeResumes, sameJson, saveMasterDocument, type MergeConflict } from "@/lib/master";
 import { PAGE_DEFAULTS } from "@/lib/doc/types";
 import type { Fact, Resume } from "@/lib/types";
 import type { ProposeEdit } from "@/lib/tutor/actions";
-import { addBulletToEntry, GONE_ENTRY, prepareEdit, withPending, type DocTarget, type PendingMap } from "@/lib/tutor/docBridge";
+import {
+  addBulletToEntry, liveIds, prepareEdit, pruneMissing, withPending, withoutPending, type DocTarget, type PendingMap,
+  type PendingNewMap,
+} from "@/lib/tutor/docBridge";
+import { outlineFromDoc } from "@/lib/doc/outline";
 import type { DocBridge, TutorTab } from "@/components/tutor/contracts";
 // INTEGRATION: swap for ./TutorPane (@/components/tutor/TutorPane)
 import { TutorPane } from "@/components/tutor/TutorPanePlaceholder";
@@ -190,8 +194,10 @@ export default function MasterResumePage() {
   const [selection, setSelection] = useState<DocTarget | null>(null);
   /** The bullet or entry the tutor is discussing: its paragraph gets the discussing marker. */
   const [discussing, setDiscussing] = useState<string | null>(null);
-  /** Tutor edits waiting for Accept or Reject, by bullet id (a new bullet is already in the document). */
+  /** Rewrites waiting for Accept or Reject, by bullet id. Shown inline and in the bullet's card; the document is unchanged. */
   const [suggestions, setSuggestions] = useState<PendingMap>({});
+  /** New bullets waiting for Accept or Reject, by entry id. Shown as a row at the end of the entry; not in the document. */
+  const [newSuggestions, setNewSuggestions] = useState<PendingNewMap>({});
   /** Puts the caret on a bullet and shows its card (see the editor's reveal). */
   const [reveal, setReveal] = useState<{ id: string; n: number } | null>(null);
   /**
@@ -215,7 +221,10 @@ export default function MasterResumePage() {
     setSelection(sel.kind === "bullet" ? { entry_id: sel.entryId, bullet_id: sel.bulletId } : { entry_id: sel.entryId });
   }, []);
 
-  /** The tutor's edit, shown in the document: a rewrite waits in its bullet's card; a new bullet is added (pending) at the end of its entry. */
+  /**
+   * The tutor's edit, shown but not applied: a rewrite is pending on its bullet (inline and in its card); a new bullet
+   * is pending at the end of its entry. Nothing enters the document until Accept.
+   */
   function applyTutorEdit(edit: ProposeEdit, source: "edit" | "example"): { ok: true } | { ok: false; error: string } {
     const cur = latestDoc.current;
     if (!cur) return { ok: false, error: "The resume isn't loaded yet." };
@@ -223,18 +232,30 @@ export default function MasterResumePage() {
     if (!prepared.ok) return prepared;
     const e = prepared.edit;
     if (e.kind === "rewrite") {
-      setSuggestions((m) => withPending(m, e.bullet_id, { text: e.text, why: e.why, isNew: false }));
+      setSuggestions((m) => withPending(m, e.bullet_id, { text: e.text, why: e.why }));
       setReveal({ id: e.bullet_id, n: Date.now() });
       return { ok: true };
     }
-    const bulletId = uid();
-    const next = addBulletToEntry(cur, e.entry_id, bulletId, e.text);
-    if (!next) return { ok: false, error: GONE_ENTRY };
+    setNewSuggestions((m) => withPending(m, e.entry_id, { text: e.text, why: e.why }));
+    setDiscussing(e.entry_id);
+    return { ok: true };
+  }
+
+  /** Accept a pending new bullet: it is inserted at the end of its entry (one undoable step) and no longer pending. */
+  function acceptNewBullet(entryId: string) {
+    const s = newSuggestions[entryId];
+    setNewSuggestions((m) => withoutPending(m, entryId));
+    const cur = latestDoc.current;
+    if (!s || !cur) return;
+    const next = addBulletToEntry(cur, entryId, uid(), s.text);
+    if (!next) return;
     latestDoc.current = next;
     setResume(next);
-    setSuggestions((m) => withPending(m, bulletId, { text: e.text, why: e.why, isNew: true }));
-    setReveal({ id: bulletId, n: Date.now() });
-    return { ok: true };
+  }
+
+  /** Reject a pending new bullet: it is dropped; the document never had it. */
+  function rejectNewBullet(entryId: string) {
+    setNewSuggestions((m) => withoutPending(m, entryId));
   }
 
   /** What the tutor's panel may do to the document (spec §4.5). */
@@ -262,6 +283,14 @@ export default function MasterResumePage() {
       },
     );
   }, [supabase]);
+
+  // Pending suggestions follow the document: one whose bullet or entry was undone or deleted is dropped (never saved).
+  useEffect(() => {
+    if (!resume) return;
+    const live = liveIds(resume);
+    setSuggestions((m) => pruneMissing(m, live.bullets));
+    setNewSuggestions((m) => pruneMissing(m, live.entries));
+  }, [resume]);
 
   // The account email prefills the builder's contact details.
   useEffect(() => {
@@ -354,6 +383,12 @@ export default function MasterResumePage() {
 
   if (error && !resume) return <p className="text-bad">{error}</p>;
   if (!resume) return <EditorSkeleton kind="master" />;
+  // The tutor's counts of the master (entries and bullets), from the document as it is now.
+  const outline = outlineFromDoc(resumeDoc(resume));
+  const outlineCounts = {
+    experienceCount: outline.sections.reduce((n, s) => n + s.items.length, 0),
+    bulletCount: outline.sections.reduce((n, s) => n + s.items.reduce((k, it) => k + it.bullets.length, 0), 0),
+  };
 
   const empty = isEmptyResume(resume);
   /** Puts an import (or a rebuild) on the master, merged so bullets keep their ids; returns the new master. */
@@ -557,6 +592,9 @@ export default function MasterResumePage() {
                   mode="master"
                   suggestions={suggestions}
                   onSuggestionsChange={setSuggestions}
+                  newSuggestions={newSuggestions}
+                  onAcceptNew={acceptNewBullet}
+                  onRejectNew={rejectNewBullet}
                   reveal={reveal}
                   onMeasure={setMeasure}
                   actionsSlot={slot}
@@ -604,6 +642,7 @@ export default function MasterResumePage() {
                 bridge={bridge}
                 tab={tutorTab}
                 onTab={(t) => setTab(t)}
+                outline={outlineCounts}
                 aboutMe={<p className="text-[13px] text-muted">About Me loads here.</p>}
               />
             </div>

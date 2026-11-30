@@ -22,10 +22,10 @@ export const PANEL_TABS = [
   ["facts", "Facts"],
 ] as const;
 export const JOB_TABS = [["resume", "Resume"], ...PANEL_TABS] as const;
-/** The master page's tabs: the right panel's row, and the phone row (which starts with Resume). */
+/** The master page's tabs: the tutor's row in the right pane, and the phone row (Resume, then the same two). */
 export const MASTER_PANEL_TABS = [
-  ["overview", "Overview"],
-  ["facts", "Facts"],
+  ["tutor", "Tutor"],
+  ["about", "About Me"],
 ] as const;
 export const MASTER_TABS = [["resume", "Resume"], ...MASTER_PANEL_TABS] as const;
 

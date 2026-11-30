@@ -3,6 +3,10 @@ import type { Node as PMNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey, type EditorState } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import type { BulletFeedback } from "@/lib/analysis";
+import type { DocJSON } from "@/lib/doc/types";
+import { flattenDoc } from "@/lib/doc/model";
+import { outlineGroups } from "@/lib/doc/outline";
+import type { PendingMap, PendingNewMap, PendingSuggestion } from "@/lib/tutor/docBridge";
 import { DISCUSSING_CLASS, RATING, bulletInfo } from "./docDecorations";
 
 /**
@@ -10,7 +14,14 @@ import { DISCUSSING_CLASS, RATING, bulletInfo } from "./docDecorations";
  * the rating tint for each rated paragraph, the [placeholder] marks and the accent outline around the paragraph
  * the coaching panel is on. (Bullets that differ from the master are not marked here: selecting one offers
  * "Revert to master" in its card.)
+ *
+ * Master only: the discussing marker; a pending rewrite shown inline (old text struck, the new text after it, in the
+ * accent colour); a pending new bullet shown as a row at the end of its entry. Pending suggestions are not in the
+ * document, so they are never saved.
  */
+
+/** Accept or reject a pending new bullet (by entry id). The page's handlers; called from the rows in the document. */
+export type PendingActions = { accept(entryId: string): void; reject(entryId: string): void };
 
 export type HighlightOptions = {
   feedback?: Record<string, BulletFeedback>;   // keyed by paragraph id (= derived bullet id)
@@ -26,6 +37,12 @@ export type HighlightOptions = {
    * (default): the rating tints and the coaching focus, as before.
    */
   mode?: "master" | "job";
+  /** Master: pending rewrites by bullet id, drawn inline (the card holds Accept and Reject). */
+  pending?: PendingMap;
+  /** Master: pending new bullets by entry id, drawn as a row at the end of the entry. */
+  pendingNew?: PendingNewMap;
+  /** Master: the handlers for the new-bullet rows. Not compared (they always call the page's current ones). */
+  pendingActions?: PendingActions;
 };
 
 declare module "@tiptap/core" {
@@ -47,6 +64,8 @@ export function sameOptions(a: HighlightOptions, b: HighlightOptions): boolean {
   return a.showHighlights === b.showHighlights && a.showChanges === b.showChanges && a.quiet === b.quiet
     && (a.focusId ?? null) === (b.focusId ?? null)
     && (a.mode ?? "job") === (b.mode ?? "job")
+    && JSON.stringify(a.pending ?? null) === JSON.stringify(b.pending ?? null)
+    && JSON.stringify(a.pendingNew ?? null) === JSON.stringify(b.pendingNew ?? null)
     && JSON.stringify(a.feedback ?? null) === JSON.stringify(b.feedback ?? null)
     && JSON.stringify([...(a.baseline ?? [])]) === JSON.stringify([...(b.baseline ?? [])]);
 }
@@ -58,6 +77,48 @@ export function paragraphPlainText(node: PMNode): string {
   return node.textBetween(0, node.content.size, undefined, (leaf) => LEAF_TEXT[leaf.type.name] ?? "");
 }
 
+/** The accent colour for pending text (the new wording, the new bullet): the same accent as the discussing marker. */
+const PENDING_TEXT_STYLE = "color: var(--accent); text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 2px;";
+/** The old wording of a pending rewrite: struck through, quiet. */
+const STRUCK_STYLE = "text-decoration: line-through; text-decoration-color: var(--muted); color: var(--muted);";
+
+/** An element with text and inline style (for widgets: built when the editor draws them, in the browser only). */
+function styledText(tag: "span" | "li" | "div", text: string, style: string): HTMLElement {
+  const el = document.createElement(tag);
+  el.textContent = text;
+  el.setAttribute("style", style);
+  return el;
+}
+
+/** One of the Accept / Reject buttons of a new-bullet row. Its clicks stay out of the editor. */
+function actionButton(label: string, onClick: () => void): HTMLElement {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.textContent = label;
+  b.setAttribute(
+    "style",
+    "font: inherit; font-size: 12px; color: var(--accent); background: none; border: 0; padding: 0 2px; cursor: pointer; text-decoration: underline;",
+  );
+  b.addEventListener("mousedown", (e) => e.preventDefault());
+  b.addEventListener("click", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    onClick();
+  });
+  return b;
+}
+
+/** A pending new bullet as a row: the text in the accent colour, with Accept and Reject. Its why is the tooltip. */
+function newBulletRow(tag: "li" | "div", entryId: string, s: PendingSuggestion, actions?: PendingActions): HTMLElement {
+  const row = document.createElement(tag);
+  row.setAttribute("contenteditable", "false");
+  row.setAttribute("data-pending-new", entryId);
+  row.title = s.why;
+  row.append(styledText("span", s.text, PENDING_TEXT_STYLE), " ");
+  row.append(actionButton("Accept", () => actions?.accept(entryId)), " ", actionButton("Reject", () => actions?.reject(entryId)));
+  return row;
+}
+
 /** The decorations for one paragraph; `pos` is its position in the document. */
 function paragraphDecorations(node: PMNode, pos: number, opts: HighlightOptions): Decoration[] {
   const out: Decoration[] = [];
@@ -66,10 +127,22 @@ function paragraphDecorations(node: PMNode, pos: number, opts: HighlightOptions)
   const id = (node.attrs.id as string | null) ?? "";
   const text = paragraphPlainText(node);
   const info = bulletInfo(id, text, opts);
-
   const master = opts.mode === "master";
+
   if (opts.focusId && id === opts.focusId) {
     out.push(Decoration.node(pos, pos + node.nodeSize, { class: master ? DISCUSSING_CLASS : "doc-focus" }));
+  }
+
+  // A pending rewrite (master): the old wording struck, the new wording after it.
+  const rewrite = master ? opts.pending?.[id] : undefined;
+  if (rewrite) {
+    if (from < to) out.push(Decoration.inline(from, to, { style: STRUCK_STYLE }));
+    out.push(
+      Decoration.widget(to, () => styledText("span", rewrite.text, PENDING_TEXT_STYLE), {
+        side: 1,
+        key: `pending:${id}:${rewrite.text}`,
+      }),
+    );
   }
 
   // Placeholders win over the rating tint: they must be impossible to miss before applying.
@@ -86,6 +159,47 @@ function paragraphDecorations(node: PMNode, pos: number, opts: HighlightOptions)
   return out;
 }
 
+/**
+ * The rows of pending new bullets: each at the end of its entry's list (after the entry's last bullet), or after the
+ * entry's title line when it has no bullets. Only the document's positions are read; nothing is written.
+ */
+function pendingNewDecorations(doc: PMNode, pending: PendingNewMap, actions?: PendingActions): Decoration[] {
+  const entryIds = Object.keys(pending);
+  if (!entryIds.length) return [];
+  const json = doc.toJSON() as DocJSON;
+  const groups = outlineGroups(json);
+  const flat = flattenDoc(json);
+  const positions = new Map<string, number>();
+  doc.descendants((node, pos) => {
+    if (node.type.name !== "paragraph") return true;
+    positions.set(node.attrs.id as string, pos);
+    return false;
+  });
+
+  const out: Decoration[] = [];
+  for (const entryId of entryIds) {
+    const ids = new Set(groups.get(entryId) ?? []);
+    const members = flat.filter((p) => ids.has(p.id));
+    if (!members.length) continue;
+    const lastBullet = members.filter((p) => p.listType !== null).pop();
+    const anchor = members.filter((p) => p.text.trim()).pop() ?? members[members.length - 1];
+    const s = pending[entryId];
+    const key = `pending-new:${entryId}:${s.text}`;
+    if (lastBullet) {
+      const pos = positions.get(lastBullet.id);
+      if (pos === undefined) continue;
+      // Inside the list, after the last bullet's item.
+      const end = doc.resolve(pos).after();
+      out.push(Decoration.widget(end, () => newBulletRow("li", entryId, s, actions), { side: -1, key }));
+    } else if (anchor) {
+      const pos = positions.get(anchor.id);
+      if (pos === undefined) continue;
+      out.push(Decoration.widget(pos + (doc.nodeAt(pos)?.nodeSize ?? 0), () => newBulletRow("div", entryId, s, actions), { side: -1, key }));
+    }
+  }
+  return out;
+}
+
 /** All highlight decorations for `doc`. Pure: no DOM, and the document itself is not changed. */
 export function buildHighlights(doc: PMNode, opts: HighlightOptions): DecorationSet {
   const decorations: Decoration[] = [];
@@ -94,6 +208,7 @@ export function buildHighlights(doc: PMNode, opts: HighlightOptions): Decoration
     decorations.push(...paragraphDecorations(node, pos, opts));
     return false; // paragraphs hold only inline content
   });
+  if (opts.mode === "master") decorations.push(...pendingNewDecorations(doc, opts.pendingNew ?? {}, opts.pendingActions));
   return DecorationSet.create(doc, decorations);
 }
 
