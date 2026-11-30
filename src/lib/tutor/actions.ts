@@ -44,6 +44,22 @@ export const SourceSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("posting") }),
 ]);
 
+export type EditSource = z.infer<typeof SourceSchema>;
+
+/**
+ * The sources of an edit with repeats removed: one row per fact, and one for the job posting, in their first order.
+ * The model can cite the same fact twice; the card shows it once.
+ */
+export function uniqueSources(sources: readonly EditSource[]): EditSource[] {
+  const seen = new Set<string>();
+  return sources.filter((s) => {
+    const key = s.kind === "fact" ? `fact:${s.fact_id}` : "posting";
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 export const ProposeEditInput = z.object({
   /** Rewrite this bullet. */
   bullet_id: docId.optional(),

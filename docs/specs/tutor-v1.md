@@ -53,7 +53,8 @@ stay in the codebase (job pages use some of them); they're just no longer render
   when placeholders remain; it never blocks. **The number rule (one rule, `src/lib/tutor/numbers.ts`):** a number is
   a run of digits with optional commas, a decimal point, a leading `$`, and a trailing `k`/`K`/`M`/`B`/`x`/`%`/`+` ("200k", "10x", "$1.2M"). A digit inside a word or tech name is not a number ("EC2", "S3", "Python3", "3rd", "3D"). It is backed when the same
   value (commas ignored) appears in a cited fact or the target bullet's current text, or is already inside `[…]`. Any
-  other number becomes `[# <noun> — strong: <as written>]`. No number is special: years, dates and durations included.
+  other number becomes `[# <noun> — strong: <as written>]`. A percentage takes `[#% — strong: 85%]` and a multiplier
+  `[#x — strong: 10x]` (no noun). No number is special: years, dates and durations included.
 - **Master editor:** no strong/ok/weak colouring on the master. Only the bullet currently being
   discussed gets a neutral accent-purple marker.
 - **Chips:** show 3–4 context-picked chips + "Show all". Typing is general help. Catalogue (id → label):
@@ -438,19 +439,26 @@ requires a version nibble 1-8 and a variant of 8, 9, a or b. Fixture uuids are s
    pgvector ≥ 0.7 (it creates `vector` in the `extensions` schema). Until it has run, the tutor routes answer 503 with
    the migration message, and the rest of the app is unaffected.
 2. Deploy the app with `GEMINI_API_KEY` set. `GEMINI_MODEL` is optional (default `gemini-4-hydrogen`). Without the key
-   a tutor turn fails with 502; the master page still loads.
+   a tutor turn fails with 502; the master page still loads. `TUTOR_THINKING_BUDGET` is optional (default `512`): the
+   thinking-token budget for chat turns, sent as `providerOptions.google.thinkingConfig.thinkingBudget` (`@ai-sdk/google`
+   4.0.121 types: `thinkingBudget?: number`, `thinkingLevel?: "minimal" | "low" | "medium" | "high" | "xhigh"`). A small
+   budget cuts the wait for the first token. `0` turns thinking off; a value that is not a whole number ≥ 0 falls back
+   to 512. Onboarding's silent review and opener are not affected: they do not send it, and the day summary does not
+   either.
 3. Smoke test on the master page: the opener appears, a fact you state shows "Remembered", an edit card's Apply puts a
    pending suggestion in the document.
 
 **Numbers and provenance.** One rule, in `src/lib/tutor/numbers.ts`, is used by the server guard (`guard.ts`), the
 document bridge (`docBridge.ts`) and the eval checks: the rule in §2, with no exemptions (years and dates are placeholdered
-when unbacked; accepted trade-off). Placeholders are always `[# <noun> — strong: <as written>]`. An example is backed
+when unbacked; accepted trade-off). Placeholders are `[# <noun> — strong: <as written>]`, with `#%` for percentages and `#x` for multipliers (§2). An example is backed
 by the target bullet's current text only; an edit by its cited facts and that text. A saved fact's numbers must appear
 in the student's own messages.
 
 **Saving facts.** `TutorDeps.saveFact` calls `saveTutorFact` (memory.ts): ownership of the experience and message,
 exact then embedding dedupe (cosine ≥ 0.92), and the insert with its embedding. A duplicate returns the existing fact
-and writes nothing; the chip reads "Remembered".
+and writes nothing; the chip reads "Already knew". The exact match compares every fact the student has (resume, manual
+and tutor facts) after lowercasing, collapsing spaces, dropping trailing punctuation and a leading "I " or "I've"
+(memory.ts `normalizeForDedupe`).
 
 **Running the evals.**
 - `npm test` runs the deterministic suite (`tests/tutor-evals/*.test.ts`) against the real runtime, with a scripted

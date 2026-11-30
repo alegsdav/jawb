@@ -47,7 +47,7 @@ describe("numbers", () => {
 
   it("replaces unbacked numbers with labeled placeholders", () => {
     expect(placeholderizeNumbers("Cut 40% and led 4 people", ["Led 4 people"])).toEqual({
-      text: "Cut [# — strong: 40%] and led 4 people",
+      text: "Cut [#% — strong: 40%] and led 4 people",
       replaced: ["40%"],
     });
     expect(placeholderizeNumbers("Trained 25 technicians", []).text).toBe("Trained [# technicians — strong: 25]");

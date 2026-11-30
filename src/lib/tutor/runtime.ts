@@ -4,7 +4,6 @@ import {
   createUIMessageStream,
   createUIMessageStreamResponse,
   generateText,
-  hasToolCall,
   isStepCount,
   toUIMessageStream,
   tool,
@@ -24,7 +23,7 @@ import { bulletTextMap, isEmptyResume, resumeDoc, resumeToPromptText } from "../
 import { outlineFromDoc } from "../doc/outline";
 import type { Fact, Resume } from "../types";
 import { formatFacts, masterReviewPrompt } from "../prompts";
-import { ACTION_TOOL_SCHEMAS, type ActionName, type CreateExperience, type TutorActionResult } from "./actions";
+import { ACTION_TOOL_SCHEMAS, uniqueSources, type ActionName, type CreateExperience, type TutorActionResult } from "./actions";
 import type { SaveTutorFactInput } from "./memory";
 import type { MessageRequest, TutorUIMessage } from "./api-contract";
 import { fullValidate, type GuardContext } from "./guard";
@@ -151,8 +150,22 @@ export function tutorModel(): LanguageModel {
   return google(process.env.GEMINI_MODEL || "gemini-4-hydrogen");
 }
 
-/** Actions whose card is the reply: once one is called, the turn ends (see stopWhen in runTutorTurn). */
+/** Actions whose card is the reply: once one is ACCEPTED, the turn ends (see stopWhen in runTutorTurn). */
 export const DISPLAY_ONLY_TOOLS = ["propose_edit", "show_examples", "ask_question"] as const;
+
+/** What the model is told after a rejected call: how to retry, or to skip it. */
+export const isDisplayOnly = (name: string): boolean => (DISPLAY_ONLY_TOOLS as readonly string[]).includes(name);
+
+const RETRY_HINT ="Retry with an id copied exactly from RESUME ([b:ID] or [e:ID]) or MEMORY, or leave this action out and say so.";
+
+/** The thinking budget for chat turns (providerOptions.google.thinkingConfig). Default 512; TUTOR_THINKING_BUDGET overrides. */
+export const DEFAULT_TUTOR_THINKING_BUDGET = 512;
+export function tutorThinkingBudget(env: Record<string, string | undefined> = process.env): number {
+  const raw = env.TUTOR_THINKING_BUDGET?.trim();
+  if (!raw) return DEFAULT_TUTOR_THINKING_BUDGET;
+  const n = Number(raw);
+  return Number.isInteger(n) && n >= 0 ? n : DEFAULT_TUTOR_THINKING_BUDGET;
+}
 
 const ACTION_DESCRIPTIONS: Record<ActionName, string> = {
   save_fact:
@@ -272,59 +285,64 @@ export function dedupeSegments(texts: string[]): string[] {
 }
 
 /**
- * The stream-side guard for dedupeSegments. The first step's text streams live, token by token. Text in later steps
- * (after a tool call) is held until its segment ends, and dropped (start, deltas and end) when it repeats an earlier
- * segment of the turn. Every other chunk passes straight through. Live text is recorded too, so a later repeat of it
- * is caught.
+ * The stream-side guard for dedupeSegments. A text segment is held back only while its text so far is a prefix of an
+ * earlier segment of the turn: that is the only way it can still turn out to be a repeat. As soon as it diverges, the
+ * held chunks are flushed and the rest streams live. At its end, a segment that is an exact repeat is dropped (start,
+ * deltas and end); any other segment was already shown when it diverged, or is shown now. Every other chunk passes
+ * straight through. Each segment's text is recorded when it ends, so a later repeat of it is caught.
  */
 export function dropRepeatedTextSegments(): TransformStream<ClientChunk, ClientChunk> {
+  /** Normalised text of the segments that have ended in this turn. */
   const seen = new Set<string>();
-  /** Segments held back (later steps only): their chunks and text so far. */
+  /** Segments still held back: their chunks and text so far. */
   const held = new Map<string, { chunks: ClientChunk[]; text: string }>();
-  /** Live segments: their text so far, recorded for the repeat check when they end. */
+  /** Segments that were released and are streaming: their text so far. */
   const live = new Map<string, string>();
-  let step = 0;
-  const finishHeld = (id: string, controller: TransformStreamDefaultController<ClientChunk>, end?: ClientChunk) => {
+  /** Could this text still turn out to be a repeat? True while it is a prefix of an earlier segment. */
+  const mayRepeat = (text: string) => {
+    const k = segmentKey(text);
+    for (const s of seen) if (s.startsWith(k)) return true;
+    return false;
+  };
+  /** Stops holding a segment: its chunks so far go out now, and the rest of it streams live. */
+  const release = (id: string, controller: TransformStreamDefaultController<ClientChunk>) => {
     const seg = held.get(id);
-    held.delete(id);
     if (!seg) return;
-    const k = segmentKey(seg.text);
-    if (!k || seen.has(k)) return;
-    seen.add(k);
+    held.delete(id);
+    live.set(id, seg.text);
     for (const c of seg.chunks) controller.enqueue(c);
-    if (end) controller.enqueue(end);
   };
   return new TransformStream({
     transform(chunk, controller) {
-      if (chunk.type === "start-step") {
-        step++;
-        controller.enqueue(chunk);
-      } else if (chunk.type === "text-start") {
-        if (step <= 1) {
-          live.set(chunk.id, "");
-          controller.enqueue(chunk);
-        } else {
-          held.set(chunk.id, { chunks: [chunk], text: "" });
-        }
+      if (chunk.type === "text-start") {
+        held.set(chunk.id, { chunks: [chunk], text: "" });
       } else if (chunk.type === "text-delta") {
-        if (live.has(chunk.id)) {
-          live.set(chunk.id, live.get(chunk.id)! + chunk.delta);
-          controller.enqueue(chunk);
-        } else if (held.has(chunk.id)) {
-          const seg = held.get(chunk.id)!;
+        const seg = held.get(chunk.id);
+        if (seg) {
           seg.chunks.push(chunk);
           seg.text += chunk.delta;
+          if (!mayRepeat(seg.text)) release(chunk.id, controller);
+        } else if (live.has(chunk.id)) {
+          live.set(chunk.id, live.get(chunk.id)! + chunk.delta);
+          controller.enqueue(chunk);
         } else {
           controller.enqueue(chunk);
         }
       } else if (chunk.type === "text-end") {
-        if (live.has(chunk.id)) {
+        const seg = held.get(chunk.id);
+        if (seg) {
+          // Still held: its text never diverged. An exact repeat (or an empty segment) is dropped whole.
+          held.delete(chunk.id);
+          const k = segmentKey(seg.text);
+          if (!k || seen.has(k)) return;
+          seen.add(k);
+          for (const c of seg.chunks) controller.enqueue(c);
+          controller.enqueue(chunk);
+        } else if (live.has(chunk.id)) {
           const k = segmentKey(live.get(chunk.id)!);
           live.delete(chunk.id);
           if (k) seen.add(k);
           controller.enqueue(chunk);
-        } else if (held.has(chunk.id)) {
-          finishHeld(chunk.id, controller, chunk);
         } else {
           controller.enqueue(chunk);
         }
@@ -333,7 +351,12 @@ export function dropRepeatedTextSegments(): TransformStream<ClientChunk, ClientC
       }
     },
     flush(controller) {
-      for (const id of [...held.keys()]) finishHeld(id, controller);
+      // A stream that ends mid-segment: whatever is still held and not a repeat goes out, as it was.
+      for (const [id, seg] of held) {
+        const k = segmentKey(seg.text);
+        if (k && !seen.has(k)) for (const c of seg.chunks) controller.enqueue(c);
+        held.delete(id);
+      }
     },
   });
 }
@@ -414,7 +437,9 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
               if (!v.ok) {
                 console.warn(`tutor: dropped ${name} action: ${v.reason}`);
                 opts.onRejected?.({ raw: { type: name, input: raw }, reason: v.reason });
-                return { ok: false, reason: "not applied" };
+                // The model reads this result, so it can retry the call with a valid id within the step cap.
+                const verb = isDisplayOnly(name) ? "not shown" : "not applied";
+                return { ok: false, reason: `${verb}: ${v.reason}. ${RETRY_HINT}` };
               }
               const action = v.action;
               let applied: TutorActionResult["applied"];
@@ -448,7 +473,8 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
                   applied = { experience };
                 } else if (action.type === "propose_edit") {
                   // The cited facts, with the date the edit card shows (B8). Ids were checked by validateAction.
-                  const sources = action.sources.flatMap((s) => {
+                  // One row per fact: the model may cite the same fact twice.
+                  const sources = uniqueSources(action.sources).flatMap((s) => {
                     const f = s.kind === "fact" ? guard.factsById.get(s.fact_id) : undefined;
                     return f ? [{ fact_id: f.id, text: f.text, created_at: f.created_at }] : [];
                   });
@@ -490,15 +516,20 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
               system: built.system,
               messages: [{ role: "user", content: built.prompt }],
               tools,
-              // A display-only action ends the turn: its card is the reply, and a further step would repeat the text
-              // before it (B11). The other stop is the step cap.
-              stopWhen: [isStepCount(MAX_STEPS), hasToolCall(...DISPLAY_ONLY_TOOLS)],
+              // Small thinking budget for chat turns: it cuts time to the first token (onboarding is not affected).
+              providerOptions: { google: { thinkingConfig: { thinkingBudget: tutorThinkingBudget() } } },
+              // A display-only action that was ACCEPTED ends the turn: its card is the reply, and a further step would
+              // repeat the text before it (B11). A rejected one does not stop the turn: the model sees why and may retry.
+              // The other stop is the step cap.
+              stopWhen: [isStepCount(MAX_STEPS), () => accepted.some((a) => isDisplayOnly(a.action.type))],
               // A call the SDK cannot parse against the action's schema (or a tool that does not exist) never reaches
               // execute. It is reported here as a rejection, and not repaired.
               repairToolCall: async ({ toolCall, error }) => {
+                const reason = `schema: ${error.message.split("\n")[0]}`;
+                console.warn(`tutor: dropped ${toolCall.toolName} action: ${reason}`);
                 opts.onRejected?.({
                   raw: { type: toolCall.toolName, input: toolCall.input },
-                  reason: `schema: ${error.message.split("\n")[0]}`,
+                  reason,
                 });
                 return null;
               },

@@ -3,12 +3,14 @@ import { simulateReadableStream } from "ai";
 import { MockEmbeddingModelV4, MockLanguageModelV4 } from "ai/test";
 import { AiBudgetError } from "@/lib/aiBudget";
 import { FIXTURE_MASTER, FIXTURE_PROFILE } from "@/lib/tutor/fixtures";
-import type { TutorActionResult } from "@/lib/tutor/actions";
+import { uniqueSources, type TutorActionResult } from "@/lib/tutor/actions";
 import {
+  DEFAULT_TUTOR_THINKING_BUDGET,
   dedupeSegments,
   dropRepeatedTextSegments,
   runOnboarding,
   runTutorTurn,
+  tutorThinkingBudget,
   type TutorDeps,
   type TutorContextData,
 } from "@/lib/tutor/runtime";
@@ -16,7 +18,8 @@ import { buildTutorContext, TUTOR_RULES, tutorResumeText } from "@/lib/tutor/pro
 import { resumeToPromptText } from "@/lib/resume";
 import type { Experience, TutorMessage, TutorProfile } from "@/lib/tutor/types";
 import type { Fact } from "@/lib/types";
-import { saveTutorFact } from "@/lib/tutor/memory";
+import { normalizeForDedupe, saveTutorFact } from "@/lib/tutor/memory";
+import { saveFactChipKind } from "@/lib/tutor/useTutor";
 import { fakeMemoryStore } from "./tutor-memory-fake";
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -317,7 +320,7 @@ describe("runTutorTurn: actions", () => {
     );
     const { actions } = await turn(store, "Quantify the ETL bullet", model);
     const edit = actions[0].action;
-    expect(edit.type === "propose_edit" && edit.after).toBe("Cut ETL runtime [# — strong: 30%] across [# jobs — strong: 5]");
+    expect(edit.type === "propose_edit" && edit.after).toBe("Cut ETL runtime [#% — strong: 30%] across [# jobs — strong: 5]");
   });
 
   it("the stream is only ever given validated actions, and a rejected one is reported to the model as not applied", async () => {
@@ -806,5 +809,203 @@ describe("repeated text (B11)", () => {
 
   it("dedupeSegments keeps the first of each sentence, ignoring case, spacing and empty segments", () => {
     expect(dedupeSegments(["A.", "a.  ", "", "B.", "A."])).toEqual(["A.", "B."]);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+
+/** A guard-stream harness: write chunks in, read what reaches the client. */
+function guardHarness() {
+  const guard = dropRepeatedTextSegments();
+  const reader = guard.readable.getReader();
+  const writer = guard.writable.getWriter();
+  const got: { type: string; delta?: string }[] = [];
+  const pump = (async () => {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      got.push(value as { type: string; delta?: string });
+    }
+  })();
+  return {
+    write: (c: object) => writer.write(c as never),
+    deltas: () => got.filter((c) => c.type === "text-delta").map((c) => c.delta),
+    tick: () => new Promise((r) => setTimeout(r, 0)),
+    close: async () => {
+      await writer.close();
+      await pump;
+    },
+  };
+}
+
+describe("repeated text: held only while it can still repeat (B11, streaming)", () => {
+  it("a later step is held only while it is a prefix of an earlier one; on divergence the held part and the rest stream live", async () => {
+    const g = guardHarness();
+    await g.write({ type: "start-step" });
+    await g.write({ type: "text-start", id: "a" });
+    await g.write({ type: "text-delta", id: "a", delta: "Noted: data engineering is the target." });
+    await g.write({ type: "text-end", id: "a" });
+    await g.write({ type: "finish-step" });
+    await g.write({ type: "start-step" });
+    await g.write({ type: "text-start", id: "b" });
+    await g.write({ type: "text-delta", id: "b", delta: "Noted: " });
+    await g.tick();
+    expect(g.deltas()).toEqual(["Noted: data engineering is the target."]); // a prefix of step 1: still held
+    await g.write({ type: "text-delta", id: "b", delta: "what city?" });
+    await g.tick();
+    expect(g.deltas()).toEqual(["Noted: data engineering is the target.", "Noted: ", "what city?"]); // diverged: out now
+    await g.write({ type: "text-delta", id: "b", delta: " Any" });
+    await g.tick();
+    expect(g.deltas().at(-1)).toBe(" Any"); // the rest of the step streams token by token
+    await g.write({ type: "text-end", id: "b" });
+    await g.write({ type: "finish-step" });
+    await g.close();
+  });
+
+  it("a later step that is only a prefix of an earlier one, and ends short of it, is kept", async () => {
+    const g = guardHarness();
+    await g.write({ type: "start-step" });
+    await g.write({ type: "text-start", id: "a" });
+    await g.write({ type: "text-delta", id: "a", delta: "Noted: data engineering is the target." });
+    await g.write({ type: "text-end", id: "a" });
+    await g.write({ type: "finish-step" });
+    await g.write({ type: "start-step" });
+    await g.write({ type: "text-start", id: "b" });
+    await g.write({ type: "text-delta", id: "b", delta: "Noted: data" });
+    await g.write({ type: "text-end", id: "b" });
+    await g.write({ type: "finish-step" });
+    await g.close();
+    expect(g.deltas()).toEqual(["Noted: data engineering is the target.", "Noted: data"]);
+  });
+
+  it("a later step that completes as an exact repeat of an earlier one is dropped whole", async () => {
+    const g = guardHarness();
+    await g.write({ type: "start-step" });
+    await g.write({ type: "text-start", id: "a" });
+    await g.write({ type: "text-delta", id: "a", delta: "Noted." });
+    await g.write({ type: "text-end", id: "a" });
+    await g.write({ type: "finish-step" });
+    await g.write({ type: "start-step" });
+    await g.write({ type: "text-start", id: "b" });
+    await g.write({ type: "text-delta", id: "b", delta: "Noted." });
+    await g.write({ type: "text-end", id: "b" });
+    await g.write({ type: "finish-step" });
+    await g.close();
+    expect(g.deltas()).toEqual(["Noted."]);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+
+describe("a fact the student already had (B10)", () => {
+  it("the first-person restatement of a resume fact is 'known': applied.duplicate, no second row, and the chip is 'known'", async () => {
+    const RESUME_FACT = uid(0x905);
+    const store = fakeStore({
+      facts: [fact(RESUME_FACT, "Mentored 3 new interns on the VSee team last summer", { source: "resume" })],
+    });
+    const before = store.state.facts.length;
+    const model = modelFor(
+      callStream("save_fact", { text: "I mentored 3 new interns on the VSee team last summer." }),
+      textStream("You already have that one."),
+    );
+    const { actions } = await turn(store, "I mentored 3 new interns on the VSee team last summer", model);
+    expect(actions).toHaveLength(1);
+    expect(actions[0].applied?.duplicate).toBe(true);
+    expect(actions[0].applied?.fact?.id).toBe(RESUME_FACT);
+    expect(store.state.facts).toHaveLength(before);
+    expect(saveFactChipKind(actions[0].applied)).toBe("known");
+  });
+
+  it("a fresh fact is still 'saved' and not 'known'", async () => {
+    const store = fakeStore();
+    const model = modelFor(callStream("save_fact", { text: "I led the VSee onboarding project" }), textStream("Saved."));
+    const { actions } = await turn(store, "I led the VSee onboarding project", model);
+    expect(actions[0].applied?.duplicate).toBeUndefined();
+    expect(saveFactChipKind(actions[0].applied)).toBe("saved");
+  });
+
+  it("the normalised form ignores a leading 'I ' or \"I've \" and trailing punctuation, and nothing else", () => {
+    expect(normalizeForDedupe("I've mentored 3 interns!")).toBe(normalizeForDedupe("Mentored 3 interns"));
+    expect(normalizeForDedupe("I mentored 3 interns.")).toBe(normalizeForDedupe("mentored 3 interns"));
+    expect(normalizeForDedupe("Ideas for 3 interns")).not.toBe(normalizeForDedupe("for 3 interns"));
+  });
+});
+
+describe("a rejected display-only action is reported to the model, which may retry (B-edit)", () => {
+  it("a bad bullet id is 'not shown' with the reason; the valid retry is the one card, and the turn stops after it", async () => {
+    const store = fakeStore();
+    const good = { bullet_id: BULLET_L2, after: "Rewrote the nightly ETL join for speed", why: "Leads with the verb.", sources: [] };
+    const model = modelFor(
+      callStream("propose_edit", { bullet_id: "nope0000", after: "Did a thing", why: "Clearer", sources: [] }, "call-bad"),
+      callStream("propose_edit", good, "call-good"),
+      textStream("Here's a version you can apply."), // must never be asked for: the accepted edit ends the turn
+    );
+    const onRejected = vi.fn();
+    const res = await runTutorTurn(store.deps, { text: "Rewrite my ETL bullet" }, model as never, { schedule: () => {}, onRejected });
+    const actions = await readActions(res);
+    expect(actions).toHaveLength(1);
+    expect(actions[0].action).toMatchObject({ type: "propose_edit", bullet_id: BULLET_L2 });
+    expect(model.doStreamCalls).toHaveLength(2);
+    expect(onRejected).toHaveBeenCalledWith(expect.objectContaining({ reason: "bullet_id is not on the master" }));
+    // The model's second step was told why the first call was not shown.
+    expect(JSON.stringify(model.doStreamCalls[1].prompt)).toContain("not shown: bullet_id is not on the master");
+  });
+
+  it("a rejected non-display action is 'not applied' with the reason", async () => {
+    const store = fakeStore();
+    const model = modelFor(callStream("update_fact", { fact_id: FACT_OTHER_USER, text: "Cut build time by 90%" }), textStream("Okay."));
+    await turn(store, "Actually it was 90%", model);
+    expect(JSON.stringify(model.doStreamCalls[1].prompt)).toContain("not applied: fact_id is not the student's");
+  });
+});
+
+describe("one card per source (B8)", () => {
+  it("an edit that cites the same fact twice carries one source row", async () => {
+    const store = fakeStore();
+    const model = modelFor(
+      callStream("propose_edit", {
+        bullet_id: BULLET_L2,
+        after: "Cut nightly ETL runtime 40% by rewriting a pandas join",
+        why: "Leads with the result.",
+        sources: [
+          { kind: "fact", fact_id: FACT_A },
+          { kind: "fact", fact_id: FACT_A },
+        ],
+      }),
+    );
+    const { actions } = await turn(store, "Use my 40% number", model);
+    expect(actions[0].applied?.sources).toHaveLength(1);
+  });
+
+  it("uniqueSources keeps the first row of each fact and of the posting", () => {
+    expect(
+      uniqueSources([
+        { kind: "fact", fact_id: FACT_A },
+        { kind: "posting" },
+        { kind: "fact", fact_id: FACT_A },
+        { kind: "posting" },
+      ]),
+    ).toEqual([{ kind: "fact", fact_id: FACT_A }, { kind: "posting" }]);
+  });
+});
+
+describe("thinking budget for chat turns (B-latency)", () => {
+  it("chat turns send the default thinking budget to Gemini", async () => {
+    const store = fakeStore();
+    const model = modelFor(textStream("Hi."));
+    await turn(store, "hello", model);
+    expect(model.doStreamCalls[0].providerOptions).toEqual({
+      google: { thinkingConfig: { thinkingBudget: DEFAULT_TUTOR_THINKING_BUDGET } },
+    });
+  });
+
+  it("TUTOR_THINKING_BUDGET overrides the default; a bad value falls back to it", () => {
+    expect(DEFAULT_TUTOR_THINKING_BUDGET).toBe(512);
+    expect(tutorThinkingBudget({})).toBe(512);
+    expect(tutorThinkingBudget({ TUTOR_THINKING_BUDGET: "" })).toBe(512);
+    expect(tutorThinkingBudget({ TUTOR_THINKING_BUDGET: "128" })).toBe(128);
+    expect(tutorThinkingBudget({ TUTOR_THINKING_BUDGET: "0" })).toBe(0);
+    expect(tutorThinkingBudget({ TUTOR_THINKING_BUDGET: "-1" })).toBe(512);
+    expect(tutorThinkingBudget({ TUTOR_THINKING_BUDGET: "lots" })).toBe(512);
   });
 });

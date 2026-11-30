@@ -300,9 +300,15 @@ export async function undoFact(store: MemoryStore, userId: string, factId: strin
 
 // ---------- de-duplication ----------
 
-/** The normalized form compared for exact duplicates: lowercase, whitespace collapsed, trailing punctuation removed. */
+/**
+ * The normalized form compared for exact duplicates: lowercase, apostrophes straightened, whitespace collapsed,
+ * trailing punctuation removed, and a leading first-person "I " or "I've " removed. So "I mentored 3 interns." and the
+ * resume's "Mentored 3 interns" are the same fact.
+ */
 export function normalizeForDedupe(text: string): string {
-  return text.toLowerCase().replace(/\s+/g, " ").trim().replace(/[\s.,;:!?]+$/, "");
+  const trimEnd = (s: string) => s.replace(/[\s.,;:!?]+$/, "");
+  const body = trimEnd(text.toLowerCase().replace(/[‘’]/g, "'").replace(/\s+/g, " ").trim());
+  return trimEnd(body.replace(/^i(?:'ve)?\s+/, ""));
 }
 
 export function cosine(a: number[], b: number[]): number {
@@ -374,7 +380,8 @@ export async function saveTutorFact(
   if (!isUuid(input.message_id) || !(await store.messageBelongsTo(userId, input.message_id))) throw notFound("message");
   const experience = typeof input.experience_id === "string" ? await ownedExperience(store, userId, input.experience_id) : null;
 
-  const candidates = (await store.listFacts(userId)).filter((f) => f.active);
+  // Every fact the student has is a candidate: resume, manual and tutor facts alike, active or draft.
+  const candidates = await store.listFacts(userId);
   const vector = embed ? await embedOrNull(embed, text) : null;
   const vectors = vector ? await store.listFactEmbeddings(userId) : undefined;
   const dupId = await dedupeFact(text, candidates, vector ? async () => vector : undefined, vectors);

@@ -61,7 +61,7 @@ describe("placeholderizeNumbers", () => {
   });
 
   it("replaces an unbacked percentage and an unbacked dollar amount, as written", () => {
-    expect(placeholderizeNumbers("Cut costs 40% and saved $500", []).text).toBe("Cut costs [# — strong: 40%] and saved [# — strong: $500]");
+    expect(placeholderizeNumbers("Cut costs 40% and saved $500", []).text).toBe("Cut costs [#% — strong: 40%] and saved [# — strong: $500]");
   });
 
   it("leaves backed numbers and placeholders alone, and placeholderizes the rest", () => {

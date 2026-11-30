@@ -88,7 +88,8 @@ export type NumberGuard = {
 };
 
 /**
- * Replaces each number in `text` whose key is not in `backed` with "[# <noun> — strong: <as written>]". Text inside
+ * Replaces each number in `text` whose key is not in `backed` with "[# <noun> — strong: <as written>]" (or "[#% — ..."
+ * for a percentage and "[#x — ..." for a multiplier, which take no noun). Text inside
  * [brackets] is left alone, so applying the guard twice changes nothing.
  */
 export function applyNumberGuard(text: string, backed: ReadonlySet<string>): NumberGuard {
@@ -107,7 +108,9 @@ export function applyNumberGuard(text: string, backed: ReadonlySet<string>): Num
       label = `${next[1]} `;
       end = t.end + next[0].length;
     }
-    const placeholder = `[# ${label}— strong: ${t.raw}]`;
+    // A percent or multiplier says its unit in the placeholder: "[#% — strong: 85%]", "[#x — strong: 10x]".
+    const unit = /%$/.test(t.raw) ? "%" : /x$/.test(t.raw) ? "x" : "";
+    const placeholder = `[#${unit} ${label}— strong: ${t.raw}]`;
     out += text.slice(at, t.start) + placeholder;
     at = end;
     placeholders.push(placeholder);
