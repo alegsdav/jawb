@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { WORD_MS } from "@/components/FlowText";
 import type { TutorActionResult } from "@/lib/tutor/actions";
 import type { TutorUIMessage } from "@/lib/tutor/api-contract";
-import { parseTutorText, type RichSpan } from "@/lib/tutor/richText";
+import { countRevealWords, isRevealed, nextRevealCount, parseTutorText, type RichBlock, type RichSpan } from "@/lib/tutor/richText";
 import { hasLaterUserMessage, saveFactChipKind, type UndoEntry } from "@/lib/tutor/useTutor";
 import type { Target } from "@/lib/tutor/targets";
 import { LoadingState } from "@/components/ui/loading-state";
@@ -18,6 +19,8 @@ export type TutorThreadProps = {
   loaded: boolean;
   /** The first open is taking a while: the loading line reassures. */
   slow?: boolean;
+  /** When the first open started (epoch ms): the loading timer counts from here. */
+  startedAt?: number;
   busy: boolean;
   status: "submitted" | "streaming" | "ready" | "error";
   bridge: DocBridge;
@@ -33,31 +36,97 @@ export type TutorThreadProps = {
   onLoadEarlier(): void;
 };
 
-/** The tutor's text as elements: **bold**, line breaks, "- " lists. Never HTML (see richText.ts). */
-export function RichText({ text }: { text: string }) {
-  const spans = (line: RichSpan[], key: string) =>
-    line.map((s, k) => (s.bold ? <strong key={`${key}-${k}`} className="font-semibold">{s.text}</strong> : <span key={`${key}-${k}`}>{s.text}</span>));
+/**
+ * The tutor's text as elements: **bold**, line breaks, "- " lists. Never HTML (see richText.ts). With `shown`, only the
+ * first `shown` words are drawn, each in the ai-fade look (FlowText's), so the reply reveals word by word; the words
+ * are counted in reading order, the same way countRevealWords counts them.
+ */
+export function RichText({ text, shown }: { text: string; shown?: number }) {
+  const counter = { n: 0 };
+  /** One span's children: plain (no reveal) or its visible words, with the whitespace between them kept. */
+  const words = (s: string, key: string): ReactNode[] =>
+    s.split(/(\s+)/).flatMap((part, i): ReactNode[] => {
+      if (part === "") return [];
+      if (/^\s+$/.test(part)) return [<Fragment key={`${key}-${i}`}>{part}</Fragment>];
+      const index = counter.n++;
+      if (shown === undefined) return [part];
+      return isRevealed(index, shown) ? [<span key={`${key}-${i}`} className="ai-fade inline-block">{part}</span>] : [];
+    });
+  const spans = (line: RichSpan[], key: string): ReactNode[] =>
+    line.flatMap((s, k) => {
+      const skey = `${key}-${k}`;
+      const children = words(s.text, skey);
+      if (children.length === 0) return [];
+      if (s.bold) return [<strong key={skey} className="font-semibold">{children}</strong>];
+      return [<span key={skey}>{children}</span>];
+    });
+  const blocks: RichBlock[] = parseTutorText(text);
   return (
     <>
-      {parseTutorText(text).map((block, i) =>
-        block.kind === "p" ? (
-          <p key={i} className="break-words">
-            {block.lines.map((line, j) => (
-              <span key={j}>
-                {j > 0 ? <br /> : null}
-                {spans(line, `${i}-${j}`)}
-              </span>
-            ))}
-          </p>
-        ) : (
+      {blocks.map((block, i) => {
+        if (block.kind === "p") {
+          const lines = block.lines.map((line, j) => ({ j, nodes: spans(line, `${i}-${j}`) })).filter((l) => l.nodes.length > 0);
+          if (lines.length === 0) return null;
+          return (
+            <p key={i} className="break-words">
+              {lines.map(({ j, nodes }) => (
+                <span key={j}>
+                  {j > 0 ? <br /> : null}
+                  {nodes}
+                </span>
+              ))}
+            </p>
+          );
+        }
+        const items = block.items.map((item, j) => ({ j, nodes: spans(item, `${i}-${j}`) })).filter((it) => it.nodes.length > 0);
+        if (items.length === 0) return null;
+        return (
           <ul key={i} className="list-disc space-y-1 pl-5">
-            {block.items.map((item, j) => (
-              <li key={j}>{spans(item, `${i}-${j}`)}</li>
+            {items.map(({ j, nodes }) => (
+              <li key={j}>{nodes}</li>
             ))}
           </ul>
-        ),
-      )}
+        );
+      })}
     </>
+  );
+}
+
+/** The reduced-motion preference, read at once on the client and kept in step with the system setting. */
+function usePrefersReducedMotion(): boolean {
+  const query = "(prefers-reduced-motion: reduce)";
+  const [reduce, setReduce] = useState(() => typeof window !== "undefined" && window.matchMedia?.(query).matches === true);
+  useEffect(() => {
+    const mq = window.matchMedia?.(query);
+    if (!mq) return;
+    const update = () => setReduce(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
+  return reduce;
+}
+
+/**
+ * A reply's text. A reply that is streaming (or streamed in this session and still catching up) reveals word by word,
+ * one word every WORD_MS, faster when far behind (nextRevealCount). The text is hidden from assistive tech until the
+ * reveal ends, so a screen reader hears the reply once. Anything else (history, reduced motion) is shown whole.
+ */
+function ReplyText({ text, live }: { text: string; live: boolean }) {
+  const reduce = usePrefersReducedMotion();
+  const total = countRevealWords(parseTutorText(text));
+  const active = live && !reduce;
+  const [shown, setShown] = useState(0);
+  useEffect(() => {
+    if (!active || shown >= total) return;
+    const t = setTimeout(() => setShown((s) => nextRevealCount(s, total)), WORD_MS);
+    return () => clearTimeout(t);
+  }, [active, shown, total]);
+  if (!active) return <RichText text={text} />;
+  return (
+    <div aria-hidden={shown < total ? true : undefined}>
+      <RichText text={text} shown={shown} />
+    </div>
   );
 }
 
@@ -88,6 +157,12 @@ export function TutorThread(props: TutorThreadProps) {
   }, []);
 
   const streamingId = status === "streaming" ? last?.id : undefined;
+  /** Replies that streamed in this session: they keep revealing word by word even after the stream ends. */
+  const [liveIds, setLiveIds] = useState<ReadonlySet<string>>(() => new Set());
+  useEffect(() => {
+    if (!streamingId) return;
+    setLiveIds((prev) => (prev.has(streamingId) ? prev : new Set(prev).add(streamingId)));
+  }, [streamingId]);
 
   return (
     <div
@@ -114,7 +189,7 @@ export function TutorThread(props: TutorThreadProps) {
 
       {!loaded ? (
         <div className="text-sm text-muted">
-          <LoadingState label={props.slow ? "Reading your resume…" : "Opening your tutor"} />
+          <LoadingState label={props.slow ? "Reading your resume…" : "Opening your tutor"} since={props.startedAt} />
         </div>
       ) : null}
 
@@ -131,15 +206,16 @@ export function TutorThread(props: TutorThreadProps) {
             );
           }
           const streaming = message.id === streamingId;
+          const live = streaming || liveIds.has(message.id);
           // A question's quick replies stop working once the student has written anything after it (B9).
           const answered = hasLaterUserMessage(messages, index);
           return (
-            <li key={message.id} aria-live={streaming ? "polite" : undefined} aria-busy={streaming || undefined} className="space-y-3 text-sm leading-relaxed text-fg">
+            <li key={message.id} aria-live={live ? "polite" : undefined} aria-busy={streaming || undefined} className="space-y-3 text-sm leading-relaxed text-fg">
               {message.parts.map((part, i) => {
                 if (part.type === "text") {
                   return part.text ? (
                     <div key={i} className="space-y-3">
-                      <RichText text={part.text} />
+                      <ReplyText text={part.text} live={live} />
                     </div>
                   ) : null;
                 }

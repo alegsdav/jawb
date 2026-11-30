@@ -31,6 +31,42 @@ export function inlineSpans(line: string): RichSpan[] {
   return out;
 }
 
+/**
+ * The words a reply's blocks show, counted the way the renderer splits them: per span, on whitespace. The reveal
+ * cursor counts in these, so it and the rendered text always agree.
+ */
+export function revealWordTokens(span: string): string[] {
+  return span.split(/\s+/).filter((w) => w.length > 0);
+}
+
+export function countRevealWords(blocks: RichBlock[]): number {
+  let n = 0;
+  const count = (spans: RichSpan[][]) => {
+    for (const line of spans) for (const s of line) n += revealWordTokens(s.text).length;
+  };
+  for (const block of blocks) count(block.kind === "p" ? block.lines : block.items);
+  return n;
+}
+
+/**
+ * How many words the reveal adds on one tick: one a tick while the reveal is close to the stream, more when it is far
+ * behind, so the text never trails what has arrived by more than about 20 words (~0.5s at WORD_MS).
+ */
+export function revealStep(backlog: number): number {
+  return Math.max(1, Math.ceil(Math.max(0, backlog) / 20));
+}
+
+/** The reveal cursor after one tick: `shown` words plus a step, never past `total`. */
+export function nextRevealCount(shown: number, total: number): number {
+  if (shown >= total) return total;
+  return Math.min(total, shown + revealStep(total - shown));
+}
+
+/** The reveal's word index from a rendered word's position: words below `shown` are visible. */
+export function isRevealed(wordIndex: number, shown: number): boolean {
+  return wordIndex < shown;
+}
+
 /** The reply's blocks: paragraphs (a blank line ends one) and runs of "- " lines as one list. */
 export function parseTutorText(input: string): RichBlock[] {
   const text = stripTagTokens(input);

@@ -164,6 +164,7 @@ export function TutorPane({
           // A failed first open shows its retry message, not a loading line that would never end.
           loaded={chat.loaded || chat.loadError !== null}
           slow={chat.slow}
+          startedAt={chat.startedAt}
           busy={chat.busy}
           status={chat.status}
           bridge={bridge}
@@ -190,7 +191,8 @@ export function TutorPane({
             {chat.error ?? chat.earlierError}
           </p>
         ) : null}
-        <div className="shrink-0 pt-1">
+        {/* The footer (undo strip, chips, composer) is set off from the thread by one hairline. */}
+        <div className="shrink-0 border-t border-border pt-2">
           <UndoStack entries={chat.undoEntries} onUndo={chat.undo} />
           <ChipBar
             chips={chips}
