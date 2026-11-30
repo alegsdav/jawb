@@ -40,10 +40,6 @@ export async function PATCH(req: Request) {
   if (!user) return NextResponse.json({ error: "Not signed in" }, { status: 401 });
   const parsed = MemoryPatchSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "That change isn't valid." }, { status: 400 });
-  // v2.5 membership ops (experience/bullet onto or off the resume) are not built yet.
-  if (parsed.data.op.includes(".toResume") || parsed.data.op.includes(".offResume")) {
-    return NextResponse.json({ error: "not implemented yet" }, { status: 501 });
-  }
   try {
     const store = supabaseMemoryStore(supabase);
     const master = await loadMasterResume(supabase);
