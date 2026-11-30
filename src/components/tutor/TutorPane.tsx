@@ -67,11 +67,14 @@ export function TutorPane({
   outline,
   offline,
   request,
+  showTabs = true,
 }: TutorPaneProps & {
   aboutMe?: ReactNode;
   outline?: TutorOutline;
   offline?: { messages: StoredMessage[] };
   request?: TutorRequest | null;
+  /** False when the host draws the Tutor | About Me tabs itself (the master page puts them in its top bar). */
+  showTabs?: boolean;
 }) {
   const chat = useTutor({ offline });
   const [showAll, setShowAll] = useState(false);
@@ -126,26 +129,28 @@ export function TutorPane({
     // Fills its column: on phones the page gives the column a definite height, and the thread inside it scrolls.
     <section ref={paneRef} className="flex min-h-0 flex-1 flex-col bg-surface [container-type:size] lg:h-full">
       {/* Desktop only: on phones the page's own tab row (resume | tutor | about) drives `tab`. */}
-      <div role="tablist" aria-label="Right pane" className="hidden shrink-0 gap-1 border-b border-border px-2 lg:flex">
-        {TABS.map((t) => {
-          const active = t.id === tab;
-          return (
-            <button
-              key={t.id}
-              type="button"
-              role="tab"
-              id={`tutor-tab-${t.id}`}
-              aria-selected={active}
-              aria-controls={`tutor-panel-${t.id}`}
-              onClick={() => onTab(t.id)}
-              className={`relative min-h-11 px-3 text-sm transition-colors ${active ? "font-medium text-fg" : "text-muted hover:text-fg"}`}
-            >
-              {t.label}
-              {active ? <span aria-hidden="true" className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-accent" /> : null}
-            </button>
-          );
-        })}
-      </div>
+      {showTabs && (
+        <div role="tablist" aria-label="Right pane" className="hidden shrink-0 gap-1 border-b border-border px-2 lg:flex">
+          {TABS.map((t) => {
+            const active = t.id === tab;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                id={`tutor-tab-${t.id}`}
+                aria-selected={active}
+                aria-controls={`tutor-panel-${t.id}`}
+                onClick={() => onTab(t.id)}
+                className={`relative min-h-11 px-3 text-sm transition-colors ${active ? "font-medium text-fg" : "text-muted hover:text-fg"}`}
+              >
+                {t.label}
+                {active ? <span aria-hidden="true" className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-accent" /> : null}
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       <div
         role="tabpanel"
