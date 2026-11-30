@@ -1,0 +1,684 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { AboutMeProps } from "@/components/tutor/contracts";
+import type { MemoryPatch } from "@/lib/tutor/api-contract";
+import {
+  buildTree,
+  createRequestSequencer,
+  remapIds,
+  temporaryIdsIn,
+  type ListKey,
+  type TreeNode,
+} from "@/lib/tutor/aboutMeTree";
+import type { Experience, ExperienceKind, Memory, TutorProfile } from "@/lib/tutor/types";
+import type { Fact } from "@/lib/types";
+import { GENERIC_MESSAGE, NETWORK_MESSAGE, getApi, patchApi } from "@/lib/api";
+import { UndoToast } from "@/components/UndoToast";
+import { LoadingState } from "@/components/ui/loading-state";
+import { AboutMeTree, type Draft, type EditTarget, type TreeActions, type TreeCtx } from "@/components/tutor/AboutMeTree";
+
+/** Length limits, matching the server's MemoryPatch schema. */
+const LIMIT = { summary: 4000, listItem: 200, fact: 300, bullet: 400, title: 120 } as const;
+
+const KIND_OPTIONS: { value: ExperienceKind; label: string }[] = [
+  { value: "work", label: "Work" },
+  { value: "project", label: "Project" },
+  { value: "leadership", label: "Leadership & Activities" },
+  { value: "education", label: "Education" },
+  { value: "other", label: "Other" },
+];
+
+const LIST_NOUN: Record<ListKey, string> = { goals: "goal", skills: "skill", avoid: "topic" };
+const RESUME_LOCK = "It's on your resume — remove it there first.";
+
+const EMPTY_PROFILE: TutorProfile = {
+  summary: "",
+  goals: [],
+  avoid: [],
+  skills: [],
+  settings: {},
+  priorities: { strengths: [], gaps: [], weakest_bullet_ids: [] },
+  data_consent: false,
+  onboarded_at: null,
+};
+const EMPTY_MEMORY: Memory = { profile: EMPTY_PROFILE, experiences: [], facts: [], saved_bullets: [] };
+
+/**
+ * One user action: what it does to the memory on screen (`optimistic`) and the server calls that make it true
+ * (`ops`, sent one at a time). `creates` marks a row this action adds on screen under a temporary id: its
+ * `find` picks the server's id for that row out of the response, so queued edits can use it.
+ */
+type Creates = { tmpId: string; find: (before: Memory, after: Memory) => string | undefined };
+type Change = { optimistic: (m: Memory) => Memory; ops: MemoryPatch[]; creates?: Creates };
+type ProfilePatch = Omit<Extract<MemoryPatch, { op: "profile" }>, "op">;
+
+const profileChange = (patch: ProfilePatch): Change => ({
+  optimistic: (m) => ({ ...m, profile: { ...m.profile, ...patch } }),
+  ops: [{ op: "profile", ...patch }],
+});
+
+const listPatch = (list: ListKey, items: string[]): ProfilePatch =>
+  list === "goals" ? { goals: items } : list === "skills" ? { skills: items } : { avoid: items };
+
+const experienceUpsert = (e: Experience): MemoryPatch => ({
+  op: "experience.upsert",
+  experience: {
+    id: e.id,
+    kind: e.kind,
+    title: e.title,
+    org: e.org ?? null,
+    dates: e.dates ?? null,
+    location: e.location ?? null,
+    entry_id: e.entry_id ?? null,
+  },
+});
+
+/** Ids for rows added on screen before the server answers. The server replaces them with its own. */
+const tempId = () => `tmp-${Math.random().toString(36).slice(2, 10)}`;
+const short = (s: string) => (s.length > 40 ? `${s.slice(0, 40)}…` : s);
+
+/** DELETE /api/tutor/memory. lib/api.ts has no DELETE helper, so this one follows its error rules. */
+async function deleteAllRequest(): Promise<{ ok: true } | { ok: false; error: string }> {
+  try {
+    const res = await fetch("/api/tutor/memory", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ confirm: "DELETE" }),
+    });
+    if (res.ok) return { ok: true };
+    const json = (await res.json().catch(() => null)) as { error?: unknown } | null;
+    return { ok: false, error: typeof json?.error === "string" ? json.error : GENERIC_MESSAGE };
+  } catch {
+    return { ok: false, error: NETWORK_MESSAGE };
+  }
+}
+
+/**
+ * The About Me tab: everything the tutor remembers, as a folder tree. Click a file to edit it; deletes can be
+ * undone for a few seconds. With `initial` (or `offline`) it works on local state only, which the dev preview uses.
+ */
+export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: boolean }) {
+  const { onOpenInTutor, initial, offline = false } = props;
+
+  const [memory, setMemory] = useState<Memory | null>(() => initial ?? (offline ? EMPTY_MEMORY : null));
+  const memoryRef = useRef(memory);
+  const [sequencer] = useState(createRequestSequencer);
+  /** Temporary ids of rows being created on the server, each resolving to the server's id (or null on failure). */
+  const pendingTemp = useRef(new Map<string, { promise: Promise<string | null>; settle: (id: string | null) => void }>());
+  const [loadError, setLoadError] = useState<string>();
+  const [actionError, setActionError] = useState<string>();
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [overrides, setOverrides] = useState<ReadonlyMap<string, boolean>>(() => new Map());
+  const [toast, setToast] = useState<{ id: number; message: string; undo: Change } | null>(null);
+  const [adding, setAdding] = useState<{ kind: ExperienceKind; title: string } | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [confirmText, setConfirmText] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const setAll = useCallback((next: Memory) => {
+    memoryRef.current = next;
+    setMemory(next);
+  }, []);
+
+  const load = async () => {
+    setLoadError(undefined);
+    const res = await getApi<Memory>("/api/tutor/memory");
+    if (res.data) setAll(res.data);
+    else setLoadError(res.error ?? GENERIC_MESSAGE);
+  };
+
+  useEffect(() => {
+    if (initial || offline) return;
+    let cancelled = false;
+    void (async () => {
+      const res = await getApi<Memory>("/api/tutor/memory");
+      if (cancelled) return;
+      if (res.data) setAll(res.data);
+      else setLoadError(res.error ?? GENERIC_MESSAGE);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [initial, offline, setAll]);
+
+  /**
+   * Shows the change on screen at once, then sends its ops. Edits that refer to a row still being created wait
+   * for that create and then use the server's id. A response is applied only while it is the newest request.
+   * Resolves true when the server accepted all of the ops.
+   */
+  const commit = async (change: Change): Promise<boolean> => {
+    const snapshot = memoryRef.current;
+    if (!snapshot) return false;
+    setActionError(undefined);
+    setAll(change.optimistic(snapshot));
+    if (offline) return true;
+
+    let settle: ((id: string | null) => void) | null = null;
+    if (change.creates) {
+      let resolve!: (id: string | null) => void;
+      const promise = new Promise<string | null>((r) => {
+        resolve = r;
+      });
+      pendingTemp.current.set(change.creates.tmpId, { promise, settle: resolve });
+      settle = resolve;
+    }
+    const fail = (message: string) => {
+      settle?.(null);
+      setActionError(message);
+      return false;
+    };
+
+    const map = new Map<string, string>();
+    for (const tmp of new Set(change.ops.flatMap((op) => temporaryIdsIn(op)))) {
+      const real = await (pendingTemp.current.get(tmp)?.promise ?? Promise.resolve(tmp));
+      if (real === null) {
+        setAll(snapshot);
+        return fail("That item didn't save, so this change was undone. Try again.");
+      }
+      map.set(tmp, real);
+    }
+    const ops = change.ops.map((op) => remapIds(op, map));
+
+    let latest: Memory | undefined;
+    for (const op of ops) {
+      const reqId = sequencer.next();
+      const res = await patchApi<Memory>("/api/tutor/memory", op);
+      if (!res.data) {
+        if (sequencer.isLatest(reqId)) setAll(snapshot);
+        return fail(res.error ?? GENERIC_MESSAGE);
+      }
+      latest = res.data;
+      if (sequencer.isLatest(reqId)) setAll(res.data);
+    }
+    if (settle) settle(latest && change.creates ? (change.creates.find(snapshot, latest) ?? null) : null);
+    return true;
+  };
+
+  const withUndo = async (message: string, change: Change, undo: Change) => {
+    if (await commit(change)) setToast({ id: Date.now(), message, undo });
+  };
+
+  // --- Changes -----------------------------------------------------------------------------------------------
+
+  const saveSummary = (text: string) => {
+    if (text === memoryRef.current?.profile.summary) return;
+    void commit(profileChange({ summary: text }));
+  };
+
+  const listItems = (list: ListKey) => memoryRef.current?.profile[list] ?? [];
+
+  const editListItem = (list: ListKey, index: number, text: string) => {
+    void commit(profileChange(listPatch(list, listItems(list).map((t, i) => (i === index ? text : t)))));
+  };
+
+  const addListItem = (list: ListKey, text: string) => {
+    void commit(profileChange(listPatch(list, [...listItems(list), text])));
+  };
+
+  const removeListItem = (list: ListKey, index: number) => {
+    const before = listItems(list);
+    void withUndo(
+      `Removed “${short(before[index] ?? "")}”`,
+      profileChange(listPatch(list, before.filter((_, i) => i !== index))),
+      profileChange(listPatch(list, before)),
+    );
+  };
+
+  const saveFact = (fact: Fact, text: string) => {
+    void commit({
+      optimistic: (m) => ({ ...m, facts: m.facts.map((f) => (f.id === fact.id ? { ...f, text } : f)) }),
+      ops: [{ op: "fact.upsert", fact: { id: fact.id, text, experience_id: fact.experience_id ?? null } }],
+    });
+  };
+
+  const addFact = (experience_id: string, text: string) => {
+    const tmpId = tempId();
+    const now = new Date().toISOString();
+    const fact: Fact = {
+      id: tmpId, text, source: "manual", active: true, resume_id: null, bullet_id: null, entry_id: null,
+      experience_id, message_id: null, created_at: now, updated_at: now,
+    };
+    void commit({
+      optimistic: (m) => ({ ...m, facts: [...m.facts, fact] }),
+      ops: [{ op: "fact.upsert", fact: { text, experience_id } }],
+      creates: {
+        tmpId,
+        find: (before, after) =>
+          after.facts.find((f) => !before.facts.some((b) => b.id === f.id) && f.text === text)?.id,
+      },
+    });
+  };
+
+  const removeFact = (fact: Fact) => {
+    void withUndo(
+      `Deleted “${short(fact.text)}”`,
+      {
+        optimistic: (m) => ({ ...m, facts: m.facts.filter((f) => f.id !== fact.id) }),
+        ops: [{ op: "fact.delete", id: fact.id }],
+      },
+      {
+        optimistic: (m) => ({ ...m, facts: [...m.facts, fact] }),
+        ops: [{ op: "fact.upsert", fact: { id: fact.id, text: fact.text, experience_id: fact.experience_id ?? null } }],
+      },
+    );
+  };
+
+  // A saved bullet has no update op, so an edit saves the new text and then deletes the old bullet.
+  const saveBullet = (bullet: { id: string; experience_id: string; text: string }, text: string) => {
+    void commit({
+      optimistic: (m) => ({ ...m, saved_bullets: m.saved_bullets.map((b) => (b.id === bullet.id ? { ...b, text } : b)) }),
+      ops: [
+        { op: "bullet.save", experience_id: bullet.experience_id, text },
+        { op: "bullet.delete", id: bullet.id },
+      ],
+    });
+  };
+
+  const removeBullet = (bullet: { id: string; experience_id: string; text: string }) => {
+    const tmpId = tempId();
+    void withUndo(
+      "Deleted a saved bullet",
+      {
+        optimistic: (m) => ({ ...m, saved_bullets: m.saved_bullets.filter((b) => b.id !== bullet.id) }),
+        ops: [{ op: "bullet.delete", id: bullet.id }],
+      },
+      {
+        optimistic: (m) => ({
+          ...m,
+          saved_bullets: [...m.saved_bullets, { ...bullet, id: tmpId, created_at: new Date().toISOString() }],
+        }),
+        ops: [{ op: "bullet.save", experience_id: bullet.experience_id, text: bullet.text }],
+        creates: {
+          tmpId,
+          find: (before, after) =>
+            after.saved_bullets.find(
+              (b) => !before.saved_bullets.some((x) => x.id === b.id) && b.text === bullet.text && b.experience_id === bullet.experience_id,
+            )?.id,
+        },
+      },
+    );
+  };
+
+  const renameExperience = (exp: Experience, title: string) => {
+    void commit({
+      optimistic: (m) => ({ ...m, experiences: m.experiences.map((e) => (e.id === exp.id ? { ...e, title } : e)) }),
+      ops: [experienceUpsert({ ...exp, title })],
+    });
+  };
+
+  /** Deleting an experience unlinks its facts (they move to Other) and removes its saved bullets, as the server does. */
+  const removeExperience = (exp: Experience) => {
+    const m = memoryRef.current;
+    if (!m) return;
+    const linked = m.facts.filter((f) => f.experience_id === exp.id);
+    const linkedIds = new Set(linked.map((f) => f.id));
+    const bullets = m.saved_bullets.filter((b) => b.experience_id === exp.id);
+    void withUndo(
+      `Deleted “${short(exp.title)}”`,
+      {
+        optimistic: (cur) => ({
+          ...cur,
+          experiences: cur.experiences.filter((e) => e.id !== exp.id),
+          facts: cur.facts.map((f) => (f.experience_id === exp.id ? { ...f, experience_id: null } : f)),
+          saved_bullets: cur.saved_bullets.filter((b) => b.experience_id !== exp.id),
+        }),
+        ops: [{ op: "experience.delete", id: exp.id }],
+      },
+      {
+        optimistic: (cur) => ({
+          ...cur,
+          experiences: [...cur.experiences, exp],
+          facts: cur.facts.map((f) => (linkedIds.has(f.id) ? { ...f, experience_id: exp.id } : f)),
+          saved_bullets: [...cur.saved_bullets, ...bullets],
+        }),
+        ops: [
+          experienceUpsert(exp),
+          ...linked.map((f): MemoryPatch => ({ op: "fact.upsert", fact: { id: f.id, text: f.text, experience_id: exp.id } })),
+          ...bullets.map((b): MemoryPatch => ({ op: "bullet.save", experience_id: exp.id, text: b.text })),
+        ],
+      },
+    );
+  };
+
+  const submitExperience = async () => {
+    if (!adding) return;
+    const title = adding.title.trim();
+    if (!title) return;
+    const tmpId = tempId();
+    const now = new Date().toISOString();
+    const exp: Experience = {
+      id: tmpId, kind: adding.kind, title, org: null, dates: null, location: null, entry_id: null,
+      created_at: now, updated_at: now,
+    };
+    setBusy(true);
+    const ok = await commit({
+      optimistic: (m) => ({ ...m, experiences: [...m.experiences, exp] }),
+      ops: [{ op: "experience.upsert", experience: { kind: adding.kind, title } }],
+      creates: {
+        tmpId,
+        find: (before, after) =>
+          after.experiences.find(
+            (e) => !before.experiences.some((b) => b.id === e.id) && e.title === title && e.kind === adding.kind,
+          )?.id,
+      },
+    });
+    setBusy(false);
+    if (ok) setAdding(null);
+  };
+
+  const toggleConsent = () => {
+    const current = memoryRef.current?.profile.data_consent ?? false;
+    void commit(profileChange({ data_consent: !current }));
+  };
+
+  const deleteAll = async () => {
+    setBusy(true);
+    setActionError(undefined);
+    if (offline) {
+      const m = memoryRef.current;
+      if (m) setAll({ profile: EMPTY_PROFILE, experiences: [], saved_bullets: [], facts: m.facts.filter((f) => f.source !== "tutor") });
+    } else {
+      const res = await deleteAllRequest();
+      if (!res.ok) {
+        setActionError(res.error);
+        setBusy(false);
+        return;
+      }
+      // The server rebuilds what it can from the resume, so reload rather than guess.
+      await load();
+    }
+    setConfirming(false);
+    setConfirmText("");
+    setBusy(false);
+  };
+
+  // --- Draft (the one open inline editor) ---------------------------------------------------------------------
+
+  const startEdit = (node: TreeNode) => {
+    setActionError(undefined);
+    switch (node.type) {
+      case "summary":
+        return setDraft({ key: node.key, target: { t: "summary" }, label: "Summary", value: node.text });
+      case "list-item":
+        return setDraft({
+          key: node.key,
+          target: { t: "list", list: node.list, index: node.index },
+          label: `Edit ${LIST_NOUN[node.list]}`,
+          value: node.text,
+        });
+      case "fact":
+        return setDraft({ key: node.key, target: { t: "fact", id: node.fact.id }, label: "Edit fact", value: node.fact.text });
+      case "bullet":
+        return setDraft({
+          key: node.key,
+          target: { t: "bullet", id: node.bullet.id, experience_id: node.bullet.experience_id },
+          label: "Edit saved bullet",
+          value: node.bullet.text,
+        });
+      case "experience":
+        return setDraft({ key: node.key, target: { t: "experience", id: node.experience.id }, label: "Experience title", value: node.experience.title });
+      default:
+        return;
+    }
+  };
+
+  const removeNode = (node: TreeNode) => {
+    switch (node.type) {
+      case "list-item":
+        return removeListItem(node.list, node.index);
+      case "fact":
+        return removeFact(node.fact);
+      case "bullet":
+        return removeBullet(node.bullet);
+      case "experience":
+        if (node.experience.entry_id) {
+          setActionError(RESUME_LOCK);
+          return;
+        }
+        return removeExperience(node.experience);
+      default:
+        return;
+    }
+  };
+
+  const commitDraft = () => {
+    const d = draft;
+    if (!d) return;
+    const value = d.value.trim();
+    const t = d.target;
+    const limit =
+      t.t === "summary" ? LIMIT.summary
+      : t.t === "list" || t.t === "add-list" ? LIMIT.listItem
+      : t.t === "bullet" ? LIMIT.bullet
+      : t.t === "experience" ? LIMIT.title
+      : LIMIT.fact;
+    if (value.length > limit) {
+      setActionError(`Keep it under ${limit} characters.`);
+      return;
+    }
+    setDraft(null);
+    const m = memoryRef.current;
+    if (!m) return;
+    if (value === "" && t.t !== "summary") return; // an empty edit is a cancel; use Delete to remove something
+
+    switch (t.t) {
+      case "summary":
+        return saveSummary(value);
+      case "list": {
+        const current = m.profile[t.list][t.index];
+        return current !== value && editListItem(t.list, t.index, value);
+      }
+      case "add-list":
+        return addListItem(t.list, value);
+      case "fact": {
+        const fact = m.facts.find((f) => f.id === t.id);
+        return fact && fact.text !== value && saveFact(fact, value);
+      }
+      case "add-fact":
+        return addFact(t.experience_id, value);
+      case "bullet": {
+        const bullet = m.saved_bullets.find((b) => b.id === t.id);
+        return bullet && bullet.text !== value && saveBullet(bullet, value);
+      }
+      case "experience": {
+        const exp = m.experiences.find((e) => e.id === t.id);
+        return exp && exp.title !== value && renameExperience(exp, value);
+      }
+    }
+  };
+
+  const actions: TreeActions = {
+    toggle: (key, defaultOpen) =>
+      setOverrides((prev) => {
+        const next = new Map(prev);
+        next.set(key, !(prev.get(key) ?? defaultOpen));
+        return next;
+      }),
+    edit: startEdit,
+    remove: removeNode,
+    startAdd: (key: string, target: EditTarget, label: string) => {
+      setActionError(undefined);
+      setDraft({ key, target, label, value: "" });
+    },
+    setDraftValue: (value) => setDraft((d) => (d ? { ...d, value } : d)),
+    commit: commitDraft,
+    cancel: () => setDraft(null),
+    openInTutor: (experienceId) => onOpenInTutor({ experience_id: experienceId }),
+  };
+
+  // --- Render ------------------------------------------------------------------------------------------------
+
+  const tree = memory ? buildTree(memory, new Date()) : null;
+  const ctx: TreeCtx = { overrides, draft, actions };
+  const profile = memory?.profile;
+
+  return (
+    <section aria-label="About me" className="space-y-4 text-[14px]">
+      <p className="text-[13px] text-muted">
+        Everything your tutor remembers about you. Click anything to edit it. Only what you tell it ends up here.
+      </p>
+
+      {actionError && (
+        <p role="alert" className="text-[13px] text-bad">
+          {actionError}
+        </p>
+      )}
+
+      {loadError && (
+        <div role="alert" className="space-y-2 text-[13px]">
+          <p className="text-bad">{loadError}</p>
+          <button type="button" className="btn btn-sm" onClick={() => void load()}>
+            Try again
+          </button>
+        </div>
+      )}
+
+      {!memory && !loadError && <LoadingState label="Loading what the tutor remembers" />}
+
+      {memory && tree && (
+        <>
+          <div className="space-y-2">
+            {adding ? (
+              <form
+                className="space-y-2 rounded-md border border-border p-3"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void submitExperience();
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") setAdding(null);
+                }}
+              >
+                <div className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-2 text-[13px]">
+                  <label htmlFor="about-me-kind" className="text-muted">Kind</label>
+                  <select
+                    id="about-me-kind"
+                    className="input min-h-9"
+                    value={adding.kind}
+                    onChange={(e) => setAdding({ ...adding, kind: e.target.value as ExperienceKind })}
+                  >
+                    {KIND_OPTIONS.map((k) => (
+                      <option key={k.value} value={k.value}>
+                        {k.label}
+                      </option>
+                    ))}
+                  </select>
+                  <label htmlFor="about-me-title" className="text-muted">Title</label>
+                  <input
+                    id="about-me-title"
+                    className="input min-h-9"
+                    maxLength={LIMIT.title}
+                    autoFocus
+                    value={adding.title}
+                    placeholder="e.g. Volunteer math tutor"
+                    onChange={(e) => setAdding({ ...adding, title: e.target.value })}
+                  />
+                </div>
+                <div className="flex gap-2">
+                  <button type="submit" className="btn btn-sm" disabled={!adding.title.trim() || busy}>
+                    Add experience
+                  </button>
+                  <button type="button" className="btn btn-sm" onClick={() => setAdding(null)}>
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <button
+                type="button"
+                className="inline-flex min-h-9 items-center rounded-md px-2 text-[13px] font-medium text-accent hover:bg-surface-2"
+                onClick={() => setAdding({ kind: "work", title: "" })}
+              >
+                + Add experience
+              </button>
+            )}
+          </div>
+
+          <AboutMeTree nodes={tree} ctx={ctx} />
+
+          <footer className="space-y-4 border-t border-border pt-4">
+            <label className="flex cursor-pointer items-start gap-2.5 text-[13px] leading-snug">
+              <input
+                type="checkbox"
+                className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--accent)]"
+                checked={profile?.data_consent ?? false}
+                onChange={toggleConsent}
+              />
+              <span>
+                Help improve Jawb by sharing which suggestions you pick, anonymized. Your facts and resume are never shared.
+              </span>
+            </label>
+
+            {confirming ? (
+              <div
+                role="alertdialog"
+                aria-labelledby="about-me-delete-title"
+                className="space-y-3 rounded-md border border-bad p-3"
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") {
+                    setConfirming(false);
+                    setConfirmText("");
+                  }
+                }}
+              >
+                <p id="about-me-delete-title" className="text-[13px] leading-snug">
+                  This deletes what the tutor remembers: experiences, facts it saved, saved bullets, chat history and
+                  profile. Your resume is kept. Type DELETE to confirm.
+                </p>
+                <input
+                  aria-label="Type DELETE to confirm"
+                  className="input min-h-9 w-full"
+                  value={confirmText}
+                  autoFocus
+                  onChange={(e) => setConfirmText(e.target.value)}
+                />
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    className="inline-flex min-h-9 items-center rounded-md bg-bad px-3 text-[13px] font-medium text-white disabled:opacity-50"
+                    disabled={confirmText !== "DELETE" || busy}
+                    onClick={() => void deleteAll()}
+                  >
+                    {busy ? <LoadingState label="Deleting" /> : "Delete all memory"}
+                  </button>
+                  <button
+                    type="button"
+                    className="inline-flex min-h-9 items-center rounded-md px-3 text-[13px] text-muted hover:bg-surface-2 hover:text-fg"
+                    onClick={() => {
+                      setConfirming(false);
+                      setConfirmText("");
+                    }}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="inline-flex min-h-9 items-center rounded-md border border-bad px-3 text-[13px] font-medium text-bad hover:bg-bad-bg"
+                onClick={() => setConfirming(true)}
+              >
+                Delete all memory…
+              </button>
+            )}
+          </footer>
+        </>
+      )}
+
+      {toast && (
+        <UndoToast
+          key={toast.id}
+          message={toast.message}
+          onUndo={() => {
+            const t = toast;
+            setToast(null);
+            void commit(t.undo);
+          }}
+          onClose={() => setToast(null)}
+        />
+      )}
+    </section>
+  );
+}
