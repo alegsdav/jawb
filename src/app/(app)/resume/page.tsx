@@ -15,9 +15,11 @@ import {
 } from "@/lib/tutor/docBridge";
 import { outlineFromDoc } from "@/lib/doc/outline";
 import type { AboutMeProps, DocBridge, TutorRequest, TutorTab } from "@/components/tutor/contracts";
-import { TutorPane } from "@/components/tutor/TutorPane";
+import { TutorPane, type TutorNudge } from "@/components/tutor/TutorPane";
 import { AboutMe } from "@/components/tutor/AboutMe";
 import { openInTutorRequest } from "@/lib/tutor/chips";
+import { useEditWatcher, type MaterialChange } from "@/lib/tutor/editWatch";
+import { postReact } from "@/lib/tutor/nudgeClient";
 import { ResumeDocument } from "@/components/ResumeDocument";
 import { EditorSkeleton } from "@/components/EditorSkeleton";
 import { REVIEW_SPLIT_KEY, ReviewPanelToggle, SplitPane } from "@/components/SplitPane";
@@ -210,6 +212,10 @@ export default function MasterResumePage() {
   const [tab, setTab] = useState<Tab>("resume");
   /** The last message the About Me tab asked the tutor to send ("Open in tutor"). The pane sends it once per key. */
   const [tutorRequest, setTutorRequest] = useState<TutorRequest | null>(null);
+  /** A nudge from the edit re-check (useEditWatcher), and whether one is waiting for a Tutor tab that isn't visible. */
+  const [nudge, setNudge] = useState<TutorNudge | null>(null);
+  const [tutorUnseen, setTutorUnseen] = useState(false);
+  const nudgeSeq = useRef(0);
   const requestSeq = useRef(0);
   /** The timer that clears the changed bullet's discussing marker. */
   const flashTimer = useRef<number>(0);
@@ -281,11 +287,25 @@ export default function MasterResumePage() {
     setReveal({ id, n: Date.now() });
   };
 
+  /** The tutor re-checks an entry once the student stops editing it; a nudge comes back quietly (spec v2 §1.1). */
+  const onMaterialChange = (change: MaterialChange) => {
+    void postReact({ entry_id: change.entry_id, bullets: change.bullets }).then((res) => {
+      if (res?.message) {
+        nudgeSeq.current += 1;
+        setNudge({ key: nudgeSeq.current, message: res.message });
+      }
+    });
+  };
+  const editWatch = useEditWatcher(resume, onMaterialChange);
+
   /** What the tutor's panel may do to the document (spec §4.5). */
   const bridge: DocBridge = {
     selection,
     bulletText: (bid) => bulletTextMap(latestDoc.current ?? emptyResume()).get(bid) ?? null,
-    applyEdit: (edit, opts) => applyTutorEdit(edit, opts.source),
+    applyEdit: (edit, opts) => {
+      if (edit.bullet_id) editWatch.suppress([edit.bullet_id]);
+      return applyTutorEdit(edit, opts.source);
+    },
     focus: (target) => setDiscussing(target ? (target.bullet_id ?? target.entry_id ?? null) : null),
     pageCount: measure.pages,
   };
@@ -534,6 +554,7 @@ export default function MasterResumePage() {
           }`}
         >
           {label}
+          {key === "tutor" && tutorUnseen ? <span role="img" aria-label="New message from the tutor" className="h-1.5 w-1.5 rounded-full bg-accent" /> : null}
         </button>
       ))}
     </div>
@@ -673,6 +694,7 @@ export default function MasterResumePage() {
                       }`}
                     >
                       {label}
+                      {key === "tutor" && tutorUnseen ? <span role="img" aria-label="New message from the tutor" className="ml-1.5 h-1.5 w-1.5 rounded-full bg-accent" /> : null}
                     </button>
                   );
                 })}
@@ -699,6 +721,8 @@ export default function MasterResumePage() {
                 outline={outlineCounts}
                 aboutMe={<AboutMe onOpenInTutor={openInTutor} master={resume} onShowInResume={showInResume} />}
                 request={tutorRequest}
+                nudge={nudge}
+                onUnseenChange={setTutorUnseen}
               />
             </div>
           </section>

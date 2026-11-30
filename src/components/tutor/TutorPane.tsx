@@ -5,6 +5,7 @@ import type { ChipId } from "@/lib/tutor/api-contract";
 import { chipRequest, pickChips } from "@/lib/tutor/chips";
 import { nextHeldSelection, pickSendFocus, type Target } from "@/lib/tutor/targets";
 import { factsFromMessages, latestActionTarget, useTutor, type Focus, type StoredMessage } from "@/lib/tutor/useTutor";
+import type { TutorMessage } from "@/lib/tutor/types";
 import { ChipBar } from "./ChipBar";
 import { Composer } from "./Composer";
 import { TutorThread } from "./TutorThread";
@@ -12,6 +13,9 @@ import { UndoStack } from "./UndoStack";
 import type { TutorPaneProps, TutorRequest, TutorTab } from "./contracts";
 
 export type TutorOutline = { experienceCount: number; bulletCount: number };
+
+/** A nudge from the edit re-check. `key` is new for each nudge, so the pane appends each one once. */
+export type TutorNudge = { key: number; message: TutorMessage };
 
 /**
  * Used when the counts are not known to the pane: large enough that the resume is not treated as thin.
@@ -67,18 +71,27 @@ export function TutorPane({
   outline,
   offline,
   request,
+  nudge,
+  onUnseenChange,
   showTabs = true,
 }: TutorPaneProps & {
   aboutMe?: ReactNode;
   outline?: TutorOutline;
   offline?: { messages: StoredMessage[] };
   request?: TutorRequest | null;
+  nudge?: TutorNudge | null;
+  /** Reports whether a nudge arrived while the Tutor panel was not on screen; the host shows a dot until it is viewed. */
+  onUnseenChange?: (unseen: boolean) => void;
   /** False when the host draws the Tutor | About Me tabs itself (the master page puts them in its top bar). */
   showTabs?: boolean;
 }) {
   const chat = useTutor({ offline });
   const [showAll, setShowAll] = useState(false);
   const paneRef = useRef<HTMLElement>(null);
+  const tutorPanelRef = useRef<HTMLDivElement>(null);
+  /** Whether the Tutor panel is on screen (false on About Me, and on a phone's Resume tab where the panel is hidden). */
+  const [tutorVisible, setTutorVisible] = useState(false);
+  const [unseen, setUnseen] = useState(false);
   const facts = useMemo(() => factsFromMessages(chat.messages), [chat.messages]);
   /** What the student has selected, as the pane sends it and picks chips for (see useHeldSelection). */
   const selection = useHeldSelection(bridge.selection ?? null, paneRef);
@@ -116,6 +129,32 @@ export function TutorPane({
     submitRef.current(request.text, request.chip, request.focus ?? null);
   }, [request, loaded, busy]);
 
+  // Whether the Tutor panel is on screen: an IntersectionObserver sees a hidden panel as not intersecting.
+  useEffect(() => {
+    const el = tutorPanelRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(([entry]) => setTutorVisible(entry?.isIntersecting ?? false));
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+
+  // A nudge is appended once the thread has loaded (loading would replace it). It sets the dot when the Tutor panel
+  // isn't on screen; the dot clears once the panel is.
+  const handledNudge = useRef(0);
+  const { loaded: threadLoaded, appendMessage } = chat;
+  useEffect(() => {
+    if (!nudge || nudge.key === handledNudge.current || !threadLoaded) return;
+    handledNudge.current = nudge.key;
+    appendMessage(nudge.message);
+    if (!tutorVisible) setUnseen(true);
+  }, [nudge, threadLoaded, appendMessage, tutorVisible]);
+  useEffect(() => {
+    if (tutorVisible) setUnseen(false);
+  }, [tutorVisible]);
+  useEffect(() => {
+    onUnseenChange?.(unseen);
+  }, [unseen, onUnseenChange]);
+
   // Chips follow the selection as it is held: the bridge is read on every render, and the selection is state.
   const chips = pickChips({
     selection,
@@ -145,6 +184,9 @@ export function TutorPane({
                 className={`relative min-h-11 px-3 text-sm transition-colors ${active ? "font-medium text-fg" : "text-muted hover:text-fg"}`}
               >
                 {t.label}
+                {t.id === "tutor" && unseen ? (
+                  <span role="img" aria-label="New message from the tutor" className="absolute right-1 top-2.5 h-1.5 w-1.5 rounded-full bg-accent" />
+                ) : null}
                 {active ? <span aria-hidden="true" className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-accent" /> : null}
               </button>
             );
@@ -153,6 +195,7 @@ export function TutorPane({
       )}
 
       <div
+        ref={tutorPanelRef}
         role="tabpanel"
         id="tutor-panel-tutor"
         aria-labelledby="tutor-tab-tutor"
