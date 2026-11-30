@@ -122,7 +122,10 @@ export function fakeMemoryStore() {
     },
     async updateFact(userId, id, patch: FactUpdate) {
       const f = state.facts.find((x) => x.user_id === userId && x.id === id);
-      if (f) Object.assign(f, patch);
+      if (!f) return;
+      const { embedding, ...columns } = patch;
+      Object.assign(f, columns);
+      if (embedding === null) state.embeddings.delete(id);
     },
     async deleteFact(userId, id) {
       state.facts = state.facts.filter((f) => !(f.user_id === userId && f.id === id));

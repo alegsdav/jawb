@@ -17,7 +17,7 @@ function failure(e: unknown, fallback: string) {
   return NextResponse.json({ error: friendlyError(e, fallback) }, { status: 500 });
 }
 
-/** The whole memory. Creates the experiences of the master's entries first when some are missing. */
+/** The whole memory. First mirrors the master's experiences (creates, unlinks and fact links, as needed). */
 export async function GET() {
   const { supabase, user } = await requireUser();
   if (!user) return NextResponse.json({ error: "Not signed in" }, { status: 401 });

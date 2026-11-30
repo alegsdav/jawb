@@ -28,6 +28,8 @@ export class MemoryError extends Error {
 }
 
 const notFound = (what: string) => new MemoryError(404, `That ${what} isn't in your memory.`);
+/** Refusal for an experience that mirrors a master entry (see backfill.ts). */
+const onResume = (fix: string) => new MemoryError(409, `It's on your resume, so ${fix}.`);
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isUuid = (v: unknown): v is string => typeof v === "string" && UUID_RE.test(v);
@@ -140,6 +142,8 @@ export async function applyPatch(store: MemoryStore, userId: string, patch: Memo
       }
       if (e.id) {
         const current = await ownedExperience(store, userId, e.id);
+        // A mirrored experience keeps its master entry: changing or clearing it here would fork it from the resume.
+        if (current.entry_id && e.entry_id !== undefined && e.entry_id !== current.entry_id) throw onResume("its entry can't be changed here");
         if (typeof e.entry_id === "string") {
           const other = await store.findExperienceByEntry(userId, e.entry_id);
           if (other && other.id !== current.id) throw new MemoryError(409, "That entry already has an experience.");
@@ -167,7 +171,8 @@ export async function applyPatch(store: MemoryStore, userId: string, patch: Memo
     }
 
     case "experience.delete": {
-      await ownedExperience(store, userId, patch.id);
+      const current = await ownedExperience(store, userId, patch.id);
+      if (current.entry_id) throw new MemoryError(409, "It's on your resume — remove it from your resume first, then delete it here.");
       await store.deleteExperience(userId, patch.id);
       return {};
     }
@@ -229,7 +234,8 @@ export async function applyPatch(store: MemoryStore, userId: string, patch: Memo
 async function setFactText(store: MemoryStore, userId: string, current: Fact, text: string): Promise<void> {
   if (text === current.text) return;
   if (current.bullet_id) throw new MemoryError(400, "This fact comes from a bullet on your resume. Edit the bullet there.");
-  await store.updateFact(userId, current.id, { text, active: factIsActive(text) });
+  // The embedding is cleared in the same write: dedupe must never compare against the old text's vector.
+  await store.updateFact(userId, current.id, { text, active: factIsActive(text), embedding: null });
 }
 
 /**
@@ -278,7 +284,7 @@ export async function undoFact(store: MemoryStore, userId: string, factId: strin
   }
   const text = previousText.trim();
   if (!text) throw new MemoryError(400, "Write something first.");
-  await store.updateFact(userId, fact.id, { text, active: factIsActive(text) } satisfies FactUpdate);
+  await store.updateFact(userId, fact.id, { text, active: factIsActive(text), embedding: null } satisfies FactUpdate);
 }
 
 // ---------- de-duplication ----------
