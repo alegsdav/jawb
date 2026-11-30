@@ -38,9 +38,15 @@ describe("edit numbers backed by the bullet's current text, dates and years", ()
     expect(guardEditNumbers("Raised coverage to 90%", [], "Wrote tests").text).toBe("Raised coverage to [# — strong: 90%]");
   });
 
-  it("years 1950 to 2100 are backed, and so are dates and durations", () => {
-    const text = "Interned Jan 2025, Summer 2026, 2024–2025, and led for 3 years in 2023";
+  it("years 1950 to 2100 and calendar date tokens are backed", () => {
+    const text = "Interned Jan 2025, Sept. 2025, Summer 2026, 2024–2025, 2023 – Present, in 2023";
     expect(guardEditNumbers(text, []).text).toBe(text);
+  });
+
+  it("durations are claims: '3 years' and '6 months' are placeholdered unless backed", () => {
+    expect(guardEditNumbers("Led the team for 3 years", []).text).toBe("Led the team for [# years — strong: 3]");
+    expect(guardEditNumbers("Shipped in 6 months", []).text).toBe("Shipped in [# months — strong: 6]");
+    expect(guardEditNumbers("Led the team for 3 years", ["Led the team for 3 years"]).text).toBe("Led the team for 3 years");
   });
 
   it("a number outside the year range is still checked", () => {
