@@ -245,9 +245,16 @@ describe("applyPatch: bullet.save and bullet.delete", () => {
 describe("undoFact", () => {
   it("deletes a just-saved tutor fact when there is no previous text", async () => {
     const { store, state } = fakeMemoryStore();
-    const f = seedFact(state, ME, { text: "Junior CS major", source: "tutor" });
+    const f = seedFact(state, ME, { text: "Junior CS major", source: "tutor", created_at: new Date().toISOString() });
     await undoFact(store, ME, f.id);
     expect(state.facts).toEqual([]);
+  });
+
+  it("refuses to delete a tutor fact saved longer ago than the undo window (400), so a stale undo can't remove an old fact", async () => {
+    const { store, state } = fakeMemoryStore();
+    const f = seedFact(state, ME, { text: "Led a team of 4", source: "tutor", created_at: "2025-01-01T00:00:00Z" });
+    await expect(undoFact(store, ME, f.id)).rejects.toMatchObject({ status: 400 });
+    expect(state.facts).toHaveLength(1);
   });
 
   it("restores the previous text of a corrected tutor fact", async () => {
