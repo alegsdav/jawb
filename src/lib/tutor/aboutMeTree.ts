@@ -9,7 +9,7 @@
  *
  * With the master, every non-empty line of the resume is shown exactly once: the header under Contact, skills and
  * tools lines under Skills, an entry's detail lines and bullets under its experience, anything else under its
- * section's folder (or Other). A fact that copies a resume bullet is not listed: the bullet is the row.
+ * section's folder (or Other). A fact whose text copies any resume line (bullet or detail) is not listed: the line is the row.
  */
 import { flattenDoc } from "../doc/model";
 import { headingKey, outlineFromDoc, outlineGroups } from "../doc/outline";
@@ -233,18 +233,21 @@ export function buildTree(memory: Memory, now: Date = new Date(), master: Resume
   const profile = memory.profile;
   const rows = master ? resumeRows(master, experiences) : null;
 
-  // A fact that copies a bullet on the resume is that bullet's row, not a second one. A bullet link counts when the
-  // bullet is on the master (with no master, every bullet link counts as one: its bullet is not shown anywhere else).
+  // A fact that copies a line of the resume (a bullet, or a detail line such as "GPA …" or "Relevant Coursework: …") is
+  // that line's row, not a second one. A bullet link counts when the bullet is on the master (with no master, every
+  // bullet link counts as one: its bullet is not shown anywhere else). Text is compared with normalizeForDedupe.
   const masterBullets = master ? bulletTextMap(master) : new Map<string, string>();
-  const copiedTexts = new Set([...masterBullets.values()].map(normalizeForDedupe).filter(Boolean));
-  const isBulletCopy = (f: Fact) =>
-    (f.bullet_id ? !master || masterBullets.has(f.bullet_id) : false) || copiedTexts.has(normalizeForDedupe(f.text));
+  const masterLines = new Set(
+    master ? flattenDoc(resumeDoc(master)).map((p) => normalizeForDedupe(p.text)).filter(Boolean) : [],
+  );
+  const isMasterCopy = (f: Fact) =>
+    (f.bullet_id ? !master || masterBullets.has(f.bullet_id) : false) || masterLines.has(normalizeForDedupe(f.text));
 
   const known = new Set(experiences.map((e) => e.id));
   const factsByExperience = new Map<string, Fact[]>();
   const looseFacts: Fact[] = [];
   for (const f of facts) {
-    if (isBulletCopy(f)) continue;
+    if (isMasterCopy(f)) continue;
     const id = f.experience_id ?? null;
     if (id !== null && known.has(id)) {
       const list = factsByExperience.get(id) ?? [];

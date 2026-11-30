@@ -48,12 +48,16 @@ export function countRevealWords(blocks: RichBlock[]): number {
   return n;
 }
 
+/** Backlog (words) above which the reveal speeds up, so a very long reply cannot take forever. */
+export const REVEAL_SAFETY_BACKLOG = 400;
+
 /**
- * How many words the reveal adds on one tick: one a tick while the reveal is close to the stream, more when it is far
- * behind, so the text never trails what has arrived by more than about 20 words (~0.5s at WORD_MS).
+ * How many words the reveal adds on one tick: exactly one a tick (the same pace as FlowText's WORD_MS fade, with no
+ * acceleration on a burst), except the safety valve: past REVEAL_SAFETY_BACKLOG words behind, ceil(backlog / 100).
  */
 export function revealStep(backlog: number): number {
-  return Math.max(1, Math.ceil(Math.max(0, backlog) / 20));
+  const behind = Math.max(0, backlog);
+  return behind > REVEAL_SAFETY_BACKLOG ? Math.ceil(behind / 100) : 1;
 }
 
 /** The reveal cursor after one tick: `shown` words plus a step, never past `total`. */
