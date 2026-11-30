@@ -3,10 +3,15 @@
  * the tool call with TutorActionSchema, runs validateAction, checks that a fact's text comes from the student's own
  * messages, and for propose_edit runs the number guard, so a number that nothing backs becomes a labelled placeholder
  * before it can reach the document. The number and provenance rules themselves live in ./numbers.ts.
+ *
+ * The structural edits (v2.5 §1) add two more checks, both pure: `structuralGate` (the student asked for an edit in
+ * their own message, and at most MAX_STRUCTURAL_PER_TURN are applied in one turn) and `structuralNote` (the one-line
+ * chat note the client shows with its Undo).
  */
 import {
   TutorActionSchema,
   validateAction,
+  type StructuralAction,
   type TutorAction,
   type ValidationContext,
   type ValidationResult,
@@ -82,4 +87,112 @@ export function fullValidate(raw: { toolName: string; input: unknown }, ctx: Gua
     action = { ...action, after: guarded.text, before };
   }
   return { ok: true, action };
+}
+
+// ---------- structural edits (v2.5 §1) ----------
+
+/** At most this many structural edits are applied in one turn. The fourth and later are refused. */
+export const MAX_STRUCTURAL_PER_TURN = 3;
+
+/** Why a structural edit the student did not ask for is not applied. The model reads it and proposes instead. */
+export const NOT_ASKED_REASON = "the student didn't ask for an edit — propose it instead (propose_edit) or ask first";
+
+/**
+ * The gate for a structural action (v2.5 §1.5): it applies only when the student's own message asked for an edit
+ * (asksForEdit, decided by the caller), and only while the turn has room under MAX_STRUCTURAL_PER_TURN.
+ * `appliedSoFar` counts the structural actions already applied this turn.
+ */
+export function structuralGate(opts: { editAsked: boolean; appliedSoFar: number }): { ok: true } | { ok: false; reason: string } {
+  if (!opts.editAsked) return { ok: false, reason: NOT_ASKED_REASON };
+  if (opts.appliedSoFar >= MAX_STRUCTURAL_PER_TURN) {
+    return { ok: false, reason: `at most ${MAX_STRUCTURAL_PER_TURN} structural edits per message; this one is not applied` };
+  }
+  return { ok: true };
+}
+
+/** The ids a structural action refers to (its own targets and its anchors), so a turn can refuse ones already removed. */
+export function structuralTargets(action: StructuralAction): string[] {
+  switch (action.type) {
+    case "add_entry":
+      return action.after_entry_id ? [action.after_entry_id] : [];
+    case "replace_entry":
+    case "remove_entry":
+    case "move_entry":
+    case "edit_entry":
+      return [action.entry_id];
+    case "add_bullet":
+      return [action.entry_id, ...(action.after_bullet_id ? [action.after_bullet_id] : [])];
+    case "remove_bullet":
+      return [action.bullet_id];
+    case "reorder_bullets":
+      return [action.entry_id, ...action.bullet_ids];
+  }
+}
+
+/** The entry or bullet ids a structural action removes from the resume (what a later action in the turn can't name). */
+export function structuralRemovals(action: StructuralAction): string[] {
+  switch (action.type) {
+    case "replace_entry":
+    case "remove_entry":
+      return [action.entry_id];
+    case "remove_bullet":
+      return [action.bullet_id];
+    default:
+      return [];
+  }
+}
+
+/** The names the chat note uses, read from the master (and the student's experiences). Undefined when unknown. */
+export type NoteNames = {
+  entry(id: string): string | undefined;
+  section(id: string): string | undefined;
+  experience(id: string): string | undefined;
+  /** The title of the entry a bullet belongs to. */
+  bulletEntry(bulletId: string): string | undefined;
+};
+
+const NOTE_MAX = 140;
+
+/**
+ * The one-line note the chat shows for an applied structural edit, without the "Edited your resume:" prefix, e.g.
+ * "swapped CardSniffer → Parking App". Plain text, short, names what changed.
+ */
+export function structuralNote(action: StructuralAction, names: NoteNames): string {
+  const entry = (id: string) => names.entry(id) || "an entry";
+  const exp = (id: string) => names.experience(id) || "an experience";
+  let note: string;
+  switch (action.type) {
+    case "add_entry":
+      note = `added ${exp(action.experience_id)} to ${names.section(action.section_id) || "the resume"}`;
+      break;
+    case "replace_entry":
+      note = `swapped ${entry(action.entry_id)} → ${exp(action.experience_id)}`;
+      break;
+    case "remove_entry":
+      note = `removed ${entry(action.entry_id)} (it stays in About Me)`;
+      break;
+    case "move_entry":
+      note = `moved ${entry(action.entry_id)} ${action.direction}`;
+      break;
+    case "add_bullet":
+      note = `added a bullet to ${entry(action.entry_id)}`;
+      break;
+    case "remove_bullet":
+      note = `removed a bullet from ${names.bulletEntry(action.bullet_id) || "an entry"}`;
+      break;
+    case "reorder_bullets":
+      note = `reordered the bullets in ${entry(action.entry_id)}`;
+      break;
+    case "edit_entry": {
+      const fields = [
+        action.title !== undefined && "title",
+        action.org !== undefined && "organization",
+        action.dates !== undefined && "dates",
+        action.location !== undefined && "location",
+      ].filter(Boolean);
+      note = `updated the ${fields.join(", ") || "details"} of ${entry(action.entry_id)}`;
+      break;
+    }
+  }
+  return note.length > NOTE_MAX ? `${note.slice(0, NOTE_MAX - 1)}…` : note;
 }

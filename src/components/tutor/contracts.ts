@@ -19,9 +19,15 @@ export type DocBridge = {
   /**
    * v2.5 §1: applies a structural action (entry add/replace/remove/move, bullet add/remove/reorder, entry details) as one
    * undoable step. `auto` is true when the client applies it on arrival (the student asked for it in their message).
-   * `note` is the chat line that describes what changed.
+   * `note` is the chat line that describes what changed. `undo` (optional) takes that step back, the same undo the page's
+   * toast uses; the chat row's Undo link calls it.
    */
-  applyStructural(action: StructuralAction, opts: { auto: boolean }): { ok: true; note: string } | { ok: false; error: string };
+  applyStructural(action: StructuralAction, opts: { auto: boolean }): { ok: true; note: string; undo?: () => void } | { ok: false; error: string };
+  /**
+   * Optional (workstream B): writes any pending autosave now, so the next message reads the current resume. The tutor
+   * waits for it with a 3 s timeout before sending.
+   */
+  flushSave?: () => Promise<void>;
   /** v2.5 §1.8: About Me edits a line of the resume in place (live). Returns false when the paragraph is not on the resume. */
   setLineText(paragraph_id: string, text: string): boolean;
   /** v2.5 §1.8: the paragraph ids currently on the resume, for the About Me membership dot. */
