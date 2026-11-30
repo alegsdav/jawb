@@ -18,8 +18,8 @@ function failure(e: unknown, fallback: string) {
 }
 
 /**
- * The whole memory. First mirrors the master's experiences (creates, unlinks and fact links, as needed). Facts that
- * copy a bullet on the master are left out of the response (the rows stay in the database).
+ * The whole memory. First mirrors the master's experiences (creates, unlinks and fact links, as needed). Every fact is
+ * returned: About Me shows a fact that copies a bullet as that bullet only.
  */
 export async function GET() {
   const { supabase, user } = await requireUser();
@@ -28,7 +28,7 @@ export async function GET() {
     const store = supabaseMemoryStore(supabase);
     const master = await loadMasterResume(supabase);
     await runBackfill(store, user.id, master);
-    return NextResponse.json(await loadMemory(store, user.id, master));
+    return NextResponse.json(await loadMemory(store, user.id));
   } catch (e) {
     return failure(e, "Couldn't load your memory. Try again.");
   }
@@ -44,7 +44,7 @@ export async function PATCH(req: Request) {
     const store = supabaseMemoryStore(supabase);
     const master = await loadMasterResume(supabase);
     await applyPatch(store, user.id, parsed.data, master);
-    return NextResponse.json(await loadMemory(store, user.id, master));
+    return NextResponse.json(await loadMemory(store, user.id));
   } catch (e) {
     return failure(e, "Couldn't save that change. Try again.");
   }

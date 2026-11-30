@@ -136,11 +136,12 @@ async function deleteAllRequest(): Promise<{ ok: true } | { ok: false; error: st
 }
 
 /**
- * The About Me tab: everything the tutor remembers, as a folder tree. Click a file to edit it; deletes can be
- * undone for a few seconds. With `initial` (or `offline`) it works on local state only, which the dev preview uses.
+ * The About Me tab: everything the tutor knows, as a folder tree: the resume (read-only lines, "Edit in resume" moves to
+ * the document) with what the tutor remembers. Click a file to edit it; deletes can be undone for a few seconds. With
+ * `initial` (or `offline`) it works on local state only, which the dev preview uses.
  */
 export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: boolean }) {
-  const { onOpenInTutor, initial, offline = false } = props;
+  const { onOpenInTutor, initial, offline = false, master = null, onShowInResume } = props;
 
   const [memory, setMemory] = useState<Memory | null>(() => initial ?? (offline ? EMPTY_MEMORY : null));
   const memoryRef = useRef(memory);
@@ -544,18 +545,20 @@ export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: bool
       const exp = memoryRef.current?.experiences.find((e) => e.id === experienceId);
       if (exp) onOpenInTutor({ experience_id: exp.id, title: exp.title, entry_id: exp.entry_id });
     },
+    showInResume: (target) => onShowInResume?.(target),
   };
 
   // --- Render ------------------------------------------------------------------------------------------------
 
-  const tree = memory ? buildTree(memory, new Date()) : null;
+  const tree = memory ? buildTree(memory, new Date(), master) : null;
   const ctx: TreeCtx = { overrides, draft, actions };
   const profile = memory?.profile;
 
   return (
     <section aria-label="About me" className="space-y-4 text-[14px]">
       <p className="text-[13px] text-muted">
-        Everything your tutor remembers about you. Click anything to edit it. Only what you tell it ends up here.
+        Everything your tutor knows about you: your resume, what you&apos;ve told it and what it saved. Click anything to
+        edit it. Resume lines are edited in the resume.
       </p>
 
       {actionError && (

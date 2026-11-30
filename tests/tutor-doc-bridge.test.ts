@@ -2,12 +2,12 @@ import { describe, expect, it } from "vitest";
 import { outlineFromDoc } from "@/lib/doc/outline";
 import { paragraph } from "@/lib/doc/model";
 import type { DocBlock, DocJSON, DocMark } from "@/lib/doc/types";
-import { resumeDoc, withDoc } from "@/lib/resume";
+import { bulletTextMap, resumeDoc, withDoc } from "@/lib/resume";
 import type { Resume } from "@/lib/types";
 import type { ProposeEdit } from "@/lib/tutor/actions";
 import {
-  GONE_BULLET, GONE_ENTRY, addBulletToEntry, countPlaceholders, guardNumbers, liveIds, numberKey, prepareEdit, pruneMissing,
-  resolveTarget, withPending, withoutPending, type PendingMap,
+  GONE_BULLET, GONE_ENTRY, addBulletToEntry, applyPreparedEdit, countPlaceholders, guardNumbers, numberKey, prepareEdit,
+  removeBullet, resolveTarget, setBulletText, undoApplied, withoutPending, type PendingMap,
 } from "@/lib/tutor/docBridge";
 
 const p = (id: string, text: string, opts: { bold?: boolean; border?: boolean } = {}): DocBlock => {
@@ -235,40 +235,55 @@ describe("countPlaceholders", () => {
   });
 });
 
-describe("pending suggestions", () => {
-  const one = { text: "Rewritten", why: "Why" };
+describe("applying a tutor edit to the resume, and undoing it", () => {
+  const rewrite = { kind: "rewrite" as const, bullet_id: "b1", text: "Rewritten", why: "Why" };
+  const newBullet = { kind: "new" as const, entry_id: "e1", text: "Built a demo", why: "Why" };
+  const entryBullets = (r: Resume, entry: string) =>
+    outlineFromDoc(resumeDoc(r)).sections.flatMap((s) => s.items).find((it) => it.id === entry)?.bullets.map((b) => b.id) ?? [];
 
-  it("withPending adds or replaces one key and leaves the others; the start map is untouched", () => {
-    const start: PendingMap = { b2: one };
-    const next = withPending(start, "b1", one);
-    expect(next).toEqual({ b2: one, b1: one });
-    expect(start).toEqual({ b2: one });
-    expect(withPending(next, "b1", { ...one, text: "Newer" }).b1.text).toBe("Newer");
+  it("a rewrite replaces its bullet's text at once, and keeps the other bullets", () => {
+    const result = applyPreparedEdit(resumeOf(), rewrite, "nb");
+    expect(result?.applied).toEqual({ kind: "rewrite", bullet_id: "b1", previous: "Wrote notes on the engine" });
+    expect(bulletTextMap(result!.resume).get("b1")).toBe("Rewritten");
+    expect(bulletTextMap(result!.resume).get("b2")).toBe("Led 3 projects");
   });
 
-  it("withoutPending removes one key without changing the map it was given", () => {
+  it("undoing a rewrite puts the previous text back", () => {
+    const result = applyPreparedEdit(resumeOf(), rewrite, "nb")!;
+    const back = undoApplied(result.resume, result.applied);
+    expect(back && bulletTextMap(back).get("b1")).toBe("Wrote notes on the engine");
+  });
+
+  it("a new bullet is added at the end of its entry under the given id, and undo removes it", () => {
+    const result = applyPreparedEdit(resumeOf(), newBullet, "nb");
+    expect(result?.applied).toEqual({ kind: "new", bullet_id: "nb" });
+    expect(entryBullets(result!.resume, "e1")).toEqual(["b1", "b2", "nb"]);
+    const back = undoApplied(result!.resume, result!.applied);
+    expect(back && entryBullets(back, "e1")).toEqual(["b1", "b2"]);
+  });
+
+  it("undo does nothing when the bullet is gone (the student already removed it)", () => {
+    const result = applyPreparedEdit(resumeOf(), newBullet, "nb")!;
+    const removed = removeBullet(result.resume, "nb")!;
+    expect(undoApplied(removed, result.applied)).toBeNull();
+  });
+
+  it("an edit whose bullet is no longer on the resume applies to nothing", () => {
+    expect(applyPreparedEdit(resumeOf(), { ...rewrite, bullet_id: "gone" }, "nb")).toBeNull();
+    expect(applyPreparedEdit(resumeOf(), { ...newBullet, entry_id: "gone" }, "nb")).toBeNull();
+  });
+
+  it("setBulletText and removeBullet change one paragraph and return null for an unknown id", () => {
+    expect(setBulletText(resumeOf(), "b9", "x")).toBeNull();
+    expect(removeBullet(resumeOf(), "b9")).toBeNull();
+    expect(entryBullets(removeBullet(resumeOf(), "b2")!, "e1")).toEqual(["b1"]);
+  });
+
+  it("withoutPending removes one key without changing the map it was given, and returns the same map for a missing key", () => {
+    const one = { text: "Rewritten", why: "Why" };
     const start: PendingMap = { b1: one, b2: one };
-    const next = withoutPending(start, "b1");
-    expect(next).toEqual({ b2: one });
+    expect(withoutPending(start, "b1")).toEqual({ b2: one });
     expect(start).toEqual({ b1: one, b2: one });
-  });
-
-  it("withoutPending for a key with no suggestion returns the same map", () => {
-    const start: PendingMap = { b1: one };
     expect(withoutPending(start, "b9")).toBe(start);
-  });
-
-  it("liveIds lists the bullets and entries on the resume", () => {
-    const live = liveIds(resumeOf());
-    expect([...live.bullets].sort()).toEqual(["b1", "b2", "b3"]);
-    expect([...live.entries].sort()).toEqual(["e1", "e2", "e3"]);
-  });
-
-  it("pruneMissing drops keys that are no longer live, and returns the same map when none go", () => {
-    const map: PendingMap = { b1: one, gone: one };
-    expect(pruneMissing(map, new Set(["b1"]))).toEqual({ b1: one });
-    expect(map).toEqual({ b1: one, gone: one });
-    const clean: PendingMap = { b1: one };
-    expect(pruneMissing(clean, new Set(["b1"]))).toBe(clean);
   });
 });
