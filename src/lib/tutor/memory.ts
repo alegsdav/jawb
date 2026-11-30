@@ -267,6 +267,18 @@ export async function applyPatch(store: MemoryStore, userId: string, patch: Memo
       if (!bullet) throw new MemoryError(400, "Write something first.");
       return { bullet };
     }
+
+    case "bullet.unsave": {
+      const experience = await ownedExperience(store, userId, patch.experience_id);
+      const key = normalizeForDedupe(patch.text);
+      if (!key) return {};
+      // The inverse of bullet.offResume: the copies saved under this text (the same match saveBulletsOnce uses) go.
+      const copies = (await store.listBullets(userId)).filter(
+        (b) => b.experience_id === experience.id && normalizeForDedupe(b.text) === key,
+      );
+      for (const b of copies) await store.deleteBullet(userId, b.id);
+      return {};
+    }
   }
 }
 

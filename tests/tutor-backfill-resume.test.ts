@@ -136,3 +136,20 @@ describe("B1/B2: experiences created by the old bug are cleaned up", () => {
     expect(second).toEqual({ created: 0, unlinked: 0, linked: 0, deleted: 0 });
   });
 });
+
+describe("the real excerpt's two layouts: dates and place are read by content", () => {
+  // Title line "Org<TAB>Dates" over "Role<TAB>Location" (the jobs, the research role), and "Org<TAB>Location" over
+  // "Role<TAB>Dates" (the degree). The projects have one line: its dates, and no place.
+  const rows = new Map(backfillExperiences(excerptResume(), [], []).toCreate.map((e) => [e.entry_id, e] as const));
+
+  it.each([
+    ["ellis", "June 2026 - Present", "Saratoga, CA"],
+    ["vsee", "June 2025 - Oct. 2025", "Sunnyvale, CA"],
+    ["citris", "Dec. 2024 - June 2025", "Santa Cruz, CA"],
+    ["uc", "2024-Expected June 2028", "Santa Cruz, CA"],
+    ["card", "Aug. 2026 - Present", null],
+    ["badminton", "Feb. 2026 - Present", null],
+  ])("%s: dates %j, location %j", (id, dates, location) => {
+    expect(rows.get(id)).toMatchObject({ dates, location });
+  });
+});

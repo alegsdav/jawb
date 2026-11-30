@@ -290,6 +290,7 @@ describe("library and notes", () => {
     expect(libraryPatchOps(res.library, { undo: true })).toEqual([
       { op: "experience.offResume", id: "exp-parking", bullets: [] },
       { op: "experience.toResume", id: "exp-vsee", entry_id: "e2" },
+      { op: "bullet.unsave", experience_id: "exp-vsee", text: "Shipped video calls" },
     ]);
   });
 

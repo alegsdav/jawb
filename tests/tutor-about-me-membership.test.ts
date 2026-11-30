@@ -162,12 +162,12 @@ describe("the toggle decision", () => {
     expect(d.type).toBe("disabled");
   });
 
-  it("a resume bullet taken off: remove_bullet, then bullet.offResume keeps its text on the experience", () => {
+  it("a resume bullet taken off: remove_bullet only; the bridge's library side keeps its text (bullet.offResume)", () => {
     const d = membershipDecision(target("resume-line", (n) => n.type === "resume-line" && n.lineId === "bulletl1"));
     expect(d).toEqual({
       type: "change",
       action: { type: "remove_bullet", bullet_id: "bulletl1" },
-      then: { op: "bullet.offResume", bullet_id: "bulletl1", experience_id: LUMEN_ID, text: BULLET_TEXT },
+      then: null,
     });
   });
 

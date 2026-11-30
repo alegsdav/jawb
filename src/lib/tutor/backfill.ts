@@ -70,6 +70,8 @@ export type ExperiencePlan = {
   toRefresh: { id: string; title: string; org: string | null }[];
   /** Experiences whose entry id went stale (the entry was re-created, e.g. by a rebuild): linked to the entry that matches. */
   relink: { id: string; entry_id: string }[];
+  /** Mirrored experiences whose dates and location are clearly swapped (see hasSwappedDateLocation): the values exchanged. */
+  toSwap: { id: string; dates: string | null; location: string | null }[];
   /** Facts with no experience yet whose entry_id is an entry that has (or will have) an experience. */
   factLinks: { fact_id: string; entry_id: string }[];
 };
@@ -154,18 +156,58 @@ function roleOf(item: Item): string {
   return isLabelLine(role) ? "" : role;
 }
 
+const MONTH_RE = /\b(jan|january|feb|february|mar|march|apr|april|may|jun|june|jul|july|aug|august|sep|sept|september|oct|october|nov|november|dec|december)\b/i;
+const SEASON_RE = /\b(spring|summer|fall|autumn|winter)\b/i;
+const YEAR_RE = /\b(19|20)\d{2}\b/;
+const PRESENT_RE = /\b(present|current|expected|ongoing|to date)\b/i;
+const RANGE_RE = /[–—]|\s-\s|\d-\d/;
+
+/**
+ * True when a line's right-hand part is a date or a date range: a month name or abbreviation, a season with a year, a
+ * 4-digit year, "Present" / "Expected", or a "–" / "-" range ("June 2026 - Present", "Dec. 2024 – June 2025",
+ * "2024-Expected June 2028"). A place ("Saratoga, CA", "Fall River, MA") is not. Pure.
+ */
+export function looksLikeDates(text: string): boolean {
+  const t = text.trim();
+  if (!t) return false;
+  return MONTH_RE.test(t) || (SEASON_RE.test(t) && YEAR_RE.test(t)) || YEAR_RE.test(t) || PRESENT_RE.test(t) || RANGE_RE.test(t);
+}
+
+/**
+ * The dates and the location of an entry, by content. The outline keeps the first line's right part and the second
+ * line's right part in two fields by position, but the resume lays them out either way ("Org<TAB>Dates" over
+ * "Role<TAB>Location", or "Org<TAB>Location" over "Role<TAB>Dates"), so each part is classified by what it says.
+ */
+export function datesAndLocationOf(item: Pick<Item, "location" | "dates">): { dates: string | null; location: string | null } {
+  const parts = [item.location, item.dates].map((s) => s.trim()).filter((s) => s !== "");
+  return {
+    dates: parts.find(looksLikeDates) ?? null,
+    location: parts.find((s) => !looksLikeDates(s)) ?? null,
+  };
+}
+
 /** The experience row for a mirrored entry (see backfillExperiences for the naming rule). */
 function rowFor(kind: ExperienceKind, item: Item): NewExperience {
   const role = roleOf(item);
   const entry = item.title.trim();
+  const { dates, location } = datesAndLocationOf(item);
   return {
     kind,
     title: clip(role || entry || "Untitled"),
     org: role && entry ? clip(entry) : null,
-    dates: item.dates.trim() || null,
-    location: item.location.trim() || null,
+    dates,
+    location,
     entry_id: item.id,
   };
+}
+
+/**
+ * True when a mirrored experience's dates and location are clearly swapped: the dates field does not look like a date
+ * and the location field does (an experience written before rowFor read them by content). Such a row only ever gets
+ * its two values exchanged; a value that looks right is never touched.
+ */
+export function hasSwappedDateLocation(e: Pick<Experience, "dates" | "location">): boolean {
+  return !looksLikeDates(e.dates ?? "") && looksLikeDates(e.location ?? "");
 }
 
 /**
@@ -176,7 +218,7 @@ export function backfillNeeded(master: Resume, existing: Experience[]): boolean 
   const entries = new Set(mirroredEntries(master).map((m) => m.item.id));
   const have = new Set(existing.map((e) => e.entry_id).filter((x): x is string => !!x));
   if ([...entries].some((id) => !have.has(id))) return true;
-  return existing.some((e) => !!e.entry_id && !entries.has(e.entry_id));
+  return existing.some((e) => !!e.entry_id && (!entries.has(e.entry_id) || hasSwappedDateLocation(e)));
 }
 
 /**
@@ -221,7 +263,11 @@ export function backfillExperiences(
   const factLinks = facts
     .filter((f) => !f.experience_id && f.entry_id && have.has(f.entry_id))
     .map((f) => ({ fact_id: f.id, entry_id: f.entry_id as string }));
-  return { toCreate, toUnlink, toDelete, toRefresh, relink, factLinks };
+  // Only the mirrored experiences that are clearly swapped: a user-edited value that looks right is never overwritten.
+  const toSwap = existing
+    .filter((e) => !!e.entry_id && entries.has(e.entry_id) && hasSwappedDateLocation(e))
+    .map((e) => ({ id: e.id, dates: e.location, location: e.dates }));
+  return { toCreate, toUnlink, toDelete, toRefresh, relink, toSwap, factLinks };
 }
 
 /**
@@ -249,6 +295,7 @@ export async function runBackfill(
   const unlinkIds = new Set(plan.toUnlink);
   for (const id of plan.toUnlink) await store.updateExperience(userId, id, { entry_id: null });
   for (const r of plan.relink) await store.updateExperience(userId, r.id, { entry_id: r.entry_id });
+  for (const s of plan.toSwap) await store.updateExperience(userId, s.id, { dates: s.dates, location: s.location });
 
   const byEntry = new Map(
     existing.filter((e) => e.entry_id && !unlinkIds.has(e.id) && !plan.toDelete.includes(e.id)).map((e) => [e.entry_id as string, e.id]),

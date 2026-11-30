@@ -34,12 +34,15 @@ export type DocOpContext = {
  *   - experience.toResume: an experience went onto the resume at `entry_id` (a new entry, or a clone of one).
  *   - bullet.toResume: a saved bullet was put on the resume as `bullet_id` under `entry_id`.
  *   - bullet.offResume: a resume bullet left the resume and was kept as a saved bullet of `experience_id`.
+ *   - bullet.unsave: the saved copy of `text` under `experience_id` leaves About Me (only as the Undo of bullet.offResume,
+ *     because the bullet is on the resume again). docOps never emits bullet.toResume or bullet.unsave forward.
  */
 export type LibraryUpdate =
   | { op: "experience.offResume"; experience_id: string; bullets: string[]; entry_id: string }
   | { op: "experience.toResume"; experience_id: string; entry_id: string }
   | { op: "bullet.toResume"; saved_bullet_id: string; entry_id: string; bullet_id: string }
-  | { op: "bullet.offResume"; bullet_id: string; experience_id: string; text: string };
+  | { op: "bullet.offResume"; bullet_id: string; experience_id: string; text: string }
+  | { op: "bullet.unsave"; experience_id: string; text: string };
 
 /**
  * The result of one structural operation. `inserted` and `removed` are paragraph ids (of the new and the old document).
@@ -430,29 +433,60 @@ function firstMarks(node: DocParagraph): DocMark[] | undefined {
 }
 
 /**
- * The memory ops for the experience membership of a change (the server's PATCH /api/tutor/memory). Bullet updates are
- * not sent from here: About Me's membership dot sends those itself. `undo` gives the ops that put the experience back:
- * an experience that came off goes back on at its old entry (`entry_id`, which the update carries), and one that went
- * on comes off. Undo runs in reverse order, so a replace frees the new entry before the old one comes back.
+ * The library ops that put the library back as it was before `updates`: each op's inverse, in reverse order (a replace's
+ * pair is undone as the new entry comes off before the old one goes back on). Pure; Undo sends them.
+ *   - experience.offResume  -> experience.toResume at its entry, and each of its saved bullets leaves About Me again
+ *     (the bullets are on the resume once more).
+ *   - experience.toResume   -> experience.offResume (the experience is kept; no bullets are saved).
+ *   - bullet.offResume      -> bullet.unsave of its text.
+ * bullet.toResume and bullet.unsave are never emitted by docOps, so they have no inverse here and are skipped.
  */
-export function libraryPatchOps(updates: LibraryUpdate[], opts: { undo?: boolean } = {}): MemoryPatch[] {
-  const out: MemoryPatch[] = [];
-  for (const u of updates) {
-    if (u.op === "experience.offResume") {
-      out.push(
-        opts.undo
-          ? { op: "experience.toResume", id: u.experience_id, entry_id: u.entry_id ?? "" }
-          : { op: "experience.offResume", id: u.experience_id, bullets: u.bullets },
-      );
-    } else if (u.op === "experience.toResume") {
-      out.push(
-        opts.undo
-          ? { op: "experience.offResume", id: u.experience_id, bullets: [] }
-          : { op: "experience.toResume", id: u.experience_id, entry_id: u.entry_id },
-      );
+export function inverseLibraryUpdates(updates: LibraryUpdate[]): LibraryUpdate[] {
+  const out: LibraryUpdate[] = [];
+  for (const u of [...updates].reverse()) {
+    switch (u.op) {
+      case "experience.offResume":
+        out.push({ op: "experience.toResume", experience_id: u.experience_id, entry_id: u.entry_id });
+        for (const text of u.bullets) out.push({ op: "bullet.unsave", experience_id: u.experience_id, text });
+        break;
+      case "experience.toResume":
+        out.push({ op: "experience.offResume", experience_id: u.experience_id, bullets: [], entry_id: u.entry_id });
+        break;
+      case "bullet.offResume":
+        out.push({ op: "bullet.unsave", experience_id: u.experience_id, text: u.text });
+        break;
+      case "bullet.toResume":
+      case "bullet.unsave":
+        break;
     }
   }
-  return opts.undo ? out.reverse() : out;
+  return out;
+}
+
+/** The memory op for one library update (the server's PATCH /api/tutor/memory). bullet.toResume is sent by About Me. */
+function memoryOpOf(u: LibraryUpdate): MemoryPatch[] {
+  switch (u.op) {
+    case "experience.offResume":
+      return [{ op: "experience.offResume", id: u.experience_id, bullets: u.bullets }];
+    case "experience.toResume":
+      return [{ op: "experience.toResume", id: u.experience_id, entry_id: u.entry_id }];
+    case "bullet.offResume":
+      return [{ op: "bullet.offResume", bullet_id: u.bullet_id, experience_id: u.experience_id, text: u.text }];
+    case "bullet.unsave":
+      return [{ op: "bullet.unsave", experience_id: u.experience_id, text: u.text }];
+    case "bullet.toResume":
+      return [];
+  }
+}
+
+/**
+ * The memory ops for the library side of a change (the server's PATCH /api/tutor/memory). With `undo`, the ops are the
+ * inverses (see inverseLibraryUpdates): an experience that came off goes back on at its old entry, a saved bullet's copy
+ * of a resume bullet that went back on leaves About Me.
+ */
+export function libraryPatchOps(updates: LibraryUpdate[], opts: { undo?: boolean } = {}): MemoryPatch[] {
+  const list = opts.undo ? inverseLibraryUpdates(updates) : updates;
+  return list.flatMap(memoryOpOf);
 }
 
 /**

@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import { backfillExperiences, backfillNeeded, kindForSection, masterEntryIds, runBackfill } from "@/lib/tutor/backfill";
+import { backfillExperiences, backfillNeeded, kindForSection, looksLikeDates, masterEntryIds, runBackfill } from "@/lib/tutor/backfill";
+import { paragraph } from "@/lib/doc/model";
+import { withDoc } from "@/lib/resume";
 import { cosine, dedupeFact, normalizeForDedupe } from "@/lib/tutor/memory";
 import { FIXTURE_MASTER } from "@/lib/tutor/fixtures";
 import type { Fact, Resume } from "@/lib/types";
@@ -88,7 +90,7 @@ describe("backfillExperiences", () => {
 
   it("returns nothing for a master with no entries", () => {
     const empty: Resume = { header: { name: "", contact: "" }, sections: [] };
-    expect(backfillExperiences(empty, [], [])).toEqual({ toCreate: [], toUnlink: [], toDelete: [], toRefresh: [], relink: [], factLinks: [] });
+    expect(backfillExperiences(empty, [], [])).toEqual({ toCreate: [], toUnlink: [], toDelete: [], toRefresh: [], relink: [], toSwap: [], factLinks: [] });
     expect(masterEntryIds(empty).size).toBe(0);
     expect(backfillNeeded(empty, [])).toBe(false);
   });
@@ -134,6 +136,76 @@ describe("runBackfill", () => {
       throw Object.assign(new Error("boom"), { code: "XX000" });
     });
     await expect(runBackfill(store, ME, FIXTURE_MASTER)).rejects.toThrow("boom");
+  });
+});
+
+describe("looksLikeDates", () => {
+  it.each(["June 2026 - Present", "Aug. 2026 - Present", "Dec. 2024 – June 2025", "Expected June 2028", "2024", "2024-Expected June 2028", "Summer 2025", "Present", "–"])(
+    "reads %j as dates",
+    (text) => expect(looksLikeDates(text)).toBe(true),
+  );
+
+  it.each(["Saratoga, CA", "Seattle, WA", "Fall River, MA", "Juneau, AK", "Marin County, CA", "Open source", "Remote", "Summer", ""])(
+    "reads %j as a place",
+    (text) => expect(looksLikeDates(text)).toBe(false),
+  );
+});
+
+/** One work entry under an Experience heading, its two lines laid out as given (the entry's id is "e1"). */
+function layoutMaster(first: string, second: string): Resume {
+  return withDoc({ header: { name: "", contact: "" }, sections: [] }, {
+    type: "doc",
+    content: [
+      paragraph("Experience", { attrs: { id: "h-exp", borderBottom: true } }),
+      paragraph(first, { attrs: { id: "e1" } }),
+      paragraph(second, { attrs: { id: "e1s" } }),
+      { type: "bulletList", content: [{ type: "listItem", content: [paragraph("Built it", { attrs: { id: "e1b" } })] }] },
+    ],
+  });
+}
+
+describe("dates and location of a mirrored entry, by content", () => {
+  it("dates on the first line (Org<TAB>Dates over Role<TAB>Location)", () => {
+    const row = backfillExperiences(layoutMaster("Acme\tJune 2026 - Present", "Engineer\tSaratoga, CA"), [], []).toCreate[0];
+    expect(row).toMatchObject({ title: "Engineer", org: "Acme", dates: "June 2026 - Present", location: "Saratoga, CA" });
+  });
+
+  it("dates on the second line (Org<TAB>Location over Role<TAB>Dates)", () => {
+    const row = backfillExperiences(layoutMaster("Acme\tSaratoga, CA", "Engineer\tJune 2026 - Present"), [], []).toCreate[0];
+    expect(row).toMatchObject({ title: "Engineer", org: "Acme", dates: "June 2026 - Present", location: "Saratoga, CA" });
+  });
+
+  it("a single line with dates and no place has no location", () => {
+    const row = backfillExperiences(layoutMaster("Acme\tJune 2026 - Present", "Engineer"), [], []).toCreate[0];
+    expect(row).toMatchObject({ dates: "June 2026 - Present", location: null });
+  });
+});
+
+describe("runBackfill corrects swapped dates and location", () => {
+  it("exchanges the values of a mirrored experience that is clearly swapped, and nothing else", async () => {
+    const { store, state } = fakeMemoryStore();
+    const swapped = seedExperience(state, ME, {
+      kind: "work", title: "Software Engineering Intern", org: "Lumen Analytics", dates: "Seattle, WA", location: "Jun 2025 – Aug 2025", entry_id: "entlumen",
+    });
+    // Dates that look right (a year) are a user's edit: not touched, whatever the location holds.
+    const edited = seedExperience(state, ME, { kind: "work", title: "Campus IT", dates: "Summer 2025", location: "Seattle, WA", entry_id: "entcampu" });
+    // Not mirrored from the resume: never changed by the backfill.
+    const loose = seedExperience(state, ME, { kind: "other", title: "Not on resume", dates: "Seattle, WA", location: "2024", entry_id: null });
+
+    await runBackfill(store, ME, FIXTURE_MASTER);
+    const at = (id: string) => state.experiences.find((e) => e.id === id);
+    expect(at(swapped.id)).toMatchObject({ dates: "Jun 2025 – Aug 2025", location: "Seattle, WA" });
+    expect(at(edited.id)).toMatchObject({ dates: "Summer 2025", location: "Seattle, WA" });
+    expect(at(loose.id)).toMatchObject({ dates: "Seattle, WA", location: "2024" });
+
+    await runBackfill(store, ME, FIXTURE_MASTER);
+    expect(at(swapped.id)).toMatchObject({ dates: "Jun 2025 – Aug 2025", location: "Seattle, WA" });
+  });
+
+  it("the plan names the swapped experience and its corrected values", () => {
+    const row = { id: "x1", kind: "work" as const, title: "Intern", org: "Lumen Analytics", dates: "Seattle, WA", location: "Jun 2025 – Aug 2025", entry_id: "entlumen", created_at: "", updated_at: "" };
+    expect(backfillExperiences(FIXTURE_MASTER, [row], []).toSwap).toEqual([{ id: "x1", dates: "Jun 2025 – Aug 2025", location: "Seattle, WA" }]);
+    expect(backfillNeeded(FIXTURE_MASTER, [row])).toBe(true);
   });
 });
 

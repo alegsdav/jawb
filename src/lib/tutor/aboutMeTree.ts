@@ -480,7 +480,8 @@ export function membershipTargetOf(
  * The bridge action and library patch for one click on a dot. Pure: the caller sends them.
  *   experience on    -> remove_entry (the bridge records the experience as off the resume, its bullets saved)
  *   experience off   -> add_entry into the section for its kind (the bridge records it on the resume)
- *   resume bullet on -> remove_bullet, then PATCH bullet.offResume (kept as a saved bullet of its experience)
+ *   resume bullet on -> remove_bullet; the bridge's library side sends bullet.offResume (kept as a saved bullet of its
+ *                       experience), and its Undo sends the inverse (bullet.unsave), so there is no `then` here
  *   saved bullet off -> add_bullet under its experience's entry, then PATCH bullet.toResume (leaves saved bullets)
  */
 export function membershipDecision(target: MembershipTarget): MembershipDecision {
@@ -500,11 +501,7 @@ export function membershipDecision(target: MembershipTarget): MembershipDecision
       if (!target.experience_id) {
         return { type: "disabled", reason: "This entry has no experience in About Me, so the bullet can't be kept there." };
       }
-      return {
-        type: "change",
-        action: { type: "remove_bullet", bullet_id: target.lineId },
-        then: { op: "bullet.offResume", bullet_id: target.lineId, experience_id: target.experience_id, text: target.text },
-      };
+      return { type: "change", action: { type: "remove_bullet", bullet_id: target.lineId }, then: null };
     }
     case "saved-bullet": {
       if (!target.entry_id) return { type: "disabled", reason: "Put its experience on your resume first." };
