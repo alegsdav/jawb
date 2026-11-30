@@ -146,19 +146,21 @@ export function TutorPane({
   /**
    * Every send from this pane: the text, the chip, and `focus` (the explicit one, else the selection). A send that carries
    * a focus also moves the purple "discussing" marker to it at once. Before the send, the page writes any pending autosave
-   * (bridge.flushSave, at most 3 s), so the tutor reads the current resume. A send made while one is still flushing is
-   * ignored, so a double press cannot send the same message twice.
+   * (bridge.flushSave, at most 3 s), so the tutor reads the current resume. Sends made while one is still flushing
+   * queue behind it in order (nothing typed is dropped); an identical send within a second (a double press) is ignored.
    */
-  const pendingSend = useRef(false);
+  const sendQueue = useRef<Promise<void>>(Promise.resolve());
+  const lastSend = useRef<{ text: string; at: number } | null>(null);
   const submit = (text: string, chip?: ChipId, explicit?: Target | null) => {
-    if (pendingSend.current) return;
+    const now = Date.now();
+    if (lastSend.current && lastSend.current.text === text && now - lastSend.current.at < 1000) return;
+    lastSend.current = { text, at: now };
     const focus = pickSendFocus(explicit, selection);
     if (focus) bridge.focus(focus);
-    pendingSend.current = true;
-    void flushWithTimeout(bridge.flushSave?.bind(bridge)).then(() => {
-      pendingSend.current = false;
-      chat.send(text, { chip, focus });
-    });
+    sendQueue.current = sendQueue.current
+      .then(() => flushWithTimeout(bridge.flushSave?.bind(bridge)))
+      .then(() => chat.send(text, { chip, focus }))
+      .catch(() => {});
   };
   const submitRef = useRef(submit);
   submitRef.current = submit;
