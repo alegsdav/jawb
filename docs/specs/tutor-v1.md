@@ -444,7 +444,9 @@ requires a version nibble 1-8 and a variant of 8, 9, a or b. Fixture uuids are s
    4.0.121 types: `thinkingBudget?: number`, `thinkingLevel?: "minimal" | "low" | "medium" | "high" | "xhigh"`). A small
    budget cuts the wait for the first token. `0` turns thinking off; a value that is not a whole number ≥ 0 falls back
    to 512. Onboarding's silent review and opener are not affected: they do not send it, and the day summary does not
-   either.
+   either. If the provider rejects thinkingConfig (a thrown error or an error part whose message names thinking, or a
+   400 / INVALID_ARGUMENT), the chat call is retried once without it, but only while nothing has been streamed yet. The
+   student sees one reply. The fallback is logged once per process (`withThinkingFallback` in runtime.ts).
 3. Smoke test on the master page: the opener appears, a fact you state shows "Remembered", an edit card's Apply puts a
    pending suggestion in the document.
 
