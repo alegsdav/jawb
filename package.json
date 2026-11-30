@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "vitest run"
+    "test": "vitest run",
+    "eval:tutor": "node tests/tutor-evals/run-eval.mjs"
   },
   "dependencies": {
     "@ai-sdk/google": "4.0.121",
