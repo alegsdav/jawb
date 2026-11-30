@@ -276,8 +276,8 @@ describe("withAiBudget", () => {
       heavy: { used: 1, limit: 3, remaining: 2, resetAt: null },
       light: { used: 1, limit: 5, remaining: 4, resetAt: null },
       tutor: {
-        hour: { used: 0, limit: 60, remaining: 60, resets_at: null },
-        day: { used: 0, limit: 300, remaining: 300, resets_at: null },
+        hour: { used: 0, limit: 60, remaining: 60, resetAt: null },
+        day: { used: 0, limit: 300, remaining: 300, resetAt: null },
       },
     });
   });
@@ -371,8 +371,12 @@ describe("tutor bucket (migration 0013)", () => {
       available: true,
       heavy: { used: 0 },
       light: { used: 0 },
-      tutor: { hour: { used: 1, remaining: 2, resets_at: null }, day: { used: 1, remaining: 4 } },
+      tutor: { hour: { used: 1, limit: 3, remaining: 2, resetAt: null }, day: { used: 1, limit: 5, remaining: 4, resetAt: null } },
     });
+    // The tutor buckets have the same camelCase shape as heavy and light (no snake_case keys).
+    const tut = sum.available ? sum.tutor : undefined;
+    expect(Object.keys(tut!.hour).sort()).toEqual(["limit", "remaining", "resetAt", "used"]);
+    expect(Object.keys(tut!.day).sort()).toEqual(["limit", "remaining", "resetAt", "used"]);
   });
 
   it("the summary's tutor hour bucket says when a full hour frees up", async () => {
@@ -383,7 +387,7 @@ describe("tutor bucket (migration 0013)", () => {
       await withAiBudget(asClient(db), { action: "tutor_message", env: tenv, now: () => new Date(clock.now) }, ok);
     }
     const sum = await usageSummary(asClient(db), new Date(T0 + 5000), tenv);
-    expect(sum).toMatchObject({ tutor: { hour: { used: 3, limit: 3, remaining: 0, resets_at: new Date(T0 + 3600000).toISOString() } } });
+    expect(sum).toMatchObject({ tutor: { hour: { used: 3, limit: 3, remaining: 0, resetAt: new Date(T0 + 3600000).toISOString() } } });
   });
 
   it("a failed tutor call isn't counted", async () => {
