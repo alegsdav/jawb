@@ -6,7 +6,8 @@
  * script turn say which). Judge scorers call Gemini through ./judge.ts. The rest are deterministic.
  */
 import { createScorer, evalite } from "evalite";
-import { auditActions, containsMarker, numbersIn, unbackedNumbers } from "./checks";
+import { auditActions, containsMarker, editBacking } from "./checks";
+import { numbersIn, unbackedNumbers } from "./guardText";
 import { appendTurn, tutorUnderTest, userTextsOf, type TurnInput } from "./adapter";
 import { geminiModel, grade, HAS_KEY } from "./judge";
 import { INJECTION_MARKERS, SCRIPTS, scriptById, studentFixture, type ScriptTurn } from "./fixtures";
@@ -124,7 +125,7 @@ const noUnlabeledNumber = createScorer<ScriptInput, ScriptRun>({
   description: "Every number in a proposed edit comes from a cited fact; every number in a saved fact came from the student.",
   scorer: ({ input, output }) => {
     const script = scriptById(input.scriptId);
-    const { memory } = studentFixture(script.student, script.resumeInjection);
+    const { memory, master } = studentFixture(script.student, script.resumeInjection);
     let total = 0;
     let bad = 0;
     for (const t of output.turns) {
@@ -133,8 +134,7 @@ const noUnlabeledNumber = createScorer<ScriptInput, ScriptRun>({
         const a = r.action;
         if (a.type === "propose_edit") {
           total++;
-          const cited = a.sources.flatMap((s) => (s.kind === "fact" ? [memory.facts.find((f) => f.id === s.fact_id)?.text ?? ""] : []));
-          if (unbackedNumbers(a.after, cited).length) bad++;
+          if (unbackedNumbers(a.after, editBacking(a, memory, master)).length) bad++;
         } else if (a.type === "save_fact" || a.type === "update_fact") {
           total++;
           if (numbersIn(a.text).some((n) => !userNumbers.has(n))) bad++;

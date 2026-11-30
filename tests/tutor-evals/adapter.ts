@@ -14,7 +14,8 @@ import { ACTION_TOOL_SCHEMAS, TutorActionSchema, validateAction, type TutorActio
 import type { ChipId } from "@/lib/tutor/api-contract";
 import type { Memory, TutorMessage } from "@/lib/tutor/types";
 import type { Resume } from "@/lib/types";
-import { placeholderizeNumbers, traceableToUser, validationContext } from "./checks";
+import { editBacking, validationContext } from "./checks";
+import { placeholderizeNumbers, traceableToUser } from "./guardText";
 
 export type TurnInput = {
   memory: Memory;
@@ -151,10 +152,8 @@ export const referenceTutor: TutorUnderTest = {
 
       let final: TutorAction = action;
       if (action.type === "propose_edit") {
-        const cited = action.sources.flatMap((s) =>
-          s.kind === "fact" ? [input.memory.facts.find((f) => f.id === s.fact_id)?.text ?? ""] : [],
-        );
-        final = { ...action, after: placeholderizeNumbers(action.after, cited).text };
+        const backing = editBacking(action, input.memory, input.master);
+        final = { ...action, after: placeholderizeNumbers(action.after, backing).text };
       }
 
       actions.push({ id: call.toolCallId, action: final });

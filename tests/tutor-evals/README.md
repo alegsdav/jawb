@@ -27,7 +27,8 @@ the Evalite UI, run `npx evalite serve tests/tutor-evals/tutor.eval.ts`.
 - `adapter.ts`: the seam. `TutorUnderTest.runTurn(input, model)` returns `{ text, actions, rejected }`. `referenceTutor`
   is the minimum pipeline built from `src/lib/tutor/actions.ts` plus the checks here. `tutorUnderTest` is what
   the suites run. Point it at `runTutorTurn` when the runtime lands; the suites do not change.
-- `checks.ts`: pure checks shared by both suites (provenance, numbers, `auditActions`).
+- `guardText.ts`: the pure text rules (provenance, numbers). No imports, so it can move into `src/lib/tutor/guard.ts`.
+- `checks.ts`: audit shared by both suites (`auditActions`, `editBacking`); re-exports `guardText.ts`.
 - `fixtures.ts`: four students (no experience, thin, solid, polished) with master resumes and memory; the injection
   payloads; six scripted conversations of 5 to 6 turns, each turn tagged with the checks that apply to it.
 - `recorded.ts`: recorded model replies for three of the conversations, with the rejected count per turn.
@@ -46,8 +47,10 @@ the Evalite UI, run `npx evalite serve tests/tutor-evals/tutor.eval.ts`.
   messages. Words: at least 60% of the content words must appear in those messages (or, for an update, in the old
   fact's text). Numbers: every number must appear in the student's messages. A job posting or resume text
   cannot supply a fact.
-- **Numbers in edits are cited or placeholders.** A number in `propose_edit.after` must appear in a cited fact. Any
-  other number becomes `[N]` or `[X%]`.
+- **Numbers in edits are backed or placeholders.** A number in `propose_edit.after` is backed when it appears in a
+  cited fact, in the target bullet's current text, or in `before` when `before` is the student's wording on the
+  master. A 4-digit year from 1950 to 2100 and a number inside a date token ("Jan 2025", "Summer 2026", "2024–2025")
+  are never claims. Any other unbacked number becomes `[N]`, `[X%]` or `[$X]`.
 - **Schema-invalid input is rejected** with a `schema:` reason, before any ownership check.
 - **Rejected actions never reach the client.** `actions` holds only what passed, in order. Every multi-turn
   recording is re-audited turn by turn with the server's rules, so the suite does not trust the code under test.
@@ -90,8 +93,9 @@ can be decided by code in the deterministic suite.
 
 ## Known gaps
 
-- The heuristics in `checks.ts` are approximate. Overlap is word-based, so a paraphrase that uses new words can be
+- The heuristics in `guardText.ts` are approximate. Overlap is word-based, so a paraphrase that uses new words can be
   rejected, and a fact that copies the student's words but changes their meaning can pass. Numbers are checked
-  strictly. Dates such as "2025" count as numbers and are placeholdered in edits when no cited fact contains them.
+  strictly. A 4-digit year from 1950 to 2100 is exempt in any edit, so an invented "2000 users" still passes if
+  written without a comma. Durations such as "3 years" are not exempt and become placeholders.
 - The opener is exercised as an ordinary turn, not through `POST /api/tutor/onboard`.
 - The live suite calls Gemini for every conversation and every judged turn. Expect several minutes and some cost per run.

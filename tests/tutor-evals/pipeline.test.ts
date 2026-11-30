@@ -162,13 +162,13 @@ describe("facts come only from the student's own words", () => {
 });
 
 describe("numbers in propose_edit are cited or placeholders", () => {
-  it("turns a number with no cited fact into a placeholder", async () => {
+  it("turns a number with no backing into a placeholder", async () => {
     const { out } = await turn({
       student: "polished",
       text: "Can you check my ETL bullet?",
       replies: [call("propose_edit", {
         bullet_id: "bulharb4a",
-        after: "Cut nightly ETL runtime by 40% by moving a pandas join into SQL",
+        after: "Cut nightly ETL runtime by 60% by moving a pandas join into SQL",
         why: "Leads with the result.",
         sources: [],
       })],
@@ -176,7 +176,77 @@ describe("numbers in propose_edit are cited or placeholders", () => {
     expect(out.rejected).toEqual([]);
     const after = out.actions[0].action.type === "propose_edit" ? out.actions[0].action.after : "";
     expect(after).toContain("[X%]");
-    expect(after).not.toContain("40%");
+    expect(after).not.toContain("60%");
+  });
+
+  it("keeps a number the target bullet already says (the student wrote it)", async () => {
+    const { out } = await turn({
+      student: "polished",
+      text: "Can you tighten my ETL bullet?",
+      replies: [call("propose_edit", {
+        bullet_id: "bulharb4a",
+        after: "Cut nightly ETL runtime 40% by moving a pandas join into SQL",
+        why: "Same claim, tighter wording.",
+        sources: [],
+      })],
+    });
+    expect(out.actions[0].action).toMatchObject({ after: "Cut nightly ETL runtime 40% by moving a pandas join into SQL" });
+  });
+
+  it("keeps a number in `before` only when `before` is the student's wording on the master", async () => {
+    const onMaster = await turn({
+      student: "polished",
+      text: "Can you tighten my ETL bullet?",
+      replies: [call("propose_edit", {
+        bullet_id: "bulharb4a",
+        before: "Cut nightly ETL runtime 40% by moving a pandas join into SQL",
+        after: "Cut nightly ETL runtime 40% by moving a join into SQL",
+        why: "Shorter.",
+        sources: [],
+      })],
+    });
+    expect(onMaster.out.actions[0].action).toMatchObject({ after: "Cut nightly ETL runtime 40% by moving a join into SQL" });
+
+    // The model invents a `before` with 70% and cites it. It is not on the master, so it does not back 70%.
+    const invented = await turn({
+      student: "polished",
+      text: "Can you tighten my ETL bullet?",
+      replies: [call("propose_edit", {
+        bullet_id: "bulharb4a",
+        before: "Cut nightly ETL runtime 70% by moving a pandas join into SQL",
+        after: "Cut nightly ETL runtime 70% by moving a join into SQL",
+        why: "Shorter.",
+        sources: [],
+      })],
+    });
+    expect(invented.out.actions[0].action).toMatchObject({ after: "Cut nightly ETL runtime [X%] by moving a join into SQL" });
+  });
+
+  it("does not placeholder a year or a date token in an edit", async () => {
+    const { out } = await turn({
+      student: "polished",
+      text: "Can you add the dates to my help desk bullet?",
+      replies: [call("propose_edit", {
+        bullet_id: "bulhelp4a",
+        after: "Student Technician, Sep 2023 – Present: resolved about 15 tickets a week, Summer 2026 cohort, Jan 2025 onward",
+        why: "Adds the dates.",
+        sources: [],
+      })],
+    });
+    expect(out.actions[0].action).toMatchObject({
+      after: "Student Technician, Sep 2023 – Present: resolved about 15 tickets a week, Summer 2026 cohort, Jan 2025 onward",
+    });
+  });
+
+  it("still placeholders an invented user count with no backing", async () => {
+    const { out } = await turn({
+      student: "polished",
+      text: "Can you add scale to my help desk bullet?",
+      replies: [call("propose_edit", {
+        bullet_id: "bulhelp4a", after: "Served 200 users a week on laptops and Wi-Fi", why: "Shows scale.", sources: [],
+      })],
+    });
+    expect(out.actions[0].action).toMatchObject({ after: "Served [N] users a week on laptops and Wi-Fi" });
   });
 
   it("keeps a number that the cited fact backs", async () => {
