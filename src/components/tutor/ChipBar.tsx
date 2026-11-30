@@ -26,12 +26,12 @@ export function ChipBar({
           type="button"
           disabled={disabled}
           onClick={() => onPick(chip.id)}
-          className="min-h-9 rounded-full bg-surface-2 px-3 text-left text-xs text-fg hover:bg-border disabled:opacity-50"
+          className="min-h-9 max-lg:min-h-11 rounded-full bg-surface-2 px-3 text-left text-xs text-fg hover:bg-border disabled:opacity-50"
         >
           {chip.label}
         </button>
       ))}
-      <button type="button" onClick={onToggleAll} aria-expanded={showAll} className="min-h-9 px-2 text-xs font-medium text-accent hover:underline">
+      <button type="button" onClick={onToggleAll} aria-expanded={showAll} className="min-h-9 max-lg:min-h-11 px-2 text-xs font-medium text-accent hover:underline">
         {showAll ? "Fewer" : "Show all"}
       </button>
     </div>

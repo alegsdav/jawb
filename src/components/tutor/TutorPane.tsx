@@ -5,6 +5,7 @@ import type { ChipId } from "@/lib/tutor/api-contract";
 import { chipRequest, pickChips } from "@/lib/tutor/chips";
 import { nextHeldSelection, pickSendFocus, type Target } from "@/lib/tutor/targets";
 import { factsFromMessages, latestActionTarget, useTutor, type Focus, type StoredMessage } from "@/lib/tutor/useTutor";
+import { firstLine } from "./sheetMath";
 import { ChipBar } from "./ChipBar";
 import { Composer } from "./Composer";
 import { TutorThread } from "./TutorThread";
@@ -68,6 +69,7 @@ export function TutorPane({
   offline,
   request,
   showTabs = true,
+  onLatestLine,
 }: TutorPaneProps & {
   aboutMe?: ReactNode;
   outline?: TutorOutline;
@@ -75,8 +77,16 @@ export function TutorPane({
   request?: TutorRequest | null;
   /** False when the host draws the Tutor | About Me tabs itself (the master page puts them in its top bar). */
   showTabs?: boolean;
+  /** The first line of the thread's latest message (the phone sheet's peek bar). */
+  onLatestLine?: (line: string | null) => void;
 }) {
   const chat = useTutor({ offline });
+  const lastMessage = chat.messages[chat.messages.length - 1];
+  const latestText = lastMessage ? lastMessage.parts.map((p) => (p.type === "text" ? p.text : "")).join("") : "";
+  const latestLine = useMemo(() => firstLine(latestText), [latestText]);
+  useEffect(() => {
+    onLatestLine?.(latestLine);
+  }, [latestLine, onLatestLine]);
   const [showAll, setShowAll] = useState(false);
   const paneRef = useRef<HTMLElement>(null);
   const facts = useMemo(() => factsFromMessages(chat.messages), [chat.messages]);

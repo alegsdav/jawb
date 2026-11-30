@@ -16,6 +16,7 @@ import {
 import { outlineFromDoc } from "@/lib/doc/outline";
 import type { AboutMeProps, DocBridge, TutorRequest, TutorTab } from "@/components/tutor/contracts";
 import { TutorPane } from "@/components/tutor/TutorPane";
+import { TutorSheet, type SheetSnap } from "@/components/tutor/TutorSheet";
 import { AboutMe } from "@/components/tutor/AboutMe";
 import { openInTutorRequest } from "@/lib/tutor/chips";
 import { ResumeDocument } from "@/components/ResumeDocument";
@@ -79,9 +80,8 @@ type Conflict = { server: Resume; serverUpdatedAt: string; conflicts: MergeConfl
  */
 type ImportReviewState = { fileName: string; before: Resume; addedFacts: Fact[]; rebuilt: boolean };
 
-/** The master's tabs on a phone: the document, then the tutor's two tabs. Desktop shows the document and the tutor side by side. */
+/** The right panel's tab. On phones the tutor is a sheet over the document (TutorSheet); `tab` only picks its tab there. */
 type Tab = "resume" | "tutor" | "about";
-const PHONE_TABS = [["resume", "Resume"], ["tutor", "Tutor"], ["about", "About me"]] as const;
 /** Desktop: the tutor's two tabs, in the top bar of the right column (ids match TutorPane's panels). */
 const DESKTOP_TUTOR_TABS = [["tutor", "Tutor"], ["about", "About Me"]] as const;
 
@@ -208,6 +208,9 @@ export default function MasterResumePage() {
    * the others are the tutor's tabs. Both halves stay mounted; the hidden one is only hidden with CSS.
    */
   const [tab, setTab] = useState<Tab>("resume");
+  /** Phones: the tutor sheet's snap, and the latest message's first line for its peek bar. */
+  const [sheet, setSheet] = useState<SheetSnap>("peek");
+  const [latestLine, setLatestLine] = useState<string | null>(null);
   /** The last message the About Me tab asked the tutor to send ("Open in tutor"). The pane sends it once per key. */
   const [tutorRequest, setTutorRequest] = useState<TutorRequest | null>(null);
   const requestSeq = useRef(0);
@@ -271,12 +274,15 @@ export default function MasterResumePage() {
 
   /**
    * About Me's "Edit in resume": on desktop the bullet (or entry) is focused and the caret goes there; on phones the
-   * document tab is shown first (the tutor's panel is not the document).
+   * sheet folds to its peek bar so the document is shown.
    */
   const showInResume = (target: DocTarget) => {
     const id = target.bullet_id ?? target.entry_id;
     if (!id) return;
-    if (!window.matchMedia("(min-width: 1024px)").matches) setTab("resume");
+    if (!window.matchMedia("(min-width: 1024px)").matches) {
+      setTab("resume");
+      setSheet("peek");
+    }
     flashBullet(id);
     setReveal({ id, n: Date.now() });
   };
@@ -519,26 +525,6 @@ export default function MasterResumePage() {
   const errorText = error || actions.error;
   const errorToast = !!errorText && errorText !== dismissedError;
 
-  /** A row of quiet text tabs (13px, the active one underlined). */
-  const tabList = (tabs: readonly (readonly [Tab, string])[], current: Tab, className: string) => (
-    <div role="tablist" aria-label="Resume sections" className={className}>
-      {tabs.map(([key, label]) => (
-        <button
-          key={key}
-          type="button"
-          role="tab"
-          aria-selected={current === key}
-          onClick={() => setTab(key)}
-          className={`-mb-px flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-[1.5px] px-0.5 text-[13px] transition-colors ${
-            current === key ? "border-fg text-fg" : "border-transparent text-muted hover:text-fg"
-          }`}
-        >
-          {label}
-        </button>
-      ))}
-    </div>
-  );
-
   const topBar = (
     <DocToolbar>
       {/* Phones: the menus wrap onto a second line and get smaller padding, so each popup stays on screen. */}
@@ -572,21 +558,15 @@ export default function MasterResumePage() {
     requestSeq.current += 1;
     setTutorRequest({ key: requestSeq.current, ...openInTutorRequest(target) });
     setTab("tutor");
+    setSheet((s) => (s === "peek" ? "half" : s));
   };
 
   // Onboarding (an empty master isn't a document yet) takes the whole canvas. Otherwise the page is the editor's split:
   // the document on the left, the tutor on the right; phones show one of them at a time.
   return (
-    // Phones: fill the viewport above the bottom tab bar (header + pb-16 in the app layout), so no grey band shows under the document.
-    // On a tutor tab the phone height is definite (the viewport between the app bar and the bottom tabs), so the tutor's
-    // thread can scroll inside it with the composer and chips pinned under it. The document keeps its growing page.
-    <div
-      className={`flex flex-col lg:h-full lg:min-h-0 ${
-        tab === "resume"
-          ? "min-h-[calc(100dvh-7rem)] sm:min-h-[calc(100dvh-7.5rem)]"
-          : "max-lg:h-[calc(100dvh-7rem)] max-lg:min-h-0 sm:max-lg:h-[calc(100dvh-7.5rem)]"
-      }`}
-    >
+    // Phones: fill the viewport above the bottom tab bar (header + pb-16 in the app layout), so no grey band shows under the
+    // document. The document keeps its growing page; the tutor is a sheet over it (TutorSheet), so nothing here sizes for it.
+    <div className="flex flex-col min-h-[calc(100dvh-7rem)] sm:min-h-[calc(100dvh-7.5rem)] lg:h-full lg:min-h-0">
       {empty ? (
         <>
           {topBar}
@@ -603,15 +583,9 @@ export default function MasterResumePage() {
       ) : (
         <SplitPane storageKey={REVIEW_SPLIT_KEY}>
           <section className={`flex min-w-0 flex-col lg:min-h-0 ${tab === "resume" ? "flex-1" : "max-lg:flex-none"}`}>
-            {/* Sticky together: on phones the tab row sits under the menus. */}
-            <div className="sticky top-0 z-10 shrink-0">
-              {topBar}
-              <div className="flex h-9 items-center border-b border-border bg-surface px-3 lg:hidden">
-                {tabList(PHONE_TABS, tab, "flex h-full min-w-0 flex-1 items-stretch gap-3 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden")}
-              </div>
-            </div>
+            <div className="sticky top-0 z-10 shrink-0">{topBar}</div>
 
-            <div className={`flex min-h-0 min-w-0 flex-1 flex-col ${tab === "resume" ? "" : "max-lg:hidden"}`}>
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col">
               <div className="shrink-0">
                 <EditorToolbar>
                   {/* The formatting controls portal in here. */}
@@ -623,7 +597,7 @@ export default function MasterResumePage() {
                   </div>
                 </EditorToolbar>
               </div>
-              <EditorCanvas zoom={zoom} className="min-w-0 flex-1 pb-6 lg:min-h-0 lg:overflow-auto">
+              <EditorCanvas zoom={zoom} className="min-w-0 flex-1 pb-6 max-lg:pb-36 lg:min-h-0 lg:overflow-auto">
                 <ResumeDocument
                   value={resume}
                   onChange={setResume}
@@ -647,13 +621,9 @@ export default function MasterResumePage() {
             </div>
           </section>
 
-          {/* The tutor column. Its tab row is desktop only (phones have the row above); on phones it's hidden while the
-              document shows, but kept, so a bullet's card can still be portalled into it. */}
-          <section
-            className={`flex min-w-0 flex-col lg:min-h-0 ${
-              tab === "resume" ? "max-lg:invisible max-lg:h-0 max-lg:overflow-hidden" : "max-lg:min-h-0 max-lg:flex-1"
-            }`}
-          >
+          {/* The tutor column: on desktop the right column, on phones a bottom sheet over the document (TutorSheet). Its
+              tab row is desktop only; the sheet draws its own phone header. */}
+          <TutorSheet snap={sheet} onSnap={setSheet} tab={tutorTab} onTab={(t) => setTab(t)} latestLine={latestLine}>
             <div className="hidden app-bar shrink-0 items-stretch border-b border-border pl-6 pr-1.5 lg:flex">
               {/* The tutor's tabs, in the bar's own row (desktop only: on phones the page's tab row above drives `tab`). */}
               <div role="tablist" aria-label="Right pane" className="flex min-w-0 flex-1 items-stretch gap-4">
@@ -684,11 +654,7 @@ export default function MasterResumePage() {
                 shows, it is a sheet over the document, as on the job page. */}
             <div
               ref={setCommentEl}
-              className={`empty:hidden shrink-0 px-4 pt-4 sm:px-6 ${
-                tab === "resume"
-                  ? "max-lg:visible max-lg:fixed max-lg:inset-x-2 max-lg:bottom-[calc(4.25rem+env(safe-area-inset-bottom))] max-lg:z-30 max-lg:max-h-[45dvh] max-lg:overflow-y-auto max-lg:rounded-lg max-lg:shadow-lg"
-                  : ""
-              }`}
+              className="empty:hidden shrink-0 px-4 pt-4 sm:px-6 max-lg:fixed max-lg:inset-x-2 max-lg:bottom-[calc(var(--sheet-h)+4.25rem+env(safe-area-inset-bottom))] max-lg:z-30 max-lg:max-h-[45dvh] max-lg:overflow-y-auto max-lg:rounded-lg max-lg:shadow-lg"
             />
             <div className="flex min-h-0 flex-1 flex-col">
               <TutorPane
@@ -699,9 +665,10 @@ export default function MasterResumePage() {
                 outline={outlineCounts}
                 aboutMe={<AboutMe onOpenInTutor={openInTutor} master={resume} onShowInResume={showInResume} />}
                 request={tutorRequest}
+                onLatestLine={setLatestLine}
               />
             </div>
-          </section>
+          </TutorSheet>
         </SplitPane>
       )}
 
