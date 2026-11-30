@@ -18,7 +18,7 @@ export function Composer({ onSend, disabled }: { onSend(text: string): void; dis
 
   return (
     <form
-      className="flex items-end gap-2 border-t border-border px-3 pb-3 pt-2"
+      className="flex items-end gap-2 px-3 pb-3 pt-2"
       onSubmit={(e) => {
         e.preventDefault();
         submit();
