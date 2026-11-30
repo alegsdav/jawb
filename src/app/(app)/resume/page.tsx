@@ -14,6 +14,7 @@ import {
   applyPreparedEdit, GONE_BULLET, GONE_ENTRY, prepareEdit, undoApplied, type AppliedEdit, type DocTarget,
 } from "@/lib/tutor/docBridge";
 import { applyDocOp, libraryPatchOps, structuralNote, type DocOpContext, type LibraryUpdate } from "@/lib/tutor/docOps";
+import { MEMORY_CHANGED_EVENT } from "@/lib/tutor/aboutMeTree";
 import type { Memory } from "@/lib/tutor/types";
 import { outlineFromDoc } from "@/lib/doc/outline";
 import { findParagraph, flattenDoc, setParagraphText } from "@/lib/doc/model";
@@ -308,6 +309,7 @@ export default function MasterResumePage() {
     if (!ops.length) return;
     // Let the new document value reach the autosave queue (React commits it), then save it.
     await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
+    let wrote = false;
     for (const op of ops) {
       await settle();
       let res = await patchApi<Memory>("/api/tutor/memory", op);
@@ -315,9 +317,13 @@ export default function MasterResumePage() {
         await settle();
         res = await patchApi<Memory>("/api/tutor/memory", op);
       }
-      if (res.data) library.current = libraryFrom(res.data);
-      else console.warn("Recording a resume change in About Me failed:", res.error);
+      if (res.data) {
+        library.current = libraryFrom(res.data);
+        wrote = true;
+      } else console.warn("Recording a resume change in About Me failed:", res.error);
     }
+    // The library moved (and the master was saved before each op): About Me reloads its memory so its dots are right now.
+    if (wrote) window.dispatchEvent(new Event(MEMORY_CHANGED_EVENT));
   }
 
   /**
@@ -339,7 +345,9 @@ export default function MasterResumePage() {
    * The tutor's structural edit (v2.5 §1): one document step (Ctrl+Z reverses it), the reveal on what it inserted, the
    * library ops, and the note. `auto` only says the client applied it on arrival; the change and its Undo are the same.
    */
-  function applyStructuralEdit(action: StructuralAction): { ok: true; note: string; undo: () => void } | { ok: false; error: string } {
+  function applyStructuralEdit(
+    action: StructuralAction,
+  ): { ok: true; note: string; undo: () => void; entry_id?: string } | { ok: false; error: string } {
     const cur = latestDoc.current;
     if (!cur) return { ok: false, error: "The resume isn't loaded yet." };
     const ctx = library.current;
@@ -361,7 +369,9 @@ export default function MasterResumePage() {
     const updates = result.library;
     setStructural((s) => ({ n: (s?.n ?? 0) + 1, note, previous: cur, library: updates }));
     void syncLibrary(updates);
-    return { ok: true, note, undo: () => undoStructuralEdit(cur, updates) };
+    // The entry an experience was just placed at, so About Me can show it on the resume before the library answers.
+    const placed = updates.find((u): u is Extract<LibraryUpdate, { op: "experience.toResume" }> => u.op === "experience.toResume");
+    return { ok: true, note, undo: () => undoStructuralEdit(cur, updates), entry_id: placed?.entry_id };
   }
 
   /** Undo of a structural edit (the toast's or the chat's): the document goes back as it was, and About Me follows. */

@@ -324,13 +324,19 @@ function MembershipDot({ on, ctx, node }: { on: boolean; ctx: TreeCtx; node: Tre
     );
   }
   const label = on ? "On your resume — click to remove" : "Not on your resume — click to add";
+  // The only way to toggle membership: a click (or Enter/Space, which a button turns into a click) on this button. The
+  // event stops here, so nothing above the dot (a row, a draft, a key handler) can take it as a toggle.
   return (
     <button
       type="button"
       aria-pressed={on}
       aria-label={label}
       title={label}
-      onClick={() => ctx.actions.toggleMembership(node)}
+      onClick={(e) => {
+        e.stopPropagation();
+        ctx.actions.toggleMembership(node);
+      }}
+      onKeyDown={(e) => e.stopPropagation()}
       className="flex h-8 w-5 shrink-0 items-center justify-center rounded-md hover:bg-surface-2"
     >
       <Dot on={on} />
@@ -353,6 +359,8 @@ function DraftForm({ ctx }: { ctx: TreeCtx }) {
   if (!draft) return null;
   const multiline = isMultiline(draft.target);
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
+    // Keys typed in the editor stay in the editor: they never reach a row, or a membership dot, above it.
+    e.stopPropagation();
     if (e.key === "Escape") {
       e.preventDefault();
       ctx.actions.cancel();

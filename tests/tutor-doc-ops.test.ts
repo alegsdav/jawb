@@ -137,9 +137,10 @@ describe("add_entry", () => {
     expect(titlesIn(res.resume, "EXPERIENCE")).toEqual(["CardSniffer", "VSee", "Parking App"]);
     expect(titlesIn(res.resume, "EDUCATION")).toEqual(["Harvard"]);
     const it = itemOf(res.resume, "Parking App");
+    // A project is laid out title first: "Parking App<tab>2025" (dates), then "Self<tab>Oakland, CA" (org, location).
     expect(it.subtitle).toBe("Self");
-    expect(it.dates).toBe("2025");
-    expect(it.location).toBe("Oakland, CA");
+    expect(it.location).toBe("2025");
+    expect(it.dates).toBe("Oakland, CA");
     expect(it.bullets.map((b) => b.text)).toEqual(["[What you built — the result]", "[What you built — the result]"]);
     // Same look as the template: the title bold, the subtitle italic, the tab stops kept.
     const title = res.inserted[0];
@@ -242,32 +243,35 @@ describe("bullets", () => {
 });
 
 describe("edit_entry", () => {
-  it("replaces the title and location inside the title line, keeping its marks and tab stops", () => {
-    const res = run(masterResume(), { type: "edit_entry", entry_id: "e1", title: "CardSniffer Pro", location: "Oakland, CA" });
-    expect(findParagraph(resumeDoc(res.resume), "e1")?.text).toBe("CardSniffer Pro\tOakland, CA");
+  // Layout (as entryFromTemplate): the title line is <title|org>\t<dates>; the subtitle line is <org|title>\t<location>.
+  // e1 is a work entry (exp-card), so its title line holds the org.
+  it("replaces the dates on the title line, keeping its marks and tab stops", () => {
+    const res = run(masterResume(), { type: "edit_entry", entry_id: "e1", dates: "Feb 2024" });
+    expect(findParagraph(resumeDoc(res.resume), "e1")?.text).toBe("CardSniffer\tFeb 2024");
     expect(marksOf(res.resume, "e1")).toEqual(BOLD);
     expect(findParagraph(resumeDoc(res.resume), "e1")?.node.attrs.tabStops).toEqual(TAB_STOPS);
     expect(res.inserted).toEqual(["e1"]);
   });
 
-  it("replaces the dates on the subtitle line and keeps the org and the italic", () => {
-    const res = run(masterResume(), { type: "edit_entry", entry_id: "e1", dates: "Feb 2024" });
-    expect(findParagraph(resumeDoc(res.resume), "e1s")?.text).toBe("Engineer\tFeb 2024");
+  it("replaces the location on the subtitle line and keeps its role and the italic", () => {
+    const res = run(masterResume(), { type: "edit_entry", entry_id: "e1", location: "Oakland, CA" });
+    expect(findParagraph(resumeDoc(res.resume), "e1s")?.text).toBe("Engineer\tOakland, CA");
     expect(marksOf(res.resume, "e1s")).toEqual(ITALIC);
-    expect(itemOf(res.resume, "CardSniffer").title).toBe("CardSniffer");
+    expect(res.inserted).toEqual(["e1s"]);
   });
 
-  it("replaces the org on an existing subtitle line, and writes a subtitle line where there is none", () => {
+  it("writes the org on the title line of an org-first entry, and a new subtitle line only when it has one to show", () => {
     const withSub = run(masterResume(), { type: "edit_entry", entry_id: "ed", org: "Harvard College" });
-    expect(findParagraph(resumeDoc(withSub.resume), "eds")?.text).toBe("Harvard College\tMay 2025");
+    expect(findParagraph(resumeDoc(withSub.resume), "ed")?.text).toBe("Harvard College\tCambridge, MA");
+    expect(findParagraph(resumeDoc(withSub.resume), "eds")?.text).toBe("B.A. in Economics\tMay 2025");
     const bare = withDoc({ header: { name: "", contact: "" }, sections: [] }, {
       type: "doc",
       content: [p("h-edu", "EDUCATION", { border: true }), p("ed", "Harvard\tCambridge, MA"), bullets(["bh", "Dean's list"])],
     });
     const res = run(bare, { type: "edit_entry", entry_id: "ed", org: "Harvard College", dates: "May 2025" });
-    expect(itemOf(res.resume, "Harvard").subtitle).toBe("Harvard College");
-    expect(itemOf(res.resume, "Harvard").dates).toBe("May 2025");
-    expect(res.inserted).toHaveLength(1);
+    expect(findParagraph(resumeDoc(res.resume), "ed")?.text).toBe("Harvard College\tMay 2025");
+    expect(itemOf(res.resume, "Harvard College").dates).toBe("");
+    expect(res.inserted).toEqual(["ed"]);
   });
 
   it("refuses an empty edit", () => {

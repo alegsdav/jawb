@@ -22,7 +22,10 @@ export type DocBridge = {
    * `note` is the chat line that describes what changed. `undo` (optional) takes that step back, the same undo the page's
    * toast uses; the chat row's Undo link calls it.
    */
-  applyStructural(action: StructuralAction, opts: { auto: boolean }): { ok: true; note: string; undo?: () => void } | { ok: false; error: string };
+  applyStructural(
+    action: StructuralAction,
+    opts: { auto: boolean },
+  ): { ok: true; note: string; undo?: () => void; entry_id?: string } | { ok: false; error: string };
   /**
    * Optional (workstream B): writes any pending autosave now, so the next message reads the current resume. The tutor
    * waits for it with a 3 s timeout before sending.

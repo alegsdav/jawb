@@ -17,7 +17,7 @@ import { headingKey, outlineFromDoc, outlineGroups } from "../doc/outline";
 import type { FlatParagraph } from "../doc/types";
 import type { Fact, Resume } from "../types";
 import { bulletTextMap, resumeDoc } from "../resume";
-import { isExperienceSection, isLabelEntry, kindForSection } from "./backfill";
+import { isExperienceSection, isLabelEntry, kindForSection, masterEntryIds, matchRelinks } from "./backfill";
 import { normalizeForDedupe } from "./dedupeText";
 import type { Experience, ExperienceKind, Memory, SavedBullet } from "./types";
 import type { MemoryPatch } from "./api-contract";
@@ -97,16 +97,37 @@ export type ResumeLineNode = {
  */
 export type MembershipState = {
   resumeIds?: ReadonlySet<string> | null;
+  /** Experiences just put on the resume whose entry the library does not know yet (no entry id to check). */
   pendingOn?: ReadonlySet<string>;
+  /**
+   * The entry each just-placed experience went to, as the document reported it (applyStructural's entry id). It counts
+   * at once, before the library's link comes back, so the dot is right without a reload.
+   */
+  pendingEntries?: ReadonlyMap<string, string>;
 };
 
 /**
- * Whether an experience is on the resume: its entry is on the live resume (or, without the document, the library's
- * link decides). An experience with no entry link is on the resume only while it is pending.
+ * Whether an experience is on the resume. Its entry is the one it was just placed at (pendingEntries), else `entryId`
+ * (the entry the library link resolves to, see entryIdsOf; default: the library's own link). The entry is on the live
+ * resume (or, without the document, the link alone decides). With no entry at all it is on the resume only while pending.
  */
-export function isExperienceOnResume(e: Experience, membership: MembershipState = {}): boolean {
-  if (e.entry_id) return membership.resumeIds ? membership.resumeIds.has(e.entry_id) : true;
+export function isExperienceOnResume(e: Experience, membership: MembershipState = {}, entryId: string | null = e.entry_id ?? null): boolean {
+  const id = membership.pendingEntries?.get(e.id) ?? entryId;
+  if (id) return membership.resumeIds ? membership.resumeIds.has(id) : true;
   return membership.pendingOn?.has(e.id) ?? false;
+}
+
+/**
+ * The entry each experience is attached to on the master: its own link when that entry is on the master, else the entry
+ * its first-line name matches when its link went stale (matchRelinks). Experiences with neither are absent.
+ */
+export function entryIdsOf(master: Resume | null, experiences: Experience[]): Map<string, string> {
+  const out = new Map<string, string>();
+  if (!master) return out;
+  const onMaster = masterEntryIds(master);
+  for (const e of experiences) if (e.entry_id && onMaster.has(e.entry_id)) out.set(e.id, e.entry_id);
+  for (const r of matchRelinks(master, experiences)) out.set(r.id, r.entry_id);
+  return out;
 }
 
 export type TreeNode = FolderNode | ExperienceNode | SummaryNode | ListItemNode | FactNode | BulletNode | ResumeLineNode;
@@ -176,7 +197,7 @@ type ResumeRows = {
  * (a section heading is not a row: its folder is the row's home). A label line ("GPA …", "Relevant Coursework: …")
  * belongs to the entry before it in its section, as the resume reads.
  */
-function resumeRows(master: Resume, experiences: Experience[], resumeIds: ReadonlySet<string> | null): ResumeRows {
+function resumeRows(master: Resume, experiences: Experience[], resumeIds: ReadonlySet<string> | null, entryOf: Map<string, string>): ResumeRows {
   const doc = resumeDoc(master);
   const outline = outlineFromDoc(doc);
   const groups = outlineGroups(doc);
@@ -187,7 +208,10 @@ function resumeRows(master: Resume, experiences: Experience[], resumeIds: Readon
       return p && p.text.trim() ? [p] : [];
     });
   const byEntry = new Map<string, Experience>();
-  for (const e of experiences) if (e.entry_id) byEntry.set(e.entry_id, e);
+  for (const e of experiences) {
+    const entryId = entryOf.get(e.id);
+    if (entryId) byEntry.set(entryId, e);
+  }
 
   const rows: ResumeRows = { contact: [], skills: [], other: [], byKind: new Map(), byExperience: new Map() };
   const push = <T>(map: Map<T, ResumeLineNode[]>, key: T, node: ResumeLineNode) => {
@@ -269,7 +293,10 @@ export function buildTree(
   const facts = memory.facts ?? [];
   const bullets = memory.saved_bullets ?? [];
   const profile = memory.profile;
-  const rows = master ? resumeRows(master, experiences, membership.resumeIds ?? null) : null;
+  const entryOf = entryIdsOf(master, experiences);
+  const rows = master ? resumeRows(master, experiences, membership.resumeIds ?? null, entryOf) : null;
+  // An experience's entry: the one it is attached to on the master (healed when its link went stale), else its own link.
+  const entryFor = (e: Experience): string | null => entryOf.get(e.id) ?? e.entry_id ?? null;
 
   // A fact that copies a line of the resume (a bullet, or a detail line such as "GPA …" or "Relevant Coursework: …") is
   // that line's row, not a second one. A bullet link counts when the bullet is on the master (with no master, every
@@ -325,7 +352,7 @@ export function buildTree(
       key: `exp:${e.id}`,
       experience: e,
       label: experienceLabel(e),
-      onResume: isExperienceOnResume(e, membership),
+      onResume: isExperienceOnResume(e, membership, entryFor(e)),
       count: children.length,
       children,
     };
@@ -333,7 +360,8 @@ export function buildTree(
 
   // On-resume experiences first, then most recently updated first.
   const byOrder = (a: Experience, b: Experience) =>
-    Number(isExperienceOnResume(b, membership)) - Number(isExperienceOnResume(a, membership)) || ms(b.updated_at) - ms(a.updated_at);
+    Number(isExperienceOnResume(b, membership, entryFor(b))) - Number(isExperienceOnResume(a, membership, entryFor(a))) ||
+    ms(b.updated_at) - ms(a.updated_at);
 
   const folder = (id: FolderId, children: TreeNode[]): FolderNode => ({
     type: "folder",
@@ -397,7 +425,8 @@ export function sectionIdFor(master: Resume | null, kind: ExperienceKind): strin
 
 /** What a membership dot stands for. `on` is whether the item is on the resume now. */
 export type MembershipTarget =
-  | { kind: "experience"; experience: Experience; on: boolean; section_id: string | null }
+  /** `entry_id` is the entry the experience is attached to now (its link, its stale link healed, or its pending entry). */
+  | { kind: "experience"; experience: Experience; on: boolean; section_id: string | null; entry_id?: string | null }
   | { kind: "resume-bullet"; lineId: string; text: string; experience_id: string | null; on: boolean }
   /** `entry_id` is the entry of the bullet's experience when that experience is on the resume, else null. */
   | { kind: "saved-bullet"; bullet: SavedBullet; entry_id: string | null };
@@ -416,6 +445,8 @@ export function membershipTargetOf(
   node: TreeNode,
   ctx: { experiences: Experience[]; master: Resume | null; membership: MembershipState },
 ): MembershipTarget | null {
+  const entryOf = entryIdsOf(ctx.master, ctx.experiences);
+  const entryFor = (e: Experience): string | null => ctx.membership.pendingEntries?.get(e.id) ?? entryOf.get(e.id) ?? e.entry_id ?? null;
   switch (node.type) {
     case "experience":
       return {
@@ -423,6 +454,7 @@ export function membershipTargetOf(
         experience: node.experience,
         on: node.onResume,
         section_id: sectionIdFor(ctx.master, node.experience.kind),
+        entry_id: entryFor(node.experience),
       };
     case "resume-line": {
       if (!node.isBullet) return null;
@@ -436,7 +468,7 @@ export function membershipTargetOf(
     }
     case "bullet": {
       const experience = ctx.experiences.find((e) => e.id === node.bullet.experience_id);
-      const entry_id = experience && isExperienceOnResume(experience, ctx.membership) ? experience.entry_id : null;
+      const entry_id = experience && isExperienceOnResume(experience, ctx.membership, entryFor(experience)) ? entryFor(experience) : null;
       return { kind: "saved-bullet", bullet: node.bullet, entry_id };
     }
     default:
@@ -455,9 +487,10 @@ export function membershipDecision(target: MembershipTarget): MembershipDecision
   switch (target.kind) {
     case "experience": {
       const { experience: e, on, section_id } = target;
+      const entry_id = target.entry_id ?? e.entry_id ?? null;
       if (on) {
-        if (!e.entry_id) return { type: "disabled", reason: "This experience is still being added to your resume. Try again in a moment." };
-        return { type: "change", action: { type: "remove_entry", entry_id: e.entry_id }, then: null };
+        if (!entry_id) return { type: "disabled", reason: "This experience is still being added to your resume. Try again in a moment." };
+        return { type: "change", action: { type: "remove_entry", entry_id }, then: null };
       }
       if (!section_id) return { type: "disabled", reason: "Your resume has no section for this kind of experience." };
       return { type: "change", action: { type: "add_entry", section_id, experience_id: e.id }, then: null };
@@ -556,3 +589,9 @@ export function remapIds<T>(value: T, map: ReadonlyMap<string, string>): T {
   for (const [from, to] of map) out = out.split(`"${from}"`).join(`"${to}"`);
   return JSON.parse(out) as T;
 }
+
+/**
+ * A window event the resume page sends once a structural edit's library side has been saved. About Me reloads its
+ * memory on it, so the membership dots match the resume at once.
+ */
+export const MEMORY_CHANGED_EVENT = "tutor:memory-changed";

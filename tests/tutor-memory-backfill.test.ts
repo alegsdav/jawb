@@ -88,7 +88,7 @@ describe("backfillExperiences", () => {
 
   it("returns nothing for a master with no entries", () => {
     const empty: Resume = { header: { name: "", contact: "" }, sections: [] };
-    expect(backfillExperiences(empty, [], [])).toEqual({ toCreate: [], toUnlink: [], toDelete: [], toRefresh: [], factLinks: [] });
+    expect(backfillExperiences(empty, [], [])).toEqual({ toCreate: [], toUnlink: [], toDelete: [], toRefresh: [], relink: [], factLinks: [] });
     expect(masterEntryIds(empty).size).toBe(0);
     expect(backfillNeeded(empty, [])).toBe(false);
   });

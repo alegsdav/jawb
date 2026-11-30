@@ -16,6 +16,7 @@
  */
 import { headingKey } from "../doc/outline";
 import { isUniqueViolation } from "../db";
+import { normalizeForDedupe } from "./dedupeText";
 import type { Fact, Item, Resume } from "../types";
 import type { MemoryStore, NewExperience } from "./memoryStore";
 import type { Experience, ExperienceKind, SavedBullet } from "./types";
@@ -67,6 +68,8 @@ export type ExperiencePlan = {
   toDelete: string[];
   /** Experiences an older version mirrored from a label line: their title and organization are set back. */
   toRefresh: { id: string; title: string; org: string | null }[];
+  /** Experiences whose entry id went stale (the entry was re-created, e.g. by a rebuild): linked to the entry that matches. */
+  relink: { id: string; entry_id: string }[];
   /** Facts with no experience yet whose entry_id is an entry that has (or will have) an experience. */
   factLinks: { fact_id: string; entry_id: string }[];
 };
@@ -88,6 +91,38 @@ export function kindForSection(title: string): ExperienceKind {
 /** False for sections that are not experiences (skills, interests, languages, summary, and so on). */
 export function isExperienceSection(title: string): boolean {
   return !NOT_EXPERIENCE_HEADINGS.has(headingKey(title));
+}
+
+/** True when an entry's first line names the experience: the line is its title or its organization (normalized). */
+function namesMatch(entryLine: string, e: Pick<Experience, "title" | "org">): boolean {
+  const key = normalizeForDedupe(entryLine);
+  return key !== "" && (key === normalizeForDedupe(e.title) || (!!e.org && key === normalizeForDedupe(e.org)));
+}
+
+/**
+ * Stale links, healed: an experience whose entry id is no longer on the master (the entry was re-created, for example
+ * by a rebuild or a re-import) is linked to the one unlinked entry whose first line names it. Only when that match is
+ * unambiguous both ways: one entry for the experience, and one experience for the entry. Pure; the server writes the
+ * result (runBackfill) and About Me uses the same matches to show the entry's lines until then.
+ */
+export function matchRelinks(
+  master: Resume | null | undefined,
+  existing: Pick<Experience, "id" | "title" | "org" | "entry_id">[],
+): { id: string; entry_id: string }[] {
+  const mirrored = mirroredEntries(master ?? null).map((m) => m.item);
+  const onMaster = new Set(mirrored.map((item) => item.id));
+  const linked = new Set(existing.map((e) => e.entry_id).filter((x): x is string => !!x && onMaster.has(x)));
+  const gone = existing.filter((e) => !!e.entry_id && !onMaster.has(e.entry_id));
+  let free = mirrored.filter((item) => !linked.has(item.id));
+  const out: { id: string; entry_id: string }[] = [];
+  for (const e of gone) {
+    const hits = free.filter((item) => namesMatch(item.title, e));
+    if (hits.length !== 1) continue;
+    if (gone.some((o) => o.id !== e.id && namesMatch(hits[0].title, o))) continue;
+    out.push({ id: e.id, entry_id: hits[0].id });
+    free = free.filter((item) => item.id !== hits[0].id);
+  }
+  return out;
 }
 
 /** The master entries that mirror as experiences, with their kind. */
@@ -159,7 +194,9 @@ export function backfillExperiences(
   const rows = new Map(mirrored.map(({ kind, item }) => [item.id, rowFor(kind, item)]));
   const skipped = skippedEntryIds(master);
 
-  const gone = existing.filter((e) => !!e.entry_id && !entries.has(e.entry_id));
+  const relink = matchRelinks(master, existing);
+  const relinked = new Set(relink.map((r) => r.id));
+  const gone = existing.filter((e) => !!e.entry_id && !entries.has(e.entry_id) && !relinked.has(e.id));
   // An experience on a skipped entry that holds nothing was never real: delete it. Anything else is unlinked.
   const empty = (id: string) => !facts.some((f) => f.experience_id === id) && !bullets.some((b) => b.experience_id === id);
   const toDelete = gone.filter((e) => skipped.has(e.entry_id as string) && empty(e.id)).map((e) => e.id);
@@ -173,6 +210,7 @@ export function backfillExperiences(
     });
 
   const have = new Set(existing.map((e) => e.entry_id).filter((x): x is string => !!x && entries.has(x)));
+  for (const r of relink) have.add(r.entry_id);
   const toCreate: NewExperience[] = [];
   for (const { item } of mirrored) {
     if (have.has(item.id)) continue;
@@ -183,7 +221,7 @@ export function backfillExperiences(
   const factLinks = facts
     .filter((f) => !f.experience_id && f.entry_id && have.has(f.entry_id))
     .map((f) => ({ fact_id: f.id, entry_id: f.entry_id as string }));
-  return { toCreate, toUnlink, toDelete, toRefresh, factLinks };
+  return { toCreate, toUnlink, toDelete, toRefresh, relink, factLinks };
 }
 
 /**
@@ -210,10 +248,12 @@ export async function runBackfill(
   for (const r of plan.toRefresh) await store.updateExperience(userId, r.id, { title: r.title, org: r.org });
   const unlinkIds = new Set(plan.toUnlink);
   for (const id of plan.toUnlink) await store.updateExperience(userId, id, { entry_id: null });
+  for (const r of plan.relink) await store.updateExperience(userId, r.id, { entry_id: r.entry_id });
 
   const byEntry = new Map(
     existing.filter((e) => e.entry_id && !unlinkIds.has(e.id) && !plan.toDelete.includes(e.id)).map((e) => [e.entry_id as string, e.id]),
   );
+  for (const r of plan.relink) byEntry.set(r.entry_id, r.id);
   let created = 0;
   for (const row of plan.toCreate) {
     try {

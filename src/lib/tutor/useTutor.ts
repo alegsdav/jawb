@@ -207,7 +207,10 @@ export function takeNewActions(messages: UIMessage[], seen: Set<string>): TutorA
  * Of the live results, the ones the client applies on arrival (v2.5 §1.1): structural actions the server marked
  * `applied.auto`. Everything else stays as it was.
  */
-export function autoArrivals(fresh: TutorActionResult[]): TutorActionResult[] {
+export function autoArrivals(fresh: TutorActionResult[], turnInFlight = true): TutorActionResult[] {
+  // Only while this pane has a turn in flight: an auto action that arrives with no turn of this pane's own (another
+  // tab's turn, a stream that outlives a remount) is never applied to the resume by itself.
+  if (!turnInFlight) return [];
   return fresh.filter((r) => r.applied?.auto === true && isStructuralAction(r.action));
 }
 
@@ -552,6 +555,12 @@ export function useTutor({ offline, onLiveAction }: UseTutorOptions = {}) {
     setAttempt((a) => a + 1);
   }, []);
 
+  // Whether this pane has a turn in flight. A live auto structural action is applied to the document only while one is:
+  // an action that arrives with no turn of this pane's own (another tab's turn, a stream that outlives a remount) waits
+  // for the student to ask again, so nothing changes in the resume on its own.
+  const turnInFlight = useRef(false);
+  turnInFlight.current = status === "submitted" || status === "streaming";
+
   // Each new fact action joins the undo stack once (live actions carry the saved or previous fact, arriving now). Each
   // live auto structural action is handed to the page once, here (history was marked seen when it loaded).
   useEffect(() => {
@@ -563,7 +572,7 @@ export function useTutor({ offline, onLiveAction }: UseTutorOptions = {}) {
       if (entry) fresh.push(entry);
     }
     if (fresh.length) setUndoEntries((es) => [...es, ...fresh]);
-    for (const result of autoArrivals(arrived)) onLiveRef.current?.(result);
+    for (const result of autoArrivals(arrived, turnInFlight.current)) onLiveRef.current?.(result);
   }, [messages]);
 
   // Drop undo entries when their linger ends.
