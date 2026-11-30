@@ -34,6 +34,7 @@ export function SidebarAddJob() {
 
   const add = useAddJob({
     existing,
+    draftKey: "jawb:addjob:sidebar",
     // Added: the job page opens (the router), the box empties and closes, and the lists are told to reload.
     onAdded: () => {
       add.clear();
