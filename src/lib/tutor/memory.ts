@@ -20,8 +20,8 @@ export const MIGRATION_0012_MESSAGE = "Run supabase/migrations/0012_tutor.sql fi
 
 /** An error with the HTTP status the route should send (400 bad input, 404 not the student's, 409 conflict). */
 export class MemoryError extends Error {
-  readonly status: 400 | 404 | 409;
-  constructor(status: 400 | 404 | 409, message: string) {
+  readonly status: 400 | 404 | 409 | 501;
+  constructor(status: 400 | 404 | 409 | 501, message: string) {
     super(message);
     this.name = "MemoryError";
     this.status = status;
@@ -231,6 +231,12 @@ export async function applyPatch(store: MemoryStore, userId: string, patch: Memo
       await store.deleteBullet(userId, patch.id);
       return {};
     }
+    // v2.5 membership ops: the route answers them 501 until workstream C builds them.
+    case "experience.toResume":
+    case "experience.offResume":
+    case "bullet.toResume":
+    case "bullet.offResume":
+      throw new MemoryError(501, "not implemented yet");
   }
 }
 

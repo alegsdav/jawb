@@ -18,6 +18,7 @@ import { createSupabaseTutorDeps } from "./runtimeStore";
 import { TutorSchemaMissingError, tutorThinkingBudget, type NewMessage } from "./runtime";
 import { NUDGE_APPLY_CHIP, NUDGE_ID_PREFIX } from "./nudges";
 import type { NudgeState, TutorMessage, TutorPriorities, TutorProfile } from "./types";
+import { masterIdsOf } from "./masterIds";
 
 /**
  * The silent re-check of edited bullets (spec v2 §1.1-1.3). One cheap model call critiques the bullets of one entry
@@ -180,20 +181,10 @@ const newActionId = () => `${NUDGE_ID_PREFIX}${globalThis.crypto.randomUUID()}`;
 
 /** The guard context for a master: the ids and texts a validated action may name (same rule as the chat's). */
 function guardFor(ctx: ReactContext): GuardContext {
-  const outline = outlineFromDoc(resumeDoc(ctx.master));
-  const bulletIds = new Set<string>();
-  const entryIds = new Set<string>();
-  for (const s of outline.sections) {
-    for (const it of s.items) {
-      entryIds.add(it.id);
-      for (const b of it.bullets) bulletIds.add(b.id);
-    }
-  }
   return {
     ownedFactIds: new Set(ctx.facts.map((f) => f.id)),
     ownedExperienceIds: new Set<string>(),
-    masterBulletIds: bulletIds,
-    masterEntryIds: entryIds,
+    ...masterIdsOf(ctx.master),
     factsById: new Map(ctx.facts.map((f) => [f.id, f])),
     bulletTexts: bulletTextMap(ctx.master),
   };
