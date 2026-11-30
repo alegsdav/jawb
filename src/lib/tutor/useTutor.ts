@@ -119,6 +119,20 @@ export function undoEntryFor(result: TutorActionResult, now: number): UndoEntry 
   return null;
 }
 
+/**
+ * The undo strip's label (spec §2): "Remembered 1 fact just now", "Updated 2 facts just now", or, when saves and updates
+ * are mixed, "3 changes just now". Never "Updated 2 changes".
+ */
+export function undoLabel(entries: UndoEntry[]): string {
+  const n = entries.length;
+  if (n === 0) return "";
+  const saved = entries.filter((e) => e.kind === "saved").length;
+  const facts = n === 1 ? "fact" : "facts";
+  if (saved === n) return `Remembered ${n} ${facts} just now`;
+  if (saved === 0) return `Updated ${n} ${facts} just now`;
+  return `${n} changes just now`;
+}
+
 /** The fact text each saved fact id carries, from the actions in the thread (for the source dates on edit cards). */
 export function factsFromMessages(messages: UIMessage[]): Map<string, { text: string; source?: string; created_at?: string }> {
   const out = new Map<string, { text: string; source?: string; created_at?: string }>();
@@ -154,6 +168,26 @@ async function tutorFetch(input: RequestInfo | URL, init?: RequestInit): Promise
 const sortAscending = <T extends { created_at: string }>(messages: T[]) =>
   [...messages].sort((a, b) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0));
 
+type ThreadLoad = { messages: StoredMessage[]; hasMore: boolean };
+
+/**
+ * The thread as the first open shows it: the history, or the opener when the thread is empty (POST onboard, which the
+ * server makes idempotent). Errors come back as text for the pane.
+ */
+async function loadThread(): Promise<{ data: ThreadLoad } | { error: string }> {
+  const res = await getApi<ThreadResponse>("/api/tutor/thread?limit=50");
+  if (res.error || !res.data) return { error: res.error ?? GENERIC_MESSAGE };
+  let history = sortAscending(res.data.messages);
+  let more = res.data.has_more;
+  if (history.length === 0) {
+    const opened = await postApi<OnboardResponse>("/api/tutor/onboard", {});
+    if (opened.error || !opened.data) return { error: opened.error ?? GENERIC_MESSAGE };
+    history = [opened.data.message];
+    more = false;
+  }
+  return { data: { messages: history, hasMore: more } };
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // Hook
 
@@ -183,8 +217,14 @@ export function useTutor({ offline }: UseTutorOptions = {}) {
   const [undone, setUndone] = useState<Record<string, true>>({});
   const [undoError, setUndoError] = useState<string | null>(null);
   const seen = useRef(new Set<string>());
+  /**
+   * The one load of this hook instance. StrictMode runs the load effect twice on mount; the second run must reuse this
+   * request rather than fetch the thread (and POST onboard on an empty thread) again. Each run still applies the result
+   * only while it is the mounted one.
+   */
+  const loadRef = useRef<Promise<{ data: ThreadLoad } | { error: string }> | null>(null);
 
-  // Load the thread once. An empty thread opens with the opener (POST onboard, idempotent).
+  // Load the thread once per mount (not per tab: the pane stays mounted). An empty thread opens with the opener.
   useEffect(() => {
     if (offline) {
       setMessages(toUIMessages(offline.messages));
@@ -192,34 +232,23 @@ export function useTutor({ offline }: UseTutorOptions = {}) {
       return;
     }
     let cancelled = false;
-    (async () => {
-      const res = await getApi<ThreadResponse>("/api/tutor/thread?limit=50");
+    loadRef.current ??= loadThread();
+    void loadRef.current.then((res) => {
       if (cancelled) return;
-      if (res.error || !res.data) {
-        setLoadError(res.error ?? GENERIC_MESSAGE);
+      if ("error" in res) {
+        setLoadError(res.error);
         return;
       }
-      let history = sortAscending(res.data.messages);
-      let more = res.data.has_more;
-      if (history.length === 0) {
-        const opened = await postApi<OnboardResponse>("/api/tutor/onboard", {});
-        if (cancelled) return;
-        if (opened.error || !opened.data) {
-          setLoadError(opened.error ?? GENERIC_MESSAGE);
-          return;
-        }
-        history = [opened.data.message];
-        more = false;
-      }
+      const { messages: history, hasMore: more } = res.data;
       setMessages(toUIMessages(history));
       setOldestAt(history[0]?.created_at ?? null);
       setHasMore(more);
       setLoaded(true);
-    })();
+    });
     return () => {
       cancelled = true;
     };
-    // Loaded once per mount: the thread is the server's, and later turns come from the stream.
+    // Later turns come from the stream; the thread is not reloaded.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

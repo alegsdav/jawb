@@ -10,8 +10,10 @@ import {
   toUIMessage,
   toUIMessages,
   undoEntryFor,
+  undoLabel,
   UNDO_LINGER_MS,
   type StoredMessage,
+  type UndoEntry,
 } from "../src/lib/tutor/useTutor";
 import type { TutorMessage } from "../src/lib/tutor/types";
 
@@ -176,5 +178,34 @@ describe("undo entries", () => {
       },
     ]);
     expect(facts.get(FIXTURE_FACTS[0].id)).toEqual({ text: FIXTURE_FACTS[0].text, source: "tutor", created_at: FIXTURE_FACTS[0].created_at });
+  });
+});
+
+describe("undo strip label", () => {
+  const entry = (kind: "saved" | "updated", i: number): UndoEntry => ({
+    actionId: `a${i}`,
+    factId: `f${i}`,
+    kind,
+    text: "x",
+    expiresAt: 0,
+  });
+
+  it("says Remembered for one or more saved facts", () => {
+    expect(undoLabel([entry("saved", 1)])).toBe("Remembered 1 fact just now");
+    expect(undoLabel([entry("saved", 1), entry("saved", 2)])).toBe("Remembered 2 facts just now");
+  });
+
+  it("says Updated with facts for updates, never changes", () => {
+    expect(undoLabel([entry("updated", 1)])).toBe("Updated 1 fact just now");
+    expect(undoLabel([entry("updated", 1), entry("updated", 2)])).toBe("Updated 2 facts just now");
+  });
+
+  it("counts mixed saves and updates as changes", () => {
+    expect(undoLabel([entry("saved", 1), entry("updated", 2)])).toBe("2 changes just now");
+    expect(undoLabel([entry("updated", 1), entry("saved", 2), entry("saved", 3)])).toBe("3 changes just now");
+  });
+
+  it("is empty with no entries", () => {
+    expect(undoLabel([])).toBe("");
   });
 });
