@@ -6,6 +6,7 @@
  */
 import { factIsActive } from "../facts";
 import { isMissingColumn, isMissingRelation, isUniqueViolation } from "../db";
+import { bulletTextMap } from "../resume";
 import type { Fact, Resume } from "../types";
 import { masterEntryIds } from "./backfill";
 import type { MemoryPatch } from "./api-contract";
@@ -86,15 +87,33 @@ async function ensureProfileRow(store: MemoryStore, userId: string): Promise<Pro
 
 // ---------- read ----------
 
-/** The whole memory: profile, experiences, every fact (resume and tutor facts), saved bullets. */
-export async function loadMemory(store: MemoryStore, userId: string): Promise<Memory> {
+/**
+ * The whole memory: profile, experiences, facts (resume and tutor facts), saved bullets. With the master, the facts
+ * that copy a bullet on it are left out (see factsOffResume); the rows stay in the database.
+ */
+export async function loadMemory(store: MemoryStore, userId: string, master?: Resume | null): Promise<Memory> {
   const [profile, experiences, facts, saved_bullets] = await Promise.all([
     loadProfile(store, userId),
     store.listExperiences(userId),
     store.listFacts(userId),
     store.listBullets(userId),
   ]);
-  return { profile, experiences, facts, saved_bullets };
+  return { profile, experiences, facts: factsOffResume(facts, master), saved_bullets };
+}
+
+/**
+ * The facts that are not just the resume again. A fact whose normalised text equals the normalised text of a bullet
+ * on the master is a copy of that bullet (a resume-derived fact whose bullet_id link is missing), so it is left out
+ * of the memory the About Me tab shows. A fact that only resembles a bullet is kept. With no master, nothing is left out.
+ */
+export function factsOffResume(facts: Fact[], master: Resume | null | undefined): Fact[] {
+  if (!master) return facts;
+  const onResume = new Set<string>();
+  for (const text of bulletTextMap(master).values()) {
+    const key = normalizeForDedupe(text);
+    if (key) onResume.add(key);
+  }
+  return facts.filter((f) => !onResume.has(normalizeForDedupe(f.text)));
 }
 
 // ---------- patch ----------

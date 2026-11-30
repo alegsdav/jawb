@@ -9,6 +9,13 @@ export type RichBlock = { kind: "p"; lines: RichSpan[][] } | { kind: "ul"; items
 
 const LIST_LINE = /^\s*-\s+(.*)$/;
 const BOLD = /\*\*(.+?)\*\*/g;
+/** A well-formed tag token such as <question> or </question>. "a < b" and "<3" do not match. */
+const TAG_TOKEN = /<\/?[a-z_][a-z0-9_-]*>/gi;
+
+/** Removes pseudo-XML tag tokens the model sometimes writes (the reply is plain text). Used at render and at save. */
+export function stripTagTokens(text: string): string {
+  return text.replace(TAG_TOKEN, "");
+}
 
 /** Splits one line into spans: text between a closed pair of ** is bold. Any other ** is kept as plain text. */
 export function inlineSpans(line: string): RichSpan[] {
@@ -25,7 +32,8 @@ export function inlineSpans(line: string): RichSpan[] {
 }
 
 /** The reply's blocks: paragraphs (a blank line ends one) and runs of "- " lines as one list. */
-export function parseTutorText(text: string): RichBlock[] {
+export function parseTutorText(input: string): RichBlock[] {
+  const text = stripTagTokens(input);
   const blocks: RichBlock[] = [];
   let para: RichSpan[][] = [];
   let list: RichSpan[][] = [];

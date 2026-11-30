@@ -17,14 +17,18 @@ function failure(e: unknown, fallback: string) {
   return NextResponse.json({ error: friendlyError(e, fallback) }, { status: 500 });
 }
 
-/** The whole memory. First mirrors the master's experiences (creates, unlinks and fact links, as needed). */
+/**
+ * The whole memory. First mirrors the master's experiences (creates, unlinks and fact links, as needed). Facts that
+ * copy a bullet on the master are left out of the response (the rows stay in the database).
+ */
 export async function GET() {
   const { supabase, user } = await requireUser();
   if (!user) return NextResponse.json({ error: "Not signed in" }, { status: 401 });
   try {
     const store = supabaseMemoryStore(supabase);
-    await runBackfill(store, user.id, await loadMasterResume(supabase));
-    return NextResponse.json(await loadMemory(store, user.id));
+    const master = await loadMasterResume(supabase);
+    await runBackfill(store, user.id, master);
+    return NextResponse.json(await loadMemory(store, user.id, master));
   } catch (e) {
     return failure(e, "Couldn't load your memory. Try again.");
   }
@@ -38,8 +42,9 @@ export async function PATCH(req: Request) {
   if (!parsed.success) return NextResponse.json({ error: "That change isn't valid." }, { status: 400 });
   try {
     const store = supabaseMemoryStore(supabase);
-    await applyPatch(store, user.id, parsed.data, await loadMasterResume(supabase));
-    return NextResponse.json(await loadMemory(store, user.id));
+    const master = await loadMasterResume(supabase);
+    await applyPatch(store, user.id, parsed.data, master);
+    return NextResponse.json(await loadMemory(store, user.id, master));
   } catch (e) {
     return failure(e, "Couldn't save that change. Try again.");
   }

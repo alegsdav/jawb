@@ -3,12 +3,9 @@
 import { useState } from "react";
 import { uniqueSources, type ProposeEdit } from "@/lib/tutor/actions";
 import type { DocBridge } from "./contracts";
+import { factPillLabel, type FactInfo } from "@/lib/tutor/factPill";
 
-/** What the student's source facts are, as the thread knows them (from the saved-fact actions). */
-export type FactInfo = { text: string; source?: string; created_at?: string };
-
-const dateLabel = (iso?: string) =>
-  iso ? new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : null;
+export type { FactInfo };
 
 /**
  * A suggested edit: before (struck through) and after, why it is stronger, the sources it rests on, and Apply.
@@ -56,11 +53,9 @@ export function EditCard({ edit, bridge, facts }: { edit: ProposeEdit; bridge: D
               );
             }
             const fact = facts.get(s.fact_id);
-            const from = fact?.source === "resume" ? "From your resume" : "From what you said";
-            const date = dateLabel(fact?.created_at);
             return (
-              <li key={s.fact_id} className="rounded-full bg-accent-soft px-2.5 py-1 text-xs text-accent">
-                {date ? `${from} · ${date}` : from}
+              <li key={s.fact_id} title={fact?.text} className="max-w-full break-words rounded-full bg-accent-soft px-2.5 py-1 text-xs text-accent">
+                {factPillLabel(fact)}
               </li>
             );
           })}
