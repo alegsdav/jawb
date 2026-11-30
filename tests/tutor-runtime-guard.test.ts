@@ -1,0 +1,106 @@
+import { describe, expect, it } from "vitest";
+import { fullValidate, guardEditNumbers, type GuardContext } from "@/lib/tutor/guard";
+import { FIXTURE_FACTS, FIXTURE_MASTER } from "@/lib/tutor/fixtures";
+import { bulletTextMap } from "@/lib/resume";
+import { outlineFromDoc } from "@/lib/doc/outline";
+import { resumeDoc } from "@/lib/resume";
+
+const uid = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
+const F1 = uid(0x7001);
+
+function ctx(): GuardContext {
+  const outline = outlineFromDoc(resumeDoc(FIXTURE_MASTER));
+  const bullets = new Set<string>();
+  const entries = new Set<string>();
+  for (const s of outline.sections) for (const it of s.items) {
+    entries.add(it.id);
+    for (const b of it.bullets) bullets.add(b.id);
+  }
+  const facts = [{ ...FIXTURE_FACTS[0], id: F1, text: "Cut CI build time by 40%" }];
+  return {
+    ownedFactIds: new Set([F1]),
+    ownedExperienceIds: new Set(),
+    masterBulletIds: bullets,
+    masterEntryIds: entries,
+    factsById: new Map(facts.map((f) => [f.id, f])),
+    bulletTexts: bulletTextMap(FIXTURE_MASTER),
+  };
+}
+
+describe("guardEditNumbers", () => {
+  it("turns an unbacked count into a labelled benchmark placeholder, keeping the model's number as the hint", () => {
+    expect(guardEditNumbers("Served 1,000+ users on launch day", [])).toEqual({
+      text: "Served [# users — strong: 1,000+] on launch day",
+      placeholders: ["[# users — strong: 1,000+]"],
+    });
+  });
+
+  it("keeps a number that a cited fact states, with the same unit", () => {
+    expect(guardEditNumbers("Cut build time by 40%", ["Cut build time by 40%"]).text).toBe("Cut build time by 40%");
+    expect(guardEditNumbers("Cut build time by 40%", ["Cut build time by 30%"]).text).toBe("Cut build time by [# — strong: 40%]");
+  });
+
+  it("treats 10K and 10,000 as the same quantity", () => {
+    expect(guardEditNumbers("Reached 10K members", ["Reached 10,000 members"]).text).toBe("Reached 10K members");
+  });
+
+  it("with no sources, every number is a placeholder", () => {
+    const g = guardEditNumbers("Grew sign-ups 3x across 5 campuses", []);
+    expect(g.placeholders).toHaveLength(2);
+    expect(g.text).toBe("Grew sign-ups [# — strong: 3x] across [# campuses — strong: 5]");
+  });
+
+  it("leaves years, glued tokens and existing placeholders alone", () => {
+    expect(guardEditNumbers("Built EC2 tooling in 2025 for [N users]", [])).toEqual({
+      text: "Built EC2 tooling in 2025 for [N users]",
+      placeholders: [],
+    });
+  });
+
+  it("number words are placeholders unless a source states them", () => {
+    expect(guardEditNumbers("Doubled sign-ups", []).text).toBe("[# — strong: Doubled] sign-ups");
+    expect(guardEditNumbers("Led five teams", ["Led five teams"]).text).toBe("Led five teams");
+  });
+});
+
+describe("fullValidate", () => {
+  it("drops a model-supplied message_id and any other unknown field", () => {
+    const v = fullValidate({ toolName: "save_fact", input: { text: "Mentors 4 students", message_id: uid(1), extra: true } }, ctx());
+    expect(v).toEqual({ ok: true, action: { type: "save_fact", text: "Mentors 4 students" } });
+  });
+
+  it("rejects a tool name that is not an action", () => {
+    expect(fullValidate({ toolName: "delete_everything", input: {} }, ctx()).ok).toBe(false);
+  });
+
+  it("replaces the model's before with the master's text for a bullet rewrite", () => {
+    const v = fullValidate(
+      { toolName: "propose_edit", input: { bullet_id: "bulletl2", before: "made up text", after: "Sped up ETL", why: "Clearer", sources: [] } },
+      ctx(),
+    );
+    expect(v.ok && v.action.type === "propose_edit" && v.action.before).toBe("Sped up the nightly ETL job by rewriting a pandas join");
+  });
+
+  it("rejects a cited fact that is not the student's", () => {
+    const v = fullValidate(
+      { toolName: "propose_edit", input: { bullet_id: "bulletl2", after: "Sped up ETL", why: "x", sources: [{ kind: "fact", fact_id: uid(0x7999) }] } },
+      ctx(),
+    );
+    expect(v.ok).toBe(false);
+  });
+
+  it("cleans ask_question chips and set_goal goals (trim, drop blanks, dedupe, cap)", () => {
+    const q = fullValidate({ toolName: "ask_question", input: { question: "Which?", chips: [" Data ", "Data", "", "Backend"] } }, ctx());
+    expect(q.ok && q.action).toEqual({ type: "ask_question", question: "Which?", chips: ["Data", "Backend"] });
+    const g = fullValidate({ toolName: "set_goal", input: { goals: ["Data analyst", "Data analyst", "  "] } }, ctx());
+    expect(g.ok && g.action).toEqual({ type: "set_goal", goals: ["Data analyst"] });
+    const none = fullValidate({ toolName: "ask_question", input: { question: "Which?", chips: [" "] } }, ctx());
+    expect(none.ok && none.action).toEqual({ type: "ask_question", question: "Which?", chips: undefined });
+  });
+
+  it("rejects a rewrite that grows past the length limit once placeholders are added", () => {
+    const long = Array.from({ length: 30 }, (_, i) => `${i + 11}`).join(" ");
+    const v = fullValidate({ toolName: "propose_edit", input: { entry_id: "entlumen", after: long, why: "x", sources: [] } }, ctx());
+    expect(v.ok).toBe(false);
+  });
+});
