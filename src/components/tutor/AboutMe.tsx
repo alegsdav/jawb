@@ -13,7 +13,14 @@ import {
   type ListKey,
   type TreeNode,
 } from "@/lib/tutor/aboutMeTree";
+import type { NudgeLevel } from "@/lib/tutor/config";
 import type { Experience, ExperienceKind, Memory, SavedBullet, TutorProfile } from "@/lib/tutor/types";
+
+const NUDGE_OPTIONS: readonly (readonly [NudgeLevel, string])[] = [
+  ["on", "On"],
+  ["low", "Low"],
+  ["off", "Off"],
+];
 import type { Fact } from "@/lib/types";
 import { GENERIC_MESSAGE, NETWORK_MESSAGE, getApi, patchApi } from "@/lib/api";
 import { UndoToast } from "@/components/UndoToast";
@@ -409,6 +416,12 @@ export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: bool
     void commit(profileChange({ data_consent: !current }));
   };
 
+  /** Nudge level (spec v2 §1.3): the settings are replaced whole on the server, so the other settings go along. */
+  const setNudgeLevel = (level: NudgeLevel) => {
+    const settings = memoryRef.current?.profile.settings ?? {};
+    void commit(profileChange({ settings: { ...settings, nudges: level } }));
+  };
+
   const deleteAll = async () => {
     setBusy(true);
     setActionError(undefined);
@@ -553,6 +566,7 @@ export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: bool
   const tree = memory ? buildTree(memory, new Date(), master) : null;
   const ctx: TreeCtx = { overrides, draft, actions };
   const profile = memory?.profile;
+  const nudgeLevel: NudgeLevel = profile?.settings.nudges ?? "on";
 
   return (
     <section aria-label="About me" className="space-y-4 text-[14px]">
@@ -640,6 +654,30 @@ export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: bool
           <AboutMeTree nodes={tree} ctx={ctx} />
 
           <footer className="space-y-4 border-t border-border pt-4">
+            <div className="space-y-2">
+              <p id="about-me-nudges" className="text-[13px] font-medium">
+                Nudges
+              </p>
+              <p className="text-[13px] leading-snug text-muted">
+                When an edit makes a bullet clearly stronger, the tutor posts one short suggestion in the chat. It never pops up.
+              </p>
+              <div role="group" aria-labelledby="about-me-nudges" className="flex gap-2">
+                {NUDGE_OPTIONS.map(([level, label]) => (
+                  <button
+                    key={level}
+                    type="button"
+                    aria-pressed={nudgeLevel === level}
+                    onClick={() => setNudgeLevel(level)}
+                    className={`min-h-9 rounded-md border px-3 text-[13px] ${
+                      nudgeLevel === level ? "border-accent bg-accent-soft text-fg" : "border-border text-muted hover:text-fg"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             <label className="flex cursor-pointer items-start gap-2.5 text-[13px] leading-snug">
               <input
                 type="checkbox"
