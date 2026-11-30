@@ -48,12 +48,14 @@ const NOT_LABEL = new Set(["and", "or", "of", "the", "to", "in", "with", "by", "
 
 const MONTH = "(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\.?";
 const YEAR = "(?:19|20)\\d\\d";
-/** Dates and durations: their numbers are not quantities (spec: a number in a date or duration token is backed). */
+/**
+ * Calendar date tokens: "Jan 2025", "Sept. 2025", "Summer 2026", "2024–2025", "2023 – Present". Their numbers are dates,
+ * not quantities. Durations ("3 years", "6 months") are claims and are NOT exempt.
+ */
 const DATE_RE: RegExp[] = [
   new RegExp(`\\b${MONTH}\\s+(?:\\d{1,2}(?:st|nd|rd|th)?,?\\s+)?${YEAR}\\b`, "gi"),
   new RegExp(`\\b(?:spring|summer|fall|autumn|winter)\\s+${YEAR}\\b`, "gi"),
   new RegExp(`\\b${YEAR}\\s*(?:-|–|—|to)\\s*(?:${YEAR}|\\d\\d|present|current|now|today)\\b`, "gi"),
-  /\b\d+\s*(?:\+\s*)?(?:months?|years?|weeks?|days?|semesters?|quarters?)\b/gi,
 ];
 
 type Edit = { start: number; end: number; text: string; placeholder: string };
@@ -62,8 +64,9 @@ const overlaps = (s: number, e: number, list: [number, number][]) => list.some((
 /**
  * Replaces each number in `after` that nothing backs with a placeholder: "1,000+ users" -> "[# users — strong: 1,000+]",
  * "40%" -> "[# — strong: 40%]", "five" -> "[# — strong: five]". A number is backed when a cited fact states it (same
- * value, same unit), or the bullet's current text (`currentText`) does. Also backed: a year from 1950 to 2100, and
- * anything inside a date or duration ("Jan 2025", "2024–2025", "Summer 2026", "3 years"). Glued tokens (EC2, 1st, B2B)
+ * value, same unit), or the bullet's current text (`currentText`, the master's own text for that bullet) does. Also
+ * backed: a 4-digit year from 1950 to 2100, and calendar date tokens ("Jan 2025", "2024–2025", "Summer 2026"). Durations
+ * ("3 years") are claims and need backing. Glued tokens (EC2, 1st, B2B)
  * and existing [placeholders] are left alone. With no cited facts and no current text, every number is a placeholder.
  */
 export function guardEditNumbers(after: string, citedFacts: string[], currentText = ""): { text: string; placeholders: string[] } {

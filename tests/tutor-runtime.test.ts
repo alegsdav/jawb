@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { simulateReadableStream } from "ai";
-import { MockLanguageModelV4 } from "ai/test";
+import { MockEmbeddingModelV4, MockLanguageModelV4 } from "ai/test";
 import { AiBudgetError } from "@/lib/aiBudget";
 import { FIXTURE_MASTER, FIXTURE_PROFILE } from "@/lib/tutor/fixtures";
 import type { TutorActionResult } from "@/lib/tutor/actions";
@@ -46,7 +46,7 @@ function fakeStore(over: Partial<TutorContextData> & { profile?: Partial<TutorPr
     loadContext: vi.fn(async (): Promise<TutorContextData> => ({
       profile: state.profile,
       daySummary: state.daySummary,
-      todayUserTurns: 1,
+      todayUserTurns: over.todayUserTurns ?? 1,
       experiences: state.experiences,
       facts: state.facts,
       master: state.master,
@@ -72,6 +72,14 @@ function fakeStore(over: Partial<TutorContextData> & { profile?: Partial<TutorPr
     }),
     setDaySummary: vi.fn(async () => {}),
     setFactEmbedding: vi.fn(async () => {}),
+    claimOnboarding: vi.fn(async () => {
+      if (state.profile.onboarded_at) return false;
+      state.profile = { ...state.profile, onboarded_at: "2026-11-30T09:00:00.000Z" };
+      return true;
+    }),
+    releaseOnboarding: vi.fn(async () => {
+      state.profile = { ...state.profile, onboarded_at: null };
+    }),
     completeOnboarding: vi.fn(async (priorities: TutorProfile["priorities"]) => {
       state.profile = { ...state.profile, priorities, onboarded_at: "2026-11-30T09:00:00.000Z" };
     }),
@@ -110,13 +118,18 @@ const callStream = (toolName: string, input: unknown, toolCallId = "call-1") => 
 /** A model whose steps are these streams, in order. */
 const modelFor = (...steps: ReturnType<typeof textStream>[]) => new MockLanguageModelV4({ doStream: steps as never });
 
-async function readActions(res: Response): Promise<TutorActionResult[]> {
+/** Every UI chunk in the response, parsed. */
+async function readFrames(res: Response): Promise<Array<{ type: string; data?: unknown }>> {
   const body = await res.text();
   return body
     .split("\n\n")
     .map((frame) => frame.replace(/^data: /, "").trim())
     .filter((frame) => frame.startsWith("{"))
-    .map((frame) => JSON.parse(frame) as { type: string; data?: TutorActionResult })
+    .map((frame) => JSON.parse(frame) as { type: string; data?: unknown });
+}
+
+async function readActions(res: Response): Promise<TutorActionResult[]> {
+  return (await readFrames(res))
     .filter((part) => part.type === "data-action")
     .map((part) => part.data as TutorActionResult);
 }
@@ -366,6 +379,69 @@ describe("buildTutorContext", () => {
   });
 });
 
+describe("client stream and background work", () => {
+  const genText = (text: string) => ({
+    content: [{ type: "text", text }],
+    finishReason: { unified: "stop", raw: undefined },
+    usage,
+    warnings: [],
+  });
+
+  it("no raw tool part reaches the client; the validated action arrives only as data-action", async () => {
+    const store = fakeStore();
+    const model = modelFor(callStream("ask_question", { question: "Which role?" }), textStream("Okay."));
+    const res = await runTutorTurn(store.deps, { text: "hi" }, model as never, { schedule: () => {} });
+    const types = (await readFrames(res)).map((f) => f.type);
+    expect(types.filter((t) => t.startsWith("tool-"))).toEqual([]);
+    expect(types).toContain("data-action");
+    expect(types).toContain("text-delta");
+  });
+
+  it("embeds the facts a turn saved outside the student's budget", async () => {
+    const store = fakeStore();
+    const embedder = new MockEmbeddingModelV4({
+      doEmbed: async ({ values }: { values: string[] }) => ({
+        embeddings: values.map(() => new Array(768).fill(0.5)),
+        warnings: [],
+      }),
+    } as never);
+    const model = modelFor(callStream("save_fact", { text: "I led a team of 9 volunteers" }), textStream("Remembered."));
+    const tasks: Array<() => Promise<void>> = [];
+    const res = await runTutorTurn(store.deps, { text: "I led a team of 9 volunteers" }, model as never, {
+      schedule: (t) => tasks.push(t),
+      embedder: embedder as never,
+    });
+    await readFrames(res);
+    await Promise.all(tasks.map((t) => t()));
+    expect(store.raw.setFactEmbedding).toHaveBeenCalledTimes(1);
+    expect(store.budgetCalls).toEqual(["tutor_message"]); // the turn's own call only
+  });
+
+  it("the day summary is written through the budget when one is due, and not otherwise", async () => {
+    const due = fakeStore({ todayUserTurns: 10 });
+    const dueModel = new MockLanguageModelV4({
+      doStream: [textStream("Hi.")] as never,
+      doGenerate: [genText("Asked about the help desk; saved one fact.")] as never,
+    });
+    const dueTasks: Array<() => Promise<void>> = [];
+    const r1 = await runTutorTurn(due.deps, { text: "hi" }, dueModel as never, { schedule: (t) => dueTasks.push(t) });
+    await readFrames(r1);
+    await Promise.all(dueTasks.map((t) => t()));
+    expect(due.budgetCalls).toEqual(["tutor_message", "tutor_message"]);
+    expect(due.raw.setDaySummary).toHaveBeenCalledWith("Asked about the help desk; saved one fact.");
+
+    const quiet = fakeStore({ todayUserTurns: 3 });
+    const quietModel = new MockLanguageModelV4({ doStream: [textStream("Hi.")] as never });
+    const quietTasks: Array<() => Promise<void>> = [];
+    const r2 = await runTutorTurn(quiet.deps, { text: "hi" }, quietModel as never, { schedule: (t) => quietTasks.push(t) });
+    await readFrames(r2);
+    await Promise.all(quietTasks.map((t) => t()));
+    expect(quiet.budgetCalls).toEqual(["tutor_message"]);
+    expect(quiet.raw.setDaySummary).not.toHaveBeenCalled();
+    expect(quietModel.doGenerateCalls).toHaveLength(0);
+  });
+});
+
 describe("runOnboarding", () => {
   const review = {
     verdict: "Solid start.",
@@ -405,6 +481,57 @@ describe("runOnboarding", () => {
     expect(second.message.id).toBe(first.message.id);
     expect(model.doGenerateCalls).toHaveLength(2);
     expect(store.raw.completeOnboarding).toHaveBeenCalledTimes(1);
+  });
+
+  it("a first run that fails releases its claim, so the next attempt runs the review again", async () => {
+    const store = fakeStore();
+    const broken = new MockLanguageModelV4({ doGenerate: [generate("not json at all")] as never });
+    await expect(runOnboarding(store.deps, broken as never, { waitMs: 0 })).rejects.toThrow();
+    expect(store.raw.releaseOnboarding).toHaveBeenCalledTimes(1);
+    expect(store.state.profile.onboarded_at).toBeNull();
+
+    const good = new MockLanguageModelV4({
+      doGenerate: [generate(JSON.stringify(review)), generate(JSON.stringify(opener))] as never,
+    });
+    const out = await runOnboarding(store.deps, good as never, { waitMs: 0 });
+    expect(out.message.role).toBe("assistant");
+    expect(store.raw.completeOnboarding).toHaveBeenCalledTimes(1);
+  });
+
+  it("a request that loses the claim waits for the winner's opener and never runs the review", async () => {
+    const store = fakeStore();
+    store.raw.claimOnboarding.mockResolvedValueOnce(false); // another request claimed it first
+    const winner = await store.raw.saveMessage({
+      role: "assistant",
+      content: "Your ETL bullet is strong. Would you like to start with internships?",
+      actions: [],
+    });
+    const model = new MockLanguageModelV4({ doGenerate: [] as never });
+    const out = await runOnboarding(store.deps, model as never, { waitMs: 0, attempts: 2 });
+    expect(out.message.id).toBe(winner.id);
+    expect(model.doGenerateCalls).toHaveLength(0);
+  });
+
+  it("gives up with a busy error when the winner has not written an opener in time", async () => {
+    const store = fakeStore();
+    store.raw.claimOnboarding.mockResolvedValueOnce(false);
+    await expect(runOnboarding(store.deps, new MockLanguageModelV4() as never, { waitMs: 0, attempts: 2 })).rejects.toMatchObject({
+      name: "TutorBusyError",
+    });
+  });
+
+  it("two first runs at once: one does the review, the other gets the same opener", async () => {
+    const store = fakeStore();
+    const model = new MockLanguageModelV4({
+      doGenerate: [generate(JSON.stringify(review)), generate(JSON.stringify(opener))] as never,
+    });
+    const [a, b] = await Promise.all([
+      runOnboarding(store.deps, model as never, { waitMs: 0, attempts: 50 }),
+      runOnboarding(store.deps, model as never, { waitMs: 0, attempts: 50 }),
+    ]);
+    expect(model.doGenerateCalls).toHaveLength(2);
+    expect(store.raw.completeOnboarding).toHaveBeenCalledTimes(1);
+    expect(a.message.id).toBe(b.message.id);
   });
 
   it("a student with an empty master is asked to add experience first", async () => {

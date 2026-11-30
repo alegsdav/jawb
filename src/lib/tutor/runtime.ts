@@ -9,6 +9,7 @@ import {
   tool,
   streamText,
   type EmbeddingModel,
+  type InferUIMessageChunk,
   type LanguageModel,
   type LanguageModelUsage,
 } from "ai";
@@ -59,6 +60,14 @@ export class TutorInputError extends Error {
   }
 }
 
+/** Another first-run request is still writing the opener (409). */
+export class TutorBusyError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "TutorBusyError";
+  }
+}
+
 /** A tutor table or column is missing: migration 0012 hasn't run (503). */
 export class TutorSchemaMissingError extends Error {
   constructor() {
@@ -101,6 +110,14 @@ export type TutorDeps = {
   setSettings(settings: TutorSettings): Promise<void>;
   setDaySummary(summary: string): Promise<void>;
   setFactEmbedding(fact_id: string, embedding: number[]): Promise<void>;
+  /**
+   * Atomic check-and-set: sets onboarded_at to now where it is null. True only for the caller that set it (the
+   * first-run claim). Run before the review, so two first runs can't both do the work.
+   */
+  claimOnboarding(): Promise<boolean>;
+  /** Undoes a claim whose first run failed, so the next attempt can run it again. */
+  releaseOnboarding(): Promise<void>;
+  /** Stores the priorities of a finished first run (onboarded_at was set by the claim). */
   completeOnboarding(priorities: TutorPriorities): Promise<void>;
   /** Runs fn inside the AI budget for `action` (aiBudget.withAiBudget). Resolves when fn does. */
   withBudget<T>(action: TutorBudgetAction, fn: (meter: Meter) => Promise<T>): Promise<T>;
@@ -185,18 +202,20 @@ function guardContext(ctx: TutorContextData): GuardContext {
 type TurnState = { facts: Fact[]; todayUserTurns: number; recent: { role: "user" | "assistant"; content: string }[] };
 
 /** Background work after a turn: embed the facts saved in it, and the rolling day summary every SUMMARY_EVERY turns. */
-async function afterTurn(deps: TutorDeps, opts: TurnOptions, model: LanguageModel, s: TurnState, previousSummary: string) {
-  const summaryDue = s.todayUserTurns > 0 && s.todayUserTurns % SUMMARY_EVERY === 0;
-  if (!s.facts.length && !summaryDue) return;
-  await deps.withBudget("tutor_message", async () => {
-    for (const f of s.facts) {
-      try {
-        await deps.setFactEmbedding(f.id, await embedText(f.text, opts.embedder));
-      } catch (e) {
-        console.warn("tutor: embedding a fact failed:", e);
-      }
+export async function afterTurn(deps: TutorDeps, opts: TurnOptions, model: LanguageModel, s: TurnState, previousSummary: string) {
+  // Embeddings are tiny and bounded by the facts saved in a metered turn, so they run outside the student's budget.
+  for (const f of s.facts) {
+    try {
+      await deps.setFactEmbedding(f.id, await embedText(f.text, opts.embedder));
+    } catch (e) {
+      console.warn("tutor: embedding a fact failed:", e);
     }
-    if (summaryDue) {
+  }
+  // The day summary is a model call, so it is metered like a turn.
+  const summaryDue = s.todayUserTurns > 0 && s.todayUserTurns % SUMMARY_EVERY === 0;
+  if (!summaryDue) return;
+  await deps
+    .withBudget("tutor_message", async (meter) => {
       const nonce = newNonce();
       const transcript = s.recent.slice(-HISTORY_LIMIT).map((m) => `${m.role === "user" ? "Student" : "Tutor"}: ${m.content}`).join("\n");
       const r = await generateText({
@@ -204,9 +223,34 @@ async function afterTurn(deps: TutorDeps, opts: TurnOptions, model: LanguageMode
         system: SUMMARY_RULES,
         prompt: summaryPrompt({ previous: previousSummary, transcript, nonce }),
       });
+      meter.add(meterUsage(r.totalUsage));
       await deps.setDaySummary(r.text.trim().slice(0, 1000));
-    }
-  }).catch((e) => console.warn("tutor: background work skipped:", e));
+    })
+    .catch((e) => console.warn("tutor: day summary skipped:", e));
+}
+
+/** UI chunks that may reach the client from the model's stream: text and step/finish boundaries, never tool parts. */
+const CLIENT_SAFE_CHUNKS = new Set(["start", "finish", "start-step", "finish-step", "text-start", "text-delta", "text-end", "error", "abort"]);
+
+/**
+ * Drops every chunk the client must not see from the SDK's stream: tool-input/tool-output parts carry the model's raw,
+ * unvalidated tool calls. Validated actions reach the client only as our own data-action parts.
+ */
+type ClientChunk = InferUIMessageChunk<TutorUIMessage>;
+export function onlyClientSafeChunks(): TransformStream<ClientChunk, ClientChunk> {
+  return new TransformStream({
+    transform(chunk, controller) {
+      if (CLIENT_SAFE_CHUNKS.has(chunk.type)) controller.enqueue(chunk);
+    },
+  });
+}
+
+/**
+ * The one place a fact is written. Workstream A's saveTutorFact (dedupe, ownership check) replaces this call at
+ * integration; the call sites don't change.
+ */
+export function persistNewFact(deps: TutorDeps, f: { text: string; experience_id: string | null; message_id: string | null }): Promise<Fact> {
+  return deps.insertFact(f);
 }
 
 /**
@@ -276,7 +320,7 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
               let applied: TutorActionResult["applied"];
               try {
                 if (action.type === "save_fact") {
-                  const fact = await deps.insertFact({
+                  const fact = await persistNewFact(deps, {
                     text: action.text,
                     experience_id: action.experience_id ?? null,
                     message_id: userMsg.id, // the server's id, never the model's
@@ -337,7 +381,10 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
               tools,
               stopWhen: isStepCount(MAX_STEPS),
             });
-            writer.merge(toUIMessageStream({ stream: result.stream, onError: () => STREAM_ERROR_MESSAGE }));
+            // Only text and boundary chunks come from the model's stream; tool parts never reach the client.
+            writer.merge(
+              toUIMessageStream({ stream: result.stream, onError: () => STREAM_ERROR_MESSAGE }).pipeThrough(onlyClientSafeChunks()),
+            );
             const text = (await result.text).trim().slice(0, MAX_CONTENT);
             meter.add(meterUsage(await result.totalUsage));
             await deps.saveMessage({ role: "assistant", content: text, actions: accepted });
@@ -412,7 +459,11 @@ const toPriorities = (a: ReturnType<typeof normalizeMasterAnalysis>): TutorPrior
  * opener is written: one real strength and a "would you like to ...?" question with chips. Idempotent: once the student
  * is onboarded, the existing opener is returned and nothing is called.
  */
-export async function runOnboarding(deps: TutorDeps, model: LanguageModel): Promise<{ message: TutorMessage }> {
+export async function runOnboarding(
+  deps: TutorDeps,
+  model: LanguageModel,
+  opts: { waitMs?: number; attempts?: number } = {},
+): Promise<{ message: TutorMessage }> {
   const ctx = await deps.loadContext();
   if (ctx.profile.onboarded_at) {
     const existing = await deps.findOpener();
@@ -421,23 +472,46 @@ export async function runOnboarding(deps: TutorDeps, model: LanguageModel): Prom
   if (isEmptyResume(ctx.master)) {
     throw new TutorInputError("Add your experience to your master resume first, then come back to the tutor.");
   }
-  const needsReview = !ctx.profile.onboarded_at;
+  // The claim is a conditional write (onboarded_at is null -> now). Only the winner runs the review; anyone else
+  // waits for the winner's opener, so two first-run requests can't both pay for the review.
+  const claimed = await deps.claimOnboarding();
+  if (!claimed) return { message: await waitForOpener(deps, opts) };
+
+  try {
+    return { message: await runFirstRun(deps, model, ctx) };
+  } catch (e) {
+    // Let the next attempt run the review again. A failed run must not leave the student marked onboarded.
+    await deps.releaseOnboarding().catch((r) => console.warn("tutor: releasing the onboarding claim failed:", r));
+    throw e;
+  }
+}
+
+/** Waits for the claiming request to write the opener. Gives up with TutorBusyError after `attempts` tries. */
+async function waitForOpener(deps: TutorDeps, opts: { waitMs?: number; attempts?: number }): Promise<TutorMessage> {
+  const waitMs = opts.waitMs ?? 1000;
+  const attempts = opts.attempts ?? 8;
+  for (let i = 0; i < attempts; i++) {
+    const opener = await deps.findOpener();
+    if (opener) return opener;
+    await new Promise((r) => setTimeout(r, waitMs));
+  }
+  throw new TutorBusyError("The tutor is still setting up. Try again in a moment.");
+}
+
+async function runFirstRun(deps: TutorDeps, model: LanguageModel, ctx: TutorContextData): Promise<TutorMessage> {
   const resume = resumeToPromptText(ctx.master);
   const nonce = newNonce();
-  const message = await deps.withBudget("tutor_onboard", async (meter) => {
-    let priorities = ctx.profile.priorities;
-    if (needsReview) {
-      const review = await generateText({
-        model,
-        prompt: masterReviewPrompt({
-          resume,
-          facts: formatFacts(ctx.facts.filter((f) => f.active).map((f) => f.text)),
-          answers: "",
-        }),
-      });
-      meter.add(meterUsage(review.totalUsage));
-      priorities = toPriorities(normalizeMasterAnalysis(parseJsonLoose(review.text)));
-    }
+  return deps.withBudget("tutor_onboard", async (meter) => {
+    const review = await generateText({
+      model,
+      prompt: masterReviewPrompt({
+        resume,
+        facts: formatFacts(ctx.facts.filter((f) => f.active).map((f) => f.text)),
+        answers: "",
+      }),
+    });
+    meter.add(meterUsage(review.totalUsage));
+    const priorities = toPriorities(normalizeMasterAnalysis(parseJsonLoose(review.text)));
     const opener = await generateText({
       model,
       system: TUTOR_RULES,
@@ -446,7 +520,7 @@ export async function runOnboarding(deps: TutorDeps, model: LanguageModel): Prom
     meter.add(meterUsage(opener.totalUsage));
     const parsed = OpenerSchema.safeParse(parseJsonLoose(opener.text));
     if (!parsed.success) throw new Error("The AI returned an opener in the wrong shape. Try again.");
-    if (needsReview) await deps.completeOnboarding(priorities);
+    await deps.completeOnboarding(priorities);
     return deps.saveMessage({
       role: "assistant",
       content: parsed.data.message,
@@ -458,7 +532,6 @@ export async function runOnboarding(deps: TutorDeps, model: LanguageModel): Prom
       ],
     });
   });
-  return { message };
 }
 
 /** The JSON response for a tutor error: budget (429/503), bad input (400), missing migration (503), or 502. */
@@ -466,6 +539,7 @@ export function tutorErrorResponse(e: unknown): NextResponse {
   const budget = budgetErrorResponse(e);
   if (budget) return budget;
   if (e instanceof TutorInputError) return NextResponse.json({ error: e.message }, { status: 400 });
+  if (e instanceof TutorBusyError) return NextResponse.json({ error: e.message }, { status: 409 });
   if (e instanceof TutorSchemaMissingError) return NextResponse.json({ error: TUTOR_MIGRATION_MESSAGE }, { status: 503 });
   console.error("tutor request failed:", e);
   return NextResponse.json({ error: "The tutor couldn't answer. Try again in a minute." }, { status: 502 });

@@ -188,8 +188,29 @@ export function createSupabaseTutorDeps(supabase: SupabaseClient, userId: string
       check(error, "save the fact's embedding");
     },
 
+    async claimOnboarding() {
+      // The row may not exist yet; create it without touching anything else, then set onboarded_at only where null.
+      const { error: rowError } = await supabase
+        .from("tutor_profile")
+        .upsert({ user_id: userId }, { onConflict: "user_id", ignoreDuplicates: true });
+      check(rowError, "start your tutor profile");
+      const { data, error } = await supabase
+        .from("tutor_profile")
+        .update({ onboarded_at: new Date().toISOString() })
+        .eq("user_id", userId)
+        .is("onboarded_at", null)
+        .select("user_id");
+      check(error, "start onboarding");
+      return (data ?? []).length > 0;
+    },
+
+    async releaseOnboarding() {
+      const { error } = await supabase.from("tutor_profile").update({ onboarded_at: null }).eq("user_id", userId);
+      check(error, "reset onboarding");
+    },
+
     async completeOnboarding(priorities) {
-      await upsertProfile({ priorities, onboarded_at: new Date().toISOString() });
+      await upsertProfile({ priorities });
     },
 
     withBudget: (action, fn) => withAiBudget(supabase, { action }, fn),
