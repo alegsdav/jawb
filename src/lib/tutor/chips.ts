@@ -52,6 +52,18 @@ export function chipPrompt(id: ChipId): string {
   return CHIP_LABELS[id];
 }
 
+/** What one chip tap sends: its label as the message, its id as `chip`, and the focus it is about (if any). */
+export type ChipRequest = { text: string; chip: ChipId; focus?: { bullet_id?: string; entry_id?: string } };
+
+/**
+ * The send a chip makes. Every chip id maps to one of these (tests check each id), so a tap always produces a request.
+ * `focus` is the pane's current target; it is left out when there is none.
+ */
+export function chipRequest(id: ChipId, focus?: { bullet_id?: string; entry_id?: string } | null): ChipRequest {
+  const text = chipPrompt(id);
+  return focus && (focus.bullet_id || focus.entry_id) ? { text, chip: id, focus: { ...focus } } : { text, chip: id };
+}
+
 /**
  * The request the About Me tab's "Open in tutor" sends: "Go deeper on <title>" with the `deeper` chip, focused on the
  * experience's entry when it is on the resume (an entry_id). Experiences not on the resume get no focus.

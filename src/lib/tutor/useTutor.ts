@@ -3,19 +3,26 @@
 /**
  * The tutor's chat state for the client (spec §5 C, §9). Wraps `useChat` with the tutor's transport (the server owns
  * the history, so each send carries only the new turn), loads the thread once, opens the first run with the opener,
- * and tracks the fact undo stack. Pure helpers (history mapping, targets, undo entries) are exported for tests.
+ * and tracks the fact undo stack. Pure helpers (history mapping, targets, undo entries, polling) are exported for tests.
  */
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, type UIMessage } from "ai";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { friendlyError, GENERIC_MESSAGE, getApi, postApi, SERVER_DOWN_MESSAGE, SIGNED_OUT_MESSAGE } from "@/lib/api";
-import type { ChipId, OnboardResponse, OkResponse, ThreadResponse, TutorUIMessage } from "./api-contract";
+import { API_CALLED_EVENT, friendlyError, GENERIC_MESSAGE, getApi, postApi, SERVER_DOWN_MESSAGE, SIGNED_OUT_MESSAGE } from "@/lib/api";
+import type { ChipId, OkResponse, ThreadResponse, TutorUIMessage } from "./api-contract";
 import type { TutorAction, TutorActionResult } from "./actions";
 import type { TutorMessage } from "./types";
 
 export const MESSAGE_API = "/api/tutor/message";
+export const ONBOARD_API = "/api/tutor/onboard";
+export const THREAD_API = "/api/tutor/thread?limit=50";
 /** How long a saved or updated fact can be undone from its chip or the undo strip. */
 export const UNDO_LINGER_MS = 30_000;
+/** While another request writes the opener, the thread is polled this often, for at most this long. */
+export const OPENER_POLL_MS = 3_000;
+export const OPENER_POLL_LIMIT_MS = 120_000;
+/** After this long without an opener, the loading line becomes the reassuring "Reading your resume…". */
+export const SLOW_OPEN_MS = 5_000;
 
 export type Focus = { bullet_id?: string; entry_id?: string };
 export type SendOptions = { chip?: ChipId; focus?: Focus | null };
@@ -73,6 +80,11 @@ export function lastUserText(messages: UIMessage[]): string {
   return "";
 }
 
+/** True when a user message comes after the message at `index` (so a question there has been answered). */
+export function hasLaterUserMessage(messages: { role: string }[], index: number): boolean {
+  return messages.slice(index + 1).some((m) => m.role === "user");
+}
+
 /** The bullet or entry an action points at (for the purple "discussing" marker), or null. */
 export function actionTarget(action: TutorAction): Focus | null {
   switch (action.type) {
@@ -121,6 +133,30 @@ export function undoEntryFor(result: TutorActionResult, now: number): UndoEntry 
 }
 
 /**
+ * The undo entries a loaded thread still owes: only the fact changes made in the last UNDO_LINGER_MS, timed from the
+ * message that made them. Older history never offers "Don't save" (B6); the server would refuse it anyway.
+ */
+export function undoEntriesFromHistory(messages: StoredMessage[], now: number): UndoEntry[] {
+  const out: UndoEntry[] = [];
+  for (const m of messages) {
+    if (m.role !== "assistant") continue;
+    const at = Date.parse(m.created_at);
+    if (!Number.isFinite(at) || now - at >= UNDO_LINGER_MS) continue;
+    m.actions.forEach((a, i) => {
+      const result: TutorActionResult = isActionResult(a) ? a : { id: `${m.id}:${i}`, action: a };
+      const entry = undoEntryFor(result, at);
+      if (entry && entry.expiresAt > now) out.push(entry);
+    });
+  }
+  return out;
+}
+
+/** The action ids in a list of UI messages: the undo stack marks these as already seen (history never re-arms). */
+export function actionIds(messages: UIMessage[]): string[] {
+  return messages.flatMap((m) => m.parts.flatMap((p) => (p.type === "data-action" ? [(p.data as TutorActionResult).id] : [])));
+}
+
+/**
  * The undo strip's label (spec §2): "Remembered 1 fact just now", "Updated 2 facts just now", or, when saves and updates
  * are mixed, "3 changes just now". Never "Updated 2 changes".
  */
@@ -144,18 +180,45 @@ export function factsFromMessages(messages: UIMessage[]): Map<string, { text: st
       if (applied?.fact) {
         out.set(applied.fact.id, { text: applied.fact.text, source: applied.fact.source, created_at: applied.fact.created_at });
       }
+      for (const s of applied?.sources ?? []) {
+        if (!out.has(s.fact_id)) out.set(s.fact_id, { text: s.text, created_at: s.created_at });
+      }
     }
   }
   return out;
 }
 
+/**
+ * Polls the thread until it has messages, for a first open whose opener another request is writing. `fetchThread`
+ * resolves to the thread's messages (empty while there are none) or rejects on a network error; errors are retried.
+ * Resolves to the messages, or null when the limit passes first.
+ */
+export async function pollForOpener(
+  fetchThread: () => Promise<StoredMessage[]>,
+  opts: { intervalMs?: number; limitMs?: number; sleep?: (ms: number) => Promise<void>; now?: () => number } = {},
+): Promise<StoredMessage[] | null> {
+  const intervalMs = opts.intervalMs ?? OPENER_POLL_MS;
+  const limitMs = opts.limitMs ?? OPENER_POLL_LIMIT_MS;
+  const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const now = opts.now ?? (() => Date.now());
+  const deadline = now() + limitMs;
+  for (;;) {
+    try {
+      const found = await fetchThread();
+      if (found.length > 0) return found;
+    } catch {
+      /* a network blip: try again until the limit */
+    }
+    if (now() + intervalMs > deadline) return null;
+    await sleep(intervalMs);
+  }
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // Transport
 
-/** Keeps the server's wording for 429 (budget) and other errors; the transport throws it, useChat shows it. */
-async function tutorFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
-  const res = await fetch(input, init);
-  if (res.ok) return res;
+/** The wording for a failed response: the server's own message when it has one, else a status-based fallback. */
+async function responseError(res: Response): Promise<string> {
   let message = res.status === 401 ? SIGNED_OUT_MESSAGE : res.status >= 500 ? SERVER_DOWN_MESSAGE : GENERIC_MESSAGE;
   try {
     const json = (await res.clone().json()) as { error?: unknown };
@@ -163,30 +226,70 @@ async function tutorFetch(input: RequestInfo | URL, init?: RequestInit): Promise
   } catch {
     /* not JSON: keep the generic wording */
   }
-  throw new Error(message);
+  return message;
+}
+
+/** Keeps the server's wording for 429 (budget) and other errors; the transport throws it, useChat shows it. */
+async function tutorFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const res = await fetch(input, init);
+  if (res.ok) return res;
+  throw new Error(await responseError(res));
 }
 
 const sortAscending = <T extends { created_at: string }>(messages: T[]) =>
   [...messages].sort((a, b) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0));
 
 type ThreadLoad = { messages: StoredMessage[]; hasMore: boolean };
+type OpenerOutcome = { kind: "message"; message: TutorMessage } | { kind: "busy" } | { kind: "error"; error: string };
 
 /**
- * The thread as the first open shows it: the history, or the opener when the thread is empty (POST onboard, which the
- * server makes idempotent). Errors come back as text for the pane.
+ * Asks for the opener. 409 (another request is already writing it) and a network error are "busy": the caller waits
+ * for the opener to appear rather than failing. Any other failure is an error the student can retry.
  */
-async function loadThread(): Promise<{ data: ThreadLoad } | { error: string }> {
-  const res = await getApi<ThreadResponse>("/api/tutor/thread?limit=50");
-  if (res.error || !res.data) return { error: res.error ?? GENERIC_MESSAGE };
-  let history = sortAscending(res.data.messages);
-  let more = res.data.has_more;
-  if (history.length === 0) {
-    const opened = await postApi<OnboardResponse>("/api/tutor/onboard", {});
-    if (opened.error || !opened.data) return { error: opened.error ?? GENERIC_MESSAGE };
-    history = [opened.data.message];
-    more = false;
+async function requestOpener(): Promise<OpenerOutcome> {
+  let res: Response;
+  try {
+    res = await fetch(ONBOARD_API, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+  } catch {
+    return { kind: "busy" };
+  } finally {
+    if (typeof window !== "undefined") window.dispatchEvent(new Event(API_CALLED_EVENT));
   }
-  return { data: { messages: history, hasMore: more } };
+  if (res.status === 409) return { kind: "busy" };
+  if (!res.ok) return { kind: "error", error: await responseError(res) };
+  const json = (await res.json().catch(() => null)) as { message?: TutorMessage } | null;
+  if (!json?.message) return { kind: "error", error: GENERIC_MESSAGE };
+  return { kind: "message", message: json.message };
+}
+
+/** Reads the thread (oldest first). Throws on a network or server error, so the poll can retry. */
+async function readThread(): Promise<ThreadLoad> {
+  const res = await getApi<ThreadResponse>(THREAD_API);
+  if (res.error || !res.data) throw new Error(res.error ?? GENERIC_MESSAGE);
+  return { messages: sortAscending(res.data.messages), hasMore: res.data.has_more };
+}
+
+export type LoadOutcome = { kind: "ok"; load: ThreadLoad } | { kind: "error"; error: string } | { kind: "stuck" };
+
+/**
+ * The thread as the first open shows it: the history, or the opener when the thread is empty. When the opener is being
+ * written by another request (409), this waits for it (polling) rather than reporting an error; "stuck" means it did not
+ * appear within the limit.
+ */
+export async function loadThread(pollOpts: { intervalMs?: number; limitMs?: number; sleep?: (ms: number) => Promise<void>; now?: () => number } = {}): Promise<LoadOutcome> {
+  let history: ThreadLoad;
+  try {
+    history = await readThread();
+  } catch (e) {
+    return { kind: "error", error: e instanceof Error ? e.message : GENERIC_MESSAGE };
+  }
+  if (history.messages.length > 0) return { kind: "ok", load: history };
+  const opened = await requestOpener();
+  if (opened.kind === "message") return { kind: "ok", load: { messages: [opened.message], hasMore: false } };
+  if (opened.kind === "error") return { kind: "error", error: opened.error };
+  const found = await pollForOpener(async () => (await readThread()).messages, pollOpts);
+  if (!found) return { kind: "stuck" };
+  return { kind: "ok", load: { messages: found, hasMore: false } };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -210,22 +313,27 @@ export function useTutor({ offline }: UseTutorOptions = {}) {
   const { messages, setMessages, sendMessage, status, error: chatError, clearError } = useChat<TutorUIMessage>({ transport });
 
   const [loaded, setLoaded] = useState(false);
+  /** The first open failed in a way the student can retry (after the opener poll gave up, or a server error). */
   const [loadError, setLoadError] = useState<string | null>(null);
+  /** The first open is taking a while: the loading line says so. */
+  const [slow, setSlow] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [oldestAt, setOldestAt] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
   const [loadingEarlier, setLoadingEarlier] = useState(false);
+  const [earlierError, setEarlierError] = useState<string | null>(null);
   const [undoEntries, setUndoEntries] = useState<UndoEntry[]>([]);
   const [undone, setUndone] = useState<Record<string, true>>({});
   const [undoError, setUndoError] = useState<string | null>(null);
+  /** Action ids already seen. History is marked seen when it loads, so only live actions join the undo stack. */
   const seen = useRef(new Set<string>());
   /**
-   * The one load of this hook instance. StrictMode runs the load effect twice on mount; the second run must reuse this
-   * request rather than fetch the thread (and POST onboard on an empty thread) again. Each run still applies the result
-   * only while it is the mounted one.
+   * The one load per attempt. StrictMode runs the load effect twice on mount; the second run must reuse this request
+   * rather than fetch the thread (and POST onboard on an empty thread) again. A retry clears it.
    */
-  const loadRef = useRef<Promise<{ data: ThreadLoad } | { error: string }> | null>(null);
+  const loadRef = useRef<Promise<LoadOutcome> | null>(null);
 
-  // Load the thread once per mount (not per tab: the pane stays mounted). An empty thread opens with the opener.
+  // Load the thread once per attempt (not per tab: the pane stays mounted). An empty thread opens with the opener.
   useEffect(() => {
     if (offline) {
       setMessages(toUIMessages(offline.messages));
@@ -236,11 +344,13 @@ export function useTutor({ offline }: UseTutorOptions = {}) {
     loadRef.current ??= loadThread();
     void loadRef.current.then((res) => {
       if (cancelled) return;
-      if ("error" in res) {
-        setLoadError(res.error);
+      if (res.kind !== "ok") {
+        setLoadError(res.kind === "stuck" ? "The tutor is taking longer than usual to open." : res.error);
         return;
       }
-      const { messages: history, hasMore: more } = res.data;
+      const { messages: history, hasMore: more } = res.load;
+      for (const id of actionIds(toUIMessages(history))) seen.current.add(id);
+      setUndoEntries(undoEntriesFromHistory(history, Date.now()));
       setMessages(toUIMessages(history));
       setOldestAt(history[0]?.created_at ?? null);
       setHasMore(more);
@@ -249,11 +359,28 @@ export function useTutor({ offline }: UseTutorOptions = {}) {
     return () => {
       cancelled = true;
     };
-    // Later turns come from the stream; the thread is not reloaded.
+    // Later turns come from the stream; the thread is reloaded only by retry().
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [attempt]);
+
+  // The loading line turns reassuring when the first open is slow.
+  useEffect(() => {
+    if (loaded || loadError || offline) return;
+    const t = setTimeout(() => setSlow(true), SLOW_OPEN_MS);
+    return () => {
+      clearTimeout(t);
+      setSlow(false);
+    };
+  }, [loaded, loadError, offline, attempt]);
+
+  /** Tries the first open again (after a stuck or failed one). */
+  const retry = useCallback(() => {
+    loadRef.current = null;
+    setLoadError(null);
+    setAttempt((a) => a + 1);
   }, []);
 
-  // Each new fact action joins the undo stack once (live actions carry the saved or previous fact).
+  // Each new fact action joins the undo stack once (live actions carry the saved or previous fact, arriving now).
   useEffect(() => {
     const fresh: UndoEntry[] = [];
     const now = Date.now();
@@ -300,7 +427,7 @@ export function useTutor({ offline }: UseTutorOptions = {}) {
       clearError();
       const body = {
         ...(opts.chip ? { chip: opts.chip } : {}),
-        ...(opts.focus ? { focus: opts.focus } : {}),
+        ...(opts.focus && (opts.focus.bullet_id || opts.focus.entry_id) ? { focus: opts.focus } : {}),
       };
       void sendMessage({ text: t }, { body });
     },
@@ -310,14 +437,16 @@ export function useTutor({ offline }: UseTutorOptions = {}) {
   const loadEarlier = useCallback(async () => {
     if (!oldestAt || loadingEarlier || offline) return;
     setLoadingEarlier(true);
+    setEarlierError(null);
     const res = await getApi<ThreadResponse>(`/api/tutor/thread?limit=50&before=${encodeURIComponent(oldestAt)}`);
     setLoadingEarlier(false);
     if (res.error || !res.data) {
-      setLoadError(res.error ?? GENERIC_MESSAGE);
+      setEarlierError(res.error ?? GENERIC_MESSAGE);
       return;
     }
     const older = sortAscending(res.data.messages);
     if (older.length) {
+      for (const id of actionIds(toUIMessages(older))) seen.current.add(id);
       setMessages((prev) => [...toUIMessages(older), ...prev]);
       setOldestAt(older[0].created_at);
     }
@@ -345,14 +474,19 @@ export function useTutor({ offline }: UseTutorOptions = {}) {
     [offline],
   );
 
-  const error = loadError ?? undoError ?? chatError?.message ?? null;
-
   return {
     messages,
     status,
     busy,
     loaded,
-    error,
+    /** A first open that can be retried (see retry). */
+    loadError,
+    retry,
+    /** The first open is taking a while. */
+    slow,
+    /** Send and undo errors: shown in red. */
+    error: undoError ?? chatError?.message ?? null,
+    earlierError,
     hasMore,
     loadingEarlier,
     loadEarlier,
