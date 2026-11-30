@@ -1,0 +1,59 @@
+"use client";
+
+import { useState } from "react";
+
+export const MAX_MESSAGE = 2000;
+
+/** The message box with a square accent send button. Enter sends; Shift+Enter adds a line. */
+export function Composer({ onSend, disabled }: { onSend(text: string): void; disabled: boolean }) {
+  const [value, setValue] = useState("");
+  const text = value.trim();
+  const canSend = !disabled && text.length > 0;
+
+  const submit = () => {
+    if (!canSend) return;
+    onSend(text);
+    setValue("");
+  };
+
+  return (
+    <form
+      className="flex items-end gap-2 border-t border-border px-3 pb-3 pt-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        submit();
+      }}
+    >
+      <label className="sr-only" htmlFor="tutor-composer">
+        Message the tutor
+      </label>
+      <textarea
+        id="tutor-composer"
+        rows={1}
+        maxLength={MAX_MESSAGE}
+        value={value}
+        disabled={disabled}
+        onChange={(e) => setValue(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+            e.preventDefault();
+            submit();
+          }
+        }}
+        placeholder="Ask the tutor, or tell it what changed"
+        className="field-sizing-content max-h-32 min-h-11 flex-1 resize-none rounded-lg border border-border bg-surface px-3 py-2.5 text-sm text-fg placeholder:text-muted focus:border-accent focus:outline-none disabled:opacity-60"
+      />
+      <button
+        type="submit"
+        disabled={!canSend}
+        aria-label="Send message"
+        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-accent text-white hover:bg-accent-hover disabled:opacity-40"
+      >
+        <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+          <path d="M12 19V5" />
+          <path d="M5.5 11.5L12 5l6.5 6.5" />
+        </svg>
+      </button>
+    </form>
+  );
+}
