@@ -7,8 +7,9 @@
  * outlineGroups), so the ids are paragraph ids and every result is what the outline derives from the new document.
  */
 import type { StructuralAction } from "./actions";
+import { kindForSection, matchRelinks } from "./backfill";
 import type { MemoryPatch } from "./api-contract";
-import type { Experience, SavedBullet } from "./types";
+import type { Experience, ExperienceKind, SavedBullet } from "./types";
 import type { Resume } from "../types";
 import {
   buildDoc, flattenDoc, insertParagraphsAfter, newId, paragraph, removeParagraphs, setParagraphText,
@@ -123,8 +124,12 @@ function experienceOf(ctx: DocOpContext, id: string): Experience {
 }
 
 /** The experience whose entry is this entry on the resume (null when the entry is not linked to one). */
-function linkedExperience(ctx: DocOpContext, entryId: string): Experience | null {
-  return ctx.experiences.find((e) => e.entry_id === entryId) ?? null;
+function linkedExperience(ctx: DocOpContext, entryId: string, resume: Resume): Experience | null {
+  const exact = ctx.experiences.find((e) => e.entry_id === entryId);
+  if (exact) return exact;
+  // A stale link (the entry was re-created) that the About Me matcher attaches to this entry still counts.
+  const healed = matchRelinks(resume, ctx.experiences).find((r) => r.entry_id === entryId);
+  return healed ? (ctx.experiences.find((e) => e.id === healed.id) ?? null) : null;
 }
 
 /** Splits a line the way the outline does (at its tab), or at " | " for a line laid out that way. */
@@ -163,9 +168,18 @@ function defaultBlocks(): DocBlock[] {
 }
 
 /**
+ * The layout of an entry's two lines, by kind, as the resume writes them: "Ellis Chi, CPA<tab>June 2026 - Present" over
+ * "AI Operations Intern<tab>Saratoga, CA" for work-type entries (org first), and "CardSniffer<tab>Aug. 2026 - Present"
+ * for projects (title first). The title line's right part is always the dates; the subtitle line's is the location.
+ */
+export const isOrgFirst = (kind: ExperienceKind): boolean => kind === "work" || kind === "leadership" || kind === "education";
+
+/**
  * The new entry's paragraphs: the template's structure (title line, subtitle line, bullets, trailing spacing) with the
- * experience's text. Title, org and location come from the library; dates are the experience's, or [dates]; two
- * bullets of placeholder text. Ids are fresh.
+ * experience's text, laid out by `isOrgFirst`. The title line is `<title or org>\t<dates or [dates]>`; the subtitle line
+ * (when the template has one, or the experience has a location) is `<org or title>\t<location>`. Each part keeps the
+ * template's marks: the text after the tab takes the template's after-tab marks. Two bullets of placeholder text. Ids
+ * are fresh.
  */
 function entryFromTemplate(blocks: DocBlock[], exp: Experience): FlatEntry[] {
   const flat = flattenDoc({ type: "doc", content: blocks.length ? blocks : defaultBlocks() });
@@ -180,16 +194,23 @@ function entryFromTemplate(blocks: DocBlock[], exp: Experience): FlatEntry[] {
   const lastContent = lastOf(content);
   const trailing = lastContent ? flat.slice(flat.indexOf(lastContent) + 1) : [];
 
+  const orgFirst = isOrgFirst(exp.kind);
+  const org = exp.org?.trim() ?? "";
+  const location = exp.location?.trim() ?? "";
+  const titleLeft = orgFirst ? org || exp.title : exp.title;
+  const subLeft = orgFirst ? (org ? exp.title : "") : org;
+  const dates = exp.dates?.trim() || UNKNOWN_DATES;
+
   const out: FlatEntry[] = [];
   out.push(
     titleT
-      ? placeLike(titleT, joinLine(titleT.text, exp.title, exp.location ?? ""))
-      : { node: paragraph(joinLine("", exp.title, exp.location ?? "")), listType: null, depth: 0, bullet: false },
+      ? placeLike(titleT, joinLine(titleT.text, titleLeft, dates))
+      : { node: paragraph(joinLine("", titleLeft, dates)), listType: null, depth: 0, bullet: false },
   );
-  const org = exp.org ?? "";
-  const dates = exp.dates?.trim() || UNKNOWN_DATES;
-  if (subT) out.push(placeLike(subT, joinLine(subT.text, org, dates)));
-  else if (org || exp.dates) out.push({ node: paragraph(joinLine("", org, dates)), listType: null, depth: 0, bullet: false });
+  if (subLeft || location) {
+    if (subT) out.push(placeLike(subT, joinLine(subT.text, subLeft, location)));
+    else out.push({ node: paragraph(joinLine("", subLeft, location)), listType: null, depth: 0, bullet: false });
+  }
   out.push(placeLike(bulletT, NEW_BULLET_TEXT), placeLike(bulletT, NEW_BULLET_TEXT));
   for (const p of trailing) out.push(placeLike(p, ""));
   return out;
@@ -267,7 +288,7 @@ export function applyDocOp(resume: Resume, action: StructuralAction, ctx: DocOpC
       const oldIds = old.map((p) => p.id);
       const next = removeParagraphs(insertParagraphsAfter(doc, oldIds[oldIds.length - 1], entries), oldIds);
       const library: LibraryUpdate[] = [];
-      const previousExp = linkedExperience(ctx, item.id);
+      const previousExp = linkedExperience(ctx, item.id, resume);
       if (previousExp) library.push({ op: "experience.offResume", experience_id: previousExp.id, bullets: bulletTexts(old), entry_id: item.id });
       library.push({ op: "experience.toResume", experience_id: exp.id, entry_id: inserted[0] });
       return done(next, inserted, oldIds, library);
@@ -278,7 +299,7 @@ export function applyDocOp(resume: Resume, action: StructuralAction, ctx: DocOpC
       const old = membersOf(doc, item.id);
       const ids = old.map((p) => p.id);
       const library: LibraryUpdate[] = [];
-      const previousExp = linkedExperience(ctx, item.id);
+      const previousExp = linkedExperience(ctx, item.id, resume);
       if (previousExp) library.push({ op: "experience.offResume", experience_id: previousExp.id, bullets: bulletTexts(old), entry_id: item.id });
       return done(removeParagraphs(doc, ids), [], ids, library);
     }
@@ -337,7 +358,7 @@ export function applyDocOp(resume: Resume, action: StructuralAction, ctx: DocOpC
     case "remove_bullet": {
       const { item, bullet } = locateBullet(outline, action.bullet_id);
       const library: LibraryUpdate[] = [];
-      const exp = linkedExperience(ctx, item.id);
+      const exp = linkedExperience(ctx, item.id, resume);
       if (exp) library.push({ op: "bullet.offResume", bullet_id: bullet.id, experience_id: exp.id, text: bullet.text });
       return done(removeParagraphs(doc, [bullet.id]), [], [bullet.id], library);
     }
@@ -359,7 +380,7 @@ export function applyDocOp(resume: Resume, action: StructuralAction, ctx: DocOpC
     }
 
     case "edit_entry": {
-      const { item } = locateEntry(outline, action.entry_id);
+      const { section, item } = locateEntry(outline, action.entry_id);
       if (action.title === undefined && action.location === undefined && action.org === undefined && action.dates === undefined) {
         throw new Error("edit_entry changes nothing");
       }
@@ -369,24 +390,30 @@ export function applyDocOp(resume: Resume, action: StructuralAction, ctx: DocOpC
       const head = content.slice(0, firstBullet < 0 ? content.length : firstBullet).filter((p) => p.listType === null);
       const title = head[0] ?? content[0];
       if (!title) throw new Error("The entry has no title line");
+      // The same layout as entryFromTemplate: the title line is <title|org> <tab> <dates>, the subtitle <org|title> <tab> <location>.
+      const linked = linkedExperience(ctx, item.id, resume);
+      const orgFirst = linked ? isOrgFirst(linked.kind) : isOrgFirst(kindForSection(section.title));
+      const sub = head[1];
+      const cur1 = splitLayout(title.text);
+      const cur2 = sub ? splitLayout(sub.text) : { left: "", right: "" };
+      const line1Changed = action.title !== undefined || action.org !== undefined || action.dates !== undefined;
+      const line2Changed = action.title !== undefined || action.org !== undefined || action.location !== undefined;
       let next = doc;
       const inserted: string[] = [];
-      if (action.title !== undefined || action.location !== undefined) {
-        const cur = splitLayout(title.text);
-        const text = joinLine(title.text, action.title ?? cur.left, action.location ?? cur.right);
-        next = setParagraphText(next, title.id, text);
+      if (line1Changed) {
+        const left = orgFirst ? action.org ?? cur1.left : action.title ?? cur1.left;
+        next = setParagraphText(next, title.id, joinLine(title.text, left, action.dates ?? cur1.right));
         inserted.push(title.id);
       }
-      if (action.org !== undefined || action.dates !== undefined) {
-        const sub = head[1];
+      if (line2Changed) {
+        const left = orgFirst ? action.title ?? cur2.left : action.org ?? cur2.left;
+        const right = action.location ?? cur2.right;
         if (sub) {
-          const cur = splitLayout(sub.text);
-          next = setParagraphText(next, sub.id, joinLine(sub.text, action.org ?? cur.left, action.dates ?? cur.right));
+          next = setParagraphText(next, sub.id, joinLine(sub.text, left, right));
           inserted.push(sub.id);
-        } else {
+        } else if (left || right) {
           const subId = newId();
-          const text = joinLine("", action.org ?? "", action.dates ?? "");
-          const line: FlatEntry = { node: paragraph(text, { attrs: { id: subId } }), listType: null, depth: 0, bullet: false };
+          const line: FlatEntry = { node: paragraph(joinLine("", left, right), { attrs: { id: subId } }), listType: null, depth: 0, bullet: false };
           next = insertParagraphsAfter(next, title.id, [line]);
           inserted.push(subId);
         }

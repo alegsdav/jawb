@@ -6,6 +6,7 @@ import type { MemoryPatch } from "@/lib/tutor/api-contract";
 import {
   buildTree,
   createRequestSequencer,
+  MEMORY_CHANGED_EVENT,
   membershipDecision,
   membershipTargetOf,
   remapIds,
@@ -87,6 +88,14 @@ const experienceUpsert = (e: Experience): MemoryPatch => ({
   },
 });
 
+/** A copy of the map without `key` (the map itself is never changed: it is React state). */
+const withoutKey = <V,>(map: ReadonlyMap<string, V>, key: string): ReadonlyMap<string, V> => {
+  if (!map.has(key)) return map;
+  const next = new Map(map);
+  next.delete(key);
+  return next;
+};
+
 /** Ids for rows added on screen before the server answers. The server replaces them with its own. */
 const tempId = () => `tmp-${Math.random().toString(36).slice(2, 10)}`;
 
@@ -157,8 +166,11 @@ export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: bool
   const { onOpenInTutor, initial, offline = false, master = null, bridge } = props;
 
   const [memory, setMemory] = useState<Memory | null>(() => initial ?? (offline ? EMPTY_MEMORY : null));
-  /** Experiences put on the resume whose library link has not come back yet: shown as on the resume meanwhile. */
-  const [pendingOn, setPendingOn] = useState<ReadonlySet<string>>(() => new Set());
+  /**
+   * Experiences just put on the resume, and the entry the document put each at, until the library's link comes back.
+   * They show as on the resume meanwhile, because that entry is on the resume now.
+   */
+  const [pendingEntries, setPendingEntries] = useState<ReadonlyMap<string, string>>(() => new Map());
   const memoryRef = useRef(memory);
   const [sequencer] = useState(createRequestSequencer);
   /** Temporary ids of rows being created on the server, each resolving to the server's id (or null on failure). */
@@ -199,17 +211,31 @@ export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: bool
     };
   }, [initial, offline, setAll]);
 
-  // A pending experience stops being pending once the library has its entry link.
+  // A pending experience stops being pending once the library links it to the entry it was put at.
   useEffect(() => {
     if (!memory) return;
-    setPendingOn((prev) => {
-      const landed = [...prev].filter((id) => memory.experiences.some((e) => e.id === id && e.entry_id));
+    setPendingEntries((prev) => {
+      const landed = [...prev].filter(([id, entry]) => memory.experiences.some((e) => e.id === id && e.entry_id === entry));
       if (landed.length === 0) return prev;
-      const next = new Set(prev);
-      for (const id of landed) next.delete(id);
+      const next = new Map(prev);
+      for (const [id] of landed) next.delete(id);
       return next;
     });
   }, [memory]);
+
+  // The resume page saved a structural edit's library side: reload the memory, so the dots show what is on the resume now.
+  // A response is applied only while it is the newest request (see commit).
+  useEffect(() => {
+    if (initial || offline) return;
+    const onChanged = () => {
+      const reqId = sequencer.next();
+      void getApi<Memory>("/api/tutor/memory").then((res) => {
+        if (res.data && sequencer.isLatest(reqId)) setAll(res.data);
+      });
+    };
+    window.addEventListener(MEMORY_CHANGED_EVENT, onChanged);
+    return () => window.removeEventListener(MEMORY_CHANGED_EVENT, onChanged);
+  }, [initial, offline, sequencer, setAll]);
 
   /**
    * Shows the change on screen at once, then sends its ops. Edits that refer to a row still being created wait
@@ -500,9 +526,9 @@ export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: bool
       const id = target.experience.id;
       if (target.on) {
         setAll({ ...m, experiences: m.experiences.map((e) => (e.id === id ? { ...e, entry_id: null } : e)) });
-        setPendingOn((prev) => (prev.has(id) ? new Set([...prev].filter((x) => x !== id)) : prev));
-      } else {
-        setPendingOn((prev) => new Set([...prev, id]));
+        setPendingEntries((prev) => withoutKey(prev, id));
+      } else if (applied.entry_id) {
+        setPendingEntries((prev) => new Map(prev).set(id, applied.entry_id as string));
       }
       return;
     }
@@ -625,7 +651,7 @@ export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: bool
   };
 
   /** What is on the resume now: the document's paragraph ids when the page is connected, the library's links otherwise. */
-  const membership: MembershipState = { resumeIds: bridge ? bridge.onResumeIds() : null, pendingOn };
+  const membership: MembershipState = { resumeIds: bridge ? bridge.onResumeIds() : null, pendingEntries };
 
   const actions: TreeActions = {
     toggle: (key, defaultOpen) =>
