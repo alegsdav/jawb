@@ -23,7 +23,8 @@ export type Experience = {
 /** A bullet the student explicitly saved "for later" under an experience. Never filled in automatically. */
 export type SavedBullet = { id: string; experience_id: string; text: string; created_at: string };
 
-export type TutorSettings = { brutal?: boolean; nudges?: "on" | "low" | "off" };
+/** `consent_asked`: the one-time "share suggestion choices?" card was answered (spec v2 §1.7). */
+export type TutorSettings = { brutal?: boolean; nudges?: "on" | "low" | "off"; consent_asked?: boolean };
 
 /** The silent first-run review (never shown as a report). */
 export type TutorPriorities = {
