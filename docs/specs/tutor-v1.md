@@ -451,9 +451,7 @@ and writes nothing; the chip reads "Remembered".
 **Running the evals.**
 - `npm test` runs the deterministic suite (`tests/tutor-evals/*.test.ts`) against the real runtime, with a scripted
   model and no network. It runs in CI.
-- `npm run eval:tutor` runs the live suite (`tests/tutor-evals/tutor.eval.ts`, Evalite). It needs `GEMINI_API_KEY`
-  (optionally `GEMINI_MODEL`). Without the key it exits 0 with a message. With the key it exits non-zero when the
-  average score is below 70. `npx evalite serve tests/tutor-evals/tutor.eval.ts` opens the results UI.
+- `npm run eval:tutor` runs the live suite (`tests/tutor-evals/tutor.eval.ts`) with plain Vitest (`vitest.eval.config.ts`). It needs `GEMINI_API_KEY` (every case is skipped without it) and fails a script when any scorer is below 0.7. Evalite was removed: its native `better-sqlite3` dependency fails to compile on Vercel (Node 26), which broke `npm install` in the deploy.
 - See `tests/tutor-evals/README.md` for what each scorer checks.
 
 **Known gaps.**
