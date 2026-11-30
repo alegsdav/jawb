@@ -60,3 +60,12 @@ export type Memory = {
   facts: Fact[];
   saved_bullets: SavedBullet[];
 };
+
+/**
+ * tutor_profile.nudge_state (migration 0013): when the tutor last nudged the student, and a hash of each
+ * bullet's text as of its last re-check (so an unchanged bullet isn't re-checked).
+ */
+export type NudgeState = {
+  last_nudge_at?: string;
+  checked?: Record<string, string>;
+};

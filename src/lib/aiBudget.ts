@@ -3,15 +3,25 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import type { TokenUsage } from "./gemini";
 import { isMissingColumn, isMissingRelation } from "./db";
+import { tutorConfig } from "./tutor/config";
+import type { TutorUsageBucket, UsageBucket, UsageSummary } from "./tutor/api-contract";
+
+export type { TutorUsageBucket, UsageBucket, UsageSummary } from "./tutor/api-contract";
 
 /**
  * Per-student AI limits (migration 0004). Every AI route wraps its model call in `withAiBudget`:
  * it reserves a call (an atomic SQL function that refuses once the student is at their limit), runs
  * the call, then records how it ended. Failed calls don't count, so a provider outage doesn't use up
  * anyone's limit. Limits are rolling windows (the last 24 hours / the last 60 minutes), not calendar days.
+ *
+ * The tutor has its own bucket, "tutor" (migration 0013): per hour and per 24 hours, from config
+ * (tutorConfig().tutorLimits) with per-user overrides in ai_quotas. If 0013 isn't applied yet, tutor calls
+ * are counted in the light bucket instead.
  */
 
-export type AiWeight = "heavy" | "light";
+export type AiWeight = "heavy" | "light" | "tutor";
+/** The weights that have a quota row (ai_quotas heavy_* / light_*). */
+type QuotaWeight = Exclude<AiWeight, "tutor">;
 
 /**
  * What each AI action costs. The ONE table of weights: change a weight here and nowhere else.
@@ -29,7 +39,8 @@ export const AI_WEIGHTS = {
   coach_examples: "light",
   coach_questions: "light",
   extract_facts: "light",
-  tutor_message: "light", // one turn of the Resume Tutor chat
+  tutor_message: "tutor", // one turn of the Resume Tutor chat
+  tutor_react: "tutor", // the silent re-check of an edited entry (spec v2 §1.1)
   tutor_onboard: "heavy", // the Resume Tutor's first-run review (silent) and opener
 } as const satisfies Record<string, AiWeight>;
 
@@ -55,7 +66,7 @@ const positiveInt = (raw: string | undefined, fallback: number) => {
  * After migration 0008 the limits live in `ai_quotas` per user; these are the fallback before 0008 and are
  * still passed to reserve_ai_call as p_limit / p_window.
  */
-export function aiLimits(env: Record<string, string | undefined> = process.env): Record<AiWeight, AiLimit> {
+export function aiLimits(env: Record<string, string | undefined> = process.env): Record<QuotaWeight, AiLimit> {
   return {
     heavy: { limit: positiveInt(env.AI_HEAVY_PER_DAY, 10), windowMs: 24 * HOUR, interval: "24 hours" },
     light: { limit: positiveInt(env.AI_LIGHT_PER_HOUR, 120), windowMs: HOUR, interval: "60 minutes" },
@@ -63,7 +74,7 @@ export function aiLimits(env: Record<string, string | undefined> = process.env):
 }
 
 export type QuotaBucket = { limit: number; remaining: number; resetAt: string | null };
-export type Quota = { heavy: QuotaBucket; light: QuotaBucket };
+export type Quota = Record<QuotaWeight, QuotaBucket>;
 
 /**
  * The signed-in user's row in `ai_quotas` (migration 0008): their limit, calls left and window reset per weight.
@@ -130,7 +141,16 @@ export function roughlyIn(ms: number): string {
  * The 429 message: which limit, and when it frees up. Worded differently from the AI provider's own
  * quota message (AI_LIMIT_MESSAGE), so a student can tell "my limit" from "the AI is down".
  */
-export function limitMessage(weight: AiWeight, lim: AiLimit, resetAt: string | null, now = new Date()): string {
+/** The 429 message for the tutor's hour or day bucket (the one that is full). */
+export function tutorLimitMessage(window: "hour" | "day", limit: number, resetAt: string | null, now = new Date()): string {
+  if (limit === 0) return "Tutor messages are turned off for your account.";
+  const when = resetAt ? roughlyIn(Date.parse(resetAt) - now.getTime()) : "later";
+  return window === "hour"
+    ? `You've reached your limit of ${limit} tutor messages per hour. More open up ${when}.`
+    : `You've used all ${limit} of your tutor messages for the last 24 hours. The next one opens up ${when}.`;
+}
+
+export function limitMessage(weight: QuotaWeight, lim: AiLimit, resetAt: string | null, now = new Date()): string {
   if (lim.limit === 0) {
     return weight === "heavy"
       ? "AI analyses are turned off for your account."
@@ -179,6 +199,7 @@ const newMeter = (): Meter => {
 
 let warnedMissing = false;
 let warnedNoCached = false;
+let warnedTutorFallback = false;
 
 type FinishArgs = {
   p_id: string;
@@ -219,16 +240,20 @@ async function recordFinish(supabase: SupabaseClient, args: FinishArgs, cached: 
  * then never made. If fn throws, the reservation is marked failed (not counted) and the error rethrown.
  * Without migration 0004 the call runs unmetered (with a server warning) rather than breaking the app.
  */
-export async function withAiBudget<T>(
+/** A reserved call (its ai_usage id), or "unmetered" when migration 0004 isn't run yet. */
+type Reservation = { id: string } | "unmetered";
+
+/** Reserves one heavy or light call with reserve_ai_call; throws AiBudgetError when there's no room. */
+async function reserveQuota(
   supabase: SupabaseClient,
-  opts: { action: AiAction; now?: () => Date; env?: Record<string, string | undefined> },
-  fn: (meter: Meter) => Promise<T>,
-): Promise<T> {
-  const weight: AiWeight = AI_WEIGHTS[opts.action];
-  const lim = aiLimits(opts.env)[weight];
-  const meter = newMeter();
+  action: AiAction,
+  weight: QuotaWeight,
+  env: Record<string, string | undefined> | undefined,
+  now: (() => Date) | undefined,
+): Promise<Reservation> {
+  const lim = aiLimits(env)[weight];
   const { data: id, error } = await supabase.rpc("reserve_ai_call", {
-    p_action: opts.action,
+    p_action: action,
     p_weight: weight,
     p_limit: lim.limit,
     p_window: lim.interval,
@@ -237,23 +262,136 @@ export async function withAiBudget<T>(
     if (isMissingRelation(error)) {
       if (!warnedMissing) console.warn("AI usage limits are off: run supabase/migrations/0004_invites_usage.sql.");
       warnedMissing = true;
-      return fn(meter);
+      return "unmetered";
     }
     console.error("reserve_ai_call failed:", error.message);
     throw new AiBudgetError(USAGE_CHECK_MESSAGE, 503, weight);
   }
   if (!id) {
-    const now = opts.now?.() ?? new Date();
-    const quota = await readQuota(supabase, now);
+    const at = now?.() ?? new Date();
+    const quota = await readQuota(supabase, at);
     if (quota) {
       const b = quota[weight];
       const shown = { ...lim, limit: b.limit };
-      throw new AiBudgetError(limitMessage(weight, shown, b.resetAt, now), 429, weight, b.resetAt);
+      throw new AiBudgetError(limitMessage(weight, shown, b.resetAt, at), 429, weight, b.resetAt);
     }
-    const { rows } = await countedSince(supabase, new Date(now.getTime() - lim.windowMs), weight);
+    const { rows } = await countedSince(supabase, new Date(at.getTime() - lim.windowMs), weight);
     const resetAt = resetTime(rows.map((r) => r.created_at), lim);
-    throw new AiBudgetError(limitMessage(weight, lim, resetAt, now), 429, weight, resetAt);
+    throw new AiBudgetError(limitMessage(weight, lim, resetAt, at), 429, weight, resetAt);
   }
+  return { id };
+}
+
+/** One rolling window of the tutor bucket: how many tutor calls it holds, and when a slot frees (or null). */
+type TutorWindow = { used: number; limit: number; remaining: number; resetAt: string | null };
+
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
+
+function tutorWindow(createdAts: string[], limit: number, windowMs: number, now: Date): TutorWindow {
+  const times = createdAts.filter((t) => Date.parse(t) > now.getTime() - windowMs);
+  const used = times.length;
+  return {
+    used,
+    limit,
+    remaining: Math.max(0, limit - used),
+    resetAt: used >= limit ? resetTime(times, { limit, windowMs, interval: "" }) : null,
+  };
+}
+
+/**
+ * The tutor's per-user limits: the ai_quotas overrides (migration 0013), or null when they can't be read
+ * (0013 not run yet, or the read failed). Null means the tutor bucket isn't available.
+ */
+async function readTutorOverrides(supabase: SupabaseClient): Promise<{ hour: number | null; day: number | null } | null> {
+  try {
+    const { data, error } = await supabase.from("ai_quotas").select("tutor_hour_limit, tutor_day_limit").maybeSingle();
+    if (error) {
+      if (!isMissingRelation(error) && !isMissingColumn(error)) console.warn("ai_quotas tutor read failed:", error.message);
+      return null;
+    }
+    const row = data as { tutor_hour_limit: number | null; tutor_day_limit: number | null } | null;
+    return { hour: row?.tutor_hour_limit ?? null, day: row?.tutor_day_limit ?? null };
+  } catch (e) {
+    console.warn("ai_quotas tutor read failed:", e);
+    return null;
+  }
+}
+
+/** The tutor's hour and day windows for this user, or null when the bucket can't be read. */
+async function tutorState(
+  supabase: SupabaseClient,
+  now: Date,
+  env: Record<string, string | undefined> | undefined,
+): Promise<{ hour: TutorWindow; day: TutorWindow } | null> {
+  const cfg = tutorConfig(env).tutorLimits;
+  try {
+    const overrides = await readTutorOverrides(supabase);
+    if (!overrides) return null;
+    const { rows, error } = await countedSince(supabase, new Date(now.getTime() - DAY_MS), "tutor");
+    if (error) {
+      if (!isMissingRelation(error)) console.warn("tutor usage read failed:", error.message);
+      return null;
+    }
+    const times = rows.map((r) => r.created_at);
+    return {
+      hour: tutorWindow(times, overrides.hour ?? cfg.hour, HOUR_MS, now),
+      day: tutorWindow(times, overrides.day ?? cfg.day, DAY_MS, now),
+    };
+  } catch (e) {
+    // The tutor bucket is extra information: a failed read must not fail the usage summary or a budget check.
+    console.warn("tutor usage read failed:", e);
+    return null;
+  }
+}
+
+/** Reserves one tutor message with reserve_tutor_call. Before migration 0013 it falls back to the light bucket. */
+async function reserveTutor(
+  supabase: SupabaseClient,
+  action: AiAction,
+  env: Record<string, string | undefined> | undefined,
+  now: (() => Date) | undefined,
+): Promise<Reservation> {
+  const cfg = tutorConfig(env).tutorLimits;
+  const { data: id, error } = await supabase.rpc("reserve_tutor_call", {
+    p_action: action,
+    p_hour_limit: cfg.hour,
+    p_day_limit: cfg.day,
+  });
+  if (error) {
+    if (isMissingRelation(error)) {
+      if (!warnedTutorFallback) {
+        console.warn("Tutor limits are counted in the quick-action bucket: run supabase/migrations/0013_tutor_v2.sql.");
+      }
+      warnedTutorFallback = true;
+      return reserveQuota(supabase, action, "light", env, now);
+    }
+    console.error("reserve_tutor_call failed:", error.message);
+    throw new AiBudgetError(USAGE_CHECK_MESSAGE, 503, "tutor");
+  }
+  if (!id) {
+    const at = now?.() ?? new Date();
+    const state = await tutorState(supabase, at, env);
+    const which: "hour" | "day" = state?.day.remaining === 0 ? "day" : "hour";
+    const b = state ? state[which] : { limit: cfg.hour, resetAt: null };
+    throw new AiBudgetError(tutorLimitMessage(which, b.limit, b.resetAt, at), 429, "tutor", b.resetAt);
+  }
+  return { id };
+}
+
+export async function withAiBudget<T>(
+  supabase: SupabaseClient,
+  opts: { action: AiAction; now?: () => Date; env?: Record<string, string | undefined> },
+  fn: (meter: Meter) => Promise<T>,
+): Promise<T> {
+  const weight: AiWeight = AI_WEIGHTS[opts.action];
+  const meter = newMeter();
+  const reservation =
+    weight === "tutor"
+      ? await reserveTutor(supabase, opts.action, opts.env, opts.now)
+      : await reserveQuota(supabase, opts.action, weight, opts.env, opts.now);
+  if (reservation === "unmetered") return fn(meter);
+  const id = reservation.id;
   let ok = false;
   try {
     const out = await fn(meter);
@@ -278,15 +416,25 @@ export function budgetErrorResponse(e: unknown): NextResponse | null {
   );
 }
 
-export type UsageBucket = { used: number; limit: number; remaining: number; resetAt: string | null };
-export type UsageSummary = { available: true; heavy: UsageBucket; light: UsageBucket } | { available: false };
+/** The tutor's bucket in the shape /api/usage returns (null when it can't be read). */
+function tutorBuckets(
+  state: { hour: TutorWindow; day: TutorWindow } | null,
+): { hour: TutorUsageBucket; day: TutorUsageBucket } | null {
+  if (!state) return null;
+  const out = (w: TutorWindow): TutorUsageBucket => ({ used: w.used, limit: w.limit, remaining: w.remaining, resets_at: w.resetAt });
+  return { hour: out(state.hour), day: out(state.day) };
+}
 
-/** What GET /api/usage returns: calls used, limit and left per weight, plus when a full bucket frees up. */
+/**
+ * What GET /api/usage returns: calls used, limit and left per bucket, plus when a full bucket frees up.
+ * `tutor` is null until migration 0013 is run (the other buckets still show).
+ */
 export async function usageSummary(
   supabase: SupabaseClient,
   now = new Date(),
   env: Record<string, string | undefined> = process.env,
 ): Promise<UsageSummary> {
+  const tutor = tutorBuckets(await tutorState(supabase, now, env));
   const quota = await readQuota(supabase, now);
   if (quota) {
     const bucket = (b: QuotaBucket): UsageBucket => ({
@@ -295,7 +443,7 @@ export async function usageSummary(
       remaining: b.remaining,
       resetAt: b.remaining === 0 ? b.resetAt : null,
     });
-    return { available: true, heavy: bucket(quota.heavy), light: bucket(quota.light) };
+    return { available: true, heavy: bucket(quota.heavy), light: bucket(quota.light), ...(tutor ? { tutor } : {}) };
   }
   // Before migration 0008: count the rolling windows in ai_usage.
   const limits = aiLimits(env);
@@ -305,7 +453,7 @@ export async function usageSummary(
     if (isMissingRelation(error)) return { available: false };
     throw error;
   }
-  const bucket = (weight: AiWeight): UsageBucket => {
+  const bucket = (weight: QuotaWeight): UsageBucket => {
     const lim = limits[weight];
     const since = now.getTime() - lim.windowMs;
     const times = rows.filter((r) => r.weight === weight && Date.parse(r.created_at) > since).map((r) => r.created_at);
@@ -316,5 +464,5 @@ export async function usageSummary(
       resetAt: times.length >= lim.limit ? resetTime(times, lim) : null,
     };
   };
-  return { available: true, heavy: bucket("heavy"), light: bucket("light") };
+  return { available: true, heavy: bucket("heavy"), light: bucket("light"), ...(tutor ? { tutor } : {}) };
 }

@@ -150,3 +150,77 @@ export const _memoryPatchSchemaMatchesType = (p: z.infer<typeof MemoryPatchSchem
 
 /** GET and PATCH /api/tutor/memory return the whole memory. */
 export type MemoryResponse = Memory;
+
+// ---------------------------------------------------------------------------------------------------------------
+// v2 contracts (spec v2 §2). Nudges, suggestion-choice logging and the usage summary with the tutor bucket.
+
+const ExperienceKindSchema = z.enum(["work", "project", "leadership", "education", "other"]);
+
+/**
+ * POST /api/tutor/react: the bullets of one entry that changed materially after the student stopped typing
+ * (only those are re-checked). Each bullet is sent with its current text. Max 10 bullets per entry.
+ */
+export const ReactRequestSchema = z.object({
+  entry_id: z.string().min(1).max(64),
+  bullets: z
+    .array(
+      z.object({
+        bullet_id: z.string().min(1).max(64),
+        text: z.string().min(1).max(1000),
+      }),
+    )
+    .min(1)
+    .max(10),
+});
+
+export type ReactRequest = z.infer<typeof ReactRequestSchema>;
+
+/**
+ * Response of POST /api/tutor/react. `message` is present only when a nudge was posted (then `nudged` is true);
+ * it is the TutorMessage the Tutor tab appends quietly.
+ */
+export type ReactResponse = { nudged: boolean; message?: TutorMessage };
+
+/** Coarse, anonymous context for a suggestion choice (spec §1.7): no names, companies, schools or numbers. */
+export const ChoiceContextSchema = z.object({
+  experience_kind: ExperienceKindSchema.optional(),
+  role_category: z.string().min(1).max(40).optional(),
+  skills: z.array(z.string().min(1).max(40)).max(10).optional(),
+});
+
+export type ChoiceContext = z.infer<typeof ChoiceContextSchema>;
+
+/**
+ * POST /api/tutor/choice: one opt-in pick. `shown` are the example bullets the student saw (2 to 4), `picked`
+ * is the index of the one they chose and must point into `shown`.
+ */
+export const ChoiceRequestSchema = z
+  .object({
+    shown: z.array(z.string().min(1).max(300)).min(2).max(4),
+    picked: z.number().int().min(0),
+    context: ChoiceContextSchema,
+  })
+  .refine((v) => v.picked < v.shown.length, { path: ["picked"], message: "picked must be an index into shown." });
+
+export type ChoiceRequest = z.infer<typeof ChoiceRequestSchema>;
+
+export type ChoiceResponse = { ok: true };
+
+/** One usage bucket of the tutor (spec §1.6): how many tutor messages were used in the window and when a slot frees. */
+export type TutorUsageBucket = { used: number; limit: number; remaining: number; resets_at: string | null };
+
+/** One AI usage bucket (analyses, quick actions). `resetAt` is when a full bucket frees up, or null. */
+export type UsageBucket = { used: number; limit: number; remaining: number; resetAt: string | null };
+
+/**
+ * What GET /api/usage returns. `tutor` is absent when the tutor limits can't be read yet (migration 0013 not run),
+ * so the app still shows the other buckets. `available: false` before migration 0004.
+ */
+export type UsageSummary =
+  | {
+      available: true;
+      heavy: UsageBucket;
+      light: UsageBucket;
+      tutor?: { hour: TutorUsageBucket; day: TutorUsageBucket };
+    }
+  | { available: false };
