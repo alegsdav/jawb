@@ -531,19 +531,29 @@ export function ResumeDocument({
     };
   }, [actionsSlot, commentSlot]);
 
-  // A reveal request puts the caret at the end of its paragraph, shows its card and scrolls to it.
+  // A reveal request puts the caret at the end of its paragraph, shows its card and scrolls to it. A paragraph with a
+  // link (the Contact row) is only scrolled to: a caret inside the link would open the link box.
   useEffect(() => {
     if (!reveal || !editor) return;
-    let found: { pos: number; size: number } | null = null;
+    let found: { pos: number; size: number; linked: boolean } | null = null;
     editor.state.doc.descendants((node, pos) => {
       if (found) return false;
-      if (node.type.name === "paragraph" && node.attrs.id === reveal.id) found = { pos, size: node.nodeSize };
+      if (node.type.name === "paragraph" && node.attrs.id === reveal.id) {
+        let linked = false;
+        node.descendants((child) => {
+          if (child.marks.some((m) => m.type.name === "link")) linked = true;
+          return !linked;
+        });
+        found = { pos, size: node.nodeSize, linked };
+      }
       return !found;
     });
     if (!found) return;
-    const hit: { pos: number; size: number } = found;
-    editor.chain().focus().setTextSelection(hit.pos + hit.size - 1).run();
-    setSelActive(true);
+    const hit: { pos: number; size: number; linked: boolean } = found;
+    if (!hit.linked) {
+      editor.chain().focus().setTextSelection(hit.pos + hit.size - 1).run();
+      setSelActive(true);
+    }
     (editor.view.nodeDOM(hit.pos) as HTMLElement | null)?.scrollIntoView({ block: "center", behavior: "smooth" });
   }, [reveal, editor]);
 

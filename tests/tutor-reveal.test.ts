@@ -4,16 +4,19 @@ import { countRevealWords, isRevealed, nextRevealCount, parseTutorText, revealSt
 // The reply's word reveal (item 2): the cursor's pace, and that it counts the words the renderer shows.
 
 describe("revealStep", () => {
-  it("advances one word at a time while close to the stream", () => {
+  it("adds exactly one word a tick, whatever the backlog, up to the safety valve", () => {
     expect(revealStep(0)).toBe(1);
     expect(revealStep(1)).toBe(1);
     expect(revealStep(20)).toBe(1);
+    expect(revealStep(80)).toBe(1);
+    expect(revealStep(400)).toBe(1);
   });
 
-  it("speeds up in proportion to the backlog beyond 20 words", () => {
-    expect(revealStep(21)).toBe(2);
-    expect(revealStep(40)).toBe(2);
-    expect(revealStep(200)).toBe(10);
+  it("accelerates only past 400 words behind, by ceil(backlog / 100)", () => {
+    expect(revealStep(401)).toBe(5);
+    expect(revealStep(500)).toBe(5);
+    expect(revealStep(501)).toBe(6);
+    expect(revealStep(1000)).toBe(10);
   });
 
   it("treats a negative backlog as none", () => {
@@ -56,15 +59,29 @@ describe("nextRevealCount", () => {
     expect(worst).toBeLessThanOrEqual(2);
   });
 
-  it("catches up with a burst of text within a few dozen ticks, back to about 20 words behind", () => {
+  it("reveals an 80-word burst at one word a tick, taking about 80 ticks", () => {
     let shown = 0;
-    const total = 100;
+    const total = 80;
     let ticks = 0;
-    while (total - shown > 20) {
-      shown = nextRevealCount(shown, total);
+    while (shown < total) {
+      const next = nextRevealCount(shown, total);
+      expect(next - shown).toBe(1);
+      shown = next;
       ticks++;
-      expect(ticks).toBeLessThan(60);
     }
+    expect(ticks).toBe(80);
+  });
+
+  it("accelerates a backlog over 400 words so a very long reply finishes in bounded time", () => {
+    expect(nextRevealCount(0, 1000)).toBe(10);
+    let shown = 0;
+    let ticks = 0;
+    while (shown < 1000) {
+      shown = nextRevealCount(shown, 1000);
+      ticks++;
+    }
+    // Without the valve this is 1000 ticks; with it, about 90 ticks to get under 400 behind, then one a tick (~490).
+    expect(ticks).toBeLessThan(600);
   });
 });
 
