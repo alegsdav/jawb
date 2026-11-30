@@ -49,7 +49,8 @@ export type NewMemoryFact = {
   embedding?: number[] | null;
 };
 
-export type FactUpdate = Partial<Pick<Fact, "text" | "active" | "experience_id" | "entry_id">>;
+/** A fact change. `embedding: null` clears the vector; any change of text must send it (the old vector is stale). */
+export type FactUpdate = Partial<Pick<Fact, "text" | "active" | "experience_id" | "entry_id">> & { embedding?: null };
 
 export interface MemoryStore {
   // Profile. ensureProfile creates the row with defaults when it doesn't exist (create-on-read).
