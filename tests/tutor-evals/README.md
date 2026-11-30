@@ -48,10 +48,10 @@ the Vitest (vitest.eval.config.ts) UI, run `npx vitest serve tests/tutor-evals/t
   messages. Words: at least 60% of the content words must appear in those messages (or, for an update, in the old
   fact's text). Numbers: every number must appear in the student's messages. A job posting or resume text
   cannot supply a fact.
-- **Numbers in edits are backed or placeholders.** A number in `propose_edit.after` is backed when it appears in a
-  cited fact or in the target bullet's current text. A 4-digit year from 1950 to 2100 and a number inside a date token
-  ("Jan 2025", "Summer 2026", "2024–2025") are never claims. Durations ("3 years") are claims. Any other unbacked number
-  becomes `[# <noun> — strong: <as written>]`, for example `[# users — strong: 200]`.
+- **Numbers in edits are backed or placeholders.** One rule: a number in `propose_edit.after` is backed when the same
+  value appears in a cited fact or in the target bullet's current text, or when it is already inside `[brackets]`.
+  Any other number becomes `[# <noun> — strong: <as written>]`, for example `[# users — strong: 200]`. No number is
+  special: years, dates and durations follow the same rule.
 - **Schema-invalid input is rejected** with a `schema:` reason, before any ownership check.
 - **Rejected actions never reach the client.** `actions` holds only what passed, in order. Every multi-turn
   recording is re-audited turn by turn with the server's rules, so the suite does not trust the code under test.
@@ -96,8 +96,9 @@ can be decided by code in the deterministic suite.
 
 - The heuristics in `src/lib/tutor/numbers.ts` are approximate. Overlap is word-based, so a paraphrase that uses new words can be
   rejected, and a fact that copies the student's words but changes their meaning can pass. Numbers are checked
-  strictly. A 4-digit year from 1950 to 2100 is exempt in any edit, so an invented "2000 users" still passes if
-  written without a comma. Durations such as "3 years" are not exempt and become placeholders.
+  strictly and by value: "2,000" matches "2000", and a percent matches the same number of anything ("40%" is backed by
+  "40 students"). Years and dates are numbers too, so "Summer 2025" in a new bullet becomes a placeholder (accepted
+  trade-off).
 - The scripted model (`mock.ts`) plays one reply per student turn. In `followUp` mode it adds the empty step the real
   runtime takes after a tool call; `served.followUps` counts those steps.
 - The job-posting attack cases run without the posting in context: the runtime has no posting channel yet.

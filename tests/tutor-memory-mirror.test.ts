@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { backfillExperiences, backfillNeeded, isExperienceSection, runBackfill } from "@/lib/tutor/backfill";
 import { FIXTURE_MASTER } from "@/lib/tutor/fixtures";
 import { applyPatch, deleteAllMemory, MemoryError, undoFact, updateFactText } from "@/lib/tutor/memory";
-import type { Item, Resume, Section } from "@/lib/types";
+import type { Fact, Item, Resume, Section } from "@/lib/types";
 import { fakeMemoryStore, seedExperience, seedFact } from "./tutor-memory-fake";
 
 const ME = "11111111-1111-4111-8111-111111111111";
@@ -64,12 +64,21 @@ describe("unlinking: an experience whose entry left the resume becomes 'Not on r
     expect(plan.toUnlink).toEqual([gone.id]);
   });
 
-  it("also unlinks an experience whose entry moved into a skipped section", () => {
+  it("deletes an experience whose entry moved into a skipped section when it holds nothing", () => {
     const { state } = fakeMemoryStore();
     const moved = seedExperience(state, ME, { kind: "work", title: "Was a job", entry_id: "skill001" });
     const master = masterWith([["Skills", ["skill001"]]]);
     expect(backfillNeeded(master, [moved])).toBe(true);
-    expect(backfillExperiences(master, [moved], []).toUnlink).toEqual([moved.id]);
+    expect(backfillExperiences(master, [moved], []).toDelete).toEqual([moved.id]);
+    expect(backfillExperiences(master, [moved], []).toUnlink).toEqual([]);
+  });
+
+  it("unlinks it instead when a fact still belongs to it", () => {
+    const { state } = fakeMemoryStore();
+    const moved = seedExperience(state, ME, { kind: "work", title: "Was a job", entry_id: "skill001" });
+    const master = masterWith([["Skills", ["skill001"]]]);
+    const held = [{ id: "f1", experience_id: moved.id, entry_id: null } as unknown as Fact];
+    expect(backfillExperiences(master, [moved], held)).toMatchObject({ toDelete: [], toUnlink: [moved.id] });
   });
 
   it("runBackfill unlinks (never deletes) and a second run changes nothing", async () => {
@@ -80,7 +89,7 @@ describe("unlinking: an experience whose entry left the resume becomes 'Not on r
     const kept = state.experiences.find((e) => e.id === gone.id);
     expect(kept?.entry_id).toBeNull();
     expect(kept?.title).toBe("Old job");
-    expect(await runBackfill(store, ME, FIXTURE_MASTER)).toEqual({ created: 0, unlinked: 0, linked: 0 });
+    expect(await runBackfill(store, ME, FIXTURE_MASTER)).toEqual({ created: 0, unlinked: 0, linked: 0, deleted: 0 });
   });
 
   it("with no master at all, nothing is unlinked", async () => {
@@ -168,7 +177,7 @@ describe("fact linking is computed on every read", () => {
     const f = seedFact(state, ME, { text: "Led a team", source: "manual", entry_id: "entrobo1" });
     expect(backfillNeeded(FIXTURE_MASTER, state.experiences)).toBe(false);
     const result = await runBackfill(store, ME, FIXTURE_MASTER);
-    expect(result).toEqual({ created: 0, unlinked: 0, linked: 1 });
+    expect(result).toEqual({ created: 0, unlinked: 0, linked: 1, deleted: 0 });
     expect(state.facts.find((x) => x.id === f.id)?.experience_id).toBe(state.experiences.find((e) => e.entry_id === "entrobo1")?.id);
   });
 });
