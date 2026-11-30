@@ -210,3 +210,13 @@ describe("undo strip label", () => {
     expect(undoLabel([])).toBe("");
   });
 });
+
+describe("undo safety for de-duplicated facts", () => {
+  it("offers no undo when save_fact matched an existing fact", async () => {
+    const { undoEntryFor } = await import("@/lib/tutor/useTutor");
+    const fact = { id: "f0000000-0000-4000-8000-000000000001", text: "Led a team of 4", source: "tutor", active: true, resume_id: null, bullet_id: null, entry_id: null, experience_id: null, message_id: null, created_at: "2025-01-01T00:00:00Z", updated_at: "2025-01-01T00:00:00Z" } as const;
+    const base = { id: "t:1", action: { type: "save_fact", text: "Led a team of 4" } } as const;
+    expect(undoEntryFor({ ...base, applied: { fact: { ...fact } } } as never, 0)).not.toBeNull();
+    expect(undoEntryFor({ ...base, applied: { fact: { ...fact }, duplicate: true } } as never, 0)).toBeNull();
+  });
+});

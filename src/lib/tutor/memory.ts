@@ -275,10 +275,18 @@ export async function deleteAllMemory(store: MemoryStore, userId: string): Promi
  * Undoes a tutor change to one fact. Without previousText, deletes the fact (a just-saved fact). With it, restores
  * that text (a correction). Only facts the tutor saved can be undone this way; anything else is refused (400).
  */
+/** How long after saving a fact the chat's "Don't save" may delete it (the chip itself lingers ~20s). */
+export const UNDO_WINDOW_MS = 10 * 60 * 1000;
+
 export async function undoFact(store: MemoryStore, userId: string, factId: string, previousText?: string): Promise<void> {
   const fact = await ownedFact(store, userId, factId);
   if (fact.source !== "tutor") throw new MemoryError(400, "Only facts the tutor saved can be undone here.");
   if (previousText === undefined) {
+    // Undo is a just-now action (the chat's "Don't save"). An older fact is deleted from About Me instead, so a stale or
+    // mistaken undo (e.g. one aimed at a de-duplicated fact) can never remove something the student saved long ago.
+    if (Date.now() - Date.parse(fact.created_at) > UNDO_WINDOW_MS) {
+      throw new MemoryError(400, "It's too late to undo that here. Delete it in About Me instead.");
+    }
     await store.deleteFact(userId, fact.id);
     return;
   }

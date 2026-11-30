@@ -113,7 +113,13 @@ export type SetGoal = z.infer<typeof SetGoalInput>;
 export type TutorActionResult = {
   id: string;
   action: TutorAction;
-  applied?: { fact?: Fact; previous_text?: string; experience?: Experience };
+  applied?: {
+    fact?: Fact;
+    previous_text?: string;
+    experience?: Experience;
+    /** save_fact matched a fact the student already had: nothing was written, so there is nothing to undo. */
+    duplicate?: true;
+  };
 };
 
 /** What the server knows about the student and the current master, for validateAction. */

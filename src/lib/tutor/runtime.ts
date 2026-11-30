@@ -337,7 +337,7 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
                   guard.ownedFactIds.add(saved.fact.id);
                   guard.factsById.set(saved.fact.id, saved.fact);
                   // A duplicate is an update-style no-op: the existing fact is shown, nothing is written twice.
-                  applied = { fact: saved.fact };
+                  applied = saved.duplicate ? { fact: saved.fact, duplicate: true } : { fact: saved.fact };
                 } else if (action.type === "update_fact") {
                   const previous_text = guard.factsById.get(action.fact_id)?.text;
                   const fact = await deps.updateFact(action.fact_id, action.text);

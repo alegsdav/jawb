@@ -103,7 +103,8 @@ export function latestActionTarget(messages: UIMessage[]): Focus | null {
 /** The undo entry a fact action creates, or null when there is nothing to undo (history, or an unchanged fact). */
 export function undoEntryFor(result: TutorActionResult, now: number): UndoEntry | null {
   const { action, applied, id } = result;
-  if (action.type === "save_fact" && applied?.fact) {
+  // A duplicate wrote nothing: undoing it would delete the older fact the student already had.
+  if (action.type === "save_fact" && applied?.fact && !applied.duplicate) {
     return { actionId: id, factId: applied.fact.id, kind: "saved", text: applied.fact.text, expiresAt: now + UNDO_LINGER_MS };
   }
   if (action.type === "update_fact" && applied?.previous_text) {
