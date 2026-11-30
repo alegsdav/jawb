@@ -16,7 +16,7 @@ export const CHIP_LABELS: Record<ChipId, string> = {
   top3: "What are my top 3 fixes?",
   cut: "What should I cut to fit one page?",
   ai_sounding: "Does this sound AI-written?",
-  brutal: "Be brutally honest.",
+  brutal: "Be brutally honest",
 };
 
 export type ChipOption = { id: ChipId; label: string };

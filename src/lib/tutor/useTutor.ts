@@ -35,18 +35,31 @@ export type UndoEntry = {
 // ---------------------------------------------------------------------------------------------------------------
 // Pure helpers
 
+/**
+ * A stored message as the client gets it. `actions` is either the bare validated actions (older rows, the opener) or
+ * the results the server persists (with `applied`, so the fact chips can undo). Both shapes are accepted.
+ */
+export type StoredMessage = Omit<TutorMessage, "actions"> & { actions: (TutorAction | TutorActionResult)[] };
+
+/** True for a stored result (id + action + optional applied), false for a bare action (which has `type`). */
+export function isActionResult(a: TutorAction | TutorActionResult): a is TutorActionResult {
+  const r = a as Partial<TutorActionResult>;
+  return typeof r.id === "string" && typeof r.action === "object" && r.action !== null;
+}
+
 /** Maps one stored message to a UI message: its text, then one data-action part per stored action. */
-export function toUIMessage(m: TutorMessage): TutorUIMessage {
+export function toUIMessage(m: StoredMessage): TutorUIMessage {
   const parts: TutorUIMessage["parts"] = [];
   if (m.content) parts.push({ type: "text", text: m.content });
-  m.actions.forEach((action, i) => {
-    const id = `${m.id}:${i}`;
-    parts.push({ type: "data-action", id, data: { id, action } });
+  m.actions.forEach((a, i) => {
+    // A bare action gets a deterministic id, so the same history always maps to the same parts.
+    const result: TutorActionResult = isActionResult(a) ? a : { id: `${m.id}:${i}`, action: a };
+    parts.push({ type: "data-action", id: result.id, data: result });
   });
   return { id: m.id, role: m.role, parts };
 }
 
-export function toUIMessages(messages: TutorMessage[]): TutorUIMessage[] {
+export function toUIMessages(messages: StoredMessage[]): TutorUIMessage[] {
   return messages.map(toUIMessage);
 }
 
@@ -138,7 +151,7 @@ async function tutorFetch(input: RequestInfo | URL, init?: RequestInit): Promise
   throw new Error(message);
 }
 
-const sortAscending = (messages: TutorMessage[]) =>
+const sortAscending = <T extends { created_at: string }>(messages: T[]) =>
   [...messages].sort((a, b) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0));
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -146,7 +159,7 @@ const sortAscending = (messages: TutorMessage[]) =>
 
 export type UseTutorOptions = {
   /** Dev preview: no network. The thread is these messages and sends get a canned reply. */
-  offline?: { messages: TutorMessage[] };
+  offline?: { messages: StoredMessage[] };
 };
 
 export function useTutor({ offline }: UseTutorOptions = {}) {
