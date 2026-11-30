@@ -151,10 +151,25 @@ export function createSupabaseTutorDeps(supabase: SupabaseClient, userId: string
       return data as Fact;
     },
 
-    async linkFact(fact_id, experience_id) {
-      const { data, error } = await supabase.from("facts").update({ experience_id }).eq("id", fact_id).select(FACT_COLS).single();
+    async linkFact(fact_id, experience_id, entry_id) {
+      const { data, error } = await supabase
+        .from("facts")
+        .update({ experience_id, entry_id })
+        .eq("id", fact_id)
+        .select(FACT_COLS)
+        .single();
       check(error, "link the fact");
       return data as Fact;
+    },
+
+    async loadVectors() {
+      const store = supabaseMemoryStore(supabase);
+      const [facts, experiences] = await Promise.all([store.listFactEmbeddings(userId), store.listExperienceEmbeddings(userId)]);
+      return { facts, experiences };
+    },
+
+    async saveExperienceVector(experience_id, vector) {
+      await supabaseMemoryStore(supabase).setExperienceEmbedding(userId, experience_id, vector);
     },
 
     async createExperience(e: CreateExperience) {
