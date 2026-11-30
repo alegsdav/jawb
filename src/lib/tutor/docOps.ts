@@ -35,7 +35,7 @@ export type DocOpContext = {
  *   - bullet.offResume: a resume bullet left the resume and was kept as a saved bullet of `experience_id`.
  */
 export type LibraryUpdate =
-  | { op: "experience.offResume"; experience_id: string; bullets: string[] }
+  | { op: "experience.offResume"; experience_id: string; bullets: string[]; entry_id: string }
   | { op: "experience.toResume"; experience_id: string; entry_id: string }
   | { op: "bullet.toResume"; saved_bullet_id: string; entry_id: string; bullet_id: string }
   | { op: "bullet.offResume"; bullet_id: string; experience_id: string; text: string };
@@ -268,7 +268,7 @@ export function applyDocOp(resume: Resume, action: StructuralAction, ctx: DocOpC
       const next = removeParagraphs(insertParagraphsAfter(doc, oldIds[oldIds.length - 1], entries), oldIds);
       const library: LibraryUpdate[] = [];
       const previousExp = linkedExperience(ctx, item.id);
-      if (previousExp) library.push({ op: "experience.offResume", experience_id: previousExp.id, bullets: bulletTexts(old) });
+      if (previousExp) library.push({ op: "experience.offResume", experience_id: previousExp.id, bullets: bulletTexts(old), entry_id: item.id });
       library.push({ op: "experience.toResume", experience_id: exp.id, entry_id: inserted[0] });
       return done(next, inserted, oldIds, library);
     }
@@ -279,7 +279,7 @@ export function applyDocOp(resume: Resume, action: StructuralAction, ctx: DocOpC
       const ids = old.map((p) => p.id);
       const library: LibraryUpdate[] = [];
       const previousExp = linkedExperience(ctx, item.id);
-      if (previousExp) library.push({ op: "experience.offResume", experience_id: previousExp.id, bullets: bulletTexts(old) });
+      if (previousExp) library.push({ op: "experience.offResume", experience_id: previousExp.id, bullets: bulletTexts(old), entry_id: item.id });
       return done(removeParagraphs(doc, ids), [], ids, library);
     }
 
@@ -403,26 +403,28 @@ function firstMarks(node: DocParagraph): DocMark[] | undefined {
 }
 
 /**
- * The memory ops that record a library change (see LibraryUpdate). `undo` gives the ops that put the library back
- * (an experience that came off comes back on, and the other way round). Bullet moves are not reversed here: the saved
- * bullet's id is only known to the server, so an undo of a bullet move leaves the library as the server has it.
+ * The memory ops for the experience membership of a change (the server's PATCH /api/tutor/memory). Bullet updates are
+ * not sent from here: About Me's membership dot sends those itself. `undo` gives the ops that put the experience back:
+ * an experience that came off goes back on at its old entry (`entry_id`, which the update carries), and one that went
+ * on comes off. Undo runs in reverse order, so a replace frees the new entry before the old one comes back.
  */
 export function libraryPatchOps(updates: LibraryUpdate[], opts: { undo?: boolean } = {}): MemoryPatch[] {
   const out: MemoryPatch[] = [];
   for (const u of updates) {
     if (u.op === "experience.offResume") {
-      out.push(opts.undo ? { op: "experience.toResume", id: u.experience_id } : { op: "experience.offResume", id: u.experience_id });
-    } else if (u.op === "experience.toResume") {
-      out.push(opts.undo ? { op: "experience.offResume", id: u.experience_id } : { op: "experience.toResume", id: u.experience_id });
-    } else if (!opts.undo) {
       out.push(
-        u.op === "bullet.toResume"
-          ? { op: "bullet.toResume", saved_bullet_id: u.saved_bullet_id, entry_id: u.entry_id }
-          : { op: "bullet.offResume", bullet_id: u.bullet_id, experience_id: u.experience_id },
+        opts.undo
+          ? { op: "experience.toResume", id: u.experience_id, entry_id: u.entry_id ?? "" }
+          : { op: "experience.offResume", id: u.experience_id, bullets: u.bullets },
+      );
+    } else if (u.op === "experience.toResume") {
+      out.push(
+        opts.undo
+          ? { op: "experience.offResume", id: u.experience_id, bullets: [] }
+          : { op: "experience.toResume", id: u.experience_id, entry_id: u.entry_id },
       );
     }
   }
-  // An undo runs the experience ops in reverse order, so a replace's pair comes back in the order it went out.
   return opts.undo ? out.reverse() : out;
 }
 

@@ -298,10 +298,23 @@ export default function MasterResumePage() {
     setTypeIn({ n: typeInCount.current, ids, flash });
   }
 
-  /** Sends the library side effects of a change, one memory op each. A failed op is logged; the document is already changed. */
+  /**
+   * Sends the library side effects of a change, one memory op each. The server checks an entry against the SAVED master,
+   * so each op waits for the autosave first, and is retried once after another save (a 409 means the entry was not saved
+   * yet). A failed op is logged: the document has already changed.
+   */
   async function syncLibrary(updates: LibraryUpdate[], opts: { undo?: boolean } = {}) {
-    for (const op of libraryPatchOps(updates, opts)) {
-      const res = await patchApi<Memory>("/api/tutor/memory", op);
+    const ops = libraryPatchOps(updates, opts);
+    if (!ops.length) return;
+    // Let the new document value reach the autosave queue (React commits it), then save it.
+    await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
+    for (const op of ops) {
+      await settle();
+      let res = await patchApi<Memory>("/api/tutor/memory", op);
+      if (!res.data) {
+        await settle();
+        res = await patchApi<Memory>("/api/tutor/memory", op);
+      }
       if (res.data) library.current = libraryFrom(res.data);
       else console.warn("Recording a resume change in About Me failed:", res.error);
     }
@@ -326,7 +339,7 @@ export default function MasterResumePage() {
    * The tutor's structural edit (v2.5 §1): one document step (Ctrl+Z reverses it), the reveal on what it inserted, the
    * library ops, and the note. `auto` only says the client applied it on arrival; the change and its Undo are the same.
    */
-  function applyStructuralEdit(action: StructuralAction): { ok: true; note: string } | { ok: false; error: string } {
+  function applyStructuralEdit(action: StructuralAction): { ok: true; note: string; undo: () => void } | { ok: false; error: string } {
     const cur = latestDoc.current;
     if (!cur) return { ok: false, error: "The resume isn't loaded yet." };
     const ctx = library.current;
@@ -345,18 +358,17 @@ export default function MasterResumePage() {
     const note = structuralNote(action, cur, ctx);
     commitResume(result.resume);
     revealTyping(result.inserted, flashNeighbour(result.previous, resumeDoc(result.resume), result.removed));
-    setStructural((s) => ({ n: (s?.n ?? 0) + 1, note, previous: cur, library: result.library }));
-    void syncLibrary(result.library);
-    return { ok: true, note };
+    const updates = result.library;
+    setStructural((s) => ({ n: (s?.n ?? 0) + 1, note, previous: cur, library: updates }));
+    void syncLibrary(updates);
+    return { ok: true, note, undo: () => undoStructuralEdit(cur, updates) };
   }
 
-  /** Undo of the last structural edit: the document goes back as it was, and About Me follows. */
-  function undoStructural() {
-    const s = structural;
+  /** Undo of a structural edit (the toast's or the chat's): the document goes back as it was, and About Me follows. */
+  function undoStructuralEdit(previous: Resume, updates: LibraryUpdate[]) {
     setStructural(null);
-    if (!s) return;
-    commitResume(s.previous);
-    void syncLibrary(s.library, { undo: true });
+    commitResume(previous);
+    void syncLibrary(updates, { undo: true });
   }
 
   /** Undo of the last applied edit: its bullet gets its old text back, or the bullet it added is removed. */
@@ -813,7 +825,7 @@ export default function MasterResumePage() {
                 onTab={(t) => setTab(t)}
                 showTabs={false}
                 outline={outlineCounts}
-                aboutMe={<AboutMe onOpenInTutor={openInTutor} master={resume} onShowInResume={showInResume} />}
+                aboutMe={<AboutMe onOpenInTutor={openInTutor} master={resume} onShowInResume={showInResume} bridge={bridge} />}
                 request={tutorRequest}
                 nudge={nudge}
                 onUnseenChange={setTutorUnseen}
@@ -845,7 +857,7 @@ export default function MasterResumePage() {
           key={`structural-${structural.n}`}
           message={`Edited your resume: ${structural.note}`}
           raised={status === "error" || !!conflict}
-          action={{ label: "Undo", onClick: undoStructural }}
+          action={{ label: "Undo", onClick: () => undoStructuralEdit(structural.previous, structural.library) }}
           onClose={() => setStructural(null)}
         />
       ) : applied ? (
