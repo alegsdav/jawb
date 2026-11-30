@@ -29,6 +29,8 @@ export const AI_WEIGHTS = {
   coach_examples: "light",
   coach_questions: "light",
   extract_facts: "light",
+  tutor_message: "light", // one turn of the Resume Tutor chat
+  tutor_onboard: "heavy", // the Resume Tutor's first-run review (silent) and opener
 } as const satisfies Record<string, AiWeight>;
 
 export type AiAction = keyof typeof AI_WEIGHTS;

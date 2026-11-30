@@ -11,7 +11,7 @@ import { checkExtractedFacts } from "@/lib/coaching";
 
 let n = 0;
 const fact = (text: string, over: Partial<Fact> = {}): Fact => ({
-  id: `f${++n}`, text, source: "manual", active: !/\[[^\]\n]+\]/.test(text), resume_id: null, bullet_id: null, entry_id: null,
+  id: `f${++n}`, text, source: "manual", active: !/\[[^\]\n]+\]/.test(text), resume_id: null, bullet_id: null, entry_id: null, experience_id: null, message_id: null,
   created_at: `2026-01-01T00:00:${String(n).padStart(2, "0")}Z`, updated_at: "", ...over,
 });
 

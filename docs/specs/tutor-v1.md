@@ -325,3 +325,85 @@ Files: `tests/tutor-evals/**`, `evalite.config.ts` (if needed), `package.json` s
 Reacting to document edits/nudges, embedding auto-linking, retrieval fallback, usage ring and tutor
 budget bucket, preference logging, mobile redesign, tailoring reading the library, the public "resume
 playbook" docs page, curated example library.
+
+## 8. Confirmed library APIs (Step 0)
+
+Checked on 2026-11-30 against the installed packages (their `.d.ts` files) and Context7 `/vercel/ai` docs. The probe
+file that compiled these calls was throwaway and is not committed.
+
+**Pinned versions (exact, in package.json).** The newest release of each line is less than two weeks old, so the
+version below is the newest published on or before 2026-11-16.
+- `ai@7.0.173` (2026-11-13). The dist-tag `latest` (7.0.185) was published 2026-11-30, so it is too new.
+- `@ai-sdk/google@4.0.121` (2026-11-13). Peer `zod: ^3.25.76 || ^4.1.8`.
+- `@ai-sdk/react@4.0.177` (2026-11-13). Depends on `ai@7.0.173` exactly. Peer `react: ^18 || ~19.0.1 || ~19.1.2 || ^19.2.1`.
+- `zod@4.6.7` (2026-10-12). Import as `import { z } from "zod"`.
+- `evalite@0.19.0`, devDependency (2025-11-06). It is the newest stable; its own tree carries `@ai-sdk/provider` v2.
+- `react` and `react-dom` moved from 19.1.0 to **19.1.2** (2025-12-03, patch only). No 4.x `@ai-sdk/react` accepts
+  React 19.1.0. Keep React and React DOM on the same version.
+
+**Imports (verified).**
+```ts
+import { tool, streamText, isStepCount /* also exported as stepCountIs */, convertToModelMessages,
+  createUIMessageStream, createUIMessageStreamResponse, toUIMessageStream, DefaultChatTransport, embed,
+  simulateReadableStream, type UIMessage, type UIDataTypes, type InferUITools } from "ai";
+import { MockLanguageModelV4 } from "ai/test";          // V3 is exported too; use V4 (matches ai 7)
+import { useChat } from "@ai-sdk/react";
+import { createGoogleGenerativeAI } from "@ai-sdk/google";
+import { z } from "zod";
+```
+
+**Action tools (workstream B).** `tool({ description, inputSchema })` takes a zod schema. Use
+`ACTION_TOOL_SCHEMAS.<name>` from `src/lib/tutor/actions.ts` as `inputSchema`. The server runs `TutorActionSchema.parse`
+and `validateAction` on each call before anything reaches the client. Each call's side effects run server-side.
+`streamText({ model, system, messages: await convertToModelMessages(uiMessages), tools, stopWhen: isStepCount(3) })`.
+`system` and `instructions` both exist in this version. Use `system` for TUTOR_RULES.
+Whether an action tool needs an `execute` to keep the step loop going is not verified here; B must check that.
+
+**Streaming data parts (verified).**
+```ts
+export type TutorUIMessage = UIMessage<unknown, { action: TutorActionResult }>;   // in api-contract.ts
+const stream = createUIMessageStream<TutorUIMessage>({ execute: ({ writer }) => {
+  writer.write({ type: "start" });
+  writer.write({ type: "text-start", id: "t1" });
+  writer.write({ type: "text-delta", id: "t1", delta: "..." });
+  writer.write({ type: "text-end", id: "t1" });
+  writer.write({ type: "data-action", id: result.id, data: result }); // same id = update in place
+  writer.write({ type: "finish" });
+} });
+return createUIMessageStreamResponse({ stream });
+```
+Docs also show `writer.merge(toUIMessageStream({ stream: result.stream, sendStart: false }))` for streamText output.
+Add `transient: true` to a data part that should not persist in history.
+
+**Client (verified).**
+```ts
+const { messages, sendMessage, status } = useChat<TutorUIMessage>({
+  transport: new DefaultChatTransport({ api: "/api/tutor/message" }),
+});
+sendMessage({ text }, { body: { chip, focus } });   // second argument is ChatRequestOptions; body?: object
+// render: part.type === "text" -> reply text; part.type === "data-action" -> part.data is TutorActionResult
+```
+History from `GET /api/tutor/thread` is mapped to `UIMessage`s by Workstream C (`parts: [{ type: "text", text }]`).
+
+**Mocks (verified for doStream text).**
+```ts
+new MockLanguageModelV4({ doStream: async () => ({ stream: simulateReadableStream({ chunks: [
+  { type: "text-start", id: "1" }, { type: "text-delta", id: "1", delta: "Hi" }, { type: "text-end", id: "1" },
+  { type: "finish", finishReason: { unified: "stop", raw: undefined }, logprobs: undefined,
+    usage: { inputTokens: { total: 3, noCache: 3, cacheRead: undefined, cacheWrite: undefined },
+             outputTokens: { total: 10, text: 10, reasoning: undefined } } },
+] }) }) });
+```
+Tool-call chunks and `doGenerate` results follow the same v4 shape. Check the testing docs before writing them.
+
+**Google (verified).**
+```ts
+const google = createGoogleGenerativeAI({ apiKey: process.env.GEMINI_API_KEY });
+const chatModel = google(process.env.GEMINI_MODEL || "gemini-4-hydrogen");
+const embedder = google.embeddingModel("gemini-embedding-001");   // textEmbeddingModel is @deprecated here
+await embed({ model: embedder, value: text,
+  providerOptions: { google: { outputDimensionality: 768 } } });
+```
+
+**Zod (verified).** `z.uuid()`, `z.iso.datetime()`, `z.discriminatedUnion(key, [...])`, `schema.shape`. Zod 4's `z.uuid()`
+requires a version nibble 1-8 and a variant of 8, 9, a or b. Fixture uuids are shaped to pass that.

@@ -51,6 +51,7 @@ export const FACT_SOURCE_LABEL: Record<FactSource, string> = {
   manual: "Added by you",
   extracted: "From your answer",
   legacy: "Saved earlier",
+  tutor: "From the tutor",
 };
 
 /**
