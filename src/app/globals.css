@@ -44,6 +44,9 @@
   --dot-grey: #c4c4c4;
   /* Window chrome behind the white work panel (app shell) */
   --chrome: #f0f0f0;
+  /* The sidebar's text colour: one solid grey, the same for every row in every state. The peek redefines it for its
+     dark glass. */
+  --sidebar-row: color-mix(in srgb, var(--fg) 80%, var(--chrome));
   color-scheme: light;
 }
 
@@ -95,6 +98,7 @@ body {
    own text-fg / text-muted / bg-fg tints read light on dark. Opacity only, 120ms; the panel never moves. */
 .sidebar-peek {
   --fg: #f4f4f5; --muted: #a1a1a6; --border: rgb(255 255 255 / 0.1);
+  --sidebar-row: color-mix(in srgb, #f4f4f5 80%, rgb(44 44 46));
   color-scheme: dark;
   color: #f4f4f5;
   background: rgb(44 44 46 / 0.94);
@@ -118,23 +122,10 @@ body {
 
 /* The sidebar's Add job box is a plain tinted box: focus shows as a slightly darker tint, not the blue ring. */
 .sidebar-add-box:focus-visible { outline: none; }
-/* The sidebar's one scroll container. Its mask is always on (so the layer never changes as the fade comes and goes,
-   which would flip the text's font smoothing); only the fade's height changes: 40px while more of the list is below
-   (.sidebar-scroll-fade), 0px otherwise, which leaves the mask fully opaque. The profile below is not masked. */
-.sidebar-scroll {
-  --fade: 0px;
-  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - var(--fade)), transparent);
-  mask-image: linear-gradient(to bottom, #000 calc(100% - var(--fade)), transparent);
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  scrollbar-width: thin; scrollbar-color: transparent transparent;
-}
-.sidebar-scroll-fade { --fade: 40px; }
+/* The sidebar's one scroll container: a thin scrollbar that shows only while the pointer is over the list. */
+.sidebar-scroll { scrollbar-width: thin; scrollbar-color: transparent transparent; }
 .sidebar-scroll:hover { scrollbar-color: rgb(127 127 127 / 0.45) transparent; }
 .sidebar-scroll:focus-visible { outline-offset: -2px; }
-/* While the list scrolls, its rows take no hover: a row under a stationary pointer would keep a stale :hover (and its
-   darker text) after the scroll. Sidebar sets data-scrolling on scroll and clears it shortly after. */
-.sidebar-scroll[data-scrolling] * { pointer-events: none; }
 
 /*
  * Long sidebar labels (job names, the profile name) fade out at the right edge instead of ending in "...".
