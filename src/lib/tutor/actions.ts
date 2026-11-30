@@ -119,6 +119,8 @@ export type TutorActionResult = {
     experience?: Experience;
     /** save_fact matched a fact the student already had: nothing was written, so there is nothing to undo. */
     duplicate?: true;
+    /** propose_edit: the facts it cites, with the text and date the edit card shows ("From what you said · Nov 12"). */
+    sources?: { fact_id: string; text: string; created_at: string }[];
   };
 };
 

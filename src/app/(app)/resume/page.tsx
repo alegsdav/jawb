@@ -558,7 +558,15 @@ export default function MasterResumePage() {
   // the document on the left, the tutor on the right; phones show one of them at a time.
   return (
     // Phones: fill the viewport above the bottom tab bar (header + pb-16 in the app layout), so no grey band shows under the document.
-    <div className="flex min-h-[calc(100dvh-7rem)] flex-col sm:min-h-[calc(100dvh-7.5rem)] lg:h-full lg:min-h-0">
+    // On a tutor tab the phone height is definite (the viewport between the app bar and the bottom tabs), so the tutor's
+    // thread can scroll inside it with the composer and chips pinned under it. The document keeps its growing page.
+    <div
+      className={`flex flex-col lg:h-full lg:min-h-0 ${
+        tab === "resume"
+          ? "min-h-[calc(100dvh-7rem)] sm:min-h-[calc(100dvh-7.5rem)]"
+          : "max-lg:h-[calc(100dvh-7rem)] max-lg:min-h-0 sm:max-lg:h-[calc(100dvh-7.5rem)]"
+      }`}
+    >
       {empty ? (
         <>
           {topBar}
@@ -628,7 +636,7 @@ export default function MasterResumePage() {
               document shows, but kept, so a bullet's card can still be portalled into it. */}
           <section
             className={`flex min-w-0 flex-col lg:min-h-0 ${
-              tab === "resume" ? "max-lg:invisible max-lg:h-0 max-lg:overflow-hidden" : "max-lg:flex-1"
+              tab === "resume" ? "max-lg:invisible max-lg:h-0 max-lg:overflow-hidden" : "max-lg:min-h-0 max-lg:flex-1"
             }`}
           >
             <div className="hidden app-bar shrink-0 items-stretch border-b border-border pl-6 pr-1.5 lg:flex">

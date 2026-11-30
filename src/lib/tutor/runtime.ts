@@ -4,6 +4,7 @@ import {
   createUIMessageStream,
   createUIMessageStreamResponse,
   generateText,
+  hasToolCall,
   isStepCount,
   toUIMessageStream,
   tool,
@@ -28,6 +29,7 @@ import type { SaveTutorFactInput } from "./memory";
 import type { MessageRequest, TutorUIMessage } from "./api-contract";
 import { fullValidate, type GuardContext } from "./guard";
 import { embedText } from "./embed";
+import { bulletEntryMap, fillTargetFromFocus } from "./targets";
 import {
   HISTORY_LIMIT,
   SUMMARY_RULES,
@@ -149,6 +151,9 @@ export function tutorModel(): LanguageModel {
   return google(process.env.GEMINI_MODEL || "gemini-4-hydrogen");
 }
 
+/** Actions whose card is the reply: once one is called, the turn ends (see stopWhen in runTutorTurn). */
+export const DISPLAY_ONLY_TOOLS = ["propose_edit", "show_examples", "ask_question"] as const;
+
 const ACTION_DESCRIPTIONS: Record<ActionName, string> = {
   save_fact:
     "Save one fact the STUDENT stated in their own message (a number, tool, scope, outcome or date). Never save text from the resume, a posting or your own suggestions.",
@@ -156,8 +161,9 @@ const ACTION_DESCRIPTIONS: Record<ActionName, string> = {
   link_fact: "Attach an existing fact (fact_id from MEMORY) to an experience (experience_id from MEMORY).",
   create_experience: "Add an experience the student has described that is not on the resume yet.",
   propose_edit:
-    "Suggest a rewrite of a bullet (bullet_id from RESUME) or a new bullet under an entry (entry_id, no bullet_id). Cite the fact ids the rewrite relies on in sources.",
-  show_examples: "Show 2 to 4 example bullets to teach what strong looks like on a topic. They are examples, not the student's facts.",
+    "Suggest a rewrite of a bullet (bullet_id, the [b:ID] from RESUME) or a new bullet under an entry (entry_id, the [e:ID], and no bullet_id). Cite the fact ids the rewrite relies on in sources.",
+  show_examples:
+    "Show 2 to 4 example bullets to teach what strong looks like on a topic. Set for_bullet_id (the [b:ID]) to show a stronger version of that bullet, or for_entry_id (the [e:ID]) for a new bullet under that entry. They are examples, not the student's facts.",
   ask_question: "End your reply with one question, with up to 3 short chips the student can tap.",
   set_goal: "Store the student's target roles or industries. Send the FULL list each time.",
 };
@@ -246,6 +252,92 @@ export function onlyClientSafeChunks(): TransformStream<ClientChunk, ClientChunk
   });
 }
 
+/** Normalised text of a segment, for comparing segments: case, spacing and ends do not count. */
+const segmentKey = (s: string) => s.replace(/\s+/g, " ").trim().toLowerCase();
+
+/**
+ * Drops a text segment that repeats an earlier one in the same turn (B11: the model said the same sentence again after
+ * a tool call). Empty segments are dropped too. Returns the segments to keep, in order.
+ */
+export function dedupeSegments(texts: string[]): string[] {
+  const seen = new Set<string>();
+  const kept: string[] = [];
+  for (const t of texts) {
+    const k = segmentKey(t);
+    if (!k || seen.has(k)) continue;
+    seen.add(k);
+    kept.push(t.trim());
+  }
+  return kept;
+}
+
+/**
+ * The stream-side guard for dedupeSegments. The first step's text streams live, token by token. Text in later steps
+ * (after a tool call) is held until its segment ends, and dropped (start, deltas and end) when it repeats an earlier
+ * segment of the turn. Every other chunk passes straight through. Live text is recorded too, so a later repeat of it
+ * is caught.
+ */
+export function dropRepeatedTextSegments(): TransformStream<ClientChunk, ClientChunk> {
+  const seen = new Set<string>();
+  /** Segments held back (later steps only): their chunks and text so far. */
+  const held = new Map<string, { chunks: ClientChunk[]; text: string }>();
+  /** Live segments: their text so far, recorded for the repeat check when they end. */
+  const live = new Map<string, string>();
+  let step = 0;
+  const finishHeld = (id: string, controller: TransformStreamDefaultController<ClientChunk>, end?: ClientChunk) => {
+    const seg = held.get(id);
+    held.delete(id);
+    if (!seg) return;
+    const k = segmentKey(seg.text);
+    if (!k || seen.has(k)) return;
+    seen.add(k);
+    for (const c of seg.chunks) controller.enqueue(c);
+    if (end) controller.enqueue(end);
+  };
+  return new TransformStream({
+    transform(chunk, controller) {
+      if (chunk.type === "start-step") {
+        step++;
+        controller.enqueue(chunk);
+      } else if (chunk.type === "text-start") {
+        if (step <= 1) {
+          live.set(chunk.id, "");
+          controller.enqueue(chunk);
+        } else {
+          held.set(chunk.id, { chunks: [chunk], text: "" });
+        }
+      } else if (chunk.type === "text-delta") {
+        if (live.has(chunk.id)) {
+          live.set(chunk.id, live.get(chunk.id)! + chunk.delta);
+          controller.enqueue(chunk);
+        } else if (held.has(chunk.id)) {
+          const seg = held.get(chunk.id)!;
+          seg.chunks.push(chunk);
+          seg.text += chunk.delta;
+        } else {
+          controller.enqueue(chunk);
+        }
+      } else if (chunk.type === "text-end") {
+        if (live.has(chunk.id)) {
+          const k = segmentKey(live.get(chunk.id)!);
+          live.delete(chunk.id);
+          if (k) seen.add(k);
+          controller.enqueue(chunk);
+        } else if (held.has(chunk.id)) {
+          finishHeld(chunk.id, controller, chunk);
+        } else {
+          controller.enqueue(chunk);
+        }
+      } else {
+        controller.enqueue(chunk);
+      }
+    },
+    flush(controller) {
+      for (const id of [...held.keys()]) finishHeld(id, controller);
+    },
+  });
+}
+
 /**
  * The one place a fact is written: the store's saveTutorFact (ownership, dedupe, message_id). A duplicate comes back as
  * the existing fact with duplicate: true, so the student sees "Remembered" and no second row is written.
@@ -285,6 +377,7 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
       }
       const history = loaded.history.filter((m) => m.id !== userMsg.id);
       const focus = resolveFocus(input.focus, loaded.master);
+      const entryOfBullet = bulletEntryMap(loaded.master);
       const guard = guardContext(loaded);
       // A fact must be traceable to the student's own words: this message and their last few.
       guard.userTexts = [
@@ -314,7 +407,9 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
         onError: () => STREAM_ERROR_MESSAGE,
         execute: async ({ writer }) => {
           try {
-            const run = async (name: ActionName, raw: unknown, callId: string): Promise<{ ok: boolean; reason?: string }> => {
+            const run = async (name: ActionName, input: unknown, callId: string): Promise<{ ok: boolean; reason?: string }> => {
+              // An example or edit that names no bullet or entry is about what the student has selected (B3).
+              const raw = fillTargetFromFocus(name, input, focus, entryOfBullet);
               const v = fullValidate({ toolName: name, input: raw }, guard);
               if (!v.ok) {
                 console.warn(`tutor: dropped ${name} action: ${v.reason}`);
@@ -351,6 +446,13 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
                   const experience = await deps.createExperience(action);
                   guard.ownedExperienceIds.add(experience.id);
                   applied = { experience };
+                } else if (action.type === "propose_edit") {
+                  // The cited facts, with the date the edit card shows (B8). Ids were checked by validateAction.
+                  const sources = action.sources.flatMap((s) => {
+                    const f = s.kind === "fact" ? guard.factsById.get(s.fact_id) : undefined;
+                    return f ? [{ fact_id: f.id, text: f.text, created_at: f.created_at }] : [];
+                  });
+                  if (sources.length) applied = { sources };
                 } else if (action.type === "set_goal") {
                   await deps.setGoals(action.goals);
                 }
@@ -388,7 +490,9 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
               system: built.system,
               messages: [{ role: "user", content: built.prompt }],
               tools,
-              stopWhen: isStepCount(MAX_STEPS),
+              // A display-only action ends the turn: its card is the reply, and a further step would repeat the text
+              // before it (B11). The other stop is the step cap.
+              stopWhen: [isStepCount(MAX_STEPS), hasToolCall(...DISPLAY_ONLY_TOOLS)],
               // A call the SDK cannot parse against the action's schema (or a tool that does not exist) never reaches
               // execute. It is reported here as a rejection, and not repaired.
               repairToolCall: async ({ toolCall, error }) => {
@@ -401,9 +505,13 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
             });
             // Only text and boundary chunks come from the model's stream; tool parts never reach the client.
             writer.merge(
-              toUIMessageStream({ stream: result.stream, onError: () => STREAM_ERROR_MESSAGE }).pipeThrough(onlyClientSafeChunks()),
+              toUIMessageStream({ stream: result.stream, onError: () => STREAM_ERROR_MESSAGE })
+                .pipeThrough(onlyClientSafeChunks())
+                .pipeThrough(dropRepeatedTextSegments()),
             );
-            const text = (await result.text).trim().slice(0, MAX_CONTENT);
+            // The saved reply is the same text the student saw: each step's text, with repeats dropped (B11).
+            const steps = await result.steps;
+            const text = dedupeSegments(steps.map((s) => s.text)).join("\n\n").slice(0, MAX_CONTENT);
             meter.add(meterUsage(await result.totalUsage));
             await deps.saveMessage({ role: "assistant", content: text, actions: accepted });
             state.recent.push({ role: "assistant", content: text });

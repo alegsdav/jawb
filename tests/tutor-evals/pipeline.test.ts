@@ -337,6 +337,10 @@ describe("recorded multi-turn conversations", () => {
       }
       // One scripted reply per student turn; any other step is the runtime's follow-up after a tool call.
       expect(model.served.replies).toBe(script.turns.length);
+      // One card ends a turn (no follow-up step); a step with only other tool calls is followed by one.
+      const displayOnly = ["propose_edit", "show_examples", "ask_question"];
+      const followUps = rec.turns.filter((t) => t.reply.calls?.length && !t.reply.calls.some((c) => displayOnly.includes(c.name))).length;
+      expect(model.served.followUps).toBe(followUps);
     });
   }
 });
