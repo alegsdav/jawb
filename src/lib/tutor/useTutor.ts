@@ -15,7 +15,7 @@ import type { TutorMessage } from "./types";
 
 export const MESSAGE_API = "/api/tutor/message";
 /** How long a saved or updated fact can be undone from its chip or the undo strip. */
-export const UNDO_LINGER_MS = 20_000;
+export const UNDO_LINGER_MS = 30_000;
 
 export type Focus = { bullet_id?: string; entry_id?: string };
 export type SendOptions = { chip?: ChipId; focus?: Focus | null };
