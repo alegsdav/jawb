@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { SignupForm } from "./SignupForm";
 import { AuthShell, AuthTopLink } from "@/components/AuthShell";
 import { LoginPreview } from "@/components/LoginPreview";
+import { ResetTutorStore } from "@/components/tutor/ResetTutorStore";
 
 export const metadata: Metadata = { title: "Create your account · Jawb" };
 
@@ -16,6 +17,7 @@ export default async function SignupPage({ searchParams }: { searchParams: Promi
       }
       preview={<LoginPreview />}
     >
+      <ResetTutorStore />
       <SignupForm initialCode={(Array.isArray(code) ? code[0] : code) ?? ""} />
     </AuthShell>
   );
