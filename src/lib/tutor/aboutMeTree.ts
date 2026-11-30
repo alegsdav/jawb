@@ -3,9 +3,10 @@
  * folder/file tree the About Me tab draws. No React, no I/O; the component adds open/closed state and editing on top.
  *
  * Shape: top-level folders in display order. Kind folders (Projects, Work, ...) hold experience folders; an
- * experience folder holds the lines of its resume entry (read-only "On resume" rows), then its facts, then its saved
- * bullets. Facts with no experience go in Other, under an "Other things you've told me" folder. Empty kind folders are
- * hidden except Projects and Work. Field values that may be missing at runtime (experience_id, entry_id) are read as null.
+ * experience folder holds the lines of its resume entry (editable rows, each edited in the resume), then its facts, then
+ * its saved bullets. Facts with no experience go in Other, under an "Other things you've told me" folder. Empty kind
+ * folders are hidden except Projects and Work. Field values that may be missing at runtime (experience_id, entry_id)
+ * are read as null. Membership (the dot on an experience or a bullet) is in the membership helpers at the end.
  *
  * With the master, every non-empty line of the resume is shown exactly once: the header under Contact, skills and
  * tools lines under Skills, an entry's detail lines and bullets under its experience, anything else under its
@@ -20,6 +21,7 @@ import { isExperienceSection, isLabelEntry, kindForSection } from "./backfill";
 import { normalizeForDedupe } from "./dedupeText";
 import type { Experience, ExperienceKind, Memory, SavedBullet } from "./types";
 import type { MemoryPatch } from "./api-contract";
+import type { StructuralAction } from "./actions";
 
 /** A fact the tutor saved less than this long ago shows the "New" pill. */
 export const NEW_FACT_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -47,7 +49,7 @@ export type ExperienceNode = {
   experience: Experience;
   /** "Title — org", or the title alone when there is no org. */
   label: string;
-  /** True when the entry is on the master resume (entry_id set); false is the "Not on resume" badge. */
+  /** True when the experience is on the resume (see isExperienceOnResume). Shown by the membership dot. */
   onResume: boolean;
   count: number;
   children: TreeNode[];
@@ -68,18 +70,44 @@ export type FactNode = {
 export type BulletNode = { type: "bullet"; key: string; bullet: SavedBullet };
 
 /**
- * A line of the master resume, read-only in About Me: a header line, an entry's detail line (dates, GPA, coursework),
- * a bullet, or a skills line. `target` is what "Edit in resume" points at: the bullet, or the entry the line belongs to.
+ * A line of the resume: a header line, an entry's title or detail line (dates, GPA, coursework), a bullet, or a skills
+ * line. Every line is editable in About Me; a line is edited in the document (bridge.setLineText), so `lineId` is the
+ * paragraph id it is edited by. `entry_id` and `experience_id` name the entry the line belongs to (null when it has none).
  */
 export type ResumeLineNode = {
   type: "resume-line";
   key: string;
-  /** The paragraph's id on the master. */
+  /** The paragraph's id on the resume. */
   lineId: string;
   /** The line as written on the resume (a tab between left and right parts is kept). */
   text: string;
-  target: { bullet_id?: string; entry_id?: string };
+  /** A bullet (gets a membership dot) rather than a title, detail or skills line. */
+  isBullet: boolean;
+  /** Whether the line is on the resume now (the document's ids when connected; a line of the master is on it otherwise). */
+  onResume: boolean;
+  /** The paragraph id of the entry the line belongs to, or null (header, skills and other lines). */
+  entry_id: string | null;
+  /** The experience of that entry, when the entry has one. */
+  experience_id: string | null;
 };
+
+/**
+ * Who is on the resume, as the document reports it (the bridge's onResumeIds). `resumeIds` are paragraph ids on the
+ * live resume; `pendingOn` are experiences just put on the resume whose entry the library does not know yet.
+ */
+export type MembershipState = {
+  resumeIds?: ReadonlySet<string> | null;
+  pendingOn?: ReadonlySet<string>;
+};
+
+/**
+ * Whether an experience is on the resume: its entry is on the live resume (or, without the document, the library's
+ * link decides). An experience with no entry link is on the resume only while it is pending.
+ */
+export function isExperienceOnResume(e: Experience, membership: MembershipState = {}): boolean {
+  if (e.entry_id) return membership.resumeIds ? membership.resumeIds.has(e.entry_id) : true;
+  return membership.pendingOn?.has(e.id) ?? false;
+}
 
 export type TreeNode = FolderNode | ExperienceNode | SummaryNode | ListItemNode | FactNode | BulletNode | ResumeLineNode;
 
@@ -148,7 +176,7 @@ type ResumeRows = {
  * (a section heading is not a row: its folder is the row's home). A label line ("GPA …", "Relevant Coursework: …")
  * belongs to the entry before it in its section, as the resume reads.
  */
-function resumeRows(master: Resume, experiences: Experience[]): ResumeRows {
+function resumeRows(master: Resume, experiences: Experience[], resumeIds: ReadonlySet<string> | null): ResumeRows {
   const doc = resumeDoc(master);
   const outline = outlineFromDoc(doc);
   const groups = outlineGroups(doc);
@@ -167,17 +195,21 @@ function resumeRows(master: Resume, experiences: Experience[]): ResumeRows {
     list.push(node);
     map.set(key, list);
   };
-  const lineNode = (p: FlatParagraph, entryId: string): ResumeLineNode => ({
+  /** A line under an entry (or none, for the header and skills lines). `entryId` is the entry it belongs to. */
+  const lineNode = (p: FlatParagraph, entryId: string | null, experienceId: string | null): ResumeLineNode => ({
     type: "resume-line",
     key: `line:${p.id}`,
     lineId: p.id,
     text: p.text.trim(),
-    target: p.listType !== null ? { bullet_id: p.id } : { entry_id: entryId },
+    isBullet: p.listType !== null,
+    onResume: resumeIds ? resumeIds.has(p.id) : true,
+    entry_id: entryId,
+    experience_id: experienceId,
   });
   const isSkillsLine = (p: FlatParagraph) => p.listType === null && SKILLS_LINE.test(p.text.trim());
 
   for (const p of linesOf("header")) {
-    rows.contact.push(lineNode(p, p.id));
+    rows.contact.push(lineNode(p, null, null));
   }
 
   for (const section of outline.sections) {
@@ -195,16 +227,16 @@ function resumeRows(master: Resume, experiences: Experience[]): ResumeRows {
       const lines = linesOf(item.id);
       if (!experienceSection) {
         for (const p of lines) {
-          if (skillsSection || isSkillsLine(p)) rows.skills.push(lineNode(p, item.id));
-          else rows.other.push(lineNode(p, item.id));
+          if (skillsSection || isSkillsLine(p)) rows.skills.push(lineNode(p, null, null));
+          else rows.other.push(lineNode(p, null, null));
         }
         continue;
       }
       if (isLabelEntry(item)) {
         for (const p of lines) {
-          if (isSkillsLine(p)) rows.skills.push(lineNode(p, item.id));
-          else if (anchor) placeUnderAnchor(lineNode(p, anchor.id));
-          else push(rows.byKind, kind, lineNode(p, item.id));
+          if (isSkillsLine(p)) rows.skills.push(lineNode(p, null, null));
+          else if (anchor) placeUnderAnchor(lineNode(p, anchor.id, anchor.experience?.id ?? null));
+          else push(rows.byKind, kind, lineNode(p, item.id, null));
         }
         continue;
       }
@@ -213,9 +245,9 @@ function resumeRows(master: Resume, experiences: Experience[]): ResumeRows {
       for (const p of lines) {
         // A mapped entry's first line is the experience's own folder. (An orphan bullet can share the item's id.)
         if (experience && p.id === item.id && p.listType === null) continue;
-        if (isSkillsLine(p)) rows.skills.push(lineNode(p, item.id));
-        else if (experience) push(rows.byExperience, experience.id, lineNode(p, item.id));
-        else push(rows.byKind, kind, lineNode(p, item.id));
+        if (isSkillsLine(p)) rows.skills.push(lineNode(p, null, null));
+        else if (experience) push(rows.byExperience, experience.id, lineNode(p, item.id, experience.id));
+        else push(rows.byKind, kind, lineNode(p, item.id, null));
       }
     }
   }
@@ -224,14 +256,20 @@ function resumeRows(master: Resume, experiences: Experience[]): ResumeRows {
 
 /**
  * Builds the About Me tree for a Memory. `now` decides which tutor facts show the "New" pill. `master` is the live
- * resume (null or absent: the tree shows the memory alone).
+ * resume (null or absent: the tree shows the memory alone). `membership` says what is on the resume now (from the
+ * document when the page is connected; otherwise the library's links decide).
  */
-export function buildTree(memory: Memory, now: Date = new Date(), master: Resume | null = null): TreeNode[] {
+export function buildTree(
+  memory: Memory,
+  now: Date = new Date(),
+  master: Resume | null = null,
+  membership: MembershipState = {},
+): TreeNode[] {
   const experiences = memory.experiences ?? [];
   const facts = memory.facts ?? [];
   const bullets = memory.saved_bullets ?? [];
   const profile = memory.profile;
-  const rows = master ? resumeRows(master, experiences) : null;
+  const rows = master ? resumeRows(master, experiences, membership.resumeIds ?? null) : null;
 
   // A fact that copies a line of the resume (a bullet, or a detail line such as "GPA …" or "Relevant Coursework: …") is
   // that line's row, not a second one. A bullet link counts when the bullet is on the master (with no master, every
@@ -287,7 +325,7 @@ export function buildTree(memory: Memory, now: Date = new Date(), master: Resume
       key: `exp:${e.id}`,
       experience: e,
       label: experienceLabel(e),
-      onResume: Boolean(e.entry_id),
+      onResume: isExperienceOnResume(e, membership),
       count: children.length,
       children,
     };
@@ -295,7 +333,7 @@ export function buildTree(memory: Memory, now: Date = new Date(), master: Resume
 
   // On-resume experiences first, then most recently updated first.
   const byOrder = (a: Experience, b: Experience) =>
-    Number(Boolean(b.entry_id)) - Number(Boolean(a.entry_id)) || ms(b.updated_at) - ms(a.updated_at);
+    Number(isExperienceOnResume(b, membership)) - Number(isExperienceOnResume(a, membership)) || ms(b.updated_at) - ms(a.updated_at);
 
   const folder = (id: FolderId, children: TreeNode[]): FolderNode => ({
     type: "folder",
@@ -343,6 +381,107 @@ export function buildTree(memory: Memory, now: Date = new Date(), master: Resume
 /** True when an experience folder holds a "New" fact, so it starts expanded. */
 export function hasNewFact(node: ExperienceNode): boolean {
   return node.children.some((c) => c.type === "fact" && c.isNew);
+}
+
+// ---------- membership (the dot): which change a click makes ----------
+
+/**
+ * The section of the master an experience of `kind` goes into when it is put back on the resume: the first experience
+ * section of that kind (the same test the About Me tree uses). Null when the resume has no such section.
+ */
+export function sectionIdFor(master: Resume | null, kind: ExperienceKind): string | null {
+  if (!master) return null;
+  const sections = outlineFromDoc(resumeDoc(master)).sections.filter((s) => isExperienceSection(s.title));
+  return sections.find((s) => kindForSection(s.title) === kind)?.id ?? null;
+}
+
+/** What a membership dot stands for. `on` is whether the item is on the resume now. */
+export type MembershipTarget =
+  | { kind: "experience"; experience: Experience; on: boolean; section_id: string | null }
+  | { kind: "resume-bullet"; lineId: string; text: string; experience_id: string | null; on: boolean }
+  /** `entry_id` is the entry of the bullet's experience when that experience is on the resume, else null. */
+  | { kind: "saved-bullet"; bullet: SavedBullet; entry_id: string | null };
+
+/**
+ * What a click on a dot does. `disabled` explains why nothing happens. `change` is the document change (the bridge's
+ * applyStructural, sent first) and the library change that goes with it (`then`, sent after it). An experience's library
+ * change is sent by the bridge with its structural action, so `then` is null for it.
+ */
+export type MembershipDecision =
+  | { type: "disabled"; reason: string }
+  | { type: "change"; action: StructuralAction; then: MemoryPatch | null };
+
+/** The membership target of a tree node, or null for a node without a dot. */
+export function membershipTargetOf(
+  node: TreeNode,
+  ctx: { experiences: Experience[]; master: Resume | null; membership: MembershipState },
+): MembershipTarget | null {
+  switch (node.type) {
+    case "experience":
+      return {
+        kind: "experience",
+        experience: node.experience,
+        on: node.onResume,
+        section_id: sectionIdFor(ctx.master, node.experience.kind),
+      };
+    case "resume-line": {
+      if (!node.isBullet) return null;
+      return {
+        kind: "resume-bullet",
+        lineId: node.lineId,
+        text: node.text,
+        experience_id: node.experience_id,
+        on: node.onResume,
+      };
+    }
+    case "bullet": {
+      const experience = ctx.experiences.find((e) => e.id === node.bullet.experience_id);
+      const entry_id = experience && isExperienceOnResume(experience, ctx.membership) ? experience.entry_id : null;
+      return { kind: "saved-bullet", bullet: node.bullet, entry_id };
+    }
+    default:
+      return null;
+  }
+}
+
+/**
+ * The bridge action and library patch for one click on a dot. Pure: the caller sends them.
+ *   experience on    -> remove_entry (the bridge records the experience as off the resume, its bullets saved)
+ *   experience off   -> add_entry into the section for its kind (the bridge records it on the resume)
+ *   resume bullet on -> remove_bullet, then PATCH bullet.offResume (kept as a saved bullet of its experience)
+ *   saved bullet off -> add_bullet under its experience's entry, then PATCH bullet.toResume (leaves saved bullets)
+ */
+export function membershipDecision(target: MembershipTarget): MembershipDecision {
+  switch (target.kind) {
+    case "experience": {
+      const { experience: e, on, section_id } = target;
+      if (on) {
+        if (!e.entry_id) return { type: "disabled", reason: "This experience is still being added to your resume. Try again in a moment." };
+        return { type: "change", action: { type: "remove_entry", entry_id: e.entry_id }, then: null };
+      }
+      if (!section_id) return { type: "disabled", reason: "Your resume has no section for this kind of experience." };
+      return { type: "change", action: { type: "add_entry", section_id, experience_id: e.id }, then: null };
+    }
+    case "resume-bullet": {
+      if (!target.on) return { type: "disabled", reason: "That line isn't on your resume." };
+      if (!target.experience_id) {
+        return { type: "disabled", reason: "This entry has no experience in About Me, so the bullet can't be kept there." };
+      }
+      return {
+        type: "change",
+        action: { type: "remove_bullet", bullet_id: target.lineId },
+        then: { op: "bullet.offResume", bullet_id: target.lineId, experience_id: target.experience_id, text: target.text },
+      };
+    }
+    case "saved-bullet": {
+      if (!target.entry_id) return { type: "disabled", reason: "Put its experience on your resume first." };
+      return {
+        type: "change",
+        action: { type: "add_bullet", entry_id: target.entry_id, text: target.bullet.text },
+        then: { op: "bullet.toResume", saved_bullet_id: target.bullet.id, entry_id: target.entry_id },
+      };
+    }
+  }
 }
 
 /**

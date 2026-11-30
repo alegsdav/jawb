@@ -113,11 +113,11 @@ describe("buildTree with the live master: where lines go", () => {
     ]);
   });
 
-  it("gives each bullet a target that points at the bullet, and the detail line one at its entry", () => {
+  it("gives each resume line its paragraph id, and says which entry and experience it belongs to", () => {
     const lumen = experience(buildTree(memory(), NOW, MASTER), "lumen");
     const rows = (lumen?.children ?? []).flatMap((c) => (c.type === "resume-line" ? [c] : []));
-    expect(rows[1].target).toEqual({ bullet_id: "bulletl1" });
-    expect(rows[0].target).toEqual({ entry_id: "entlumen" });
+    expect(rows[1]).toMatchObject({ lineId: "bulletl1", isBullet: true, entry_id: "entlumen", experience_id: "lumen" });
+    expect(rows[0]).toMatchObject({ lineId: "rolelumn", isBullet: false, entry_id: "entlumen", experience_id: "lumen" });
   });
 
   it("shows an entry with no experience yet under its section's folder, with its lines", () => {
