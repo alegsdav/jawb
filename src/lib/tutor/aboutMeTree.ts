@@ -9,6 +9,7 @@
  */
 import type { Fact } from "../types";
 import type { Experience, ExperienceKind, Memory, SavedBullet } from "./types";
+import type { MemoryPatch } from "./api-contract";
 
 /** A fact the tutor saved less than this long ago shows the "New" pill. */
 export const NEW_FACT_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -106,6 +107,8 @@ export function buildTree(memory: Memory, now: Date = new Date()): TreeNode[] {
   const factsByExperience = new Map<string, Fact[]>();
   const looseFacts: Fact[] = [];
   for (const f of facts) {
+    // A fact with a bullet_id mirrors a resume bullet that is already on the page, so it is not listed twice.
+    if (f.bullet_id) continue;
     const id = f.experience_id ?? null;
     if (id !== null && known.has(id)) {
       const list = factsByExperience.get(id) ?? [];
@@ -214,6 +217,42 @@ export function createRequestSequencer() {
       return id === last;
     },
   };
+}
+
+/**
+ * The ops that bring back a deleted fact. The deleted row is gone, so the fact is created again without an id: the
+ * server's answer is the new row.
+ */
+export function restoreFactOps(fact: Pick<Fact, "text" | "experience_id">): MemoryPatch[] {
+  return [{ op: "fact.upsert", fact: { text: fact.text, experience_id: fact.experience_id ?? null } }];
+}
+
+/**
+ * The ops that bring back a deleted experience with its linked facts and saved bullets. The experience is created
+ * again without an id, under the temporary id `tmpId`, and the rest refers to that id (the commit swaps it for the
+ * server's id after the first op). The facts still exist, so they keep their ids.
+ */
+export function restoreExperienceOps(
+  exp: Pick<Experience, "kind" | "title" | "org" | "dates" | "location" | "entry_id">,
+  tmpId: string,
+  facts: Pick<Fact, "id" | "text">[],
+  bullets: Pick<SavedBullet, "text">[],
+): MemoryPatch[] {
+  return [
+    {
+      op: "experience.upsert",
+      experience: {
+        kind: exp.kind,
+        title: exp.title,
+        org: exp.org ?? null,
+        dates: exp.dates ?? null,
+        location: exp.location ?? null,
+        entry_id: exp.entry_id ?? null,
+      },
+    },
+    ...facts.map((f): MemoryPatch => ({ op: "fact.upsert", fact: { id: f.id, text: f.text, experience_id: tmpId } })),
+    ...bullets.map((b): MemoryPatch => ({ op: "bullet.save", experience_id: tmpId, text: b.text })),
+  ];
 }
 
 /** Ids created on screen before the server answers look like `tmp-xxxxxxxx`. */

@@ -360,7 +360,11 @@ function OnResumeBadge({ onResume }: { onResume: boolean }) {
   );
 }
 
-/** A small icon button. `lockedReason` disables it and explains why (the title and accessible description). */
+/**
+ * A small icon button. `lockedReason` locks it and explains why. A locked button stays in the tab order
+ * (aria-disabled, not disabled), does nothing when clicked, and shows the reason as a tooltip on hover or focus, which
+ * aria-describedby also points to.
+ */
 function IconButton({
   label, danger = false, onClick, lockedReason, children,
 }: {
@@ -373,26 +377,30 @@ function IconButton({
   const locked = lockedReason !== undefined;
   const reasonId = useId();
   return (
-    <>
+    <span className="group relative inline-flex">
       <button
         type="button"
         aria-label={label}
-        title={locked ? lockedReason : label}
+        title={locked ? undefined : label}
+        aria-disabled={locked || undefined}
         aria-describedby={locked ? reasonId : undefined}
-        disabled={locked}
-        onClick={onClick}
-        className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent ${
+        onClick={locked ? undefined : onClick}
+        className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted hover:bg-surface-2 aria-disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:hover:bg-transparent ${
           danger ? "hover:text-bad" : "hover:text-fg"
         }`}
       >
         {children}
       </button>
       {locked && (
-        <span id={reasonId} className="sr-only">
+        <span
+          id={reasonId}
+          role="tooltip"
+          className="pointer-events-none absolute right-0 top-full z-10 mt-1 hidden w-56 rounded-md border border-border bg-surface-2 px-2 py-1 text-left text-[12px] leading-snug text-fg shadow-md group-focus-within:block group-hover:block"
+        >
           {lockedReason}
         </span>
       )}
-    </>
+    </span>
   );
 }
 
