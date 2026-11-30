@@ -51,7 +51,7 @@ stay in the codebase (job pages use some of them); they're just no longer render
   re-keyword, and propose entirely new bullets, and may quote benchmarks in chat. Every number that
   reaches the document must come from a fact or be a labeled `[…]` placeholder. PDF/export **warns**
   when placeholders remain; it never blocks. **The number rule (one rule, `src/lib/tutor/numbers.ts`):** a number is
-  a run of digits with optional commas, a decimal point, a leading `$` or a trailing `%`. It is backed when the same
+  a run of digits with optional commas, a decimal point, a leading `$`, and a trailing `k`/`K`/`M`/`B`/`x`/`%`/`+` ("200k", "10x", "$1.2M"). A digit inside a word or tech name is not a number ("EC2", "S3", "Python3", "3rd", "3D"). It is backed when the same
   value (commas ignored) appears in a cited fact or the target bullet's current text, or is already inside `[…]`. Any
   other number becomes `[# <noun> — strong: <as written>]`. No number is special: years, dates and durations included.
 - **Master editor:** no strong/ok/weak colouring on the master. Only the bullet currently being
