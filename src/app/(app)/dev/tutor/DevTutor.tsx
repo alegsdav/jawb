@@ -3,8 +3,8 @@
 import { useMemo, useState } from "react";
 import { TutorPane } from "@/components/tutor/TutorPane";
 import type { DocBridge, TutorTab } from "@/components/tutor/contracts";
-import type { ProposeEdit, TutorAction, TutorActionResult } from "@/lib/tutor/actions";
-import { FIXTURE_EXPERIENCES, FIXTURE_FACTS, FIXTURE_MASTER, FIXTURE_OPENER, FIXTURE_THREAD } from "@/lib/tutor/fixtures";
+import type { ProposeEdit } from "@/lib/tutor/actions";
+import { FIXTURE_EXPERIENCES, FIXTURE_MASTER, FIXTURE_OPENER, FIXTURE_THREAD } from "@/lib/tutor/fixtures";
 import type { StoredMessage } from "@/lib/tutor/useTutor";
 
 const BULLETS = new Map(
@@ -15,17 +15,7 @@ const BULLET_COUNT = BULLETS.size;
  * The fixture thread as the server stores it: the fact actions carry `applied`, so their chips offer undo for the
  * first 20 seconds, as a live save would. Everything else is a bare action.
  */
-const MESSAGES: StoredMessage[] = [FIXTURE_OPENER, ...FIXTURE_THREAD].map((m) => ({
-  ...m,
-  actions: m.actions.map((a, i): TutorAction | TutorActionResult => {
-    const id = `${m.id}:${i}`;
-    if (a.type === "save_fact") return { id, action: a, applied: { fact: FIXTURE_FACTS[0] } };
-    if (a.type === "update_fact") {
-      return { id, action: a, applied: { fact: FIXTURE_FACTS[1], previous_text: "Cut nightly ETL runtime by 35%" } };
-    }
-    return a;
-  }),
-}));
+const MESSAGES: StoredMessage[] = [FIXTURE_OPENER, ...FIXTURE_THREAD];
 
 /** The tutor pane with fixtures and a fake document, offline. The bridge logs what it is asked to do. */
 export function DevTutor() {

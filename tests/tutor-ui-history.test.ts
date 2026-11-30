@@ -32,8 +32,9 @@ describe("history to UI messages", () => {
     const actions = ui.parts.flatMap((p) => (p.type === "data-action" ? [p] : []));
     actions.forEach((part, i) => {
       expect(part.id).toBe(`${FIXTURE_THREAD[3].id}:${i}`);
-      expect(part.data).toEqual({ id: `${FIXTURE_THREAD[3].id}:${i}`, action: FIXTURE_THREAD[3].actions[i] });
-      expect(part.data.applied).toBeUndefined();
+      // The stored result goes to the client as it is: the action, and the applied result the store kept.
+      expect(part.data).toEqual(FIXTURE_THREAD[3].actions[i]);
+      expect(part.data.action).toEqual((FIXTURE_THREAD[3].actions[i] as TutorActionResult).action);
     });
   });
 

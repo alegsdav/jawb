@@ -10,6 +10,7 @@ import { outlineFromDoc, outlineGroups } from "../doc/outline";
 import type { FlatParagraph } from "../doc/types";
 import { resumeDoc, withDoc } from "../resume";
 import { PLACEHOLDER_RE } from "../facts";
+import { applyNumberGuard, backingKeys } from "./numbers";
 
 export type DocTarget = { bullet_id?: string; entry_id?: string };
 
@@ -33,61 +34,19 @@ export function resolveTarget(resume: Resume, target: DocTarget): ResolvedTarget
   return null;
 }
 
-// ---------- numbers: the honesty guard for the document ----------
+// ---------- numbers: the honesty guard for the document (the rule is in ./numbers.ts) ----------
 
-/** A number as it reads in text: "40", "1,000+", "3.5", "40%", "5k", "2x". Not digits inside a word ("Q3", "3rd", "v2"). */
-const NUMBER_SRC = String.raw`(?<![A-Za-z0-9.])\d+(?:[.,]\d+)*(?:\+|%|k|K|m|M|x|X|bn|B)?(?![A-Za-z0-9])`;
-const NUMBER_RE = new RegExp(NUMBER_SRC, "g");
-/** A bracketed [placeholder] is matched whole, so the numbers inside it are left alone. */
-const GUARD_RE = new RegExp(String.raw`\[[^\]\n]*\]|${NUMBER_SRC}`, "g");
+export { numberKey } from "./numbers";
 
-const MONTH = String.raw`(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?`;
-const SEASON = String.raw`(?:spring|summer|fall|autumn|winter)`;
-/**
- * Date and duration tokens, whose numbers are kept as written: "Jan 2025", "May 5, 2025", "Summer 2026",
- * "2024–2025", "2019 - Present", "3 years", "18-month".
- */
-const DATE_RE = new RegExp(
-  [
-    String.raw`\b${MONTH}\s+(?:\d{1,2}(?:st|nd|rd|th)?,?\s+)?\d{4}\b`,
-    String.raw`\b${SEASON}\s+\d{4}\b`,
-    String.raw`\b\d{4}\s*(?:-|–|—|to)\s*(?:\d{4}|present|current|now)\b`,
-    String.raw`\b\d+(?:-|\s)?(?:years?|yrs?|months?|weeks?|days?)\b`,
-  ].join("|"),
-  "gi",
-);
-/** A year: four digits from 1950 to 2100. */
-const YEAR_RE = /^(?:19[5-9]\d|20\d\d|2100)$/;
-
-/** Character ranges of the date and duration tokens in `text`. */
-function dateSpans(text: string): [number, number][] {
-  return [...text.matchAll(DATE_RE)].map((m) => [m.index!, m.index! + m[0].length]);
-}
-
-/** Comparable form of a number: commas and plus signs dropped ("1,000+" is "1000"). */
-export function numberKey(token: string): string {
-  return token.toLowerCase().replace(/[,+]/g, "");
-}
-
-/** The numbers in these texts, as keys (see numberKey). */
-export function backedNumbers(texts: string[]): Set<string> {
-  const out = new Set<string>();
-  for (const t of texts) for (const m of t.matchAll(NUMBER_RE)) out.add(numberKey(m[0]));
-  return out;
-}
+/** The backing keys of these texts (see backingKeys in ./numbers.ts). */
+export const backedNumbers = backingKeys;
 
 /**
- * Numbers kept as written: years (1950-2100), numbers inside date and duration tokens, and numbers in `backed`.
- * Every other number becomes a labelled benchmark placeholder, "[# — strong: 1,000+]". Text inside [brackets] is left
- * as it is, so applying the guard twice changes nothing.
+ * The text with each claim whose key is not in `backed` replaced by its placeholder. Years, date tokens, [placeholders]
+ * and glued tokens are kept as written. Applying it twice changes nothing.
  */
 export function guardNumbers(text: string, backed: Set<string>): string {
-  const spans = dateSpans(text);
-  return text.replace(GUARD_RE, (m: string, offset: number) => {
-    if (m.startsWith("[") || YEAR_RE.test(m)) return m;
-    if (spans.some(([s, e]) => offset >= s && offset + m.length <= e)) return m;
-    return backed.has(numberKey(m)) ? m : `[# — strong: ${m}]`;
-  });
+  return applyNumberGuard(text, backed).text;
 }
 
 // ---------- preparing an edit ----------
@@ -106,9 +65,9 @@ export type EditSource = "edit" | "example";
  * The edit as the document will show it, or why it can't be shown. A bullet_id rewrites that bullet; with only an
  * entry_id it is a new bullet at the end of that entry.
  *
- * Numbers (see guardNumbers): years and date or duration tokens are kept in both sources. Examples keep nothing else:
- * every other number becomes a placeholder. Edits also keep a number that is in a cited fact, in the edit's `before`,
- * or in the target bullet's current text; the rest become placeholders.
+ * Numbers (see ./numbers.ts): years and date tokens are kept in both sources. An example keeps nothing else: every
+ * other number, durations included, becomes a placeholder. An edit also keeps a number that a cited fact or the target
+ * bullet's current text states; the rest become placeholders.
  */
 export function prepareEdit(
   resume: Resume,
@@ -126,15 +85,15 @@ export function prepareEdit(
       ? resolveTarget(resume, { entry_id: edit.entry_id })
       : null;
 
-  let backed = new Set<string>();
+  // Backing: for an edit, the cited facts and the target bullet's current text. A `before` backs nothing of its own:
+  // when it is the bullet's text it is already counted here. Examples are backed by nothing (see the note above).
+  let backing: string[] = [];
   if (source === "edit") {
     const cited = new Set(edit.sources.flatMap((s) => (s.kind === "fact" ? [s.fact_id] : [])));
-    const texts = facts.filter((f) => cited.has(f.id)).map((f) => f.text);
-    if (edit.before) texts.push(edit.before);
-    if (target?.kind === "bullet") texts.push(target.text);
-    backed = backedNumbers(texts);
+    backing = facts.filter((f) => cited.has(f.id)).map((f) => f.text);
+    if (target?.kind === "bullet") backing.push(target.text);
   }
-  const text = guardNumbers(after, backed);
+  const text = guardNumbers(after, backingKeys(backing));
 
   if (edit.bullet_id) {
     if (!target || target.kind !== "bullet") return { ok: false, error: GONE_BULLET };

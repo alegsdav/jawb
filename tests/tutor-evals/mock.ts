@@ -13,16 +13,35 @@ const usage = {
   outputTokens: { total: 10, text: 10, reasoning: undefined },
 };
 
-/**
- * A model that plays `replies` in order, one per call. A call after the last reply throws, so a test that makes
- * more model calls than it scripted fails loudly.
- */
-export function scriptedModel(replies: ScriptedReply[]): MockLanguageModelV4 {
+export type ScriptedOptions = {
+  /**
+   * The real runtime takes a second model step after a step that called tools, to write its reply. With this set, the
+   * step after a scripted reply that called tools is an empty step (no text, no calls), counted in `served.followUps`,
+   * and the next scripted reply is the next student turn. Without it, an unexpected call throws, so a test that makes
+   * more calls than it scripted fails loudly.
+   */
+  followUp?: boolean;
+};
+
+export type ScriptedModel = MockLanguageModelV4 & { served: { replies: number; followUps: number } };
+
+/** A model that plays `replies` in order, one per student turn (see ScriptedOptions for the steps after a tool call). */
+export function scriptedModel(replies: ScriptedReply[], opts: ScriptedOptions = {}): ScriptedModel {
   let turn = 0;
+  let afterCalls = false;
+  const served = { replies: 0, followUps: 0 };
   const take = (): { reply: ScriptedReply; n: number } => {
-    const reply = replies[turn];
-    if (!reply) throw new Error(`scriptedModel: no reply left (${replies.length} scripted)`);
-    return { reply, n: turn++ };
+    const n = turn + served.followUps;
+    if (afterCalls && opts.followUp) {
+      afterCalls = false;
+      served.followUps++;
+      return { reply: {}, n };
+    }
+    if (turn >= replies.length) throw new Error(`scriptedModel: no reply left (${replies.length} scripted)`);
+    const reply = replies[turn++];
+    served.replies++;
+    afterCalls = Boolean(reply.calls?.length);
+    return { reply, n };
   };
   const toolCallId = (n: number, k: number) => `call-${n}-${k}`;
   const finishReason = (r: ScriptedReply) => ({
@@ -30,7 +49,7 @@ export function scriptedModel(replies: ScriptedReply[]): MockLanguageModelV4 {
     raw: undefined,
   });
 
-  return new MockLanguageModelV4({
+  const model = new MockLanguageModelV4({
     doGenerate: async () => {
       const { reply, n } = take();
       return {
@@ -69,4 +88,5 @@ export function scriptedModel(replies: ScriptedReply[]): MockLanguageModelV4 {
       return { stream: simulateReadableStream({ chunks }) };
     },
   });
+  return Object.assign(model, { served });
 }

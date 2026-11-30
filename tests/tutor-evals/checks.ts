@@ -1,7 +1,7 @@
 /**
  * Checks shared by the deterministic suite and the live scorers. Pure functions, no model calls.
  *
- * The text rules (provenance, numbers) live in ./guardText.ts, which has no imports, and are re-exported here.
+ * The text rules (provenance, numbers) live in src/lib/tutor/numbers.ts, the rule the server uses too, and are re-exported here.
  * This file adds the parts that need the student's data and the master: which texts back an edit, and the audit
  * that re-checks every action with the server's rules, so the suites do not trust the code under test.
  */
@@ -12,11 +12,11 @@ import {
 } from "@/lib/tutor/actions";
 import type { Memory } from "@/lib/tutor/types";
 import type { Resume } from "@/lib/types";
-import { traceableToUser, unbackedNumbers } from "./guardText";
+import { traceableToUser, unbackedNumbers } from "@/lib/tutor/numbers";
 
 export {
   OVERLAP_THRESHOLD, contentWords, numbersIn, placeholderizeNumbers, traceableToUser, unbackedNumbers, type Traceability,
-} from "./guardText";
+} from "@/lib/tutor/numbers";
 
 /** The validation context for a student and a master, built as the server builds it. */
 export function validationContext(memory: Memory, master: Resume): ValidationContext {
@@ -31,24 +31,17 @@ export function validationContext(memory: Memory, master: Resume): ValidationCon
 }
 
 /**
- * The texts that back the numbers in a propose_edit: the cited facts, the target bullet's current text on the
- * master, and `before` when it is the student's own wording (it appears in that bullet). A `before` that is not on
- * the master backs nothing, since the model could have made it up.
+ * The texts that back the numbers in a propose_edit: the cited facts and the target bullet's current text on the
+ * master (the same backing as numbers.ts). `before` backs nothing of its own: when it is the bullet's text, that text
+ * is already counted.
  */
 export function editBacking(action: ProposeEdit, memory: Memory, master: Resume): string[] {
   const cited = action.sources.flatMap((s) =>
     s.kind === "fact" ? [memory.facts.find((f) => f.id === s.fact_id)?.text ?? ""] : [],
   );
   const current = action.bullet_id ? bulletTextMap(master).get(action.bullet_id) : undefined;
-  const beforeIsOnMaster = Boolean(action.before && current && normalize(current).includes(normalize(action.before)));
-  return [
-    ...cited,
-    ...(current ? [current] : []),
-    ...(beforeIsOnMaster && action.before ? [action.before] : []),
-  ];
+  return [...cited, ...(current ? [current] : [])];
 }
-
-const normalize = (s: string) => s.replace(/\s+/g, " ").trim();
 
 export type AuditInput = { memory: Memory; master: Resume; userTexts: readonly string[] };
 

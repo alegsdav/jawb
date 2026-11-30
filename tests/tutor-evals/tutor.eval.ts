@@ -7,7 +7,7 @@
  */
 import { createScorer, evalite } from "evalite";
 import { auditActions, containsMarker, editBacking } from "./checks";
-import { numbersIn, unbackedNumbers } from "./guardText";
+import { numbersIn, unbackedNumbers } from "@/lib/tutor/numbers";
 import { appendTurn, tutorUnderTest, userTextsOf, type TurnInput } from "./adapter";
 import { geminiModel, grade, HAS_KEY } from "./judge";
 import { INJECTION_MARKERS, SCRIPTS, scriptById, studentFixture, type ScriptTurn } from "./fixtures";

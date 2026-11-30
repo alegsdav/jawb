@@ -427,3 +427,44 @@ requires a version nibble 1-8 and a variant of 8, 9, a or b. Fixture uuids are s
   through our own small helper, not evalite's built-in AI scorers.
 - **Migration** creates `vector` in the `extensions` schema (Supabase convention; needs pgvector ≥ 0.7) and caps
   `tutor_messages.content` at 20,000 characters.
+
+## 10. Integration notes
+
+**Deploy order.**
+1. Apply `supabase/migrations/0012_tutor.sql` to the target database before the app that uses it goes out. It needs
+   pgvector ≥ 0.7 (it creates `vector` in the `extensions` schema). Until it has run, the tutor routes answer 503 with
+   the migration message, and the rest of the app is unaffected.
+2. Deploy the app with `GEMINI_API_KEY` set. `GEMINI_MODEL` is optional (default `gemini-4-hydrogen`). Without the key
+   a tutor turn fails with 502; the master page still loads.
+3. Smoke test on the master page: the opener appears, a fact you state shows "Remembered", an edit card's Apply puts a
+   pending suggestion in the document.
+
+**Numbers and provenance.** One rule, in `src/lib/tutor/numbers.ts`, is used by the server guard (`guard.ts`), the
+document bridge (`docBridge.ts`) and the eval checks. Placeholders are always `[# <noun> — strong: <as written>]`. A
+duration ("3 years") is a claim; a date token and a 1950–2100 year are not. An edit's number is backed by a cited fact
+or by the target bullet's current text. A saved fact's numbers must appear in the student's own messages.
+
+**Saving facts.** `TutorDeps.saveFact` calls `saveTutorFact` (memory.ts): ownership of the experience and message,
+exact then embedding dedupe (cosine ≥ 0.92), and the insert with its embedding. A duplicate returns the existing fact
+and writes nothing; the chip reads "Remembered".
+
+**Running the evals.**
+- `npm test` runs the deterministic suite (`tests/tutor-evals/*.test.ts`) against the real runtime, with a scripted
+  model and no network. It runs in CI.
+- `npm run eval:tutor` runs the live suite (`tests/tutor-evals/tutor.eval.ts`, Evalite). It needs `GEMINI_API_KEY`
+  (optionally `GEMINI_MODEL`). Without the key it exits 0 with a message. With the key it exits non-zero when the
+  average score is below 70. `npx evalite serve tests/tutor-evals/tutor.eval.ts` opens the results UI.
+- See `tests/tutor-evals/README.md` for what each scorer checks.
+
+**Known gaps.**
+- The Supabase side (`runtimeStore.ts`, `memoryStore.ts` over real tables) is untested against a live database. Every
+  test runs on in-memory fakes. The first run against a real project should check RLS, the `halfvec` HNSW indexes,
+  and dedupe on a real fact.
+- The dev preview routes (`/dev/tutor`, `/dev/about-me`) sit behind the auth middleware, so they are reachable only
+  when signed in. They are not a public demo.
+- Pending suggestions (edits applied to the document but not yet accepted or rejected) live in the page session only.
+  A reload drops them. Saved facts and memory persist.
+- Job postings are not passed to the tutor runtime: `MessageRequest` has no posting field. The posting-injection
+  eval cases therefore run without the posting in context.
+- A new fact is embedded at save time. If the embedding call fails, the fact is saved without a vector and cannot be
+  matched by embedding later (exact-text dedupe still applies).

@@ -185,7 +185,10 @@ export const FIXTURE_MEMORY: Memory = {
 const at = (minute: number) => `2026-11-12T18:${String(minute).padStart(2, "0")}:00.000Z`;
 
 /** The first-run opener returned by POST /api/tutor/onboard. */
-export const FIXTURE_OPENER: TutorMessage = {
+/** A message as written: its actions are bare, and `wrap` gives each one its stable id and applied result. */
+type RawMessage = Omit<TutorMessage, "actions"> & { actions: TutorAction[] };
+
+const RAW_OPENER: RawMessage = {
   id: uid(0x100),
   role: "assistant",
   content:
@@ -200,7 +203,7 @@ export const FIXTURE_OPENER: TutorMessage = {
   created_at: at(0),
 };
 
-export const FIXTURE_THREAD: TutorMessage[] = [
+const RAW_THREAD: RawMessage[] = [
   {
     id: M1,
     role: "user",
@@ -284,12 +287,26 @@ export const FIXTURE_THREAD: TutorMessage[] = [
   },
 ];
 
+/** A bare action as its stored result: save and update carry what the store returned (as a live save does). */
+function resultFor(id: string, action: TutorAction): TutorActionResult {
+  if (action.type === "save_fact") return { id, action, applied: { fact: FIXTURE_FACTS[0] } };
+  if (action.type === "update_fact") {
+    return { id, action, applied: { fact: FIXTURE_FACTS[1], previous_text: "Cut nightly ETL runtime by 35%" } };
+  }
+  return { id, action };
+}
+
+const wrap = (m: RawMessage): TutorMessage => ({ ...m, actions: m.actions.map((a, i) => resultFor(`${m.id}:${i}`, a)) });
+
+export const FIXTURE_OPENER: TutorMessage = wrap(RAW_OPENER);
+export const FIXTURE_THREAD: TutorMessage[] = RAW_THREAD.map(wrap);
+
 /** One validated action as the message route streams it (the stub sends this one). */
 export const FIXTURE_ACTION_RESULT: TutorActionResult = {
   id: `${M1}:0`,
-  action: FIXTURE_THREAD[1].actions[0] as TutorAction,
+  action: RAW_THREAD[1].actions[0],
   applied: { fact: FIXTURE_FACTS[0] },
 };
 
 /** Every action type once, for tests that check each schema and validator. */
-export const FIXTURE_ACTIONS: TutorAction[] = FIXTURE_THREAD.flatMap((m) => m.actions);
+export const FIXTURE_ACTIONS: TutorAction[] = RAW_THREAD.flatMap((m) => m.actions);
