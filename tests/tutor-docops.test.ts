@@ -13,7 +13,7 @@ describe("docOps (signatures and template)", () => {
 
   it("describes each library update with the memory op it maps to", () => {
     const updates: LibraryUpdate[] = [
-      { op: "experience.offResume", experience_id: "e1", bullets: ["Built a thing"] },
+      { op: "experience.offResume", experience_id: "e1", bullets: ["Built a thing"], entry_id: "entold1" },
       { op: "experience.toResume", experience_id: "e1", entry_id: "entnew1" },
       { op: "bullet.toResume", saved_bullet_id: "s1", entry_id: "entnew1", bullet_id: "bulnew1" },
       { op: "bullet.offResume", bullet_id: "bulnew1", experience_id: "e1", text: "Built a thing" },

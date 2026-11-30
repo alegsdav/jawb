@@ -173,7 +173,7 @@ describe("replace_entry", () => {
     expect(titlesIn(res.resume, "EXPERIENCE")).toEqual(["CardSniffer", "Parking App"]);
     expect(res.removed).toEqual(["e2", "e2s", "b3"]);
     expect(res.library).toEqual([
-      { op: "experience.offResume", experience_id: "exp-vsee", bullets: ["Shipped video calls"] },
+      { op: "experience.offResume", experience_id: "exp-vsee", bullets: ["Shipped video calls"], entry_id: "e2" },
       { op: "experience.toResume", experience_id: "exp-parking", entry_id: res.inserted[0] },
     ]);
     expect(marksOf(res.resume, res.inserted[0])).toEqual(BOLD);
@@ -192,7 +192,9 @@ describe("remove_entry", () => {
     expect(titlesIn(res.resume, "EXPERIENCE")).toEqual(["VSee"]);
     expect(res.removed).toEqual(["e1", "e1s", "b1", "b2", "gap"]);
     expect(res.inserted).toEqual([]);
-    expect(res.library).toEqual([{ op: "experience.offResume", experience_id: "exp-card", bullets: ["Built the sniffer", "Cut costs 20%"] }]);
+    expect(res.library).toEqual([
+      { op: "experience.offResume", experience_id: "exp-card", bullets: ["Built the sniffer", "Cut costs 20%"], entry_id: "e1" },
+    ]);
   });
 });
 
@@ -278,12 +280,12 @@ describe("library and notes", () => {
     const res = applyDocOp(masterResume(), { type: "replace_entry", entry_id: "e2", experience_id: "exp-parking" }, ctx);
     const forward = libraryPatchOps(res.library);
     expect(forward).toEqual([
-      { op: "experience.offResume", id: "exp-vsee" },
-      { op: "experience.toResume", id: "exp-parking" },
+      { op: "experience.offResume", id: "exp-vsee", bullets: ["Shipped video calls"] },
+      { op: "experience.toResume", id: "exp-parking", entry_id: res.inserted[0] },
     ]);
     expect(libraryPatchOps(res.library, { undo: true })).toEqual([
-      { op: "experience.offResume", id: "exp-parking" },
-      { op: "experience.toResume", id: "exp-vsee" },
+      { op: "experience.offResume", id: "exp-parking", bullets: [] },
+      { op: "experience.toResume", id: "exp-vsee", entry_id: "e2" },
     ]);
   });
 
