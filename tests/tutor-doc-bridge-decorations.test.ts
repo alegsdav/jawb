@@ -30,6 +30,8 @@ function paraStart(d: PMNode, index: number): number {
 
 type Attrs = { class?: string };
 const cls = (d: Decoration): string => (d as unknown as { type: { attrs?: Attrs } }).type.attrs?.class ?? "";
+/** A decoration's inline style ("" for widgets and classes). */
+const styleOf = (d: Decoration): string => (d as unknown as { type: { attrs?: { style?: string } } }).type.attrs?.style ?? "";
 const decos = (d: PMNode, opts: Partial<HighlightOptions> = {}): Decoration[] => buildHighlights(d, { ...base, ...opts }).find();
 
 const RATING_TINTS = new Set(Object.values(RATING).map((r) => r.tint));
@@ -43,6 +45,17 @@ const doc = docOf(
   para("h1", "Ada Lovelace"),
   para("b1", "Wrote [metric] things"),
   para("b2", "Designed the notation"),
+);
+
+/**
+ * A heading, then entry e1 (title line, then the bullet list with b1), and entry e3 (title only). The heading keeps e1
+ * from being read as the name line.
+ */
+const withList = docOf(
+  para("h", "EXPERIENCE"),
+  para("e1", "Analytical Engine\tLondon"),
+  { type: "bulletList", content: [{ type: "listItem", content: [para("b1", "Wrote notes")] }] } as unknown as ReturnType<typeof para>,
+  para("e3", "Lecture Series\tOxford"),
 );
 
 describe("master mode: no rating colours", () => {
@@ -91,27 +104,84 @@ describe("master mode: the discussing marker", () => {
   });
 });
 
+describe("master mode: pending rewrites are inline (old struck, new after it)", () => {
+  const pending = { b2: { text: "Designed the notation for 3 teams", why: "Adds scope." } };
+
+  it("the old text gets a struck inline decoration over the whole paragraph text", () => {
+    const set = decos(doc, { ...master, pending });
+    const from = paraStart(doc, 2) + 1;
+    const struck = set.filter((x) => styleOf(x).includes("line-through"));
+    expect(struck.map((x) => [x.from, x.to])).toEqual([[from, from + "Designed the notation".length]]);
+  });
+
+  it("the new text is a widget at the end of the paragraph's text (from equals to)", () => {
+    const set = decos(doc, { ...master, pending });
+    const end = paraStart(doc, 2) + 1 + "Designed the notation".length;
+    const widgets = set.filter((x) => x.from === x.to && x.from === end);
+    expect(widgets).toHaveLength(1);
+  });
+
+  it("nothing is drawn for a rewrite on the job page, and the document is unchanged", () => {
+    const before = JSON.stringify(doc.toJSON());
+    const job = decos(doc, { pending });
+    expect(job.filter((x) => styleOf(x).includes("line-through"))).toEqual([]);
+    expect(JSON.stringify(doc.toJSON())).toBe(before);
+  });
+});
+
+describe("master mode: pending new bullets are rows at the end of their entry", () => {
+  it("after the entry's last bullet (the item's end), inside the list", () => {
+    const set = decos(withList, { ...master, pendingNew: { e1: { text: "Built a demo", why: "Shows work." } } });
+    // The list is the third block: heading, title line, then the list.
+    const listStart = paraStart(withList, 2);
+    const itemEnd = listStart + 1 + withList.child(2).child(0).nodeSize;
+    const rows = set.filter((x) => x.from === x.to && x.from === itemEnd);
+    expect(rows).toHaveLength(1);
+  });
+
+  it("an entry with no bullets gets its row after the title line", () => {
+    const set = decos(withList, { ...master, pendingNew: { e3: { text: "Gave a lecture", why: "x" } } });
+    // The title line of e3 is the last block: its row goes after it, at the end of the document.
+    expect(set.filter((x) => x.from === x.to && x.from === withList.content.size)).toHaveLength(1);
+  });
+
+  it("an entry that is not on the page draws nothing, and nothing is added to the document", () => {
+    const before = JSON.stringify(withList.toJSON());
+    const set = decos(withList, { ...master, pendingNew: { gone: { text: "x", why: "y" } } });
+    expect(set.filter((x) => x.from === x.to)).toEqual([]);
+    expect(JSON.stringify(withList.toJSON())).toBe(before);
+  });
+
+  it("the job page never draws new-bullet rows", () => {
+    const set = decos(withList, { pendingNew: { e1: { text: "Built a demo", why: "x" } } });
+    expect(set.filter((x) => x.from === x.to)).toEqual([]);
+  });
+});
+
 describe("options", () => {
   it("sameOptions tells the master from the job page (an undefined mode is the job page)", () => {
     expect(sameOptions(master, base)).toBe(false);
     expect(sameOptions(base, { ...base, mode: "job" })).toBe(true);
     expect(sameOptions(master, { ...base, mode: "master" })).toBe(true);
   });
+
+  it("sameOptions sees a change in the pending rewrites or new bullets, and ignores the action handlers", () => {
+    const a = { ...master, pending: { b1: { text: "x", why: "y" } } };
+    expect(sameOptions(a, { ...master, pending: { b1: { text: "x", why: "y" } } })).toBe(true);
+    expect(sameOptions(a, { ...master, pending: { b1: { text: "z", why: "y" } } })).toBe(false);
+    expect(sameOptions(master, { ...master, pendingNew: { e1: { text: "x", why: "y" } } })).toBe(false);
+    expect(sameOptions(master, { ...master, pendingActions: { accept: () => {}, reject: () => {} } })).toBe(true);
+  });
 });
 
-describe("pendingInfo (the card's view of a pending suggestion)", () => {
+describe("pendingInfo (the card's view of a pending rewrite)", () => {
   it("without a pending suggestion the card's info is unchanged", () => {
     const info = bulletInfo("b2", "Designed the notation", {});
     expect(pendingInfo(info, undefined)).toBe(info);
   });
 
   it("a pending rewrite shows its text and why, with no rating, and opens the card", () => {
-    const info = pendingInfo(bulletInfo("b2", "Designed the notation", {}), { text: "Designed the notation for 3 teams", why: "Adds scope.", isNew: false });
+    const info = pendingInfo(bulletInfo("b2", "Designed the notation", {}), { text: "Designed the notation for 3 teams", why: "Adds scope." });
     expect(info).toMatchObject({ suggestion: "Designed the notation for 3 teams", why: "Adds scope.", isNew: true, fb: null, view: undefined });
-  });
-
-  it("a pending new bullet also shows its text and why", () => {
-    const info = pendingInfo(bulletInfo("n1", "Built a demo", {}), { text: "Built a demo", why: "Shows the work.", isNew: true });
-    expect(info).toMatchObject({ suggestion: "Built a demo", why: "Shows the work.", isNew: true });
   });
 });

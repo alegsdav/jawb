@@ -6,8 +6,8 @@ import { resumeDoc, withDoc } from "@/lib/resume";
 import type { Resume } from "@/lib/types";
 import type { ProposeEdit } from "@/lib/tutor/actions";
 import {
-  GONE_BULLET, GONE_ENTRY, addBulletToEntry, countPlaceholders, guardNumbers, numberKey, prepareEdit, resolveTarget,
-  withPending, withoutPending, type PendingMap,
+  GONE_BULLET, GONE_ENTRY, addBulletToEntry, countPlaceholders, guardNumbers, liveIds, numberKey, prepareEdit, pruneMissing,
+  resolveTarget, withPending, withoutPending, type PendingMap,
 } from "@/lib/tutor/docBridge";
 
 const p = (id: string, text: string, opts: { bold?: boolean; border?: boolean } = {}): DocBlock => {
@@ -106,9 +106,9 @@ describe("prepareEdit", () => {
     expect(prepareEdit(resumeOf(), edit({ bullet_id: "b1", after: "   " }), "edit")).toEqual({ ok: false, error: "The edit is empty." });
   });
 
-  it("an example turns every number into a labelled placeholder", () => {
-    const r = prepareEdit(resumeOf(), edit({ entry_id: "e1", after: "Grew membership to 1,000+ members in 2 years" }), "example");
-    expect(r).toMatchObject({ ok: true, edit: { text: "Grew membership to [# — strong: 1,000+] members in [# — strong: 2] years" } });
+  it("an example turns every number that is not a year or date into a labelled placeholder", () => {
+    const r = prepareEdit(resumeOf(), edit({ entry_id: "e1", after: "Grew membership to 1,000+ members in 2019" }), "example");
+    expect(r).toMatchObject({ ok: true, edit: { text: "Grew membership to [# — strong: 1,000+] members in 2019" } });
   });
 
   it("an example leaves numbers already inside [brackets] alone", () => {
@@ -116,23 +116,43 @@ describe("prepareEdit", () => {
     expect(r).toMatchObject({ ok: true, edit: { text: "Cut costs [team size] by [# — strong: 40%]" } });
   });
 
-  it("an edit keeps a number only when a fact it cites has it; other numbers become placeholders", () => {
+  it("an example keeps date and duration tokens, but a plain count is a placeholder", () => {
+    const r = prepareEdit(resumeOf(), edit({ entry_id: "e1", after: "Led 7 teams over 3 years, Summer 2026" }), "example");
+    expect(r).toMatchObject({ ok: true, edit: { text: "Led [# — strong: 7] teams over 3 years, Summer 2026" } });
+  });
+
+  it("an edit keeps a number that a cited fact has; a number no source backs becomes a placeholder", () => {
     const facts = [{ id: "f1", text: "Grew membership to 40 members" }];
-    const cited = edit({ bullet_id: "b3", after: "Grew membership to 40 members in 2 years", sources: [{ kind: "fact", fact_id: "f1" }] });
+    const cited = edit({ entry_id: "e2", after: "Grew membership to 40 members across 7 cities", sources: [{ kind: "fact", fact_id: "f1" }] });
     expect(prepareEdit(resumeOf(), cited, "edit", facts)).toMatchObject({
-      ok: true, edit: { text: "Grew membership to 40 members in [# — strong: 2] years" },
+      ok: true, edit: { text: "Grew membership to 40 members across [# — strong: 7] cities" },
     });
   });
 
-  it("an edit with no sources turns every number into a placeholder, and so does a cited fact that is not known", () => {
-    const uncited = edit({ bullet_id: "b3", after: "Grew membership to 40 members" });
-    expect(prepareEdit(resumeOf(), uncited, "edit", [{ id: "f1", text: "40" }])).toMatchObject({
-      ok: true, edit: { text: "Grew membership to [# — strong: 40] members" },
-    });
-    const unknown = edit({ bullet_id: "b3", after: "Grew membership to 40 members", sources: [{ kind: "fact", fact_id: "nope" }] });
+  it("an edit keeps a number that is in the target bullet's current text or in `before`", () => {
+    // b3's current text is "Grew membership to 40 members"; `before` is the text the edit replaces.
+    const fromBullet = edit({ bullet_id: "b3", after: "Grew membership to 40 members in 2 years" });
+    expect(prepareEdit(resumeOf(), fromBullet, "edit")).toMatchObject({ ok: true, edit: { text: "Grew membership to 40 members in 2 years" } });
+    const fromBefore = edit({ bullet_id: "b1", before: "Ran 12 sessions", after: "Ran 12 sessions a week" });
+    expect(prepareEdit(resumeOf(), fromBefore, "edit")).toMatchObject({ ok: true, edit: { text: "Ran 12 sessions a week" } });
+  });
+
+  it("a number that only appears on the resume elsewhere is not backed (negative): it becomes a placeholder", () => {
+    // 40 is in b3, not in the target b1 or in a cited fact.
+    const e = edit({ bullet_id: "b1", after: "Wrote notes for 40 students" });
+    expect(prepareEdit(resumeOf(), e, "edit")).toMatchObject({ ok: true, edit: { text: "Wrote notes for [# — strong: 40] students" } });
+  });
+
+  it("an edit with a cited fact that is not known backs nothing", () => {
+    const unknown = edit({ bullet_id: "b1", after: "Grew to 40 members", sources: [{ kind: "fact", fact_id: "nope" }] });
     expect(prepareEdit(resumeOf(), unknown, "edit", [{ id: "f1", text: "40" }])).toMatchObject({
-      ok: true, edit: { text: "Grew membership to [# — strong: 40] members" },
+      ok: true, edit: { text: "Grew to [# — strong: 40] members" },
     });
+  });
+
+  it("years 1950 to 2100 are kept; other four-digit numbers are not", () => {
+    const r = prepareEdit(resumeOf(), edit({ bullet_id: "b1", after: "Built it in 2024, not 1800 or 9999" }), "edit");
+    expect(r).toMatchObject({ ok: true, edit: { text: "Built it in 2024, not [# — strong: 1800] or [# — strong: 9999]" } });
   });
 
   it("digits inside a word are not numbers (Q3, 3rd, v2), and a placeholder is never guarded twice", () => {
@@ -146,6 +166,11 @@ describe("guardNumbers", () => {
     expect(numberKey("1,000+")).toBe("1000");
     expect(guardNumbers("Grew to 1,000+", new Set(["1000"]))).toBe("Grew to 1,000+");
     expect(guardNumbers("Grew to 1,000+", new Set())).toBe("Grew to [# — strong: 1,000+]");
+  });
+
+  it("date ranges and months are kept; a 5K run is not", () => {
+    expect(guardNumbers("Jan 2025 to May 5, 2025, 2024–2025, Summer 2026", new Set())).toBe("Jan 2025 to May 5, 2025, 2024–2025, Summer 2026");
+    expect(guardNumbers("Ran a 5K in 2019", new Set())).toBe("Ran a [# — strong: 5K] in 2019");
   });
 
   it("is idempotent", () => {
@@ -205,9 +230,9 @@ describe("countPlaceholders", () => {
 });
 
 describe("pending suggestions", () => {
-  const one = { text: "Rewritten", why: "Why", isNew: false };
+  const one = { text: "Rewritten", why: "Why" };
 
-  it("withPending adds or replaces one bullet and leaves the others", () => {
+  it("withPending adds or replaces one key and leaves the others; the start map is untouched", () => {
     const start: PendingMap = { b2: one };
     const next = withPending(start, "b1", one);
     expect(next).toEqual({ b2: one, b1: one });
@@ -215,15 +240,29 @@ describe("pending suggestions", () => {
     expect(withPending(next, "b1", { ...one, text: "Newer" }).b1.text).toBe("Newer");
   });
 
-  it("withoutPending removes one bullet without changing the map it was given", () => {
+  it("withoutPending removes one key without changing the map it was given", () => {
     const start: PendingMap = { b1: one, b2: one };
     const next = withoutPending(start, "b1");
     expect(next).toEqual({ b2: one });
     expect(start).toEqual({ b1: one, b2: one });
   });
 
-  it("withoutPending for a bullet with no suggestion returns the same map", () => {
+  it("withoutPending for a key with no suggestion returns the same map", () => {
     const start: PendingMap = { b1: one };
     expect(withoutPending(start, "b9")).toBe(start);
+  });
+
+  it("liveIds lists the bullets and entries on the resume", () => {
+    const live = liveIds(resumeOf());
+    expect([...live.bullets].sort()).toEqual(["b1", "b2", "b3"]);
+    expect([...live.entries].sort()).toEqual(["e1", "e2", "e3"]);
+  });
+
+  it("pruneMissing drops keys that are no longer live, and returns the same map when none go", () => {
+    const map: PendingMap = { b1: one, gone: one };
+    expect(pruneMissing(map, new Set(["b1"]))).toEqual({ b1: one });
+    expect(map).toEqual({ b1: one, gone: one });
+    const clean: PendingMap = { b1: one };
+    expect(pruneMissing(clean, new Set(["b1"]))).toBe(clean);
   });
 });

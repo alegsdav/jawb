@@ -5,11 +5,12 @@ import type { TutorPaneProps, TutorTab } from "./contracts";
 
 /**
  * Temporary stand-in for Workstream C's TutorPane, so the master page can be wired before the tutor UI lands.
- * Same props as the real one, plus `aboutMe` (the body of the About Me tab). Renders the Tutor | About Me tabs and
- * the active body only. Integration swaps the import in resume/page.tsx for ./TutorPane.
+ * Same props as the real one, plus `aboutMe` (the body of the About Me tab) and `outline` (counts of the master's
+ * entries and bullets, from outlineFromDoc). Renders the Tutor | About Me tabs and the active body only.
+ * Integration swaps the import in resume/page.tsx for ./TutorPane.
  */
-export function TutorPane(props: TutorPaneProps & { aboutMe?: ReactNode }) {
-  const { tab, onTab, aboutMe, bridge } = props;
+export function TutorPane(props: TutorPaneProps & { aboutMe?: ReactNode; outline?: { experienceCount: number; bulletCount: number } }) {
+  const { tab, onTab, aboutMe, bridge, outline } = props;
   const tabs: [TutorTab, string][] = [["tutor", "Tutor"], ["about", "About Me"]];
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -32,7 +33,8 @@ export function TutorPane(props: TutorPaneProps & { aboutMe?: ReactNode }) {
           (aboutMe ?? <p>About Me</p>)
         ) : (
           <p>
-            Tutor placeholder. Page count: {bridge.pageCount}. Selected: {bridge.selection?.bullet_id ?? bridge.selection?.entry_id ?? "nothing"}.
+            Tutor placeholder. Page count: {bridge.pageCount}. Entries: {outline?.experienceCount ?? 0}. Bullets:{" "}
+            {outline?.bulletCount ?? 0}. Selected: {bridge.selection?.bullet_id ?? bridge.selection?.entry_id ?? "nothing"}.
           </p>
         )}
       </div>

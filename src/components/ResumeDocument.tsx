@@ -9,14 +9,14 @@ import { closeHistory } from "@tiptap/pm/history";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import type { BulletFeedback } from "@/lib/analysis";
 import type { Resume } from "@/lib/types";
-import { withoutPending, type PendingMap } from "@/lib/tutor/docBridge";
+import { withoutPending, type PendingMap, type PendingNewMap } from "@/lib/tutor/docBridge";
 import { PAGE_DEFAULTS, type DocJSON, type PageSetup } from "@/lib/doc/types";
 import { docEquals, normalizeDoc, normalizeHref } from "@/lib/doc/model";
 import { docExtensions } from "@/lib/doc/extensions";
 import { PAGE_HEIGHT_IN, PX_PER_IN, firstLineOnNextPage } from "@/lib/docRender";
 import { resumeDoc, withDoc } from "@/lib/resume";
 import { bulletInfo, pendingInfo } from "./docDecorations";
-import { AiHighlights, paragraphPlainText, sameOptions, type HighlightOptions } from "./aiHighlights";
+import { AiHighlights, paragraphPlainText, sameOptions, type HighlightOptions, type PendingActions } from "./aiHighlights";
 import { BulletCommentCard } from "./BulletCommentCard";
 import { RevertIcon } from "./icons";
 import { FormatToolbar } from "./FormatToolbar";
@@ -64,9 +64,13 @@ type Props = {
    * and `suggestions` (pending, by bullet id) show in the bullet's card with Accept and Reject. Default "job".
    */
   mode?: "master" | "job";
-  /** Master only: the pending suggestions. Accept and Reject report the change through onSuggestionsChange. */
+  /** Master only: pending rewrites, shown inline and in their bullet's card. Accept / Reject report through onSuggestionsChange. */
   suggestions?: PendingMap;
   onSuggestionsChange?: (next: PendingMap) => void;
+  /** Master only: pending new bullets, shown as rows at the end of their entry. Accept inserts, Reject clears (the page does both). */
+  newSuggestions?: PendingNewMap;
+  onAcceptNew?: (entryId: string) => void;
+  onRejectNew?: (entryId: string) => void;
 };
 
 /** Transaction meta: the change came from the page (an accepted rewrite, a pull, an import), not from typing. */
@@ -268,32 +272,6 @@ function positionOfParagraph(doc: PMNode, id: string): number | null {
   return at;
 }
 
-/** The position of the list item whose first paragraph has this id, or null. */
-function positionOfListItem(doc: PMNode, id: string): number | null {
-  let at: number | null = null;
-  doc.descendants((node, pos) => {
-    if (at !== null) return false;
-    if (node.type.name === "listItem" && node.firstChild?.attrs.id === id) at = pos;
-    return at === null;
-  });
-  return at;
-}
-
-/**
- * Removes a bullet the document holds as a pending suggestion (Reject): its list item, or the whole list when the item
- * was its only one. One undoable step, like any edit.
- */
-function removeBulletParagraph(editor: Editor, id: string) {
-  const { doc } = editor.state;
-  const at = positionOfListItem(doc, id);
-  if (at === null) return;
-  const $item = doc.resolve(at);
-  const tr = editor.state.tr;
-  if ($item.parent.childCount === 1) tr.delete($item.before(), $item.after());
-  else tr.delete(at, at + (doc.nodeAt(at)?.nodeSize ?? 0));
-  editor.view.dispatch(tr);
-}
-
 /** The revert arrow's diameter, in px. */
 const REVERT_SIZE = 26;
 /** Where the revert arrow's top-left corner sits, in the page's own px (unscaled), inside the page (position: relative). */
@@ -377,8 +355,18 @@ const EMPTY_FMT: Omit<FormatState, "active"> = {
 export function ResumeDocument({
   value, onChange, feedback, showHighlights = true, baseline, showChanges = true, onReject, onMeasure, actionsSlot,
   commentSlot, reveal, quiet = false, onSelectionChange, commandsRef, onFormatStateChange, focusId = null,
-  mode = "job", suggestions, onSuggestionsChange,
+  mode = "job", suggestions, onSuggestionsChange, newSuggestions, onAcceptNew, onRejectNew,
 }: Props) {
+  // The new-bullet rows call these; they are read at click time, so the rows always reach the page's current handlers.
+  const newHandlers = useRef({ accept: onAcceptNew, reject: onRejectNew });
+  newHandlers.current = { accept: onAcceptNew, reject: onRejectNew };
+  const pendingActions = useMemo<PendingActions>(
+    () => ({
+      accept: (entryId) => newHandlers.current.accept?.(entryId),
+      reject: (entryId) => newHandlers.current.reject?.(entryId),
+    }),
+    [],
+  );
   // Whether the document counts as selected: on while the editor or its toolbar/card is in use.
   const [selActive, setSelActive] = useState(false);
   const [caret, setCaret] = useState<CaretState>(NO_CARET);
@@ -504,11 +492,14 @@ export function ResumeDocument({
   // (arrow keys) and ProseMirror reading it, and would put the caret back.
   const lastHighlights = useRef<HighlightOptions | null>(null);
   useEffect(() => {
-    const opts: HighlightOptions = { feedback, showHighlights, baseline, showChanges, quiet, focusId, mode };
+    const opts: HighlightOptions = {
+      feedback, showHighlights, baseline, showChanges, quiet, focusId, mode,
+      pending: suggestions, pendingNew: newSuggestions, pendingActions,
+    };
     if (!editor || (lastHighlights.current && sameOptions(lastHighlights.current, opts))) return;
     lastHighlights.current = opts;
     editor.commands.setHighlightOptions(opts);
-  }, [editor, feedback, showHighlights, baseline, showChanges, quiet, focusId, mode]);
+  }, [editor, feedback, showHighlights, baseline, showChanges, quiet, focusId, mode, suggestions, newSuggestions, pendingActions]);
 
   // The master's discussing marker: bring its paragraph into view. The caret stays where it is.
   useEffect(() => {
@@ -684,22 +675,14 @@ export function ResumeDocument({
     if (suggestions && onSuggestionsChange) onSuggestionsChange(withoutPending(suggestions, bulletId));
   }
 
-  /**
-   * Accept in the card. Job: the rewrite replaces the bullet's text, as before. Master: a rewrite does the same; a new
-   * bullet is already in the document, so accepting it only keeps it.
-   */
+  /** Accept in the card: the rewrite replaces the bullet's text (on the master, the same path, then the suggestion is dropped). */
   function acceptCard(bulletId: string, text: string) {
-    if (mode !== "master") {
-      if (editor) replaceCaretText(editor, text);
-      return;
-    }
-    if (editor && !suggestions?.[bulletId]?.isNew) replaceCaretText(editor, text);
-    dropSuggestion(bulletId);
+    if (editor) replaceCaretText(editor, text);
+    if (mode === "master") dropSuggestion(bulletId);
   }
 
-  /** Master: Reject a pending rewrite (the document is unchanged) or a new bullet (it is removed). */
+  /** Master: Reject a pending rewrite. The document is unchanged. */
   function rejectCard(bulletId: string) {
-    if (editor && suggestions?.[bulletId]?.isNew) removeBulletParagraph(editor, bulletId);
     dropSuggestion(bulletId);
   }
 
@@ -714,6 +697,7 @@ export function ResumeDocument({
                 : bulletInfo(cardId, caret.text, { feedback, baseline })
             }
             showChanges={mode === "master" ? false : showChanges}
+            context={mode === "master" ? "master" : "job"}
             quiet={quiet}
             onAccept={(text) => acceptCard(cardId, text)}
             onReject={mode === "master" ? rejectCard : onReject}
