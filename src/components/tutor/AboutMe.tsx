@@ -7,11 +7,13 @@ import {
   buildTree,
   createRequestSequencer,
   remapIds,
+  restoreExperienceOps,
+  restoreFactOps,
   temporaryIdsIn,
   type ListKey,
   type TreeNode,
 } from "@/lib/tutor/aboutMeTree";
-import type { Experience, ExperienceKind, Memory, TutorProfile } from "@/lib/tutor/types";
+import type { Experience, ExperienceKind, Memory, SavedBullet, TutorProfile } from "@/lib/tutor/types";
 import type { Fact } from "@/lib/types";
 import { GENERIC_MESSAGE, NETWORK_MESSAGE, getApi, patchApi } from "@/lib/api";
 import { UndoToast } from "@/components/UndoToast";
@@ -76,6 +78,45 @@ const experienceUpsert = (e: Experience): MemoryPatch => ({
 
 /** Ids for rows added on screen before the server answers. The server replaces them with its own. */
 const tempId = () => `tmp-${Math.random().toString(36).slice(2, 10)}`;
+
+/**
+ * Undo of a fact delete. The deleted row is gone, so the fact is created again: it shows under a temporary id until
+ * the server's row replaces it.
+ */
+const restoreFact = (fact: Fact): Change => {
+  const tmpId = tempId();
+  return {
+    optimistic: (m) => ({ ...m, facts: [...m.facts, { ...fact, id: tmpId }] }),
+    ops: restoreFactOps(fact),
+    creates: {
+      tmpId,
+      find: (before, after) =>
+        after.facts.find((f) => !before.facts.some((b) => b.id === f.id) && f.text === fact.text)?.id,
+    },
+  };
+};
+
+/**
+ * Undo of an experience delete. The experience is created again under a temporary id, and its kept facts are linked
+ * to it. Its saved bullets appear when the server returns them, with their new ids.
+ */
+const restoreExperience = (exp: Experience, linked: Fact[], bullets: SavedBullet[]): Change => {
+  const tmpId = tempId();
+  const linkedIds = new Set(linked.map((f) => f.id));
+  return {
+    optimistic: (cur) => ({
+      ...cur,
+      experiences: [...cur.experiences, { ...exp, id: tmpId }],
+      facts: cur.facts.map((f) => (linkedIds.has(f.id) ? { ...f, experience_id: tmpId } : f)),
+    }),
+    ops: restoreExperienceOps(exp, tmpId, linked, bullets),
+    creates: {
+      tmpId,
+      find: (before, after) =>
+        after.experiences.find((e) => !before.experiences.some((x) => x.id === e.id) && e.title === exp.title)?.id,
+    },
+  };
+};
 const short = (s: string) => (s.length > 40 ? `${s.slice(0, 40)}…` : s);
 
 /** DELETE /api/tutor/memory. lib/api.ts has no DELETE helper, so this one follows its error rules. */
@@ -169,21 +210,32 @@ export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: bool
       return false;
     };
 
+    // The change's own temporary id (a restored experience) is not awaited: the op that creates that row comes first
+    // in `ops`, and its real id is read from that op's answer.
+    const own = change.creates?.tmpId;
+    const UNDONE = "That item didn't save, so this change was undone. Try again.";
     const map = new Map<string, string>();
-    for (const tmp of new Set(change.ops.flatMap((op) => temporaryIdsIn(op)))) {
+    for (const tmp of new Set(change.ops.flatMap((op) => temporaryIdsIn(op)).filter((t) => t !== own))) {
       const real = await (pendingTemp.current.get(tmp)?.promise ?? Promise.resolve(tmp));
       if (real === null) {
         setAll(snapshot);
-        return fail("That item didn't save, so this change was undone. Try again.");
+        return fail(UNDONE);
       }
       map.set(tmp, real);
     }
-    const ops = change.ops.map((op) => remapIds(op, map));
 
     let latest: Memory | undefined;
-    for (const op of ops) {
+    for (const op of change.ops) {
+      if (own && !map.has(own) && temporaryIdsIn(op).includes(own)) {
+        const real = latest ? change.creates?.find(snapshot, latest) : undefined;
+        if (!real) {
+          setAll(snapshot);
+          return fail(UNDONE);
+        }
+        map.set(own, real);
+      }
       const reqId = sequencer.next();
-      const res = await patchApi<Memory>("/api/tutor/memory", op);
+      const res = await patchApi<Memory>("/api/tutor/memory", remapIds(op, map));
       if (!res.data) {
         if (sequencer.isLatest(reqId)) setAll(snapshot);
         return fail(res.error ?? GENERIC_MESSAGE);
@@ -257,10 +309,7 @@ export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: bool
         optimistic: (m) => ({ ...m, facts: m.facts.filter((f) => f.id !== fact.id) }),
         ops: [{ op: "fact.delete", id: fact.id }],
       },
-      {
-        optimistic: (m) => ({ ...m, facts: [...m.facts, fact] }),
-        ops: [{ op: "fact.upsert", fact: { id: fact.id, text: fact.text, experience_id: fact.experience_id ?? null } }],
-      },
+      restoreFact(fact),
     );
   };
 
@@ -312,7 +361,6 @@ export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: bool
     const m = memoryRef.current;
     if (!m) return;
     const linked = m.facts.filter((f) => f.experience_id === exp.id);
-    const linkedIds = new Set(linked.map((f) => f.id));
     const bullets = m.saved_bullets.filter((b) => b.experience_id === exp.id);
     void withUndo(
       `Deleted “${short(exp.title)}”`,
@@ -325,19 +373,7 @@ export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: bool
         }),
         ops: [{ op: "experience.delete", id: exp.id }],
       },
-      {
-        optimistic: (cur) => ({
-          ...cur,
-          experiences: [...cur.experiences, exp],
-          facts: cur.facts.map((f) => (linkedIds.has(f.id) ? { ...f, experience_id: exp.id } : f)),
-          saved_bullets: [...cur.saved_bullets, ...bullets],
-        }),
-        ops: [
-          experienceUpsert(exp),
-          ...linked.map((f): MemoryPatch => ({ op: "fact.upsert", fact: { id: f.id, text: f.text, experience_id: exp.id } })),
-          ...bullets.map((b): MemoryPatch => ({ op: "bullet.save", experience_id: exp.id, text: b.text })),
-        ],
-      },
+      restoreExperience(exp, linked, bullets),
     );
   };
 
