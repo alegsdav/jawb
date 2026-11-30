@@ -4,9 +4,9 @@ import { NextResponse } from "next/server";
 import type { TokenUsage } from "./gemini";
 import { isMissingColumn, isMissingRelation } from "./db";
 import { tutorConfig } from "./tutor/config";
-import type { TutorUsageBucket, UsageBucket, UsageSummary } from "./tutor/api-contract";
+import type { UsageBucket, UsageSummary } from "./tutor/api-contract";
 
-export type { TutorUsageBucket, UsageBucket, UsageSummary } from "./tutor/api-contract";
+export type { UsageBucket, UsageSummary } from "./tutor/api-contract";
 
 /**
  * Per-student AI limits (migration 0004). Every AI route wraps its model call in `withAiBudget`:
@@ -416,12 +416,12 @@ export function budgetErrorResponse(e: unknown): NextResponse | null {
   );
 }
 
-/** The tutor's bucket in the shape /api/usage returns (null when it can't be read). */
+/** The tutor's buckets in the same shape as the heavy and light buckets (null when they can't be read). */
 function tutorBuckets(
   state: { hour: TutorWindow; day: TutorWindow } | null,
-): { hour: TutorUsageBucket; day: TutorUsageBucket } | null {
+): { hour: UsageBucket; day: UsageBucket } | null {
   if (!state) return null;
-  const out = (w: TutorWindow): TutorUsageBucket => ({ used: w.used, limit: w.limit, remaining: w.remaining, resets_at: w.resetAt });
+  const out = (w: TutorWindow): UsageBucket => ({ used: w.used, limit: w.limit, remaining: w.remaining, resetAt: w.resetAt });
   return { hour: out(state.hour), day: out(state.day) };
 }
 
