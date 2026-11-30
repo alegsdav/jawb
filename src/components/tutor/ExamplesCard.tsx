@@ -2,24 +2,38 @@
 
 import { useState } from "react";
 import type { ShowExamples } from "@/lib/tutor/actions";
+import { examplesTarget, type Target } from "@/lib/tutor/targets";
 import type { DocBridge } from "./contracts";
+
+/** Shown when an example names no bullet or entry and nothing is selected (B3): a hint, not an error. */
+export const PICK_TARGET_HINT = "Click the experience in your resume you want this for, then pick again.";
 
 /**
  * Example bullets to show what "strong" looks like. They are not the student's facts: picking one puts it into the
  * document as a pending suggestion, and the other examples are dropped (never stored). Numbers the student has not
  * given become placeholders when applied (the bridge's number guard).
+ *
+ * The target is the example's own (for_bullet_id / for_entry_id), else the student's selection (`selection`, the pane's
+ * held selection). With neither, the card asks the student to pick an experience instead of failing.
  */
-export function ExamplesCard({ action, bridge }: { action: ShowExamples; bridge: DocBridge }) {
+export function ExamplesCard({ action, bridge, selection }: { action: ShowExamples; bridge: DocBridge; selection?: Target | null }) {
   const [picked, setPicked] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [hint, setHint] = useState(false);
 
   const pick = (index: number) => {
+    const target = examplesTarget(action, selection ?? bridge.selection);
+    if (!target) {
+      setHint(true);
+      return;
+    }
     const result = bridge.applyEdit(
-      { bullet_id: action.for_bullet_id, entry_id: action.for_entry_id, after: action.bullets[index], why: "Example", sources: [] },
+      { bullet_id: target.bullet_id, entry_id: target.entry_id, after: action.bullets[index], why: "Example", sources: [] },
       { source: "example" },
     );
     if (result.ok) {
       setError(null);
+      setHint(false);
       setPicked(index);
     } else {
       setError(result.error);
@@ -56,6 +70,11 @@ export function ExamplesCard({ action, bridge }: { action: ShowExamples; bridge:
       ) : (
         <p className="mt-2 text-xs text-muted">Added to your resume as a suggestion — accept or reject it there.</p>
       )}
+      {hint && picked === null ? (
+        <p role="status" className="mt-2 text-xs text-muted">
+          {PICK_TARGET_HINT}
+        </p>
+      ) : null}
       {error ? (
         <p role="alert" className="mt-2 text-xs text-bad">
           {error}

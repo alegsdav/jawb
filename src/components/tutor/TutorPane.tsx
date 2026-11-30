@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { ChipId } from "@/lib/tutor/api-contract";
-import { chipPrompt, pickChips } from "@/lib/tutor/chips";
+import { chipRequest, pickChips } from "@/lib/tutor/chips";
+import { nextHeldSelection, pickSendFocus, type Target } from "@/lib/tutor/targets";
 import { factsFromMessages, latestActionTarget, useTutor, type Focus, type StoredMessage } from "@/lib/tutor/useTutor";
 import { ChipBar } from "./ChipBar";
 import { Composer } from "./Composer";
@@ -22,6 +23,34 @@ const TABS: { id: TutorTab; label: string }[] = [
   { id: "tutor", label: "Tutor" },
   { id: "about", label: "About Me" },
 ];
+
+/**
+ * The document's selection as the pane acts on it. The document clears its selection when the pointer or focus moves
+ * to the tutor (that is what a press on a chip or the composer does), so a chip could vanish before its click, and a
+ * send would lose the bullet the student meant. While the student presses or focuses inside the pane, the pane keeps
+ * the selection it had just before (`held`). A press or focus outside the pane drops the hold, and the live selection
+ * is used again.
+ */
+export function useHeldSelection(live: Target | null, paneRef: RefObject<HTMLElement | null>): Target | null {
+  const liveRef = useRef(live);
+  liveRef.current = live;
+  const [held, setHeld] = useState<{ sel: Target | null } | null>(null);
+  useEffect(() => {
+    const onPress = (e: Event) => {
+      const inside = paneRef.current?.contains(e.target as Node) ?? false;
+      const current = liveRef.current;
+      setHeld((prev) => nextHeldSelection(prev, inside, current));
+    };
+    // Capture phase on the document: runs before the document's own handlers clear the selection.
+    document.addEventListener("pointerdown", onPress, true);
+    document.addEventListener("focusin", onPress, true);
+    return () => {
+      document.removeEventListener("pointerdown", onPress, true);
+      document.removeEventListener("focusin", onPress, true);
+    };
+  }, [paneRef]);
+  return held ? held.sel : live;
+}
 
 /**
  * The right pane on the master page: Tutor | About Me tabs, the conversation, and the composer with its chips and undo
@@ -46,7 +75,10 @@ export function TutorPane({
 }) {
   const chat = useTutor({ offline });
   const [showAll, setShowAll] = useState(false);
+  const paneRef = useRef<HTMLElement>(null);
   const facts = useMemo(() => factsFromMessages(chat.messages), [chat.messages]);
+  /** What the student has selected, as the pane sends it and picks chips for (see useHeldSelection). */
+  const selection = useHeldSelection(bridge.selection ?? null, paneRef);
 
   // The thread's latest action may point at a bullet or entry: mark it as the one being discussed.
   const target = latestActionTarget(chat.messages);
@@ -59,18 +91,29 @@ export function TutorPane({
     if (targetKey) bridgeRef.current.focus(JSON.parse(targetKey) as Focus);
   }, [targetKey]);
 
+  /**
+   * Every send from this pane: the text, the chip, and `focus` (the explicit one, else the selection). A send that carries
+   * a focus also moves the purple "discussing" marker to it at once.
+   */
+  const submit = (text: string, chip?: ChipId, explicit?: Target | null) => {
+    const focus = pickSendFocus(explicit, selection);
+    if (focus) bridge.focus(focus);
+    chat.send(text, { chip, focus });
+  };
+  const submitRef = useRef(submit);
+  submitRef.current = submit;
+
   // A requested message goes out once per key, when the thread is loaded and no turn is running (a request that
   // arrives mid-turn waits for it). The key ref also stops StrictMode's second effect run from sending it again.
   const handled = useRef(0);
-  const { send: chatSend, loaded, busy } = chat;
+  const { loaded, busy } = chat;
   useEffect(() => {
     if (!request || request.key === handled.current || !loaded || busy) return;
     handled.current = request.key;
-    chatSend(request.text, { chip: request.chip, focus: request.focus ?? null });
-  }, [request, loaded, busy, chatSend]);
+    submitRef.current(request.text, request.chip, request.focus ?? null);
+  }, [request, loaded, busy]);
 
-  // Chips follow the document's selection as it changes: the bridge is read on every render, and the selection is state.
-  const selection = bridge.selection;
+  // Chips follow the selection as it is held: the bridge is read on every render, and the selection is state.
   const chips = pickChips({
     selection,
     experienceCount: (outline ?? UNKNOWN_OUTLINE).experienceCount,
@@ -79,10 +122,9 @@ export function TutorPane({
     showAll,
   });
 
-  const send = (text: string, chip?: ChipId) => chat.send(text, { chip, focus: selection });
-
   return (
-    <section className="flex h-full min-h-0 flex-col bg-surface [container-type:size]">
+    // Fills its column: on phones the page gives the column a definite height, and the thread inside it scrolls.
+    <section ref={paneRef} className="flex min-h-0 flex-1 flex-col bg-surface [container-type:size] lg:h-full">
       {/* Desktop only: on phones the page's own tab row (resume | tutor | about) drives `tab`. */}
       <div role="tablist" aria-label="Right pane" className="hidden shrink-0 gap-1 border-b border-border px-2 lg:flex">
         {TABS.map((t) => {
@@ -114,7 +156,9 @@ export function TutorPane({
       >
         <TutorThread
           messages={chat.messages}
-          loaded={chat.loaded}
+          // A failed first open shows its retry message, not a loading line that would never end.
+          loaded={chat.loaded || chat.loadError !== null}
+          slow={chat.slow}
           busy={chat.busy}
           status={chat.status}
           bridge={bridge}
@@ -122,14 +166,23 @@ export function TutorPane({
           undoEntries={chat.undoEntries}
           undone={chat.undone}
           onUndo={chat.undo}
-          onAsk={(text) => send(text)}
+          onAsk={(text) => submit(text)}
           hasMore={chat.hasMore}
           loadingEarlier={chat.loadingEarlier}
           onLoadEarlier={chat.loadEarlier}
         />
-        {chat.error ? (
+        {chat.loadError ? (
+          // Calm: the first open did not finish, and the student can simply try again.
+          <div role="status" className="mx-4 mb-3 flex flex-wrap items-center gap-3 text-sm text-muted">
+            <span className="min-w-0 flex-1">{chat.loadError}</span>
+            <button type="button" onClick={chat.retry} className="min-h-9 rounded-lg bg-surface-2 px-3 text-sm font-medium text-fg hover:bg-border">
+              Try again
+            </button>
+          </div>
+        ) : null}
+        {chat.error || chat.earlierError ? (
           <p role="alert" className="mx-3 mb-2 rounded-lg bg-bad-bg px-3 py-2 text-xs text-bad">
-            {chat.error}
+            {chat.error ?? chat.earlierError}
           </p>
         ) : null}
         <div className="shrink-0 pt-1">
@@ -138,10 +191,13 @@ export function TutorPane({
             chips={chips}
             showAll={showAll}
             onToggleAll={() => setShowAll((v) => !v)}
-            onPick={(id) => send(chipPrompt(id), id)}
+            onPick={(id) => {
+              const r = chipRequest(id, selection);
+              submit(r.text, r.chip, r.focus ?? null);
+            }}
             disabled={chat.busy || !chat.loaded}
           />
-          <Composer onSend={(text) => send(text)} disabled={chat.busy || !chat.loaded} />
+          <Composer onSend={(text) => submit(text)} disabled={chat.busy || !chat.loaded} />
         </div>
       </div>
 
