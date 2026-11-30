@@ -33,6 +33,8 @@ export function Composer({ onSend, disabled }: { onSend(text: string): void; dis
         maxLength={MAX_MESSAGE}
         value={value}
         disabled={disabled}
+        // 16px on phones: iOS zooms the page when a smaller field is focused. The keyboard's Return key reads "send".
+        enterKeyHint="send"
         onChange={(e) => setValue(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -41,7 +43,7 @@ export function Composer({ onSend, disabled }: { onSend(text: string): void; dis
           }
         }}
         placeholder="Ask the tutor, or tell it what changed"
-        className="field-sizing-content max-h-32 min-h-11 flex-1 resize-none rounded-lg border border-border bg-surface px-3 py-2.5 text-sm text-fg placeholder:text-muted focus:border-accent focus:outline-none disabled:opacity-60"
+        className="field-sizing-content max-h-32 min-h-11 flex-1 resize-none rounded-lg border border-border bg-surface px-3 py-2.5 text-sm max-lg:text-base text-fg placeholder:text-muted focus:border-accent focus:outline-none disabled:opacity-60"
       />
       {/* aria-disabled (not disabled) keeps the button focusable, so its focus ring shows; submit() ignores the click. */}
       <button
