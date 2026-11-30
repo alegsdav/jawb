@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CHIP_IDS } from "../src/lib/tutor/api-contract";
-import { CHIP_LABELS, chipPrompt, pickChips, type ChipContext } from "../src/lib/tutor/chips";
+import { CHIP_LABELS, chipPrompt, openInTutorRequest, pickChips, type ChipContext } from "../src/lib/tutor/chips";
 
 const base: ChipContext = { selection: null, experienceCount: 4, bulletCount: 12, pageCount: 1, showAll: false };
 const ids = (ctx: Partial<ChipContext>) => pickChips({ ...base, ...ctx }).map((c) => c.id);
@@ -78,5 +78,25 @@ describe("chip labels and prompts", () => {
     expect(chipPrompt("deeper")).toBe("Go deeper on this experience");
     expect(chipPrompt("thin")).toBe("I don't have much experience");
     expect(chipPrompt("brutal")).toBe("Be brutally honest");
+  });
+});
+
+describe("openInTutorRequest (About Me's Open in tutor)", () => {
+  it("sends 'Go deeper on <title>' with the deeper chip, focused on the entry when it is on the resume", () => {
+    expect(openInTutorRequest({ title: "Analyst, Acme", entry_id: "e-1" })).toEqual({
+      text: "Go deeper on Analyst, Acme",
+      chip: "deeper",
+      focus: { entry_id: "e-1" },
+    });
+  });
+
+  it("gives an experience that is not on the resume no focus", () => {
+    const req = openInTutorRequest({ title: "Side project", entry_id: null });
+    expect(req).toEqual({ text: "Go deeper on Side project", chip: "deeper" });
+    expect("focus" in req).toBe(false);
+  });
+
+  it("names the experience generically when the title is blank", () => {
+    expect(openInTutorRequest({ title: "  ", entry_id: null }).text).toBe("Go deeper on this experience");
   });
 });
