@@ -106,8 +106,11 @@ export type MemoryPatch =
   | { op: "bullet.toResume"; saved_bullet_id: string; entry_id: string }
   /** v2.5 §2: a resume bullet goes off the resume and is kept as a saved bullet of `experience_id` with its `text`. */
   | { op: "bullet.offResume"; bullet_id: string; experience_id: string; text: string }
-  /** v2.5 §2 (Undo of bullet.offResume): the saved copies of `text` under `experience_id` leave About Me. */
-  | { op: "bullet.unsave"; experience_id: string; text: string };
+  /**
+   * v2.5 §2 (Undo of bullet.offResume): the saved copy that the bullet.offResume created (`id`) leaves About Me. The text
+   * form (`experience_id` + `text`, every copy of the text) is the older form, kept for compatibility.
+   */
+  | { op: "bullet.unsave"; id?: string; experience_id?: string; text?: string };
 
 const shortList = z.array(z.string().min(1).max(200)).max(50);
 /** A paragraph id on the master (8+ characters) or another short id. */
@@ -183,8 +186,9 @@ export const MemoryPatchSchema = z.discriminatedUnion("op", [
   }),
   z.object({
     op: z.literal("bullet.unsave"),
-    experience_id: z.uuid(),
-    text: z.string().min(1).max(400),
+    id: z.uuid().optional(),
+    experience_id: z.uuid().optional(),
+    text: z.string().min(1).max(400).optional(),
   }),
 ]);
 

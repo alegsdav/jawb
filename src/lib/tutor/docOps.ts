@@ -7,7 +7,7 @@
  * outlineGroups), so the ids are paragraph ids and every result is what the outline derives from the new document.
  */
 import type { StructuralAction } from "./actions";
-import { kindForSection, matchRelinks } from "./backfill";
+import { kindForSection, looksLikeDates, matchRelinks } from "./backfill";
 import type { MemoryPatch } from "./api-contract";
 import type { Experience, ExperienceKind, SavedBullet } from "./types";
 import type { Resume } from "../types";
@@ -34,15 +34,19 @@ export type DocOpContext = {
  *   - experience.toResume: an experience went onto the resume at `entry_id` (a new entry, or a clone of one).
  *   - bullet.toResume: a saved bullet was put on the resume as `bullet_id` under `entry_id`.
  *   - bullet.offResume: a resume bullet left the resume and was kept as a saved bullet of `experience_id`.
- *   - bullet.unsave: the saved copy of `text` under `experience_id` leaves About Me (only as the Undo of bullet.offResume,
- *     because the bullet is on the resume again). docOps never emits bullet.toResume or bullet.unsave forward.
+ *   - bullet.unsave: the saved bullet `id` leaves About Me (only as the Undo of an offResume that created it, because the
+ *     bullet is on the resume again). docOps never emits bullet.toResume or bullet.unsave forward.
+ *
+ * `created_bullet_ids` (on the two offResume ops) is not known when docOps plans the change: the server reports the saved
+ * bullets each send created (a text already saved there is reused, not created), and the page records them here. Undo
+ * removes only those, so a saved copy that was there before the change survives it.
  */
 export type LibraryUpdate =
-  | { op: "experience.offResume"; experience_id: string; bullets: string[]; entry_id: string }
+  | { op: "experience.offResume"; experience_id: string; bullets: string[]; entry_id: string; created_bullet_ids?: string[] }
   | { op: "experience.toResume"; experience_id: string; entry_id: string }
   | { op: "bullet.toResume"; saved_bullet_id: string; entry_id: string; bullet_id: string }
-  | { op: "bullet.offResume"; bullet_id: string; experience_id: string; text: string }
-  | { op: "bullet.unsave"; experience_id: string; text: string };
+  | { op: "bullet.offResume"; bullet_id: string; experience_id: string; text: string; created_bullet_ids?: string[] }
+  | { op: "bullet.unsave"; id: string };
 
 /**
  * The result of one structural operation. `inserted` and `removed` are paragraph ids (of the new and the old document).
@@ -203,20 +207,32 @@ function entryFromTemplate(blocks: DocBlock[], exp: Experience): FlatEntry[] {
   const titleLeft = orgFirst ? org || exp.title : exp.title;
   const subLeft = orgFirst ? (org ? exp.title : "") : org;
   const dates = exp.dates?.trim() || UNKNOWN_DATES;
+  // The template decides where the dates go: on its subtitle's right part when that is where its dates are, else on the title's.
+  const onSub = !!subT && datesOnSubtitle(titleT ? splitLayout(titleT.text).right : "", splitLayout(subT.text).right);
+  const titleRight = onSub ? location : dates;
+  const subRight = onSub ? dates : location;
 
   const out: FlatEntry[] = [];
   out.push(
     titleT
-      ? placeLike(titleT, joinLine(titleT.text, titleLeft, dates))
-      : { node: paragraph(joinLine("", titleLeft, dates)), listType: null, depth: 0, bullet: false },
+      ? placeLike(titleT, joinLine(titleT.text, titleLeft, titleRight))
+      : { node: paragraph(joinLine("", titleLeft, titleRight)), listType: null, depth: 0, bullet: false },
   );
-  if (subLeft || location) {
-    if (subT) out.push(placeLike(subT, joinLine(subT.text, subLeft, location)));
-    else out.push({ node: paragraph(joinLine("", subLeft, location)), listType: null, depth: 0, bullet: false });
+  if (subLeft || subRight) {
+    if (subT) out.push(placeLike(subT, joinLine(subT.text, subLeft, subRight)));
+    else out.push({ node: paragraph(joinLine("", subLeft, subRight)), listType: null, depth: 0, bullet: false });
   }
   out.push(placeLike(bulletT, NEW_BULLET_TEXT), placeLike(bulletT, NEW_BULLET_TEXT));
   for (const p of trailing) out.push(placeLike(p, ""));
   return out;
+}
+
+/**
+ * True when the dates are the subtitle line's right part and not the title line's: the subtitle's right part looks like a
+ * date and the title's does not. Otherwise the dates are the title line's (the default layout); location is the other part.
+ */
+export function datesOnSubtitle(titleRight: string, subtitleRight: string): boolean {
+  return looksLikeDates(subtitleRight) && !looksLikeDates(titleRight);
 }
 
 /** The text of an entry's bullets, in order (the saved-bullet texts an entry leaves with). */
@@ -399,24 +415,36 @@ export function applyDocOp(resume: Resume, action: StructuralAction, ctx: DocOpC
       const sub = head[1];
       const cur1 = splitLayout(title.text);
       const cur2 = sub ? splitLayout(sub.text) : { left: "", right: "" };
-      const line1Changed = action.title !== undefined || action.org !== undefined || action.dates !== undefined;
-      const line2Changed = action.title !== undefined || action.org !== undefined || action.location !== undefined;
+      // The dates are the right part that looks like a date, wherever it is; the location is the other one. When neither
+      // looks like a date, the dates are the title line's (the positional rule).
+      const onSub = datesOnSubtitle(cur1.right, cur2.right);
+      let right1 = cur1.right;
+      let right2 = cur2.right;
+      if (action.dates !== undefined) {
+        if (onSub) right2 = action.dates;
+        else right1 = action.dates;
+      }
+      if (action.location !== undefined) {
+        if (onSub) right1 = action.location;
+        else right2 = action.location;
+      }
+      const left1 = orgFirst ? action.org ?? cur1.left : action.title ?? cur1.left;
+      const left2 = orgFirst ? action.title ?? cur2.left : action.org ?? cur2.left;
+      const line1Changed = action.title !== undefined || action.org !== undefined || right1 !== cur1.right;
+      const line2Changed = action.title !== undefined || action.org !== undefined || right2 !== cur2.right;
       let next = doc;
       const inserted: string[] = [];
       if (line1Changed) {
-        const left = orgFirst ? action.org ?? cur1.left : action.title ?? cur1.left;
-        next = setParagraphText(next, title.id, joinLine(title.text, left, action.dates ?? cur1.right));
+        next = setParagraphText(next, title.id, joinLine(title.text, left1, right1));
         inserted.push(title.id);
       }
       if (line2Changed) {
-        const left = orgFirst ? action.title ?? cur2.left : action.org ?? cur2.left;
-        const right = action.location ?? cur2.right;
         if (sub) {
-          next = setParagraphText(next, sub.id, joinLine(sub.text, left, right));
+          next = setParagraphText(next, sub.id, joinLine(sub.text, left2, right2));
           inserted.push(sub.id);
-        } else if (left || right) {
+        } else if (left2 || right2) {
           const subId = newId();
-          const line: FlatEntry = { node: paragraph(joinLine("", left, right), { attrs: { id: subId } }), listType: null, depth: 0, bullet: false };
+          const line: FlatEntry = { node: paragraph(joinLine("", left2, right2), { attrs: { id: subId } }), listType: null, depth: 0, bullet: false };
           next = insertParagraphsAfter(next, title.id, [line]);
           inserted.push(subId);
         }
@@ -435,10 +463,11 @@ function firstMarks(node: DocParagraph): DocMark[] | undefined {
 /**
  * The library ops that put the library back as it was before `updates`: each op's inverse, in reverse order (a replace's
  * pair is undone as the new entry comes off before the old one goes back on). Pure; Undo sends them.
- *   - experience.offResume  -> experience.toResume at its entry, and each of its saved bullets leaves About Me again
- *     (the bullets are on the resume once more).
+ *   - experience.offResume  -> experience.toResume at its entry, and each saved bullet it created leaves About Me again
+ *     (the bullets are on the resume once more). A saved bullet that was already there is not touched.
  *   - experience.toResume   -> experience.offResume (the experience is kept; no bullets are saved).
- *   - bullet.offResume      -> bullet.unsave of its text.
+ *   - bullet.offResume      -> bullet.unsave of the saved bullet it created, if it created one.
+ * Needs created_bullet_ids (see LibraryUpdate); without them an offResume's saved bullets are left alone.
  * bullet.toResume and bullet.unsave are never emitted by docOps, so they have no inverse here and are skipped.
  */
 export function inverseLibraryUpdates(updates: LibraryUpdate[]): LibraryUpdate[] {
@@ -447,13 +476,13 @@ export function inverseLibraryUpdates(updates: LibraryUpdate[]): LibraryUpdate[]
     switch (u.op) {
       case "experience.offResume":
         out.push({ op: "experience.toResume", experience_id: u.experience_id, entry_id: u.entry_id });
-        for (const text of u.bullets) out.push({ op: "bullet.unsave", experience_id: u.experience_id, text });
+        for (const id of u.created_bullet_ids ?? []) out.push({ op: "bullet.unsave", id });
         break;
       case "experience.toResume":
         out.push({ op: "experience.offResume", experience_id: u.experience_id, bullets: [], entry_id: u.entry_id });
         break;
       case "bullet.offResume":
-        out.push({ op: "bullet.unsave", experience_id: u.experience_id, text: u.text });
+        for (const id of u.created_bullet_ids ?? []) out.push({ op: "bullet.unsave", id });
         break;
       case "bullet.toResume":
       case "bullet.unsave":
@@ -473,7 +502,7 @@ function memoryOpOf(u: LibraryUpdate): MemoryPatch[] {
     case "bullet.offResume":
       return [{ op: "bullet.offResume", bullet_id: u.bullet_id, experience_id: u.experience_id, text: u.text }];
     case "bullet.unsave":
-      return [{ op: "bullet.unsave", experience_id: u.experience_id, text: u.text }];
+      return [{ op: "bullet.unsave", id: u.id }];
     case "bullet.toResume":
       return [];
   }

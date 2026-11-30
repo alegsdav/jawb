@@ -13,7 +13,10 @@ import type { ProposeEdit, StructuralAction } from "@/lib/tutor/actions";
 import {
   applyPreparedEdit, GONE_BULLET, GONE_ENTRY, prepareEdit, undoApplied, type AppliedEdit, type DocTarget,
 } from "@/lib/tutor/docBridge";
-import { applyDocOp, libraryPatchOps, structuralNote, type DocOpContext, type LibraryUpdate } from "@/lib/tutor/docOps";
+import {
+  applyDocOp, inverseLibraryUpdates, libraryPatchOps, structuralNote, type DocOpContext, type LibraryUpdate,
+} from "@/lib/tutor/docOps";
+import { reduceHistory, resumeKey, type HistoryEntry, type HistorySend } from "@/lib/tutor/libraryHistory";
 import { MEMORY_CHANGED_EVENT } from "@/lib/tutor/aboutMeTree";
 import type { Memory } from "@/lib/tutor/types";
 import { outlineFromDoc } from "@/lib/doc/outline";
@@ -95,6 +98,15 @@ type Conflict = { server: Resume; serverUpdatedAt: string; conflicts: MergeConfl
  * the facts it added (Undo removes them). Shown as a toast with an Undo button for a few seconds.
  */
 type ImportReviewState = { fileName: string; before: Resume; addedFacts: Fact[]; rebuilt: boolean };
+
+/** A structural edit's undo entry (libraryHistory): the document before it, for the Undo that puts it back. */
+type StructuralPayload = { note: string; previous: Resume };
+/** What the server answers to a memory PATCH: the memory, and the saved bullets that op created. */
+type MemoryReply = Memory & { created_bullet_ids?: string[] };
+
+/** The library side of a change with the saved-bullet ids its sends created (see LibraryUpdate). */
+const withCreated = (u: LibraryUpdate, created: string[]): LibraryUpdate =>
+  u.op === "experience.offResume" || u.op === "bullet.offResume" ? { ...u, created_bullet_ids: created } : u;
 
 /** The right panel's tab. On phones the tutor is a sheet over the document (TutorSheet); `tab` only picks its tab there. */
 type Tab = "resume" | "tutor" | "about";
@@ -218,10 +230,17 @@ export default function MasterResumePage() {
    */
   const [applied, setApplied] = useState<{ n: number; change: AppliedEdit } | null>(null);
   /**
-   * v2.5: the last structural change the tutor made (its chat note, the document before it, and the library ops that
-   * undo it). The toast offers Undo; the document step is one undoable transaction.
+   * v2.5: the last structural change the tutor made (its chat note and its history id). The toast offers Undo; the
+   * document step is one undoable transaction, and the editor's own Ctrl+Z / Ctrl+Shift+Z move the library with it.
    */
-  const [structural, setStructural] = useState<{ n: number; note: string; previous: Resume; library: LibraryUpdate[] } | null>(null);
+  const [structural, setStructural] = useState<{ n: number; note: string; id: number } | null>(null);
+  /** The applied structural edits, oldest first (libraryHistory): what Undo and Redo of each one sends to About Me. */
+  const structHistory = useRef<HistoryEntry<StructuralPayload>[]>([]);
+  /** Each structural edit's library side (LibraryUpdate[]), by history id; kept even after the entry leaves the stack. */
+  const structLibrary = useRef(new Map<number, LibraryUpdate[]>());
+  const structSeq = useRef(0);
+  /** The library writes run one after another, so an Undo never overtakes the change it undoes. */
+  const libraryQueue = useRef<Promise<void>>(Promise.resolve());
   /** v2.5: the type-in reveal for the paragraphs the tutor just put in (ResumeDocument typeIn). */
   const [typeIn, setTypeIn] = useState<TypeInRequest | null>(null);
   const typeInCount = useRef(0);
@@ -262,10 +281,27 @@ export default function MasterResumePage() {
     setSelection(sel.kind === "bullet" ? { entry_id: sel.entryId, bullet_id: sel.bulletId } : { entry_id: sel.entryId });
   }, []);
 
-  /** Puts a new document value in place: the editor takes it as one undoable step (Ctrl+Z reverses it too). */
-  function commitResume(next: Resume) {
+  /**
+   * Puts a new document value in place: the editor takes it as one undoable step (Ctrl+Z reverses it too). Any change
+   * the student makes this way drops the structural redo side (`keepRedo` is for the Undo of a structural edit itself).
+   */
+  function commitResume(next: Resume, opts: { keepRedo?: boolean } = {}) {
     latestDoc.current = next;
+    if (!opts.keepRedo) structHistory.current = reduceHistory(structHistory.current, { kind: "edit" }).stack;
     setResume(next);
+  }
+
+  /**
+   * The editor's change. A history step (Ctrl+Z, Ctrl+Shift+Z) may be the Undo or Redo of a structural edit: the document's
+   * key says which, and that edit's library side follows (libraryHistory). Any other change clears the redo side.
+   */
+  function onEditorChange(next: Resume, origin: "history" | "edit") {
+    setResume(next);
+    if (!structHistory.current.length) return;
+    const r = reduceHistory(structHistory.current, origin === "history" ? { kind: "history", doc: resumeKey(next) } : { kind: "edit" });
+    structHistory.current = r.stack;
+    if (r.sends.length) setStructural(null);
+    for (const s of r.sends) sendStructural(s);
   }
 
   /** The changed bullet's marker: purple "discussing" for a few seconds, so the student sees where it went. */
@@ -304,26 +340,54 @@ export default function MasterResumePage() {
    * so each op waits for the autosave first, and is retried once after another save (a 409 means the entry was not saved
    * yet). A failed op is logged: the document has already changed.
    */
-  async function syncLibrary(updates: LibraryUpdate[], opts: { undo?: boolean } = {}) {
-    const ops = libraryPatchOps(updates, opts);
-    if (!ops.length) return;
+  async function syncLibrary(updates: LibraryUpdate[], opts: { undo?: boolean } = {}): Promise<LibraryUpdate[]> {
+    const list = opts.undo ? inverseLibraryUpdates(updates) : updates;
+    if (!list.length) return updates;
     // Let the new document value reach the autosave queue (React commits it), then save it.
     await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
     let wrote = false;
-    for (const op of ops) {
-      await settle();
-      let res = await patchApi<Memory>("/api/tutor/memory", op);
-      if (!res.data) {
+    const out: LibraryUpdate[] = [];
+    for (const u of list) {
+      // The saved bullets this op created (the server's answer), so an Undo can remove exactly those.
+      const created: string[] = [];
+      for (const op of libraryPatchOps([u])) {
         await settle();
-        res = await patchApi<Memory>("/api/tutor/memory", op);
+        let res = await patchApi<MemoryReply>("/api/tutor/memory", op);
+        if (!res.data) {
+          await settle();
+          res = await patchApi<MemoryReply>("/api/tutor/memory", op);
+        }
+        if (res.data) {
+          library.current = libraryFrom(res.data);
+          created.push(...(res.data.created_bullet_ids ?? []));
+          wrote = true;
+        } else console.warn("Recording a resume change in About Me failed:", res.error);
       }
-      if (res.data) {
-        library.current = libraryFrom(res.data);
-        wrote = true;
-      } else console.warn("Recording a resume change in About Me failed:", res.error);
+      out.push(withCreated(u, created));
     }
     // The library moved (and the master was saved before each op): About Me reloads its memory so its dots are right now.
     if (wrote) window.dispatchEvent(new Event(MEMORY_CHANGED_EVENT));
+    return out;
+  }
+
+  /** Queues one job after the library writes already queued; a failed job is logged and the queue moves on. */
+  function queueLibrary(job: () => Promise<void>) {
+    libraryQueue.current = libraryQueue.current.then(job).catch((e) => console.warn("Recording a resume change in About Me failed:", e));
+  }
+
+  /**
+   * One history send (libraryHistory): the forward ops of an edit (its apply or its redo) or the inverse (its undo). The
+   * forward send records the saved bullets it created, which the inverse then removes.
+   */
+  function sendStructural({ id, direction }: HistorySend) {
+    queueLibrary(async () => {
+      const updates = structLibrary.current.get(id) ?? [];
+      if (direction === "undo") {
+        await syncLibrary(updates, { undo: true });
+        return;
+      }
+      structLibrary.current.set(id, await syncLibrary(updates));
+    });
   }
 
   /**
@@ -364,21 +428,34 @@ export default function MasterResumePage() {
       return { ok: false, error: e instanceof Error ? e.message : "That edit doesn't fit the resume." };
     }
     const note = structuralNote(action, cur, ctx);
-    commitResume(result.resume);
+    commitResume(result.resume, { keepRedo: true });
     revealTyping(result.inserted, flashNeighbour(result.previous, resumeDoc(result.resume), result.removed));
     const updates = result.library;
-    setStructural((s) => ({ n: (s?.n ?? 0) + 1, note, previous: cur, library: updates }));
-    void syncLibrary(updates);
+    const id = ++structSeq.current;
+    structLibrary.current.set(id, updates);
+    const r = reduceHistory(structHistory.current, {
+      kind: "apply", id, before: resumeKey(cur), after: resumeKey(result.resume), payload: { note, previous: cur },
+    });
+    structHistory.current = r.stack;
+    setStructural({ n: id, note, id });
+    for (const s of r.sends) sendStructural(s);
     // The entry an experience was just placed at, so About Me can show it on the resume before the library answers.
     const placed = updates.find((u): u is Extract<LibraryUpdate, { op: "experience.toResume" }> => u.op === "experience.toResume");
-    return { ok: true, note, undo: () => undoStructuralEdit(cur, updates), entry_id: placed?.entry_id };
+    return { ok: true, note, undo: () => undoStructural(id), entry_id: placed?.entry_id };
   }
 
-  /** Undo of a structural edit (the toast's or the chat's): the document goes back as it was, and About Me follows. */
-  function undoStructuralEdit(previous: Resume, updates: LibraryUpdate[]) {
+  /**
+   * Undo of a structural edit (the toast's or the chat's): the document goes back as it was, and About Me follows. Goes
+   * through the history like the editor's Ctrl+Z, so the edit is undone once whichever Undo comes first.
+   */
+  function undoStructural(id: number) {
+    const entry = structHistory.current.find((e) => e.id === id);
+    const r = reduceHistory(structHistory.current, { kind: "undo", id });
     setStructural(null);
-    commitResume(previous);
-    void syncLibrary(updates, { undo: true });
+    if (!entry || !r.sends.length) return;
+    structHistory.current = r.stack;
+    commitResume(entry.payload.previous, { keepRedo: true });
+    for (const s of r.sends) sendStructural(s);
   }
 
   /** Undo of the last applied edit: its bullet gets its old text back, or the bullet it added is removed. */
@@ -770,7 +847,7 @@ export default function MasterResumePage() {
               <EditorCanvas zoom={zoom} className="min-w-0 flex-1 pb-6 max-lg:pb-36 lg:min-h-0 lg:overflow-auto">
                 <ResumeDocument
                   value={resume}
-                  onChange={setResume}
+                  onChange={onEditorChange}
                   mode="master"
                   reveal={reveal}
                   typeIn={typeIn}
@@ -867,7 +944,7 @@ export default function MasterResumePage() {
           key={`structural-${structural.n}`}
           message={`Edited your resume: ${structural.note}`}
           raised={status === "error" || !!conflict}
-          action={{ label: "Undo", onClick: () => undoStructuralEdit(structural.previous, structural.library) }}
+          action={{ label: "Undo", onClick: () => undoStructural(structural.id) }}
           onClose={() => setStructural(null)}
         />
       ) : applied ? (

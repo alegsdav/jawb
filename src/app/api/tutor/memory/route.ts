@@ -43,8 +43,9 @@ export async function PATCH(req: Request) {
   try {
     const store = supabaseMemoryStore(supabase);
     const master = await loadMasterResume(supabase);
-    await applyPatch(store, user.id, parsed.data, master);
-    return NextResponse.json(await loadMemory(store, user.id));
+    const result = await applyPatch(store, user.id, parsed.data, master);
+    // The memory, and the saved bullets this change created (the client's Undo removes exactly those).
+    return NextResponse.json({ ...(await loadMemory(store, user.id)), created_bullet_ids: result.created_bullet_ids ?? [] });
   } catch (e) {
     return failure(e, "Couldn't save that change. Try again.");
   }
