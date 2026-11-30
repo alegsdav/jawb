@@ -23,7 +23,7 @@ import { bulletTextMap, isEmptyResume, resumeDoc, resumeToPromptText } from "../
 import { outlineFromDoc } from "../doc/outline";
 import type { Fact, Resume } from "../types";
 import { formatFacts, masterReviewPrompt } from "../prompts";
-import { ACTION_TOOL_SCHEMAS, uniqueSources, type ActionName, type CreateExperience, type TutorActionResult } from "./actions";
+import { ACTION_TOOL_SCHEMAS, TutorActionSchema, uniqueSources, type ActionName, type CreateExperience, type TutorActionResult } from "./actions";
 import type { SaveTutorFactInput } from "./memory";
 import type { MessageRequest, TutorUIMessage } from "./api-contract";
 import { fullValidate, type GuardContext } from "./guard";
@@ -35,10 +35,22 @@ import {
   SUMMARY_RULES,
   TUTOR_RULES,
   buildTutorContext,
+  fullMemoryTokens,
   newNonce,
   openerPrompt,
   summaryPrompt,
 } from "./prompt";
+import {
+  bulletsForEntry,
+  ensureExperienceVectors,
+  experienceEmbeddingText,
+  linkDecision,
+  pendingLinkFrom,
+  type ExperienceVector,
+  type LinkCandidate,
+} from "./autolink";
+import { tutorConfig, type TutorConfig } from "./config";
+import type { RetrievalOptions } from "./retrieval";
 import type { Experience, TutorMessage, TutorPriorities, TutorProfile, TutorSettings } from "./types";
 
 /**
@@ -110,7 +122,15 @@ export type TutorDeps = {
    */
   saveFact(input: SaveTutorFactInput, embed?: (text: string) => Promise<number[]>): Promise<{ fact: Fact; duplicate: boolean }>;
   updateFact(fact_id: string, text: string): Promise<Fact>;
-  linkFact(fact_id: string, experience_id: string): Promise<Fact>;
+  /** Attaches a fact to one of the student's experiences; entry_id is that experience's master entry (null if none). */
+  linkFact(fact_id: string, experience_id: string, entry_id: string | null): Promise<Fact>;
+  /**
+   * The stored embeddings of the student's facts and experiences (by id). Optional: absent means there are no vectors,
+   * so no auto-link and no similarity retrieval (the turn still works).
+   */
+  loadVectors?(): Promise<{ facts: Map<string, number[]>; experiences: Map<string, number[]> }>;
+  /** Stores an experience's embedding, computed lazily before auto-linking. Optional, like loadVectors. */
+  saveExperienceVector?(experience_id: string, vector: number[]): Promise<void>;
   createExperience(experience: CreateExperience): Promise<Experience>;
   setGoals(goals: string[]): Promise<void>;
   /** Merges into tutor_profile.settings. */
@@ -137,6 +157,8 @@ export type TurnOptions = {
   schedule?: (task: () => Promise<void>) => void;
   /** Embedding model for new facts (default: Gemini). */
   embedder?: EmbeddingModel;
+  /** Tunables (default: tutorConfig() from the environment). */
+  config?: TutorConfig;
   turnId?: string;
   /**
    * Called for each action the pipeline dropped, with the raw tool input and the reason. Never shown to the student;
@@ -480,6 +502,55 @@ export function persistNewFact(
   return deps.saveFact(f, embed);
 }
 
+/** The stored vectors of one turn (empty maps when the store has none). */
+type TurnVectors = { facts: Map<string, number[]>; experiences: Map<string, number[]> };
+
+/** The vectors from the store, or empty maps when there is no store support or it fails (the turn carries on). */
+async function loadVectorsOrEmpty(deps: TutorDeps): Promise<TurnVectors> {
+  const empty = (): TurnVectors => ({ facts: new Map(), experiences: new Map() });
+  if (!deps.loadVectors) return empty();
+  try {
+    return await deps.loadVectors();
+  } catch (e) {
+    console.warn("tutor: loading the stored vectors failed:", e);
+    return empty();
+  }
+}
+
+/** The embedding of the student's message, or null when it fails (retrieval then ranks facts by recency). */
+async function embedQuery(text: string, embedder: EmbeddingModel | undefined): Promise<number[] | null> {
+  try {
+    return await embedText(text, embedder);
+  } catch (e) {
+    console.warn("tutor: embedding the message failed:", e);
+    return null;
+  }
+}
+
+/** The question an auto-link "ask" card shows: the candidates' titles as chips, plus "Something else". */
+function askAboutLink(turnId: string, fact: Fact, candidates: LinkCandidate[]): TutorActionResult | undefined {
+  const question = candidates.length === 1 ? `Is this from your ${candidates[0].title}?` : "Which experience is this from?";
+  const parsed = TutorActionSchema.safeParse({
+    type: "ask_question",
+    question,
+    chips: [...candidates.map((c) => c.title.slice(0, 60)), "Something else"],
+  });
+  if (!parsed.success) return undefined;
+  return { id: `${turnId}:link:${fact.id}`, action: parsed.data, applied: { fact, link_candidates: candidates } };
+}
+
+/** The experience the student's selection belongs to: an entry's own, or a bullet's entry. Null when none. */
+function experienceIdForFocus(
+  focus: { entry_id?: string; bullet_id?: string } | undefined,
+  entryOfBullet: Map<string, string>,
+  experiences: Experience[],
+): string | null {
+  if (!focus) return null;
+  const entryId = focus.entry_id ?? (focus.bullet_id ? entryOfBullet.get(focus.bullet_id) : undefined);
+  if (!entryId) return null;
+  return experiences.find((e) => e.entry_id === entryId)?.id ?? null;
+}
+
 /**
  * One student message: persists it, streams the reply, runs each validated action, and persists the reply.
  * Resolves with the response once the AI budget has accepted the call (a refused call rejects with AiBudgetError).
@@ -514,6 +585,26 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
         input.text,
         ...loaded.history.filter((m) => m.role === "user").slice(-3).map((m) => m.content),
       ];
+      const cfg = opts.config ?? tutorConfig();
+      // The stored vectors, loaded at most once per turn (retrieval and auto-link both read them).
+      let vectorsLoad: Promise<TurnVectors> | null = null;
+      const loadVectorsCached = () => (vectorsLoad ??= loadVectorsOrEmpty(deps));
+      // Over the budget, the memory is retrieved: the message is embedded once and the vectors rank what to keep.
+      let retrieval: RetrievalOptions | undefined;
+      if (fullMemoryTokens({ profile, daySummary: loaded.daySummary, experiences: loaded.experiences, facts: loaded.facts }) > cfg.retrievalTokenBudget) {
+        const vectors = await loadVectorsCached();
+        retrieval = {
+          budgetTokens: cfg.retrievalTokenBudget,
+          topK: cfg.retrievalTopK,
+          queryVector: await embedQuery(input.text, opts.embedder),
+          factVectors: vectors.facts,
+          experienceVectors: vectors.experiences,
+          focusExperienceId: experienceIdForFocus(focus, entryOfBullet, loaded.experiences),
+        };
+      }
+      /** The student's experiences as the turn knows them: the loaded ones, plus any created in this turn. */
+      const knownExperiences: Experience[] = [...loaded.experiences];
+
       const built = buildTutorContext({
         profile,
         daySummary: loaded.daySummary,
@@ -524,7 +615,55 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
         text: input.text,
         chip: input.chip,
         focus,
+        retrieval,
+        pendingLink: pendingLinkFrom(history, loaded.facts),
       });
+
+      /** The factual text for an experience's embedding: its linked, active facts (as this turn sees them). */
+      const factTextsFor = (experienceId: string) =>
+        [...guard.factsById.values()].filter((f) => f.experience_id === experienceId && f.active).map((f) => f.text);
+
+      /**
+       * Auto-link (spec §1.4) for a fact saved without an experience. Embeds the experiences that lack a vector (at most
+       * ENSURE_EMBED_LIMIT), then links silently (`fact`) or offers the candidates (`followUp`, an ask_question). Never
+       * throws: any failure leaves the fact as it was saved.
+       */
+      const autolinkSaved = async (fact: Fact, vector: number[]): Promise<{ fact?: Fact; followUp?: TutorActionResult } | null> => {
+        if (!deps.loadVectors) return null;
+        try {
+          const vectors = await loadVectorsCached();
+          if (deps.saveExperienceVector) {
+            const save = deps.saveExperienceVector.bind(deps);
+            await ensureExperienceVectors(
+              knownExperiences,
+              vectors.experiences,
+              (e) => experienceEmbeddingText(e, bulletsForEntry(loaded.master, e.entry_id), factTextsFor(e.id)),
+              (t) => embedText(t, opts.embedder),
+              save,
+            );
+          }
+          const candidates: ExperienceVector[] = [];
+          for (const e of knownExperiences) {
+            const vec = vectors.experiences.get(e.id);
+            if (vec) candidates.push({ id: e.id, title: e.title, vec });
+          }
+          const decision = linkDecision(vector, candidates, cfg);
+          if (decision.kind === "link") {
+            const exp = knownExperiences.find((e) => e.id === decision.experience_id);
+            const linked = await deps.linkFact(fact.id, decision.experience_id, exp?.entry_id ?? null);
+            guard.factsById.set(linked.id, linked);
+            return { fact: linked };
+          }
+          if (decision.kind === "ask") {
+            const followUp = askAboutLink(turnId, fact, decision.candidates);
+            return followUp ? { followUp } : null;
+          }
+          return null;
+        } catch (e) {
+          console.warn("tutor: auto-link skipped:", e);
+          return null;
+        }
+      };
 
       const state: TurnState = {
         todayUserTurns: loaded.todayUserTurns,
@@ -550,8 +689,12 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
               }
               const action = v.action;
               let applied: TutorActionResult["applied"];
+              // An auto-link question that follows this action's card (written after it, so the card comes first).
+              let followUp: TutorActionResult | undefined;
               try {
                 if (action.type === "save_fact") {
+                  // The fact's vector is kept from the save's own embedding, for the auto-link below (no second call).
+                  const embedded: { vector: number[] | null } = { vector: null };
                   const saved = await persistNewFact(
                     deps,
                     {
@@ -559,24 +702,35 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
                       experience_id: action.experience_id ?? null,
                       message_id: userMsg.id, // the server's id, never the model's
                     },
-                    (t) => embedText(t, opts.embedder),
+                    async (t) => {
+                      const vector = await embedText(t, opts.embedder);
+                      embedded.vector = vector;
+                      return vector;
+                    },
                   );
                   guard.ownedFactIds.add(saved.fact.id);
                   guard.factsById.set(saved.fact.id, saved.fact);
                   // A duplicate is an update-style no-op: the existing fact is shown, nothing is written twice.
                   applied = saved.duplicate ? { fact: saved.fact, duplicate: true } : { fact: saved.fact };
+                  if (!saved.duplicate && !action.experience_id && embedded.vector) {
+                    const auto = await autolinkSaved(saved.fact, embedded.vector);
+                    if (auto?.fact) applied = { fact: auto.fact };
+                    followUp = auto?.followUp;
+                  }
                 } else if (action.type === "update_fact") {
                   const previous_text = guard.factsById.get(action.fact_id)?.text;
                   const fact = await deps.updateFact(action.fact_id, action.text);
                   guard.factsById.set(fact.id, fact);
                   applied = { fact, previous_text };
                 } else if (action.type === "link_fact") {
-                  const fact = await deps.linkFact(action.fact_id, action.experience_id);
+                  const entryId = knownExperiences.find((e) => e.id === action.experience_id)?.entry_id ?? null;
+                  const fact = await deps.linkFact(action.fact_id, action.experience_id, entryId);
                   guard.factsById.set(fact.id, fact);
                   applied = { fact };
                 } else if (action.type === "create_experience") {
                   const experience = await deps.createExperience(action);
                   guard.ownedExperienceIds.add(experience.id);
+                  knownExperiences.push(experience);
                   applied = { experience };
                 } else if (action.type === "propose_edit") {
                   // The cited facts, with the date the edit card shows (B8). Ids were checked by validateAction.
@@ -596,6 +750,10 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
               const result: TutorActionResult = { id: `${turnId}:${callId}`, action, applied };
               writer.write({ type: "data-action", id: result.id, data: result });
               accepted.push(result);
+              if (followUp) {
+                writer.write({ type: "data-action", id: followUp.id, data: followUp });
+                accepted.push(followUp);
+              }
               return { ok: true };
             };
 
