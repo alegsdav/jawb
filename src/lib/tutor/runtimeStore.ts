@@ -4,8 +4,11 @@ import { withAiBudget } from "../aiBudget";
 import { isMissingColumn, isMissingRelation } from "../db";
 import { normalizeResume, emptyResume } from "../resume";
 import type { Fact, Resume } from "../types";
-import type { CreateExperience } from "./actions";
+import type { CreateExperience, TutorActionResult } from "./actions";
 import type { ThreadQuery, ThreadResponse } from "./api-contract";
+import { embedText } from "./embed";
+import { saveTutorFact } from "./memory";
+import { supabaseMemoryStore } from "./memoryStore";
 import { TutorSchemaMissingError, type NewMessage, type TutorContextData, type TutorDeps } from "./runtime";
 import type { Experience, TutorMessage, TutorPriorities, TutorProfile, TutorSettings } from "./types";
 
@@ -47,8 +50,7 @@ const asMessage = (r: Row): TutorMessage => ({
   id: r.id as string,
   role: r.role as "user" | "assistant",
   content: r.content as string,
-  // INTEGRATION: TutorMessage.actions becomes TutorActionResult[] (the stored shape is TutorActionResult[] already).
-  actions: (r.actions as TutorMessage["actions"]) ?? [],
+  actions: (r.actions as TutorActionResult[] | null) ?? [],
   created_at: r.created_at as string,
 });
 
@@ -137,15 +139,10 @@ export function createSupabaseTutorDeps(supabase: SupabaseClient, userId: string
       return data ? asMessage(data as Row) : null;
     },
 
-    async insertFact(f) {
-      const { data, error } = await supabase
-        .from("facts")
-        .insert({ user_id: userId, text: f.text, source: "tutor", active: true, experience_id: f.experience_id, message_id: f.message_id })
-        .select(FACT_COLS)
-        .single();
-      check(error, "save the fact");
-      // Fact de-duplication (dedupeFact, workstream A) goes here, before the insert.
-      return data as Fact;
+    async saveFact(input, embed) {
+      // The memory layer's rule: ownership of experience and message, exact then embedding dedupe, then the insert.
+      // embed defaults to Gemini's embedding (embedText); a failed embedding saves the fact without one.
+      return saveTutorFact(supabaseMemoryStore(supabase), userId, input, embed ?? ((t) => embedText(t)));
     },
 
     async updateFact(fact_id, text) {
@@ -181,11 +178,6 @@ export function createSupabaseTutorDeps(supabase: SupabaseClient, userId: string
 
     async setDaySummary(summary) {
       await upsertProfile({ day_summary: summary, day_summary_at: new Date().toISOString().slice(0, 10) });
-    },
-
-    async setFactEmbedding(fact_id, embedding) {
-      const { error } = await supabase.from("facts").update({ embedding: JSON.stringify(embedding) }).eq("id", fact_id);
-      check(error, "save the fact's embedding");
     },
 
     async claimOnboarding() {

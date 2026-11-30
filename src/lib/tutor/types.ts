@@ -3,7 +3,7 @@
  * columns are in supabase/migrations/0012_tutor.sql. Pure types, no runtime code.
  */
 import type { Fact } from "../types";
-import type { TutorAction } from "./actions";
+import type { TutorActionResult } from "./actions";
 
 export type ExperienceKind = "work" | "project" | "leadership" | "education" | "other";
 
@@ -48,8 +48,8 @@ export type TutorMessage = {
   id: string;
   role: "user" | "assistant";
   content: string;
-  /** Validated actions emitted on this turn (assistant only; [] for user messages). */
-  actions: TutorAction[];
+  /** Validated actions emitted on this turn, with their ids and applied results (assistant only; [] for user messages). */
+  actions: TutorActionResult[];
   created_at: string;
 };
 
