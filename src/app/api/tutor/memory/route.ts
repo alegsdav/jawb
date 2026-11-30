@@ -1,32 +1,61 @@
-// STUB (Step 0): replaced by workstream A
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/supabase/server";
+import { friendlyError } from "@/lib/api";
 import {
   DeleteMemoryRequestSchema,
   MemoryPatchSchema,
   type OkResponse,
 } from "@/lib/tutor/api-contract";
-import { FIXTURE_MEMORY } from "@/lib/tutor/fixtures";
+import { runBackfill } from "@/lib/tutor/backfill";
+import { applyPatch, deleteAllMemory, loadMemory, memoryFailure } from "@/lib/tutor/memory";
+import { loadMasterResume, supabaseMemoryStore } from "@/lib/tutor/memoryStore";
 
+function failure(e: unknown, fallback: string) {
+  const known = memoryFailure(e);
+  if (known) return NextResponse.json({ error: known.error }, { status: known.status });
+  console.error("tutor memory failed:", e);
+  return NextResponse.json({ error: friendlyError(e, fallback) }, { status: 500 });
+}
+
+/** The whole memory. Creates the experiences of the master's entries first when some are missing. */
 export async function GET() {
-  const { user } = await requireUser();
+  const { supabase, user } = await requireUser();
   if (!user) return NextResponse.json({ error: "Not signed in" }, { status: 401 });
-  return NextResponse.json(FIXTURE_MEMORY);
+  try {
+    const store = supabaseMemoryStore(supabase);
+    await runBackfill(store, user.id, await loadMasterResume(supabase));
+    return NextResponse.json(await loadMemory(store, user.id));
+  } catch (e) {
+    return failure(e, "Couldn't load your memory. Try again.");
+  }
 }
 
+/** One change (see MemoryPatch). Returns the whole memory after the change. */
 export async function PATCH(req: Request) {
-  const { user } = await requireUser();
+  const { supabase, user } = await requireUser();
   if (!user) return NextResponse.json({ error: "Not signed in" }, { status: 401 });
-  const patch = MemoryPatchSchema.safeParse(await req.json().catch(() => null));
-  if (!patch.success) return NextResponse.json({ error: "That change isn't valid." }, { status: 400 });
-  return NextResponse.json(FIXTURE_MEMORY);
+  const parsed = MemoryPatchSchema.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) return NextResponse.json({ error: "That change isn't valid." }, { status: 400 });
+  try {
+    const store = supabaseMemoryStore(supabase);
+    await applyPatch(store, user.id, parsed.data, await loadMasterResume(supabase));
+    return NextResponse.json(await loadMemory(store, user.id));
+  } catch (e) {
+    return failure(e, "Couldn't save that change. Try again.");
+  }
 }
 
+/** Deletes the tutor's memory (keeps the resume). Needs the typed confirmation "DELETE". */
 export async function DELETE(req: Request) {
-  const { user } = await requireUser();
+  const { supabase, user } = await requireUser();
   if (!user) return NextResponse.json({ error: "Not signed in" }, { status: 401 });
   const body = DeleteMemoryRequestSchema.safeParse(await req.json().catch(() => null));
-  if (!body.success) return NextResponse.json({ error: 'Type DELETE to confirm.' }, { status: 400 });
-  const ok: OkResponse = { ok: true };
-  return NextResponse.json(ok);
+  if (!body.success) return NextResponse.json({ error: "Type DELETE to confirm." }, { status: 400 });
+  try {
+    await deleteAllMemory(supabaseMemoryStore(supabase), user.id);
+    const ok: OkResponse = { ok: true };
+    return NextResponse.json(ok);
+  } catch (e) {
+    return failure(e, "Couldn't delete your memory. Try again.");
+  }
 }

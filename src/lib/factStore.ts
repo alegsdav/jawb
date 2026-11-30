@@ -8,7 +8,9 @@ import { diffFactTexts, factRow, freshFacts, normFact, planMirror, type FactPatc
  * RLS scopes every query to the signed-in student). Errors come back as plain sentences.
  */
 
-export const FACT_COLS = "id, text, source, active, resume_id, bullet_id, entry_id, created_at, updated_at";
+/** Needs migration 0012 (experience_id, message_id). Before it runs, reads of this list fail with a missing column. */
+export const FACT_COLS =
+  "id, text, source, active, resume_id, bullet_id, entry_id, experience_id, message_id, created_at, updated_at";
 
 export const FACTS_MIGRATION_HINT =
   "Database update needed: run supabase/migrations/0005_facts.sql in your Supabase SQL editor to save facts.";
