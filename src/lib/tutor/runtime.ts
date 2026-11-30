@@ -272,15 +272,21 @@ export function dedupeSegments(texts: string[]): string[] {
 }
 
 /**
- * The stream-side guard for dedupeSegments: each text segment is held until it ends, and a segment that repeats an
- * earlier one is dropped (its start, deltas and end). Other chunks pass straight through.
+ * The stream-side guard for dedupeSegments. The first step's text streams live, token by token. Text in later steps
+ * (after a tool call) is held until its segment ends, and dropped (start, deltas and end) when it repeats an earlier
+ * segment of the turn. Every other chunk passes straight through. Live text is recorded too, so a later repeat of it
+ * is caught.
  */
 export function dropRepeatedTextSegments(): TransformStream<ClientChunk, ClientChunk> {
   const seen = new Set<string>();
-  const open = new Map<string, { chunks: ClientChunk[]; text: string }>();
-  const finish = (id: string, controller: TransformStreamDefaultController<ClientChunk>, end?: ClientChunk) => {
-    const seg = open.get(id);
-    open.delete(id);
+  /** Segments held back (later steps only): their chunks and text so far. */
+  const held = new Map<string, { chunks: ClientChunk[]; text: string }>();
+  /** Live segments: their text so far, recorded for the repeat check when they end. */
+  const live = new Map<string, string>();
+  let step = 0;
+  const finishHeld = (id: string, controller: TransformStreamDefaultController<ClientChunk>, end?: ClientChunk) => {
+    const seg = held.get(id);
+    held.delete(id);
     if (!seg) return;
     const k = segmentKey(seg.text);
     if (!k || seen.has(k)) return;
@@ -290,20 +296,44 @@ export function dropRepeatedTextSegments(): TransformStream<ClientChunk, ClientC
   };
   return new TransformStream({
     transform(chunk, controller) {
-      if (chunk.type === "text-start") {
-        open.set(chunk.id, { chunks: [chunk], text: "" });
-      } else if (chunk.type === "text-delta" && open.has(chunk.id)) {
-        const seg = open.get(chunk.id)!;
-        seg.chunks.push(chunk);
-        seg.text += chunk.delta;
-      } else if (chunk.type === "text-end" && open.has(chunk.id)) {
-        finish(chunk.id, controller, chunk);
+      if (chunk.type === "start-step") {
+        step++;
+        controller.enqueue(chunk);
+      } else if (chunk.type === "text-start") {
+        if (step <= 1) {
+          live.set(chunk.id, "");
+          controller.enqueue(chunk);
+        } else {
+          held.set(chunk.id, { chunks: [chunk], text: "" });
+        }
+      } else if (chunk.type === "text-delta") {
+        if (live.has(chunk.id)) {
+          live.set(chunk.id, live.get(chunk.id)! + chunk.delta);
+          controller.enqueue(chunk);
+        } else if (held.has(chunk.id)) {
+          const seg = held.get(chunk.id)!;
+          seg.chunks.push(chunk);
+          seg.text += chunk.delta;
+        } else {
+          controller.enqueue(chunk);
+        }
+      } else if (chunk.type === "text-end") {
+        if (live.has(chunk.id)) {
+          const k = segmentKey(live.get(chunk.id)!);
+          live.delete(chunk.id);
+          if (k) seen.add(k);
+          controller.enqueue(chunk);
+        } else if (held.has(chunk.id)) {
+          finishHeld(chunk.id, controller, chunk);
+        } else {
+          controller.enqueue(chunk);
+        }
       } else {
         controller.enqueue(chunk);
       }
     },
     flush(controller) {
-      for (const id of [...open.keys()]) finish(id, controller);
+      for (const id of [...held.keys()]) finishHeld(id, controller);
     },
   });
 }
