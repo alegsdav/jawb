@@ -4,7 +4,7 @@
  *
  * Shape: top-level folders in display order. Kind folders (Projects, Work, ...) hold experience folders; an
  * experience folder holds its facts and saved bullets as files. Facts with no experience go in Other, under an
- * "Unsorted" folder. Empty kind folders are hidden except Projects and Work. Field values that may be missing at
+ * "Other things you've told me" folder. Empty kind folders are hidden except Projects and Work. Field values that may be missing at
  * runtime (experience_id, entry_id) are read as null.
  */
 import type { Fact } from "../types";
@@ -67,7 +67,7 @@ export const FOLDER_LABEL: Record<FolderId, string> = {
   leadership: "Leadership & Activities",
   education: "Education",
   other: "Other",
-  unsorted: "Unsorted",
+  unsorted: "Other things you've told me",
   skills: "Skills",
   avoid: "Don't bring up",
 };

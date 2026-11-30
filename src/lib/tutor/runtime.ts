@@ -29,6 +29,7 @@ import type { MessageRequest, TutorUIMessage } from "./api-contract";
 import { fullValidate, type GuardContext } from "./guard";
 import { embedText } from "./embed";
 import { bulletEntryMap, fillTargetFromFocus } from "./targets";
+import { stripTagTokens } from "./richText";
 import {
   HISTORY_LIMIT,
   SUMMARY_RULES,
@@ -370,6 +371,14 @@ const segmentKey = (s: string) => s.replace(/\s+/g, " ").trim().toLowerCase();
  * Drops a text segment that repeats an earlier one in the same turn (B11: the model said the same sentence again after
  * a tool call). Empty segments are dropped too. Returns the segments to keep, in order.
  */
+/**
+ * The text saved to tutor_messages for a reply: each step's text with repeats dropped, joined, with pseudo-XML tag
+ * tokens removed (the reply is plain text), and capped. The stream is not touched; the render strips them too.
+ */
+export function savedReplyText(stepTexts: string[]): string {
+  return stripTagTokens(dedupeSegments(stepTexts).join("\n\n")).slice(0, MAX_CONTENT);
+}
+
 export function dedupeSegments(texts: string[]): string[] {
   const seen = new Set<string>();
   const kept: string[] = [];
@@ -640,7 +649,7 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
             );
             // The saved reply is the same text the student saw: each step's text, with repeats dropped (B11).
             const steps = await result.steps;
-            const text = dedupeSegments(steps.map((s) => s.text)).join("\n\n").slice(0, MAX_CONTENT);
+            const text = savedReplyText(steps.map((s) => s.text));
             meter.add(meterUsage(await result.totalUsage));
             await deps.saveMessage({ role: "assistant", content: text, actions: accepted });
             state.recent.push({ role: "assistant", content: text });
