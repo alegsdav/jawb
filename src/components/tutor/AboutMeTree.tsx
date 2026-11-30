@@ -12,6 +12,8 @@ export type EditTarget =
   | { t: "fact"; id: string }
   | { t: "bullet"; id: string; experience_id: string }
   | { t: "experience"; id: string }
+  /** A line of the resume: edited in the document (bridge.setLineText). `multiline` for a bullet. */
+  | { t: "line"; lineId: string; multiline: boolean }
   | { t: "add-list"; list: ListKey }
   | { t: "add-fact"; experience_id: string };
 
@@ -28,8 +30,8 @@ export type TreeActions = {
   commit(): void;
   cancel(): void;
   openInTutor(experienceId: string): void;
-  /** "Edit in resume": shows a resume line in the document. */
-  showInResume(target: { bullet_id?: string; entry_id?: string }): void;
+  /** The membership dot: moves an experience or a bullet onto or off the resume. */
+  toggleMembership(node: TreeNode): void;
 };
 
 export type TreeCtx = {
@@ -37,10 +39,13 @@ export type TreeCtx = {
   overrides: ReadonlyMap<string, boolean>;
   draft: Draft | null;
   actions: TreeActions;
+  /** True when the page is connected, so a membership dot is a button. Without it the dot only shows the state. */
+  membership: boolean;
 };
 
 /** Summary and experience titles are short; facts, bullets and the summary use a textarea (Shift+Enter for a line break). */
 export function isMultiline(t: EditTarget): boolean {
+  if (t.t === "line") return t.multiline;
   return t.t === "summary" || t.t === "fact" || t.t === "bullet" || t.t === "add-fact";
 }
 
@@ -50,7 +55,7 @@ const CHILDREN = "ml-[13px] space-y-px border-l border-border pl-[10px]";
 const REVEAL = "opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 focus-within:opacity-100";
 const LIST_FOLDERS: ListKey[] = ["goals", "skills", "avoid"];
 const ADD_LABEL: Record<ListKey, string> = { goals: "Add goal", skills: "Add skill", avoid: "Add topic to avoid" };
-const RESUME_LOCK = "It's on your resume — remove it there first.";
+const RESUME_LOCK = "It's on your resume. Click its dot to take it off first.";
 
 function isOpen(ctx: TreeCtx, key: string, defaultOpen: boolean): boolean {
   return ctx.overrides.get(key) ?? defaultOpen;
@@ -94,6 +99,7 @@ function nodeItems(nodes: TreeNode[], ctx: TreeCtx): ReactNode[] {
       case "resume-line":
         return <ResumeLineRow key={node.key} node={node} ctx={ctx} />;
       case "bullet":
+        // A saved bullet is never on the resume (putting it there removes it from About Me), so its dot is hollow.
         return (
           <FileRow
             key={node.key}
@@ -102,6 +108,7 @@ function nodeItems(nodes: TreeNode[], ctx: TreeCtx): ReactNode[] {
             onEdit={() => ctx.actions.edit(node)}
             onRemove={() => ctx.actions.remove(node)}
             removeLabel={`Delete saved bullet: ${node.bullet.text}`}
+            membership={<MembershipDot on={false} ctx={ctx} node={node} />}
             text={
               <>
                 <span className="text-muted">Saved bullet: </span>
@@ -161,7 +168,7 @@ function ExperienceItem({ node, ctx }: { node: ExperienceNode; ctx: TreeCtx }) {
   const addKey = `add:fact:${node.experience.id}`;
   const { experience } = node;
   const factCount = node.children.filter((c) => c.type === "fact").length;
-  const locked = Boolean(experience.entry_id); // mirrored from the resume: the server refuses the delete
+  const locked = Boolean(experience.entry_id); // on the resume: the server refuses the delete
   return (
     <li>
       {renaming ? (
@@ -170,11 +177,14 @@ function ExperienceItem({ node, ctx }: { node: ExperienceNode; ctx: TreeCtx }) {
         </div>
       ) : (
         <div className="group relative flex min-h-[34px] items-start">
+          <span className="mt-[3px] shrink-0">
+            <MembershipDot on={node.onResume} ctx={ctx} node={node} />
+          </span>
           <button
             type="button"
             aria-expanded={open}
             onClick={() => ctx.actions.toggle(node.key, defaultOpen)}
-            className={`${ROW} items-start whitespace-normal`}
+            className={`${ROW} min-w-0 flex-1 items-start whitespace-normal`}
           >
             <span className="mt-[7px] flex shrink-0 items-center gap-2">
               <Caret open={open} />
@@ -184,9 +194,6 @@ function ExperienceItem({ node, ctx }: { node: ExperienceNode; ctx: TreeCtx }) {
               {node.label}
               <span className="ml-2 inline-block whitespace-nowrap text-[12px] font-normal text-muted">
                 · {factCount} {factCount === 1 ? "fact" : "facts"}
-              </span>
-              <span className="ml-2 inline-block align-middle">
-                <OnResumeBadge onResume={node.onResume} />
               </span>
             </span>
           </button>
@@ -246,37 +253,34 @@ function FactRow({ node, ctx }: { node: FactNode; ctx: TreeCtx }) {
 }
 
 /**
- * A line of the resume: read-only here (it is edited in the document). "Edit in resume" shows it there. Tabs in the
- * line show as a dot, so "Lumen Analytics<tab>Seattle" reads "Lumen Analytics · Seattle".
+ * A line of the resume. Every line is editable the same way as the rest of About Me (click, type, Enter); the edit
+ * changes the resume live. A bullet also gets a membership dot. Tabs in the line show as a dot, so
+ * "Lumen Analytics<tab>Seattle" reads "Lumen Analytics · Seattle".
  */
 function ResumeLineRow({ node, ctx }: { node: ResumeLineNode; ctx: TreeCtx }) {
   return (
-    <li className="group flex min-h-[34px] items-center gap-1 px-1.5">
-      <FileGlyph />
-      <span className="min-w-0 flex-1 break-words py-1 text-[13px] leading-snug">{node.text.replace(/\t+/g, " · ")}</span>
-      <OnResumeBadge onResume />
-      <button
-        type="button"
-        onClick={() => ctx.actions.showInResume(node.target)}
-        className="shrink-0 rounded-md px-1.5 py-1 text-[12px] text-muted hover:bg-surface-2 hover:text-accent"
-      >
-        Edit in resume
-      </button>
-    </li>
+    <FileRow
+      rowKey={node.key}
+      ctx={ctx}
+      onEdit={() => ctx.actions.edit(node)}
+      membership={node.isBullet ? <MembershipDot on={node.onResume} ctx={ctx} node={node} /> : null}
+      text={node.text.replace(/\t+/g, " · ")}
+    />
   );
 }
 
 /**
  * A file row: click to edit (the row turns into the draft form). The remove button appears on hover or focus,
- * overlaying the row's right edge, so the text keeps the full width.
+ * overlaying the row's right edge, so the text keeps the full width. `membership` is a dot shown before the text.
  */
 function FileRow({
-  rowKey, ctx, text, pill = null, onEdit, onRemove, removeLabel,
+  rowKey, ctx, text, pill = null, membership = null, onEdit, onRemove, removeLabel,
 }: {
   rowKey: string;
   ctx: TreeCtx;
   text: ReactNode;
   pill?: ReactNode;
+  membership?: ReactNode;
   onEdit: () => void;
   onRemove?: () => void;
   removeLabel?: string;
@@ -290,6 +294,7 @@ function FileRow({
   }
   return (
     <li className="group relative flex min-h-[34px] items-center">
+      {membership}
       <button type="button" onClick={onEdit} className={`${ROW} min-w-0 flex-1 py-1 ${onRemove ? "pr-9" : ""}`}>
         <FileGlyph />
         <span className="min-w-0 flex-1 break-words text-[13px] leading-snug">{text}</span>
@@ -303,6 +308,42 @@ function FileRow({
         </div>
       )}
     </li>
+  );
+}
+
+/**
+ * The membership dot: filled when the item is on the resume, hollow when it is not. Connected to the page it is a
+ * toggle (aria-pressed). Without the page it only shows the state.
+ */
+function MembershipDot({ on, ctx, node }: { on: boolean; ctx: TreeCtx; node: TreeNode }) {
+  if (!ctx.membership) {
+    return (
+      <span role="img" aria-label={on ? "On your resume" : "Not on your resume"} className="flex h-8 w-5 shrink-0 items-center justify-center">
+        <Dot on={on} />
+      </span>
+    );
+  }
+  const label = on ? "On your resume — click to remove" : "Not on your resume — click to add";
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      aria-label={label}
+      title={label}
+      onClick={() => ctx.actions.toggleMembership(node)}
+      className="flex h-8 w-5 shrink-0 items-center justify-center rounded-md hover:bg-surface-2"
+    >
+      <Dot on={on} />
+    </button>
+  );
+}
+
+function Dot({ on }: { on: boolean }) {
+  return (
+    <span
+      aria-hidden
+      className={`h-2.5 w-2.5 rounded-full border ${on ? "border-accent bg-accent" : "border-muted bg-transparent"}`}
+    />
   );
 }
 
@@ -372,16 +413,6 @@ function AddButton({ label, onClick }: { label: string; onClick: () => void }) {
       <span aria-hidden className="w-3 text-center">+</span>
       {label}
     </button>
-  );
-}
-
-function OnResumeBadge({ onResume }: { onResume: boolean }) {
-  return onResume ? (
-    <span className="inline-block whitespace-nowrap rounded-full bg-[#ecf8f2] px-2 py-px text-[11px] font-medium text-[#176b47] dark:bg-[#143222] dark:text-[#9fe3c3]">
-      On resume
-    </span>
-  ) : (
-    <span className="inline-block whitespace-nowrap rounded-full bg-surface-2 px-2 py-px text-[11px] font-medium text-muted">Not on resume</span>
   );
 }
 

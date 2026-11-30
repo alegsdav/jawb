@@ -95,14 +95,17 @@ export type MemoryPatch =
   | { op: "fact.delete"; id: string }
   | { op: "bullet.save"; experience_id: string; text: string }
   | { op: "bullet.delete"; id: string }
-  /** v2.5 §2: an experience goes onto the resume (the doc change is client-side; the server records the link). */
-  | { op: "experience.toResume"; id: string; section_id?: string }
-  /** v2.5 §2: an experience comes off the resume (kept in About Me). */
-  | { op: "experience.offResume"; id: string }
-  /** v2.5 §2: a saved bullet goes onto the resume under `entry_id`. */
+  /**
+   * v2.5 §2: an experience goes onto the resume at `entry_id` (the new entry's paragraph id). `section_id` is for the
+   * client's bookkeeping; the server does not use it.
+   */
+  | { op: "experience.toResume"; id: string; entry_id: string; section_id?: string }
+  /** v2.5 §2: an experience comes off the resume (kept in About Me); `bullets` are its removed bullets' text, kept as saved bullets. */
+  | { op: "experience.offResume"; id: string; bullets?: string[] }
+  /** v2.5 §2: a saved bullet goes onto the resume under `entry_id` (the saved bullet is then removed from About Me). */
   | { op: "bullet.toResume"; saved_bullet_id: string; entry_id: string }
-  /** v2.5 §2: a resume bullet goes off the resume and is kept as a saved bullet of `experience_id`. */
-  | { op: "bullet.offResume"; bullet_id: string; experience_id: string };
+  /** v2.5 §2: a resume bullet goes off the resume and is kept as a saved bullet of `experience_id` with its `text`. */
+  | { op: "bullet.offResume"; bullet_id: string; experience_id: string; text: string };
 
 const shortList = z.array(z.string().min(1).max(200)).max(50);
 /** A paragraph id on the master (8+ characters) or another short id. */
@@ -157,9 +160,14 @@ export const MemoryPatchSchema = z.discriminatedUnion("op", [
   z.object({
     op: z.literal("experience.toResume"),
     id: z.uuid(),
+    entry_id: docId,
     section_id: docId.optional(),
   }),
-  z.object({ op: z.literal("experience.offResume"), id: z.uuid() }),
+  z.object({
+    op: z.literal("experience.offResume"),
+    id: z.uuid(),
+    bullets: z.array(z.string().min(1).max(400)).max(100).optional(),
+  }),
   z.object({
     op: z.literal("bullet.toResume"),
     saved_bullet_id: z.uuid(),
@@ -169,6 +177,7 @@ export const MemoryPatchSchema = z.discriminatedUnion("op", [
     op: z.literal("bullet.offResume"),
     bullet_id: docId,
     experience_id: z.uuid(),
+    text: z.string().min(1).max(400),
   }),
 ]);
 
