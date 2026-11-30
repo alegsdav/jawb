@@ -24,6 +24,7 @@ import { outlineFromDoc } from "../doc/outline";
 import type { Fact, Resume } from "../types";
 import { formatFacts, masterReviewPrompt } from "../prompts";
 import { ACTION_TOOL_SCHEMAS, type ActionName, type CreateExperience, type TutorActionResult } from "./actions";
+import type { SaveTutorFactInput } from "./memory";
 import type { MessageRequest, TutorUIMessage } from "./api-contract";
 import { fullValidate, type GuardContext } from "./guard";
 import { embedText } from "./embed";
@@ -101,7 +102,11 @@ export type TutorDeps = {
   saveMessage(message: NewMessage): Promise<TutorMessage>;
   /** The first assistant message of the thread (the opener), or null. */
   findOpener(): Promise<TutorMessage | null>;
-  insertFact(fact: { text: string; experience_id: string | null; message_id: string | null }): Promise<Fact>;
+  /**
+   * Saves a fact the student stated (memory.ts saveTutorFact: ownership checks, dedupe, the message_id). A duplicate
+   * returns the existing fact with duplicate: true and writes nothing. `embed` gives a new fact its vector.
+   */
+  saveFact(input: SaveTutorFactInput, embed?: (text: string) => Promise<number[]>): Promise<{ fact: Fact; duplicate: boolean }>;
   updateFact(fact_id: string, text: string): Promise<Fact>;
   linkFact(fact_id: string, experience_id: string): Promise<Fact>;
   createExperience(experience: CreateExperience): Promise<Experience>;
@@ -109,7 +114,6 @@ export type TutorDeps = {
   /** Merges into tutor_profile.settings. */
   setSettings(settings: TutorSettings): Promise<void>;
   setDaySummary(summary: string): Promise<void>;
-  setFactEmbedding(fact_id: string, embedding: number[]): Promise<void>;
   /**
    * Atomic check-and-set: sets onboarded_at to now where it is null. True only for the caller that set it (the
    * first-run claim). Run before the review, so two first runs can't both do the work.
@@ -132,6 +136,11 @@ export type TurnOptions = {
   /** Embedding model for new facts (default: Gemini). */
   embedder?: EmbeddingModel;
   turnId?: string;
+  /**
+   * Called for each action the pipeline dropped, with the raw tool input and the reason. Never shown to the student;
+   * the evals use it to check that rejected actions never reach the client.
+   */
+  onRejected?: (r: { raw: unknown; reason: string }) => void;
 };
 
 /** The model the tutor uses: GEMINI_MODEL, like the rest of the app. Created lazily, so importing this is free. */
@@ -199,18 +208,10 @@ function guardContext(ctx: TutorContextData): GuardContext {
   };
 }
 
-type TurnState = { facts: Fact[]; todayUserTurns: number; recent: { role: "user" | "assistant"; content: string }[] };
+type TurnState = { todayUserTurns: number; recent: { role: "user" | "assistant"; content: string }[] };
 
-/** Background work after a turn: embed the facts saved in it, and the rolling day summary every SUMMARY_EVERY turns. */
-export async function afterTurn(deps: TutorDeps, opts: TurnOptions, model: LanguageModel, s: TurnState, previousSummary: string) {
-  // Embeddings are tiny and bounded by the facts saved in a metered turn, so they run outside the student's budget.
-  for (const f of s.facts) {
-    try {
-      await deps.setFactEmbedding(f.id, await embedText(f.text, opts.embedder));
-    } catch (e) {
-      console.warn("tutor: embedding a fact failed:", e);
-    }
-  }
+/** Background work after a turn: the rolling day summary every SUMMARY_EVERY turns. */
+export async function afterTurn(deps: TutorDeps, model: LanguageModel, s: TurnState, previousSummary: string) {
   // The day summary is a model call, so it is metered like a turn.
   const summaryDue = s.todayUserTurns > 0 && s.todayUserTurns % SUMMARY_EVERY === 0;
   if (!summaryDue) return;
@@ -246,11 +247,15 @@ export function onlyClientSafeChunks(): TransformStream<ClientChunk, ClientChunk
 }
 
 /**
- * The one place a fact is written. Workstream A's saveTutorFact (dedupe, ownership check) replaces this call at
- * integration; the call sites don't change.
+ * The one place a fact is written: the store's saveTutorFact (ownership, dedupe, message_id). A duplicate comes back as
+ * the existing fact with duplicate: true, so the student sees "Remembered" and no second row is written.
  */
-export function persistNewFact(deps: TutorDeps, f: { text: string; experience_id: string | null; message_id: string | null }): Promise<Fact> {
-  return deps.insertFact(f);
+export function persistNewFact(
+  deps: TutorDeps,
+  f: SaveTutorFactInput,
+  embed?: (text: string) => Promise<number[]>,
+): Promise<{ fact: Fact; duplicate: boolean }> {
+  return deps.saveFact(f, embed);
 }
 
 /**
@@ -265,7 +270,7 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
   const schedule = opts.schedule ?? ((task) => void task().catch((e) => console.warn("tutor: background work failed:", e)));
   schedule(async () => {
     const s = await finished.promise.catch(() => null);
-    if (s) await afterTurn(deps, opts, model, s, s.previousSummary);
+    if (s) await afterTurn(deps, model, s, s.previousSummary);
   });
 
   deps
@@ -299,7 +304,6 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
       });
 
       const state: TurnState = {
-        facts: [],
         todayUserTurns: loaded.todayUserTurns,
         recent: [...history.filter((m) => m.created_at.slice(0, 10) === today()), { role: "user", content: input.text }],
       };
@@ -314,21 +318,26 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
               const v = fullValidate({ toolName: name, input: raw }, guard);
               if (!v.ok) {
                 console.warn(`tutor: dropped ${name} action: ${v.reason}`);
+                opts.onRejected?.({ raw: { type: name, input: raw }, reason: v.reason });
                 return { ok: false, reason: "not applied" };
               }
               const action = v.action;
               let applied: TutorActionResult["applied"];
               try {
                 if (action.type === "save_fact") {
-                  const fact = await persistNewFact(deps, {
-                    text: action.text,
-                    experience_id: action.experience_id ?? null,
-                    message_id: userMsg.id, // the server's id, never the model's
-                  });
-                  guard.ownedFactIds.add(fact.id);
-                  guard.factsById.set(fact.id, fact);
-                  state.facts.push(fact);
-                  applied = { fact };
+                  const saved = await persistNewFact(
+                    deps,
+                    {
+                      text: action.text,
+                      experience_id: action.experience_id ?? null,
+                      message_id: userMsg.id, // the server's id, never the model's
+                    },
+                    (t) => embedText(t, opts.embedder),
+                  );
+                  guard.ownedFactIds.add(saved.fact.id);
+                  guard.factsById.set(saved.fact.id, saved.fact);
+                  // A duplicate is an update-style no-op: the existing fact is shown, nothing is written twice.
+                  applied = { fact: saved.fact };
                 } else if (action.type === "update_fact") {
                   const previous_text = guard.factsById.get(action.fact_id)?.text;
                   const fact = await deps.updateFact(action.fact_id, action.text);
@@ -380,6 +389,15 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
               messages: [{ role: "user", content: built.prompt }],
               tools,
               stopWhen: isStepCount(MAX_STEPS),
+              // A call the SDK cannot parse against the action's schema (or a tool that does not exist) never reaches
+              // execute. It is reported here as a rejection, and not repaired.
+              repairToolCall: async ({ toolCall, error }) => {
+                opts.onRejected?.({
+                  raw: { type: toolCall.toolName, input: toolCall.input },
+                  reason: `schema: ${error.message.split("\n")[0]}`,
+                });
+                return null;
+              },
             });
             // Only text and boundary chunks come from the model's stream; tool parts never reach the client.
             writer.merge(

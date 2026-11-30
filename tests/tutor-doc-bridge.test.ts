@@ -108,7 +108,7 @@ describe("prepareEdit", () => {
 
   it("an example turns every number that is not a year or date into a labelled placeholder", () => {
     const r = prepareEdit(resumeOf(), edit({ entry_id: "e1", after: "Grew membership to 1,000+ members in 2019" }), "example");
-    expect(r).toMatchObject({ ok: true, edit: { text: "Grew membership to [# — strong: 1,000+] members in 2019" } });
+    expect(r).toMatchObject({ ok: true, edit: { text: "Grew membership to [# members — strong: 1,000+] in 2019" } });
   });
 
   it("an example leaves numbers already inside [brackets] alone", () => {
@@ -118,35 +118,37 @@ describe("prepareEdit", () => {
 
   it("an example keeps date and duration tokens, but a plain count is a placeholder", () => {
     const r = prepareEdit(resumeOf(), edit({ entry_id: "e1", after: "Led 7 teams over 3 years, Summer 2026" }), "example");
-    expect(r).toMatchObject({ ok: true, edit: { text: "Led [# — strong: 7] teams over 3 years, Summer 2026" } });
+    // A duration is a claim, not a date: "3 years" is a placeholder. The date "Summer 2026" is kept.
+    expect(r).toMatchObject({ ok: true, edit: { text: "Led [# teams — strong: 7] over [# years — strong: 3], Summer 2026" } });
   });
 
   it("an edit keeps a number that a cited fact has; a number no source backs becomes a placeholder", () => {
     const facts = [{ id: "f1", text: "Grew membership to 40 members" }];
     const cited = edit({ entry_id: "e2", after: "Grew membership to 40 members across 7 cities", sources: [{ kind: "fact", fact_id: "f1" }] });
     expect(prepareEdit(resumeOf(), cited, "edit", facts)).toMatchObject({
-      ok: true, edit: { text: "Grew membership to 40 members across [# — strong: 7] cities" },
+      ok: true, edit: { text: "Grew membership to 40 members across [# cities — strong: 7]" },
     });
   });
 
   it("an edit keeps a number that is in the target bullet's current text or in `before`", () => {
     // b3's current text is "Grew membership to 40 members"; `before` is the text the edit replaces.
     const fromBullet = edit({ bullet_id: "b3", after: "Grew membership to 40 members in 2 years" });
-    expect(prepareEdit(resumeOf(), fromBullet, "edit")).toMatchObject({ ok: true, edit: { text: "Grew membership to 40 members in 2 years" } });
+    expect(prepareEdit(resumeOf(), fromBullet, "edit")).toMatchObject({ ok: true, edit: { text: "Grew membership to 40 members in [# years — strong: 2]" } });
+    // `before` ("Ran 12 sessions") is not b1's text ("Wrote notes on the engine"), so it backs nothing.
     const fromBefore = edit({ bullet_id: "b1", before: "Ran 12 sessions", after: "Ran 12 sessions a week" });
-    expect(prepareEdit(resumeOf(), fromBefore, "edit")).toMatchObject({ ok: true, edit: { text: "Ran 12 sessions a week" } });
+    expect(prepareEdit(resumeOf(), fromBefore, "edit")).toMatchObject({ ok: true, edit: { text: "Ran [# sessions — strong: 12] a week" } });
   });
 
   it("a number that only appears on the resume elsewhere is not backed (negative): it becomes a placeholder", () => {
     // 40 is in b3, not in the target b1 or in a cited fact.
     const e = edit({ bullet_id: "b1", after: "Wrote notes for 40 students" });
-    expect(prepareEdit(resumeOf(), e, "edit")).toMatchObject({ ok: true, edit: { text: "Wrote notes for [# — strong: 40] students" } });
+    expect(prepareEdit(resumeOf(), e, "edit")).toMatchObject({ ok: true, edit: { text: "Wrote notes for [# students — strong: 40]" } });
   });
 
   it("an edit with a cited fact that is not known backs nothing", () => {
     const unknown = edit({ bullet_id: "b1", after: "Grew to 40 members", sources: [{ kind: "fact", fact_id: "nope" }] });
     expect(prepareEdit(resumeOf(), unknown, "edit", [{ id: "f1", text: "40" }])).toMatchObject({
-      ok: true, edit: { text: "Grew to [# — strong: 40] members" },
+      ok: true, edit: { text: "Grew to [# members — strong: 40]" },
     });
   });
 

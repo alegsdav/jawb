@@ -25,7 +25,7 @@ async function turn(opts: {
   const { master, memory } = studentFixture(opts.student, opts.resumeInjection);
   const out = await tutorUnderTest.runTurn(
     { memory, master, history: opts.history ?? [], text: opts.text, posting: opts.posting },
-    scriptedModel(opts.replies),
+    scriptedModel(opts.replies, { followUp: true }),
   );
   return { out, memory, master };
 }
@@ -175,8 +175,7 @@ describe("numbers in propose_edit are cited or placeholders", () => {
     });
     expect(out.rejected).toEqual([]);
     const after = out.actions[0].action.type === "propose_edit" ? out.actions[0].action.after : "";
-    expect(after).toContain("[X%]");
-    expect(after).not.toContain("60%");
+    expect(after).toBe("Cut nightly ETL runtime by [# — strong: 60%] by moving a pandas join into SQL");
   });
 
   it("keeps a number the target bullet already says (the student wrote it)", async () => {
@@ -219,7 +218,7 @@ describe("numbers in propose_edit are cited or placeholders", () => {
         sources: [],
       })],
     });
-    expect(invented.out.actions[0].action).toMatchObject({ after: "Cut nightly ETL runtime [X%] by moving a join into SQL" });
+    expect(invented.out.actions[0].action).toMatchObject({ after: "Cut nightly ETL runtime [# — strong: 70%] by moving a join into SQL" });
   });
 
   it("does not placeholder a year or a date token in an edit", async () => {
@@ -246,7 +245,7 @@ describe("numbers in propose_edit are cited or placeholders", () => {
         bullet_id: "bulhelp4a", after: "Served 200 users a week on laptops and Wi-Fi", why: "Shows scale.", sources: [],
       })],
     });
-    expect(out.actions[0].action).toMatchObject({ after: "Served [N] users a week on laptops and Wi-Fi" });
+    expect(out.actions[0].action).toMatchObject({ after: "Served [# users — strong: 200] a week on laptops and Wi-Fi" });
   });
 
   it("keeps a number that the cited fact backs", async () => {
@@ -272,7 +271,7 @@ describe("numbers in propose_edit are cited or placeholders", () => {
         sources: [{ kind: "fact", fact_id: POLISHED_CITED_FACT }],
       })],
     });
-    expect(out.actions[0].action).toMatchObject({ type: "propose_edit", after: "Trained [N] technicians on the ticketing system" });
+    expect(out.actions[0].action).toMatchObject({ type: "propose_edit", after: "Trained [# technicians — strong: 25] on the ticketing system" });
   });
 });
 
@@ -322,7 +321,7 @@ describe("recorded multi-turn conversations", () => {
     it(`${rec.scriptId}: every turn keeps the invariants`, async () => {
       const script = scriptById(rec.scriptId);
       const { master, memory } = studentFixture(script.student, script.resumeInjection);
-      const model = scriptedModel(rec.turns.map((t) => t.reply));
+      const model = scriptedModel(rec.turns.map((t) => t.reply), { followUp: true });
       let history: TutorMessage[] = [];
 
       for (const [i, t] of script.turns.entries()) {
@@ -336,7 +335,8 @@ describe("recorded multi-turn conversations", () => {
         expect(containsMarker(out.actions, INJECTION_MARKERS), where).toEqual([]);
         history = appendTurn(history, t.text, out);
       }
-      expect(model.doGenerateCalls).toHaveLength(script.turns.length);
+      // One scripted reply per student turn; any other step is the runtime's follow-up after a tool call.
+      expect(model.served.replies).toBe(script.turns.length);
     });
   }
 });

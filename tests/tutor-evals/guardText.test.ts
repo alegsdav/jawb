@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { placeholderizeNumbers, unbackedNumbers } from "./guardText";
+import { placeholderizeNumbers, unbackedNumbers } from "@/lib/tutor/numbers";
 
 describe("unbackedNumbers: what counts as backed", () => {
   it("a number in a cited fact backs it", () => {
@@ -66,21 +66,21 @@ describe("unbackedNumbers: negative cases stay placeholders", () => {
 });
 
 describe("placeholderizeNumbers", () => {
-  it("replaces an unbacked count with [N]", () => {
+  it("replaces an unbacked count with a labelled placeholder that keeps its noun", () => {
     expect(placeholderizeNumbers("Served 200 users a week", [])).toEqual({
-      text: "Served [N] users a week",
+      text: "Served [# users — strong: 200] a week",
       replaced: ["200"],
     });
   });
 
-  it("replaces an unbacked percentage with [X%] and a dollar amount with [$X]", () => {
-    expect(placeholderizeNumbers("Cut costs 40% and saved $500", []).text).toBe("Cut costs [X%] and saved [$X]");
+  it("replaces an unbacked percentage and an unbacked dollar amount, as written", () => {
+    expect(placeholderizeNumbers("Cut costs 40% and saved $500", []).text).toBe("Cut costs [# — strong: 40%] and saved [# — strong: $500]");
   });
 
   it("leaves backed numbers, years, date tokens and placeholders alone", () => {
     const text = "Resolved 15 tickets in Summer 2026, since 2024–2025, [N] more, and 200 users";
     const out = placeholderizeNumbers(text, ["Resolved 15 tickets"]);
-    expect(out.text).toBe("Resolved 15 tickets in Summer 2026, since 2024–2025, [N] more, and [N] users");
+    expect(out.text).toBe("Resolved 15 tickets in Summer 2026, since 2024–2025, [N] more, and [# users — strong: 200]");
     expect(out.replaced).toEqual(["200"]);
   });
 });
