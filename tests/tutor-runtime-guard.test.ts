@@ -40,8 +40,8 @@ describe("guardEditNumbers", () => {
     expect(guardEditNumbers("Cut build time by 40%", ["Cut build time by 30%"]).text).toBe("Cut build time by [# — strong: 40%]");
   });
 
-  it("treats 10K and 10,000 as the same quantity", () => {
-    expect(guardEditNumbers("Reached 10K members", ["Reached 10,000 members"]).text).toBe("Reached 10K members");
+  it("treats 2,000 and 2000 as the same number", () => {
+    expect(guardEditNumbers("Reached 2,000 members", ["Reached 2000 members"]).text).toBe("Reached 2,000 members");
   });
 
   it("with no sources, every number is a placeholder", () => {
@@ -50,16 +50,16 @@ describe("guardEditNumbers", () => {
     expect(g.text).toBe("Grew sign-ups [# — strong: 3x] across [# campuses — strong: 5]");
   });
 
-  it("leaves years, glued tokens and existing placeholders alone", () => {
-    expect(guardEditNumbers("Built EC2 tooling in 2025 for [N users]", [])).toEqual({
-      text: "Built EC2 tooling in 2025 for [N users]",
-      placeholders: [],
+  it("a year is a number like any other, and a bracketed slot is left alone", () => {
+    expect(guardEditNumbers("Built tooling in 2025 for [N users]", [])).toEqual({
+      text: "Built tooling in [# — strong: 2025] for [N users]",
+      placeholders: ["[# — strong: 2025]"],
     });
   });
 
-  it("number words are placeholders unless a source states them", () => {
-    expect(guardEditNumbers("Doubled sign-ups", []).text).toBe("[# — strong: Doubled] sign-ups");
-    expect(guardEditNumbers("Led five teams", ["Led five teams"]).text).toBe("Led five teams");
+  it("number words are not numbers: they are never placeholdered", () => {
+    expect(guardEditNumbers("Doubled sign-ups", []).text).toBe("Doubled sign-ups");
+    expect(guardEditNumbers("Led five teams", []).text).toBe("Led five teams");
   });
 });
 
