@@ -5,7 +5,9 @@
 -- Only the student's own rows are visible (RLS, same policy as the facts table). Embeddings are halfvec(768)
 -- with HNSW indexes (halfvec_cosine_ops); they are used for fact de-duplication only in v1.
 
-create extension if not exists vector;
+-- Supabase convention: extensions live in the extensions schema (on the default search_path). Needs pgvector >= 0.7
+-- for halfvec + HNSW.
+create extension if not exists vector with schema extensions;
 
 -- Experiences: one row per thing on the resume or one the student told the tutor about. entry_id is the id of
 -- the entry on the master document; null means "not on resume".
@@ -84,7 +86,7 @@ create table if not exists public.tutor_messages (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null default auth.uid() references auth.users on delete cascade,
   role text not null check (role in ('user', 'assistant')),
-  content text not null,
+  content text not null check (char_length(content) <= 20000),
   actions jsonb not null default '[]',
   created_at timestamptz not null default now()
 );
