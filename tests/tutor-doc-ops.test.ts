@@ -137,10 +137,11 @@ describe("add_entry", () => {
     expect(titlesIn(res.resume, "EXPERIENCE")).toEqual(["CardSniffer", "VSee", "Parking App"]);
     expect(titlesIn(res.resume, "EDUCATION")).toEqual(["Harvard"]);
     const it = itemOf(res.resume, "Parking App");
-    // A project is laid out title first: "Parking App<tab>2025" (dates), then "Self<tab>Oakland, CA" (org, location).
+    // The template (CardSniffer) keeps its dates on the subtitle line, so the clone does too: "Parking App<tab>Oakland, CA"
+    // (location), then "Self<tab>2025" (dates). The outline names the title line's right part location, the other dates.
     expect(it.subtitle).toBe("Self");
-    expect(it.location).toBe("2025");
-    expect(it.dates).toBe("Oakland, CA");
+    expect(it.location).toBe("Oakland, CA");
+    expect(it.dates).toBe("2025");
     expect(it.bullets.map((b) => b.text)).toEqual(["[What you built — the result]", "[What you built — the result]"]);
     // Same look as the template: the title bold, the subtitle italic, the tab stops kept.
     const title = res.inserted[0];
@@ -245,19 +246,54 @@ describe("bullets", () => {
 describe("edit_entry", () => {
   // Layout (as entryFromTemplate): the title line is <title|org>\t<dates>; the subtitle line is <org|title>\t<location>.
   // e1 is a work entry (exp-card), so its title line holds the org.
-  it("replaces the dates on the title line, keeping its marks and tab stops", () => {
+  // The fixture's e1 has its dates on the subtitle line ("Engineer<tab>Jan 2023 – Mar 2024") and its location on the title line.
+  it("replaces the dates where they are (the subtitle line), keeping its marks and tab stops", () => {
     const res = run(masterResume(), { type: "edit_entry", entry_id: "e1", dates: "Feb 2024" });
-    expect(findParagraph(resumeDoc(res.resume), "e1")?.text).toBe("CardSniffer\tFeb 2024");
+    expect(findParagraph(resumeDoc(res.resume), "e1s")?.text).toBe("Engineer\tFeb 2024");
+    expect(findParagraph(resumeDoc(res.resume), "e1")?.text).toBe("CardSniffer\tSan Francisco, CA");
+    expect(marksOf(res.resume, "e1s")).toEqual(ITALIC);
+    expect(res.inserted).toEqual(["e1s"]);
+  });
+
+  it("replaces the location on the title line (the other right part) and keeps the dates", () => {
+    const res = run(masterResume(), { type: "edit_entry", entry_id: "e1", location: "Oakland, CA" });
+    expect(findParagraph(resumeDoc(res.resume), "e1")?.text).toBe("CardSniffer\tOakland, CA");
     expect(marksOf(res.resume, "e1")).toEqual(BOLD);
-    expect(findParagraph(resumeDoc(res.resume), "e1")?.node.attrs.tabStops).toEqual(TAB_STOPS);
+    expect(findParagraph(resumeDoc(res.resume), "e1s")?.text).toBe("Engineer\tJan 2023 – Mar 2024");
     expect(res.inserted).toEqual(["e1"]);
   });
 
-  it("replaces the location on the subtitle line and keeps its role and the italic", () => {
-    const res = run(masterResume(), { type: "edit_entry", entry_id: "e1", location: "Oakland, CA" });
-    expect(findParagraph(resumeDoc(res.resume), "e1s")?.text).toBe("Engineer\tOakland, CA");
-    expect(marksOf(res.resume, "e1s")).toEqual(ITALIC);
-    expect(res.inserted).toEqual(["e1s"]);
+  it("keeps a location from being overwritten by a dates edit, in the VSee layout (dates on the subtitle)", () => {
+    const r = withDoc({ header: { name: "", contact: "" }, sections: [] }, {
+      type: "doc",
+      content: [
+        p("h-exp", "EXPERIENCE", { border: true }),
+        p("v1", "VSee\tSunnyvale, CA", { marks: BOLD, tabStops: true }),
+        p("v1s", "Software Engineering Intern\tJune 2025 – Oct 2025", { marks: ITALIC, tabStops: true }),
+        bullets(["vb1", "Shipped video calls"]),
+      ],
+    } as DocJSON);
+    const res = run(r, { type: "edit_entry", entry_id: "v1", dates: "Jan 2026 – Jun 2026" });
+    expect(findParagraph(resumeDoc(res.resume), "v1")?.text).toBe("VSee\tSunnyvale, CA");
+    expect(findParagraph(resumeDoc(res.resume), "v1s")?.text).toBe("Software Engineering Intern\tJan 2026 – Jun 2026");
+    const loc = run(r, { type: "edit_entry", entry_id: "v1", location: "Remote" });
+    expect(findParagraph(resumeDoc(loc.resume), "v1")?.text).toBe("VSee\tRemote");
+    expect(findParagraph(resumeDoc(loc.resume), "v1s")?.text).toBe("Software Engineering Intern\tJune 2025 – Oct 2025");
+  });
+
+  it("falls back to the title line when neither right part looks like a date (the positional rule)", () => {
+    const r = withDoc({ header: { name: "", contact: "" }, sections: [] }, {
+      type: "doc",
+      content: [
+        p("h-exp", "EXPERIENCE", { border: true }),
+        p("n1", "Acme\tSeattle, WA"),
+        p("n1s", "Engineer\tRemote"),
+        bullets(["nb1", "Built things"]),
+      ],
+    } as DocJSON);
+    const res = run(r, { type: "edit_entry", entry_id: "n1", dates: "2024" });
+    expect(findParagraph(resumeDoc(res.resume), "n1")?.text).toBe("Acme\t2024");
+    expect(findParagraph(resumeDoc(res.resume), "n1s")?.text).toBe("Engineer\tRemote");
   });
 
   it("writes the org on the title line of an org-first entry, and a new subtitle line only when it has one to show", () => {
@@ -287,10 +323,17 @@ describe("library and notes", () => {
       { op: "experience.offResume", id: "exp-vsee", bullets: ["Shipped video calls"] },
       { op: "experience.toResume", id: "exp-parking", entry_id: res.inserted[0] },
     ]);
+    // Without the saved-bullet ids the server reported, the Undo removes no saved copy (it could be one that was already there).
     expect(libraryPatchOps(res.library, { undo: true })).toEqual([
       { op: "experience.offResume", id: "exp-parking", bullets: [] },
       { op: "experience.toResume", id: "exp-vsee", entry_id: "e2" },
-      { op: "bullet.unsave", experience_id: "exp-vsee", text: "Shipped video calls" },
+    ]);
+    // With the ids the server created, the Undo removes exactly those.
+    const created = res.library.map((u) => (u.op === "experience.offResume" ? { ...u, created_bullet_ids: ["sb-new"] } : u));
+    expect(libraryPatchOps(created, { undo: true })).toEqual([
+      { op: "experience.offResume", id: "exp-parking", bullets: [] },
+      { op: "experience.toResume", id: "exp-vsee", entry_id: "e2" },
+      { op: "bullet.unsave", id: "sb-new" },
     ]);
   });
 

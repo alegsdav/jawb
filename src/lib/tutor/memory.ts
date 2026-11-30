@@ -107,7 +107,11 @@ export { normalizeForDedupe };
 // ---------- patch ----------
 
 /** What a patch created or changed, so the caller can show it (e.g. the tutor's "Remembered" chip). */
-export type PatchResult = { experience?: Experience; fact?: Fact; bullet?: SavedBullet };
+/**
+ * `created_bullet_ids`: the saved bullets this change created (a text that was already saved under the experience is
+ * reused, not created). The client records them so the Undo of the change removes only its own copies.
+ */
+export type PatchResult = { experience?: Experience; fact?: Fact; bullet?: SavedBullet; created_bullet_ids?: string[] };
 
 async function ownedExperience(store: MemoryStore, userId: string, id: string): Promise<Experience> {
   if (!isUuid(id)) throw notFound("experience");
@@ -247,8 +251,8 @@ export async function applyPatch(store: MemoryStore, userId: string, patch: Memo
       const current = await ownedExperience(store, userId, patch.id);
       // Kept in About Me: only the link goes. Its removed bullets become saved bullets (once each, by text).
       const experience = current.entry_id ? await store.updateExperience(userId, current.id, { entry_id: null }) : current;
-      await saveBulletsOnce(store, userId, current.id, patch.bullets ?? []);
-      return { experience };
+      const { created } = await saveBulletsOnce(store, userId, current.id, patch.bullets ?? []);
+      return { experience, created_bullet_ids: created };
     }
 
     case "bullet.toResume": {
@@ -263,12 +267,22 @@ export async function applyPatch(store: MemoryStore, userId: string, patch: Memo
 
     case "bullet.offResume": {
       const experience = await ownedExperience(store, userId, patch.experience_id);
-      const [bullet] = await saveBulletsOnce(store, userId, experience.id, [patch.text]);
+      const { saved, created } = await saveBulletsOnce(store, userId, experience.id, [patch.text]);
+      const [bullet] = saved;
       if (!bullet) throw new MemoryError(400, "Write something first.");
-      return { bullet };
+      return { bullet, created_bullet_ids: created };
     }
 
     case "bullet.unsave": {
+      // By id: the copy the Undo of bullet.offResume created. Already gone (an Undo sent twice) is not an error.
+      if (patch.id !== undefined) {
+        if (!isUuid(patch.id)) throw notFound("saved bullet");
+        const bullet = await store.getBullet(userId, patch.id);
+        if (bullet) await store.deleteBullet(userId, bullet.id);
+        return {};
+      }
+      // The text form (older clients): every copy of the text under the experience goes.
+      if (!patch.experience_id || patch.text === undefined) throw new MemoryError(400, "That change isn't valid.");
       const experience = await ownedExperience(store, userId, patch.experience_id);
       const key = normalizeForDedupe(patch.text);
       if (!key) return {};
@@ -294,9 +308,12 @@ function requireOnMaster(entryId: string, master: Resume | null): void {
  * there. Returns the saved bullets for the texts, in order (an existing one when it was a duplicate). Empty texts are
  * skipped, so a retried or undone change never saves a bullet twice.
  */
-async function saveBulletsOnce(store: MemoryStore, userId: string, experienceId: string, texts: string[]): Promise<SavedBullet[]> {
+async function saveBulletsOnce(
+  store: MemoryStore, userId: string, experienceId: string, texts: string[],
+): Promise<{ saved: SavedBullet[]; created: string[] }> {
   const known = (await store.listBullets(userId)).filter((b) => b.experience_id === experienceId);
   const saved: SavedBullet[] = [];
+  const created: string[] = [];
   for (const raw of texts) {
     const text = raw.trim();
     if (!text) continue;
@@ -309,8 +326,9 @@ async function saveBulletsOnce(store: MemoryStore, userId: string, experienceId:
     const bullet = await store.insertBullet(userId, experienceId, text);
     known.push(bullet);
     saved.push(bullet);
+    created.push(bullet.id);
   }
-  return saved;
+  return { saved, created };
 }
 
 /**

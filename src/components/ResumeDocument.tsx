@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { Extension, type Editor } from "@tiptap/core";
 import { EditorContent, useEditor } from "@tiptap/react";
 import { Selection, TextSelection } from "@tiptap/pm/state";
-import { closeHistory } from "@tiptap/pm/history";
+import { closeHistory, isHistoryTransaction } from "@tiptap/pm/history";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import type { BulletFeedback } from "@/lib/analysis";
 import type { Resume } from "@/lib/types";
@@ -32,8 +32,11 @@ export { ResumeView } from "./ResumeView";
 
 type Props = {
   value: Resume;
-  /** Called with the whole resume after every edit made in the document. */
-  onChange: (r: Resume) => void;
+  /**
+   * Called with the whole resume after every edit made in the document. `origin` is "history" for the editor's own undo
+   * and redo (Ctrl+Z, Ctrl+Shift+Z: prosemirror-history's transactions), and "edit" for anything else.
+   */
+  onChange: (r: Resume, origin: "history" | "edit") => void;
   /** AI feedback per bullet id, already checked against the current text (see bulletFeedback). */
   feedback?: Record<string, BulletFeedback>;
   /** Draw the AI's rating tints and dots over the text. Default true. */
@@ -434,7 +437,7 @@ export function ResumeDocument({
       const next = withDoc(valueRef.current, normalizeDoc(ed.getJSON()));
       lastEmitted.current = next;
       valueRef.current = next;
-      latest.current.onChange(next);
+      latest.current.onChange(next, isHistoryTransaction(transaction) ? "history" : "edit");
     },
     onTransaction: ({ editor: ed, transaction }) => {
       setFmt(formatAt(ed));
