@@ -22,7 +22,19 @@ const intervalMs = (i: string) => {
  * insert happen under a per-weight lock (the advisory lock), with an await in between that would let
  * parallel requests overshoot without it.
  */
-function fakeDb(clock: { now: number }, opts: { missing?: boolean; lock?: boolean; oldFinish?: boolean } = {}) {
+type FakeOpts = {
+  missing?: boolean;
+  lock?: boolean;
+  oldFinish?: boolean;
+  /** reserve_tutor_call doesn't exist yet (migration 0013 not run). */
+  noTutor?: boolean;
+  /** ai_quotas has no tutor_* columns yet (migration 0013 not run). */
+  noTutorColumns?: boolean;
+  /** This user's ai_quotas tutor overrides. */
+  tutorQuota?: { tutor_hour_limit?: number | null; tutor_day_limit?: number | null };
+};
+
+function fakeDb(clock: { now: number }, opts: FakeOpts = {}) {
   const rows: Row[] = [];
   /** Every finish_ai_call argument list, in order (for the p_cached checks). */
   const finishCalls: Record<string, unknown>[] = [];
@@ -42,10 +54,32 @@ function fakeDb(clock: { now: number }, opts: { missing?: boolean; lock?: boolea
     });
     return { data: id, error: null };
   };
+  /** reserve_tutor_call, as in 0013: the user's override wins; a row counts while pending or ok. */
+  const tutorReserve = async (a: Record<string, unknown>) => {
+    const hourLim = opts.tutorQuota?.tutor_hour_limit ?? Number(a.p_hour_limit);
+    const dayLim = opts.tutorQuota?.tutor_day_limit ?? Number(a.p_day_limit);
+    const counted = rows.filter((r) => r.weight === "tutor" && (r.status === "pending" || r.status === "ok"));
+    const hourUsed = counted.filter((r) => Date.parse(r.created_at) > clock.now - 3600000).length;
+    const dayUsed = counted.filter((r) => Date.parse(r.created_at) > clock.now - 86400000).length;
+    await new Promise((r) => setTimeout(r, 1));
+    if (hourUsed >= hourLim || dayUsed >= dayLim) return { data: null, error: null };
+    const id = `r${++n}`;
+    rows.push({
+      id, weight: "tutor", action: String(a.p_action), status: "pending", created_at: new Date(clock.now).toISOString(),
+      total_tokens: 0, cached_tokens: 0, model: "",
+    });
+    return { data: id, error: null };
+  };
   const client = {
     rows,
     rpc(name: string, a: Record<string, unknown>) {
       if (opts.missing) return Promise.resolve({ data: null, error: { code: "PGRST202", message: "Could not find the function" } });
+      if (name === "reserve_tutor_call") {
+        if (opts.noTutor) {
+          return Promise.resolve({ data: null, error: { code: "PGRST202", message: "Could not find the function public.reserve_tutor_call" } });
+        }
+        return tutorReserve(a);
+      }
       if (name === "reserve_ai_call") {
         if (opts.lock === false) return reserve(a);
         const key = String(a.p_weight);
@@ -70,15 +104,24 @@ function fakeDb(clock: { now: number }, opts: { missing?: boolean; lock?: boolea
       throw new Error(`unexpected rpc ${name}`);
     },
     finishCalls,
-    from() {
-      const f: { statuses?: string[]; since?: string; weight?: string } = {};
+    from(table = "ai_usage") {
+      const f: { statuses?: string[]; since?: string; weight?: string; table: string; cols?: string } = { table };
       const q = {
-        select: () => q,
+        select: (cols?: string) => ((f.cols = cols), q),
         in: (_k: string, v: string[]) => ((f.statuses = v), q),
         gt: (_k: string, v: string) => ((f.since = v), q),
         eq: (_k: string, v: string) => ((f.weight = v), q),
         order: () => q,
-        maybeSingle: () => Promise.resolve({ data: null, error: null }), // ai_quotas: no per-user row
+        maybeSingle: () => {
+          // ai_quotas: the tutor overrides (migration 0013), or no per-user row for the heavy/light read.
+          if (f.table === "ai_quotas" && f.cols?.includes("tutor_")) {
+            if (opts.noTutorColumns) {
+              return Promise.resolve({ data: null, error: { code: "42703", message: 'column "tutor_hour_limit" does not exist' } });
+            }
+            return Promise.resolve({ data: opts.tutorQuota ?? null, error: null });
+          }
+          return Promise.resolve({ data: null, error: null });
+        },
         then: (res: (v: unknown) => unknown) => {
           if (opts.missing) return Promise.resolve({ data: null, error: { code: "42P01", message: "relation does not exist" } }).then(res);
           const data = rows
@@ -104,6 +147,7 @@ describe("weights and limits", () => {
     expect(AI_WEIGHTS).toMatchObject({
       analyze: "heavy", reanalyze: "heavy", master_review: "heavy", parse_resume: "heavy", builder_draft: "heavy",
       intake_meta: "light", cover_letter: "light", coach_examples: "light", coach_questions: "light", extract_facts: "light",
+      tutor_message: "tutor", tutor_react: "tutor", tutor_onboard: "heavy",
     });
     expect(aiLimits({})).toEqual({
       heavy: { limit: 10, windowMs: 86400000, interval: "24 hours" },
@@ -231,6 +275,10 @@ describe("withAiBudget", () => {
       available: true,
       heavy: { used: 1, limit: 3, remaining: 2, resetAt: null },
       light: { used: 1, limit: 5, remaining: 4, resetAt: null },
+      tutor: {
+        hour: { used: 0, limit: 60, remaining: 60, resets_at: null },
+        day: { used: 0, limit: 300, remaining: 300, resets_at: null },
+      },
     });
   });
 
@@ -262,6 +310,118 @@ describe("withAiBudget", () => {
     const err = await withAiBudget(client, { action: "analyze", env }, run).catch((e) => e);
     expect(err).toMatchObject({ status: 503, message: "Couldn't check your AI usage. Check your connection and try again." });
     expect(run).not.toHaveBeenCalled();
+  });
+});
+
+describe("tutor bucket (migration 0013)", () => {
+  const tenv = { AI_HEAVY_PER_DAY: "3", AI_LIGHT_PER_HOUR: "5", TUTOR_HOUR_LIMIT: "3", TUTOR_DAY_LIMIT: "5" };
+  const ok = async () => "ok";
+
+  it("counts tutor messages in their own hour and day caps", async () => {
+    const clock = { now: T0 };
+    const db = fakeDb(clock);
+    for (let i = 0; i < 3; i++) {
+      clock.now = T0 + i * 1000; // three within seconds: all in the hour window
+      await expect(withAiBudget(asClient(db), { action: "tutor_message", env: tenv, now: () => new Date(clock.now) }, ok)).resolves.toBe("ok");
+    }
+    clock.now = T0 + 3000;
+    const err = await withAiBudget(asClient(db), { action: "tutor_react", env: tenv, now: () => new Date(clock.now) }, ok).catch((e) => e);
+    expect(err).toBeInstanceOf(AiBudgetError);
+    expect(err).toMatchObject({ status: 429, weight: "tutor" });
+    expect(err.message).toBe("You've reached your limit of 3 tutor messages per hour. More open up in about an hour.");
+    expect(err.resetAt).toBe(new Date(T0 + 3600000).toISOString());
+    expect(db.rows.every((r) => r.weight === "tutor")).toBe(true);
+    // An hour after the first call the window has moved past them, and the day cap (5) still has room.
+    clock.now = T0 + 3600000 + 1000;
+    await expect(withAiBudget(asClient(db), { action: "tutor_message", env: tenv, now: () => new Date(clock.now) }, ok)).resolves.toBe("ok");
+  });
+
+  it("the day cap refuses with its own message and the time the oldest call ages out", async () => {
+    const clock = { now: T0 };
+    const db = fakeDb(clock);
+    const env = { ...tenv, TUTOR_HOUR_LIMIT: "60", TUTOR_DAY_LIMIT: "2" };
+    await withAiBudget(asClient(db), { action: "tutor_message", env, now: () => new Date(clock.now) }, ok);
+    clock.now = T0 + 3600000;
+    await withAiBudget(asClient(db), { action: "tutor_message", env, now: () => new Date(clock.now) }, ok);
+    clock.now = T0 + 2 * 3600000;
+    const err = await withAiBudget(asClient(db), { action: "tutor_message", env, now: () => new Date(clock.now) }, ok).catch((e) => e);
+    expect(err.message).toBe("You've used all 2 of your tutor messages for the last 24 hours. The next one opens up in about 22 hours.");
+    expect(err.resetAt).toBe(new Date(T0 + 86400000).toISOString());
+  });
+
+  it("per-user overrides in ai_quotas win over the config limits, and 0 turns the bucket off", async () => {
+    const clock = { now: T0 };
+    const db = fakeDb(clock, { tutorQuota: { tutor_hour_limit: 1, tutor_day_limit: null } });
+    await withAiBudget(asClient(db), { action: "tutor_message", env: tenv, now: () => new Date(clock.now) }, ok);
+    await expect(withAiBudget(asClient(db), { action: "tutor_message", env: tenv, now: () => new Date(clock.now) }, ok)).rejects.toMatchObject({
+      status: 429, weight: "tutor",
+    });
+
+    const off = fakeDb(clock, { tutorQuota: { tutor_day_limit: 0 } });
+    const err = await withAiBudget(asClient(off), { action: "tutor_message", env: tenv, now: () => new Date(clock.now) }, ok).catch((e) => e);
+    expect(err.message).toBe("Tutor messages are turned off for your account.");
+  });
+
+  it("tutor calls don't use up the quick-action or analysis buckets", async () => {
+    const clock = { now: T0 };
+    const db = fakeDb(clock);
+    await withAiBudget(asClient(db), { action: "tutor_message", env: tenv }, ok);
+    const sum = await usageSummary(asClient(db), new Date(clock.now), tenv);
+    expect(sum).toMatchObject({
+      available: true,
+      heavy: { used: 0 },
+      light: { used: 0 },
+      tutor: { hour: { used: 1, remaining: 2, resets_at: null }, day: { used: 1, remaining: 4 } },
+    });
+  });
+
+  it("the summary's tutor hour bucket says when a full hour frees up", async () => {
+    const clock = { now: T0 };
+    const db = fakeDb(clock);
+    for (let i = 0; i < 3; i++) {
+      clock.now = T0 + i * 1000;
+      await withAiBudget(asClient(db), { action: "tutor_message", env: tenv, now: () => new Date(clock.now) }, ok);
+    }
+    const sum = await usageSummary(asClient(db), new Date(T0 + 5000), tenv);
+    expect(sum).toMatchObject({ tutor: { hour: { used: 3, limit: 3, remaining: 0, resets_at: new Date(T0 + 3600000).toISOString() } } });
+  });
+
+  it("a failed tutor call isn't counted", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const db = fakeDb({ now: T0 });
+    for (let i = 0; i < 3; i++) {
+      await expect(withAiBudget(asClient(db), { action: "tutor_message", env: tenv }, async () => { throw new Error("down"); })).rejects.toThrow("down");
+    }
+    await expect(withAiBudget(asClient(db), { action: "tutor_message", env: tenv }, ok)).resolves.toBe("ok");
+  });
+
+  it("before migration 0013 tutor calls are counted in the light bucket, with one warning", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const db = fakeDb({ now: T0 }, { noTutor: true });
+    for (let i = 0; i < 3; i++) await withAiBudget(asClient(db), { action: "tutor_message", env: tenv }, ok);
+    expect(db.rows.map((r) => r.weight)).toEqual(["light", "light", "light"]);
+    // The light cap is 5 (tenv), so a fourth and fifth still go through and a sixth is refused as a light limit.
+    await withAiBudget(asClient(db), { action: "tutor_message", env: tenv }, ok);
+    await withAiBudget(asClient(db), { action: "tutor_message", env: tenv }, ok);
+    await expect(withAiBudget(asClient(db), { action: "tutor_message", env: tenv }, ok)).rejects.toMatchObject({ status: 429, weight: "light" });
+    expect(warn.mock.calls.filter((c) => /0013_tutor_v2\.sql/.test(String(c[0]))).length).toBeLessThanOrEqual(1);
+  });
+
+  it("the summary has no tutor bucket (the rest still shows) when 0013's columns aren't there", async () => {
+    const db = fakeDb({ now: T0 }, { noTutorColumns: true });
+    const sum = await usageSummary(asClient(db), new Date(T0), tenv);
+    expect(sum).toEqual({
+      available: true,
+      heavy: { used: 0, limit: 3, remaining: 3, resetAt: null },
+      light: { used: 0, limit: 5, remaining: 5, resetAt: null },
+    });
+    expect(sum).not.toHaveProperty("tutor");
+  });
+
+  it("a tutor call with no database rows at all runs unmetered", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const db = fakeDb({ now: T0 }, { missing: true });
+    await expect(withAiBudget(asClient(db), { action: "tutor_react", env: tenv }, async () => "ran")).resolves.toBe("ran");
   });
 });
 
