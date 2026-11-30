@@ -1,0 +1,472 @@
+import "server-only";
+import { createGoogleGenerativeAI } from "@ai-sdk/google";
+import {
+  createUIMessageStream,
+  createUIMessageStreamResponse,
+  generateText,
+  isStepCount,
+  toUIMessageStream,
+  tool,
+  streamText,
+  type EmbeddingModel,
+  type LanguageModel,
+  type LanguageModelUsage,
+} from "ai";
+import { NextResponse } from "next/server";
+import { z, type ZodType } from "zod";
+import type { Meter } from "../aiBudget";
+import { budgetErrorResponse } from "../aiBudget";
+import { normalizeMasterAnalysis } from "../analysis";
+import type { TokenUsage } from "../gemini";
+import { bulletTextMap, isEmptyResume, resumeDoc, resumeToPromptText } from "../resume";
+import { outlineFromDoc } from "../doc/outline";
+import type { Fact, Resume } from "../types";
+import { formatFacts, masterReviewPrompt } from "../prompts";
+import { ACTION_TOOL_SCHEMAS, type ActionName, type CreateExperience, type TutorActionResult } from "./actions";
+import type { MessageRequest, TutorUIMessage } from "./api-contract";
+import { fullValidate, type GuardContext } from "./guard";
+import { embedText } from "./embed";
+import {
+  HISTORY_LIMIT,
+  SUMMARY_RULES,
+  TUTOR_RULES,
+  buildTutorContext,
+  newNonce,
+  openerPrompt,
+  summaryPrompt,
+} from "./prompt";
+import type { Experience, TutorMessage, TutorPriorities, TutorProfile, TutorSettings } from "./types";
+
+/**
+ * The tutor's model calls and writes, behind one injected interface (spec §5B). The Supabase implementation is in
+ * runtimeStore.ts. Ownership: every fact and experience the model may name is in the rows `loadContext` returns,
+ * and those rows are read under RLS, so "owned" means "present in loadContext".
+ */
+
+export const TUTOR_MIGRATION_MESSAGE =
+  "The Resume Tutor's database tables are missing. Run supabase/migrations/0012_tutor.sql in the Supabase SQL editor, then try again.";
+const STREAM_ERROR_MESSAGE = "The tutor hit a problem. Try again.";
+/** A rolling day summary is written every this many user messages today. */
+export const SUMMARY_EVERY = 10;
+const MAX_STEPS = 3;
+const MAX_CONTENT = 20000;
+
+/** A request the student got wrong (400). */
+export class TutorInputError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "TutorInputError";
+  }
+}
+
+/** A tutor table or column is missing: migration 0012 hasn't run (503). */
+export class TutorSchemaMissingError extends Error {
+  constructor() {
+    super(TUTOR_MIGRATION_MESSAGE);
+    this.name = "TutorSchemaMissingError";
+  }
+}
+
+export type TutorBudgetAction = "tutor_message" | "tutor_onboard";
+
+export type TutorContextData = {
+  profile: TutorProfile;
+  /** Today's rolling summary (tutor_profile.day_summary, "" when none). */
+  daySummary: string;
+  /** How many user messages the student has sent today, this one included. */
+  todayUserTurns: number;
+  experiences: Experience[];
+  /** All of the student's facts (active and not). */
+  facts: Fact[];
+  /** The master resume. */
+  master: Resume;
+  /** Recent messages, oldest first. Only the last 20 are used. */
+  history: TutorMessage[];
+};
+
+/** A message to persist. Assistant messages keep their validated actions as TutorActionResult (with id and applied). */
+export type NewMessage = { role: "user" | "assistant"; content: string; actions: TutorActionResult[] };
+
+export type TutorDeps = {
+  loadContext(): Promise<TutorContextData>;
+  saveMessage(message: NewMessage): Promise<TutorMessage>;
+  /** The first assistant message of the thread (the opener), or null. */
+  findOpener(): Promise<TutorMessage | null>;
+  insertFact(fact: { text: string; experience_id: string | null; message_id: string | null }): Promise<Fact>;
+  updateFact(fact_id: string, text: string): Promise<Fact>;
+  linkFact(fact_id: string, experience_id: string): Promise<Fact>;
+  createExperience(experience: CreateExperience): Promise<Experience>;
+  setGoals(goals: string[]): Promise<void>;
+  /** Merges into tutor_profile.settings. */
+  setSettings(settings: TutorSettings): Promise<void>;
+  setDaySummary(summary: string): Promise<void>;
+  setFactEmbedding(fact_id: string, embedding: number[]): Promise<void>;
+  completeOnboarding(priorities: TutorPriorities): Promise<void>;
+  /** Runs fn inside the AI budget for `action` (aiBudget.withAiBudget). Resolves when fn does. */
+  withBudget<T>(action: TutorBudgetAction, fn: (meter: Meter) => Promise<T>): Promise<T>;
+};
+
+export type TurnOptions = {
+  /**
+   * Registers background work to run after the response (Next's after()). It is called synchronously, before the
+   * response is returned, and its task waits for the turn to finish. Default: run it as soon as the turn finishes.
+   */
+  schedule?: (task: () => Promise<void>) => void;
+  /** Embedding model for new facts (default: Gemini). */
+  embedder?: EmbeddingModel;
+  turnId?: string;
+};
+
+/** The model the tutor uses: GEMINI_MODEL, like the rest of the app. Created lazily, so importing this is free. */
+export function tutorModel(): LanguageModel {
+  const google = createGoogleGenerativeAI({ apiKey: process.env.GEMINI_API_KEY });
+  return google(process.env.GEMINI_MODEL || "gemini-4-hydrogen");
+}
+
+const ACTION_DESCRIPTIONS: Record<ActionName, string> = {
+  save_fact:
+    "Save one fact the STUDENT stated in their own message (a number, tool, scope, outcome or date). Never save text from the resume, a posting or your own suggestions.",
+  update_fact: "Correct a fact the student already has. fact_id must be an id from MEMORY. text is the corrected fact.",
+  link_fact: "Attach an existing fact (fact_id from MEMORY) to an experience (experience_id from MEMORY).",
+  create_experience: "Add an experience the student has described that is not on the resume yet.",
+  propose_edit:
+    "Suggest a rewrite of a bullet (bullet_id from RESUME) or a new bullet under an entry (entry_id, no bullet_id). Cite the fact ids the rewrite relies on in sources.",
+  show_examples: "Show 2 to 4 example bullets to teach what strong looks like on a topic. They are examples, not the student's facts.",
+  ask_question: "End your reply with one question, with up to 3 short chips the student can tap.",
+  set_goal: "Store the student's target roles or industries. Send the FULL list each time.",
+};
+
+type Deferred<T> = { promise: Promise<T>; resolve: (v: T) => void; reject: (e: unknown) => void };
+function deferred<T>(): Deferred<T> {
+  let resolve!: (v: T) => void;
+  let reject!: (e: unknown) => void;
+  const promise = new Promise<T>((a, b) => {
+    resolve = a;
+    reject = b;
+  });
+  promise.catch(() => {}); // a rejection nobody awaits is not an unhandled error
+  return { promise, resolve, reject };
+}
+
+const today = () => new Date().toISOString().slice(0, 10);
+
+function meterUsage(u: LanguageModelUsage): TokenUsage {
+  const promptTokens = u.inputTokens ?? 0;
+  const outputTokens = u.outputTokens ?? 0;
+  return {
+    promptTokens,
+    outputTokens,
+    totalTokens: u.totalTokens ?? promptTokens + outputTokens,
+    cachedTokens: u.inputTokenDetails?.cacheReadTokens ?? 0,
+  };
+}
+
+/** The validation context: the student's own ids, and the master's paragraph ids and bullet texts. */
+function guardContext(ctx: TutorContextData): GuardContext {
+  const outline = outlineFromDoc(resumeDoc(ctx.master));
+  const masterBulletIds = new Set<string>();
+  const masterEntryIds = new Set<string>();
+  for (const s of outline.sections) {
+    for (const it of s.items) {
+      masterEntryIds.add(it.id);
+      for (const b of it.bullets) masterBulletIds.add(b.id);
+    }
+  }
+  return {
+    ownedFactIds: new Set(ctx.facts.map((f) => f.id)),
+    ownedExperienceIds: new Set(ctx.experiences.map((e) => e.id)),
+    masterBulletIds,
+    masterEntryIds,
+    factsById: new Map(ctx.facts.map((f) => [f.id, f])),
+    bulletTexts: bulletTextMap(ctx.master),
+  };
+}
+
+type TurnState = { facts: Fact[]; todayUserTurns: number; recent: { role: "user" | "assistant"; content: string }[] };
+
+/** Background work after a turn: embed the facts saved in it, and the rolling day summary every SUMMARY_EVERY turns. */
+async function afterTurn(deps: TutorDeps, opts: TurnOptions, model: LanguageModel, s: TurnState, previousSummary: string) {
+  const summaryDue = s.todayUserTurns > 0 && s.todayUserTurns % SUMMARY_EVERY === 0;
+  if (!s.facts.length && !summaryDue) return;
+  await deps.withBudget("tutor_message", async () => {
+    for (const f of s.facts) {
+      try {
+        await deps.setFactEmbedding(f.id, await embedText(f.text, opts.embedder));
+      } catch (e) {
+        console.warn("tutor: embedding a fact failed:", e);
+      }
+    }
+    if (summaryDue) {
+      const nonce = newNonce();
+      const transcript = s.recent.slice(-HISTORY_LIMIT).map((m) => `${m.role === "user" ? "Student" : "Tutor"}: ${m.content}`).join("\n");
+      const r = await generateText({
+        model,
+        system: SUMMARY_RULES,
+        prompt: summaryPrompt({ previous: previousSummary, transcript, nonce }),
+      });
+      await deps.setDaySummary(r.text.trim().slice(0, 1000));
+    }
+  }).catch((e) => console.warn("tutor: background work skipped:", e));
+}
+
+/**
+ * One student message: persists it, streams the reply, runs each validated action, and persists the reply.
+ * Resolves with the response once the AI budget has accepted the call (a refused call rejects with AiBudgetError).
+ * The budget call stays open until the stream has finished, so the usage is counted once, at the end.
+ */
+export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: LanguageModel, opts: TurnOptions = {}): Promise<Response> {
+  const ready = deferred<Response>();
+  const finished = deferred<TurnState & { previousSummary: string }>();
+  const turnId = opts.turnId ?? globalThis.crypto.randomUUID();
+  const schedule = opts.schedule ?? ((task) => void task().catch((e) => console.warn("tutor: background work failed:", e)));
+  schedule(async () => {
+    const s = await finished.promise.catch(() => null);
+    if (s) await afterTurn(deps, opts, model, s, s.previousSummary);
+  });
+
+  deps
+    .withBudget("tutor_message", async (meter) => {
+      // The student's message is saved first, so a failed reply still leaves the message in the thread.
+      const userMsg = await deps.saveMessage({ role: "user", content: input.text, actions: [] });
+      const loaded = await deps.loadContext();
+      let profile = loaded.profile;
+      if (input.chip === "brutal" && !profile.settings.brutal) {
+        await deps.setSettings({ brutal: true });
+        profile = { ...profile, settings: { ...profile.settings, brutal: true } };
+      }
+      const history = loaded.history.filter((m) => m.id !== userMsg.id);
+      const focus = resolveFocus(input.focus, loaded.master);
+      const guard = guardContext(loaded);
+      // A fact must be traceable to the student's own words: this message and their last few.
+      guard.userTexts = [
+        input.text,
+        ...loaded.history.filter((m) => m.role === "user").slice(-3).map((m) => m.content),
+      ];
+      const built = buildTutorContext({
+        profile,
+        daySummary: loaded.daySummary,
+        experiences: loaded.experiences,
+        facts: loaded.facts,
+        master: loaded.master,
+        history,
+        text: input.text,
+        chip: input.chip,
+        focus,
+      });
+
+      const state: TurnState = {
+        facts: [],
+        todayUserTurns: loaded.todayUserTurns,
+        recent: [...history.filter((m) => m.created_at.slice(0, 10) === today()), { role: "user", content: input.text }],
+      };
+      const accepted: TutorActionResult[] = [];
+      const done = deferred<void>();
+
+      const stream = createUIMessageStream<TutorUIMessage>({
+        onError: () => STREAM_ERROR_MESSAGE,
+        execute: async ({ writer }) => {
+          try {
+            const run = async (name: ActionName, raw: unknown, callId: string): Promise<{ ok: boolean; reason?: string }> => {
+              const v = fullValidate({ toolName: name, input: raw }, guard);
+              if (!v.ok) {
+                console.warn(`tutor: dropped ${name} action: ${v.reason}`);
+                return { ok: false, reason: "not applied" };
+              }
+              const action = v.action;
+              let applied: TutorActionResult["applied"];
+              try {
+                if (action.type === "save_fact") {
+                  const fact = await deps.insertFact({
+                    text: action.text,
+                    experience_id: action.experience_id ?? null,
+                    message_id: userMsg.id, // the server's id, never the model's
+                  });
+                  guard.ownedFactIds.add(fact.id);
+                  guard.factsById.set(fact.id, fact);
+                  state.facts.push(fact);
+                  applied = { fact };
+                } else if (action.type === "update_fact") {
+                  const previous_text = guard.factsById.get(action.fact_id)?.text;
+                  const fact = await deps.updateFact(action.fact_id, action.text);
+                  guard.factsById.set(fact.id, fact);
+                  applied = { fact, previous_text };
+                } else if (action.type === "link_fact") {
+                  const fact = await deps.linkFact(action.fact_id, action.experience_id);
+                  guard.factsById.set(fact.id, fact);
+                  applied = { fact };
+                } else if (action.type === "create_experience") {
+                  const experience = await deps.createExperience(action);
+                  guard.ownedExperienceIds.add(experience.id);
+                  applied = { experience };
+                } else if (action.type === "set_goal") {
+                  await deps.setGoals(action.goals);
+                }
+              } catch (e) {
+                console.error(`tutor: ${action.type} failed:`, e);
+                return { ok: false, reason: "could not save" };
+              }
+              const result: TutorActionResult = { id: `${turnId}:${callId}`, action, applied };
+              writer.write({ type: "data-action", id: result.id, data: result });
+              accepted.push(result);
+              return { ok: true };
+            };
+
+            // Each action is a tool. Its execute runs the action on the server (side effects included) and returns
+            // only ok/not-ok to the model, so the step loop continues and the model can finish its reply.
+            const actionTool = <S extends ZodType>(name: ActionName, schema: S) =>
+              tool({
+                description: ACTION_DESCRIPTIONS[name],
+                inputSchema: schema,
+                execute: async (input, { toolCallId }) => run(name, input, toolCallId),
+              });
+            const tools = {
+              save_fact: actionTool("save_fact", ACTION_TOOL_SCHEMAS.save_fact),
+              update_fact: actionTool("update_fact", ACTION_TOOL_SCHEMAS.update_fact),
+              link_fact: actionTool("link_fact", ACTION_TOOL_SCHEMAS.link_fact),
+              create_experience: actionTool("create_experience", ACTION_TOOL_SCHEMAS.create_experience),
+              propose_edit: actionTool("propose_edit", ACTION_TOOL_SCHEMAS.propose_edit),
+              show_examples: actionTool("show_examples", ACTION_TOOL_SCHEMAS.show_examples),
+              ask_question: actionTool("ask_question", ACTION_TOOL_SCHEMAS.ask_question),
+              set_goal: actionTool("set_goal", ACTION_TOOL_SCHEMAS.set_goal),
+            };
+
+            const result = streamText({
+              model,
+              system: built.system,
+              messages: [{ role: "user", content: built.prompt }],
+              tools,
+              stopWhen: isStepCount(MAX_STEPS),
+            });
+            writer.merge(toUIMessageStream({ stream: result.stream, onError: () => STREAM_ERROR_MESSAGE }));
+            const text = (await result.text).trim().slice(0, MAX_CONTENT);
+            meter.add(meterUsage(await result.totalUsage));
+            await deps.saveMessage({ role: "assistant", content: text, actions: accepted });
+            state.recent.push({ role: "assistant", content: text });
+            finished.resolve({ ...state, previousSummary: loaded.daySummary });
+            done.resolve();
+          } catch (e) {
+            console.error("tutor turn failed:", e);
+            writer.write({ type: "error", errorText: STREAM_ERROR_MESSAGE });
+            finished.reject(e);
+            done.reject(e);
+          }
+        },
+      });
+      ready.resolve(createUIMessageStreamResponse({ stream }));
+      await done.promise;
+    })
+    .catch((e) => {
+      ready.reject(e);
+      finished.reject(e);
+    });
+  return ready.promise;
+}
+
+/** The focus the student sent, kept only when it names a bullet or entry on the current master. */
+function resolveFocus(focus: MessageRequest["focus"], master: Resume) {
+  if (!focus) return undefined;
+  const texts = bulletTextMap(master);
+  const entries = new Map(outlineFromDoc(resumeDoc(master)).sections.flatMap((s) => s.items.map((it) => [it.id, it.title] as const)));
+  if (focus.bullet_id && texts.has(focus.bullet_id)) {
+    return { bullet_id: focus.bullet_id, bulletText: texts.get(focus.bullet_id) };
+  }
+  if (focus.entry_id && entries.has(focus.entry_id)) {
+    return { entry_id: focus.entry_id, entryTitle: entries.get(focus.entry_id) };
+  }
+  return undefined;
+}
+
+/** Tolerant JSON parse for a model's answer, as geminiJSON does: strips code fences and surrounding prose. */
+export function parseJsonLoose(text: string): unknown {
+  const cleaned = text.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+  try {
+    return JSON.parse(cleaned);
+  } catch {
+    const start = cleaned.indexOf("{");
+    const end = cleaned.lastIndexOf("}");
+    if (start >= 0 && end > start) {
+      try {
+        return JSON.parse(cleaned.slice(start, end + 1));
+      } catch {
+        /* fall through */
+      }
+    }
+    throw new Error("The AI returned malformed JSON. Try again.");
+  }
+}
+
+const OpenerSchema = z.object({
+  message: z.string().trim().min(1).max(600),
+  options: z.array(z.string().trim().min(1).max(60)).min(2).max(3),
+});
+
+const toPriorities = (a: ReturnType<typeof normalizeMasterAnalysis>): TutorPriorities => ({
+  strengths: a.strengths.slice(0, 5),
+  gaps: a.gaps.map((g) => g.issue).filter(Boolean).slice(0, 5),
+  weakest_bullet_ids: a.weakest,
+  opener_strength: a.strengths[0],
+});
+
+/**
+ * First-run onboarding (spec §2, §5B). The silent master review sets the student's priorities (never shown), then the
+ * opener is written: one real strength and a "would you like to ...?" question with chips. Idempotent: once the student
+ * is onboarded, the existing opener is returned and nothing is called.
+ */
+export async function runOnboarding(deps: TutorDeps, model: LanguageModel): Promise<{ message: TutorMessage }> {
+  const ctx = await deps.loadContext();
+  if (ctx.profile.onboarded_at) {
+    const existing = await deps.findOpener();
+    if (existing) return { message: existing };
+  }
+  if (isEmptyResume(ctx.master)) {
+    throw new TutorInputError("Add your experience to your master resume first, then come back to the tutor.");
+  }
+  const needsReview = !ctx.profile.onboarded_at;
+  const resume = resumeToPromptText(ctx.master);
+  const nonce = newNonce();
+  const message = await deps.withBudget("tutor_onboard", async (meter) => {
+    let priorities = ctx.profile.priorities;
+    if (needsReview) {
+      const review = await generateText({
+        model,
+        prompt: masterReviewPrompt({
+          resume,
+          facts: formatFacts(ctx.facts.filter((f) => f.active).map((f) => f.text)),
+          answers: "",
+        }),
+      });
+      meter.add(meterUsage(review.totalUsage));
+      priorities = toPriorities(normalizeMasterAnalysis(parseJsonLoose(review.text)));
+    }
+    const opener = await generateText({
+      model,
+      system: TUTOR_RULES,
+      prompt: openerPrompt({ resume, strengths: priorities.strengths, gaps: priorities.gaps, nonce }),
+    });
+    meter.add(meterUsage(opener.totalUsage));
+    const parsed = OpenerSchema.safeParse(parseJsonLoose(opener.text));
+    if (!parsed.success) throw new Error("The AI returned an opener in the wrong shape. Try again.");
+    if (needsReview) await deps.completeOnboarding(priorities);
+    return deps.saveMessage({
+      role: "assistant",
+      content: parsed.data.message,
+      actions: [
+        {
+          id: globalThis.crypto.randomUUID(),
+          action: { type: "ask_question", question: "Where should we start?", chips: parsed.data.options },
+        },
+      ],
+    });
+  });
+  return { message };
+}
+
+/** The JSON response for a tutor error: budget (429/503), bad input (400), missing migration (503), or 502. */
+export function tutorErrorResponse(e: unknown): NextResponse {
+  const budget = budgetErrorResponse(e);
+  if (budget) return budget;
+  if (e instanceof TutorInputError) return NextResponse.json({ error: e.message }, { status: 400 });
+  if (e instanceof TutorSchemaMissingError) return NextResponse.json({ error: TUTOR_MIGRATION_MESSAGE }, { status: 503 });
+  console.error("tutor request failed:", e);
+  return NextResponse.json({ error: "The tutor couldn't answer. Try again in a minute." }, { status: 502 });
+}
