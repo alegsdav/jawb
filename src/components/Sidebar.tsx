@@ -18,7 +18,8 @@ import { ICON, JOB_ROW, ROW, ROW_ACTIVE, ROW_BASE, ROW_IDLE } from "./sidebarRow
 import { SidebarResizeHandle } from "./SidebarResizeHandle";
 import { Menu, MenuItem, MenuSeparator } from "./Menu";
 import { useAccount } from "./account";
-import { UsageMeter } from "./UsageMeter";
+import { UsageBreakdown, useUsage } from "./UsageMeter";
+import { UsageRing } from "./UsageRing";
 import { SidebarAddJob } from "./SidebarAddJob";
 import { SearchJobsModal } from "./SearchJobsModal";
 import { DocIcon, HomeIcon, MoreIcon, SearchIcon, SidebarIcon, Wordmark } from "./icons";
@@ -145,6 +146,7 @@ const TOGGLE =
  */
 export function Sidebar({ peek = false, onExpand }: { peek?: boolean; onExpand?: () => void }) {
   const account = useAccount();
+  const usage = useUsage();
   const supabase = useMemo(() => createClient(), []);
   const path = usePathname();
   const router = useRouter();
@@ -542,9 +544,9 @@ export function Sidebar({ peek = false, onExpand }: { peek?: boolean; onExpand?:
 
         {/* The profile sits below the scrolling list (never under it) and is never faded: the list itself fades out
             above it (a mask on the list, so it works on the rail's grey and the peek's glass alike). */}
-        <div className="relative space-y-3">
-          <UsageMeter />
-          {/* The profile: a picture (or initial) and the name. Opens Account and Sign out, words only. */}
+        <div className="relative">
+          {/* The profile: a picture (or initial) inside a usage ring, and the name. The row and the ring open the popup:
+              Account and Sign out above, the AI usage breakdown below (spec §1.6). */}
           <Menu
             portal
             buttonClassName={`${ROW} ${ROW_IDLE} cursor-pointer overflow-hidden aria-expanded:bg-fg/[0.06] ${
@@ -552,13 +554,17 @@ export function Sidebar({ peek = false, onExpand }: { peek?: boolean; onExpand?:
             }`}
             label={
               <>
-                <Avatar name={account?.name ?? ""} url={account?.avatarUrl ?? null} />
+                <UsageRing usage={usage}>
+                  <Avatar name={account?.name ?? ""} url={account?.avatarUrl ?? null} />
+                </UsageRing>
                 <FadeText text={account?.name ?? "Account"} className="flex-1 text-left text-fg" />
               </>
             }
           >
             <MenuItem onSelect={() => router.push("/account")}>Account</MenuItem>
             <MenuItem onSelect={() => void signOut()}>Sign out</MenuItem>
+            <MenuSeparator />
+            <UsageBreakdown usage={usage} />
           </Menu>
         </div>
       </nav>
