@@ -16,7 +16,7 @@ import { fullValidate, type GuardContext } from "./guard";
 import { fenceData, newNonce } from "./prompt";
 import { createSupabaseTutorDeps } from "./runtimeStore";
 import { TutorSchemaMissingError, tutorThinkingBudget, type NewMessage } from "./runtime";
-import { NUDGE_ID_PREFIX } from "./nudges";
+import { NUDGE_APPLY_CHIP, NUDGE_ID_PREFIX } from "./nudges";
 import type { NudgeState, TutorMessage, TutorPriorities, TutorProfile } from "./types";
 
 /**
@@ -31,7 +31,7 @@ import type { NudgeState, TutorMessage, TutorPriorities, TutorProfile } from "./
 export const REACT_BUDGET_ACTION = "tutor_react";
 
 /** The chips a nudge's question offers. Both are yes-shaped: no chip ends with "?" (an open question is never offered). */
-export const NUDGE_CHIPS = ["Apply it", "Show me examples"] as const;
+export const NUDGE_CHIPS = [NUDGE_APPLY_CHIP, "Show me examples"] as const;
 
 const MAX_NUDGE_CHANGED = 10;
 

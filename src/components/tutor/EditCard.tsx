@@ -11,16 +11,32 @@ export type { FactInfo };
  * A suggested edit: before (struck through) and after, why it is stronger, the sources it rests on, and Apply.
  * Apply puts the edit into the document at once (the page shows an Undo); the card then says so.
  */
-export function EditCard({ edit, bridge, facts }: { edit: ProposeEdit; bridge: DocBridge; facts: Map<string, FactInfo> }) {
+export function EditCard({
+  edit,
+  bridge,
+  facts,
+  applied: appliedElsewhere = false,
+  onApplied,
+}: {
+  edit: ProposeEdit;
+  bridge: DocBridge;
+  facts: Map<string, FactInfo>;
+  /** Applied by something else (a nudge's "Apply it" chip): the card shows the applied state too. */
+  applied?: boolean;
+  /** Called once this card has applied the edit (so the owner can settle the nudge's question). */
+  onApplied?(): void;
+}) {
   const [state, setState] = useState<"open" | "applied" | "dismissed">("open");
   const [error, setError] = useState<string | null>(null);
   const before = edit.before ?? (edit.bullet_id ? bridge.bulletText(edit.bullet_id) : null);
+  const isApplied = state === "applied" || appliedElsewhere;
 
   const apply = () => {
     const result = bridge.applyEdit(edit, { source: "edit" });
     if (result.ok) {
       setError(null);
       setState("applied");
+      onApplied?.();
     } else {
       setError(result.error);
     }
@@ -60,7 +76,7 @@ export function EditCard({ edit, bridge, facts }: { edit: ProposeEdit; bridge: D
           })}
         </ul>
       ) : null}
-      {state === "applied" ? (
+      {isApplied ? (
         <p className="mt-3 flex items-start gap-2 text-xs text-muted">
           <svg aria-hidden="true" viewBox="0 0 24 24" className="mt-px h-3.5 w-3.5 shrink-0 text-good" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
             <path d="M5 12.5l4.5 4.5L19 7.5" />

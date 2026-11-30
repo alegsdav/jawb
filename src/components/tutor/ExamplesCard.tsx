@@ -5,7 +5,7 @@ import type { ShowExamples } from "@/lib/tutor/actions";
 import { examplesTarget, type Target } from "@/lib/tutor/targets";
 import type { TutorSettings } from "@/lib/tutor/types";
 import type { DocBridge } from "./contracts";
-import { ConsentCard, readConsentState, sendChoice } from "./ConsentCard";
+import { ConsentCard, consentToAsk, readConsentState, sendChoice } from "./ConsentCard";
 
 /** Shown when an example names no bullet or entry and nothing is selected (B3): a hint, not an error. */
 export const PICK_TARGET_HINT = "Click the experience in your resume you want this for, then pick again.";
@@ -41,9 +41,7 @@ export function ExamplesCard({ action, bridge, selection }: { action: ShowExampl
       setPicked(index);
       // Every pick is sent; the server decides whether it is kept (consent and the logging flag).
       sendChoice(action.bullets, index);
-      void readConsentState().then((state) => {
-        if (state && !state.asked && !state.granted) setAskSettings(state.settings);
-      });
+      void readConsentState().then((state) => setAskSettings(consentToAsk(state)));
     } else {
       setError(result.error);
     }
