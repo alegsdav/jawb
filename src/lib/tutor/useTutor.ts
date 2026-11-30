@@ -133,6 +133,14 @@ export function undoEntryFor(result: TutorActionResult, now: number): UndoEntry 
 }
 
 /**
+ * The chip a save_fact result shows (FactChip's kind): "known" when the server matched a fact the student already had
+ * (nothing was written), otherwise "saved".
+ */
+export function saveFactChipKind(applied: TutorActionResult["applied"]): "known" | "saved" {
+  return applied?.duplicate ? "known" : "saved";
+}
+
+/**
  * The undo entries a loaded thread still owes: only the fact changes made in the last UNDO_LINGER_MS, timed from the
  * message that made them. Older history never offers "Don't save" (B6); the server would refuse it anyway.
  */

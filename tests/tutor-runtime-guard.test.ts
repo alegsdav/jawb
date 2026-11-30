@@ -37,7 +37,7 @@ describe("guardEditNumbers", () => {
 
   it("keeps a number that a cited fact states, with the same unit", () => {
     expect(guardEditNumbers("Cut build time by 40%", ["Cut build time by 40%"]).text).toBe("Cut build time by 40%");
-    expect(guardEditNumbers("Cut build time by 40%", ["Cut build time by 30%"]).text).toBe("Cut build time by [# — strong: 40%]");
+    expect(guardEditNumbers("Cut build time by 40%", ["Cut build time by 30%"]).text).toBe("Cut build time by [#% — strong: 40%]");
   });
 
   it("treats 2,000 and 2000 as the same number", () => {
@@ -47,7 +47,7 @@ describe("guardEditNumbers", () => {
   it("with no sources, every number is a placeholder", () => {
     const g = guardEditNumbers("Grew sign-ups 3x across 5 campuses", []);
     expect(g.placeholders).toHaveLength(2);
-    expect(g.text).toBe("Grew sign-ups [# — strong: 3x] across [# campuses — strong: 5]");
+    expect(g.text).toBe("Grew sign-ups [#x — strong: 3x] across [# campuses — strong: 5]");
   });
 
   it("a year is a number like any other, and a bracketed slot is left alone", () => {

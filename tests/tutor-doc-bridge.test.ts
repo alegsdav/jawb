@@ -116,7 +116,7 @@ describe("prepareEdit", () => {
     const r = prepareEdit(resumeOf(), edit({ bullet_id: "b3", after: "Cut costs [team size] by 40%" }), "example");
     expect(r).toMatchObject({ ok: true, edit: { text: "Cut costs [team size] by 40%" } });
     const s = prepareEdit(resumeOf(), edit({ bullet_id: "b3", after: "Cut costs [team size] by 50%" }), "example");
-    expect(s).toMatchObject({ ok: true, edit: { text: "Cut costs [team size] by [# — strong: 50%]" } });
+    expect(s).toMatchObject({ ok: true, edit: { text: "Cut costs [team size] by [#% — strong: 50%]" } });
   });
 
   it("an example placeholders durations and dates alike", () => {
@@ -180,7 +180,7 @@ describe("guardNumbers", () => {
 
   it("is idempotent", () => {
     const once = guardNumbers("Saved 40% across 3 teams", new Set());
-    expect(once).toBe("Saved [# — strong: 40%] across [# teams — strong: 3]");
+    expect(once).toBe("Saved [#% — strong: 40%] across [# teams — strong: 3]");
     expect(guardNumbers(once, new Set())).toBe(once);
   });
 });

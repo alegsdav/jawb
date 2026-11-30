@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import type { TutorActionResult } from "@/lib/tutor/actions";
 import type { TutorUIMessage } from "@/lib/tutor/api-contract";
 import { parseTutorText, type RichSpan } from "@/lib/tutor/richText";
-import { hasLaterUserMessage, type UndoEntry } from "@/lib/tutor/useTutor";
+import { hasLaterUserMessage, saveFactChipKind, type UndoEntry } from "@/lib/tutor/useTutor";
 import type { Target } from "@/lib/tutor/targets";
 import { LoadingState } from "@/components/ui/loading-state";
 import { ActionNote, FactChip } from "./FactChip";
@@ -202,7 +202,9 @@ function ActionView({
   switch (action.type) {
     case "save_fact":
       // A duplicate wrote nothing and has nothing to undo: say the student already had it (B10).
-      if (applied?.duplicate) return <FactChip kind="known" text={applied.fact?.text ?? action.text} undoable={false} undone={false} onUndo={() => {}} />;
+      if (saveFactChipKind(applied) === "known") {
+        return <FactChip kind="known" text={applied?.fact?.text ?? action.text} undoable={false} undone={false} onUndo={() => {}} />;
+      }
       return (
         <FactChip
           kind="saved"

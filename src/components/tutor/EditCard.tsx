@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { ProposeEdit } from "@/lib/tutor/actions";
+import { uniqueSources, type ProposeEdit } from "@/lib/tutor/actions";
 import type { DocBridge } from "./contracts";
 
 /** What the student's source facts are, as the thread knows them (from the saved-fact actions). */
@@ -47,10 +47,10 @@ export function EditCard({ edit, bridge, facts }: { edit: ProposeEdit; bridge: D
       </div>
       {edit.sources.length > 0 ? (
         <ul className="mt-3 flex flex-wrap gap-1.5" aria-label="Sources">
-          {edit.sources.map((s, i) => {
+          {uniqueSources(edit.sources).map((s) => {
             if (s.kind === "posting") {
               return (
-                <li key={`posting-${i}`} className="rounded-full bg-surface-2 px-2.5 py-1 text-xs text-muted">
+                <li key="posting" className="rounded-full bg-surface-2 px-2.5 py-1 text-xs text-muted">
                   Job posting
                 </li>
               );

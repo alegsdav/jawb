@@ -175,7 +175,7 @@ describe("numbers in propose_edit are cited or placeholders", () => {
     });
     expect(out.rejected).toEqual([]);
     const after = out.actions[0].action.type === "propose_edit" ? out.actions[0].action.after : "";
-    expect(after).toBe("Cut nightly ETL runtime by [# — strong: 60%] by moving a pandas join into SQL");
+    expect(after).toBe("Cut nightly ETL runtime by [#% — strong: 60%] by moving a pandas join into SQL");
   });
 
   it("keeps a number the target bullet already says (the student wrote it)", async () => {
@@ -218,7 +218,7 @@ describe("numbers in propose_edit are cited or placeholders", () => {
         sources: [],
       })],
     });
-    expect(invented.out.actions[0].action).toMatchObject({ after: "Cut nightly ETL runtime [# — strong: 70%] by moving a join into SQL" });
+    expect(invented.out.actions[0].action).toMatchObject({ after: "Cut nightly ETL runtime [#% — strong: 70%] by moving a join into SQL" });
   });
 
   it("placeholders years and date tokens in an edit too (no exemption); the bullet's own 15 is backed", async () => {

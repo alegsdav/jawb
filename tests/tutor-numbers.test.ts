@@ -35,8 +35,8 @@ const ROWS: Row[] = [
   { after: "Grew to 2000 users", expected: "Grew to [# users — strong: 2000]" },
   { after: "Grew to 2,000 users", cited: ["2000 users"], expected: "Grew to 2,000 users" },
   { after: "Cut build time by 40%", cited: ["Cut build time by 40%"], expected: "Cut build time by 40%" },
-  { after: "Cut build time by 40%", cited: ["Cut build time by 30%"], expected: "Cut build time by [# — strong: 40%]" },
-  { after: "Grew sign-ups 3x across 5 campuses", expected: "Grew sign-ups [# — strong: 3x] across [# campuses — strong: 5]" },
+  { after: "Cut build time by 40%", cited: ["Cut build time by 30%"], expected: "Cut build time by [#% — strong: 40%]" },
+  { after: "Grew sign-ups 3x across 5 campuses", expected: "Grew sign-ups [#x — strong: 3x] across [# campuses — strong: 5]" },
   // Digits inside a word or a tech name are not numbers: they stay as written.
   { after: "Deployed on AWS EC2 and S3", expected: "Deployed on AWS EC2 and S3" },
   { after: "Built on Python3 with ES6 and OAuth2", expected: "Built on Python3 with ES6 and OAuth2" },
@@ -45,7 +45,7 @@ const ROWS: Row[] = [
   // Magnitude and multiplier suffixes are part of the number.
   { after: "Served 200k users", expected: "Served [# users — strong: 200k]" },
   { after: "Served 200k users", cited: ["200k users"], expected: "Served 200k users" },
-  { after: "Made it 10x faster", expected: "Made it [# — strong: 10x] faster" },
+  { after: "Made it 10x faster", expected: "Made it [#x — strong: 10x] faster" },
   { after: "Raised $1.2M", expected: "Raised [# — strong: $1.2M]" },
   { after: "Built tooling in 2025 for [N users]", expected: "Built tooling in [# — strong: 2025] for [N users]" },
   { after: "Doubled sign-ups", expected: "Doubled sign-ups" },
@@ -61,7 +61,7 @@ const ROWS: Row[] = [
   },
   { after: "Served 200 users", current: "Served 40 students", expected: "Served [# users — strong: 200]" },
   { after: "Trained 25 technicians", cited: ["Trained 25 technicians"], expected: "Trained 25 technicians" },
-  { after: "Cut costs 40% and saved $500", expected: "Cut costs [# — strong: 40%] and saved [# — strong: $500]" },
+  { after: "Cut costs 40% and saved $500", expected: "Cut costs [#% — strong: 40%] and saved [# — strong: $500]" },
   { after: "Served [N] users and 40 clubs", expected: "Served [N] users and [# clubs — strong: 40]" },
 ];
 

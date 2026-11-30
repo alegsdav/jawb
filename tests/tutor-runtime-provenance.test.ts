@@ -35,7 +35,7 @@ describe("edit numbers backed by the bullet's current text, dates and years", ()
   });
 
   it("the same number not in the current text is still a placeholder", () => {
-    expect(guardEditNumbers("Raised coverage to 90%", [], "Wrote tests").text).toBe("Raised coverage to [# — strong: 90%]");
+    expect(guardEditNumbers("Raised coverage to 90%", [], "Wrote tests").text).toBe("Raised coverage to [#% — strong: 90%]");
   });
 
   it("years and dates are numbers like any other: placeholdered unless a source states them", () => {

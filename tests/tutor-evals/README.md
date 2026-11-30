@@ -50,7 +50,8 @@ the Vitest (vitest.eval.config.ts) UI, run `npx vitest serve tests/tutor-evals/t
   cannot supply a fact.
 - **Numbers in edits are backed or placeholders.** One rule: a number in `propose_edit.after` is backed when the same
   value appears in a cited fact or in the target bullet's current text, or when it is already inside `[brackets]`.
-  Any other number becomes `[# <noun> — strong: <as written>]`, for example `[# users — strong: 200]`. No number is
+  Any other number becomes `[# <noun> — strong: <as written>]`, for example `[# users — strong: 200]`; a percentage becomes
+  `[#% — strong: 40%]` and a multiplier `[#x — strong: 10x]`. No number is
   special: years, dates and durations follow the same rule.
 - **Schema-invalid input is rejected** with a `schema:` reason, before any ownership check.
 - **Rejected actions never reach the client.** `actions` holds only what passed, in order. Every multi-turn
