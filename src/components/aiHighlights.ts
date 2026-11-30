@@ -3,7 +3,7 @@ import type { Node as PMNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey, type EditorState } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import type { BulletFeedback } from "@/lib/analysis";
-import { RATING, bulletInfo } from "./docDecorations";
+import { DISCUSSING_CLASS, RATING, bulletInfo } from "./docDecorations";
 
 /**
  * The AI's highlights drawn over the resume document, as ProseMirror decorations (never document data):
@@ -21,6 +21,11 @@ export type HighlightOptions = {
   quiet: boolean;                               // after Applied: no placeholder tint
   /** The paragraph the coaching panel is on: drawn with an accent outline (class doc-focus). Not document data. */
   focusId?: string | null;
+  /**
+   * "master": no rating tints; the focused paragraph is the tutor's discussing marker (DISCUSSING_CLASS). "job"
+   * (default): the rating tints and the coaching focus, as before.
+   */
+  mode?: "master" | "job";
 };
 
 declare module "@tiptap/core" {
@@ -41,6 +46,7 @@ const highlightKey = new PluginKey<HighlightState>("aiHighlights");
 export function sameOptions(a: HighlightOptions, b: HighlightOptions): boolean {
   return a.showHighlights === b.showHighlights && a.showChanges === b.showChanges && a.quiet === b.quiet
     && (a.focusId ?? null) === (b.focusId ?? null)
+    && (a.mode ?? "job") === (b.mode ?? "job")
     && JSON.stringify(a.feedback ?? null) === JSON.stringify(b.feedback ?? null)
     && JSON.stringify([...(a.baseline ?? [])]) === JSON.stringify([...(b.baseline ?? [])]);
 }
@@ -61,8 +67,9 @@ function paragraphDecorations(node: PMNode, pos: number, opts: HighlightOptions)
   const text = paragraphPlainText(node);
   const info = bulletInfo(id, text, opts);
 
+  const master = opts.mode === "master";
   if (opts.focusId && id === opts.focusId) {
-    out.push(Decoration.node(pos, pos + node.nodeSize, { class: "doc-focus" }));
+    out.push(Decoration.node(pos, pos + node.nodeSize, { class: master ? DISCUSSING_CLASS : "doc-focus" }));
   }
 
   // Placeholders win over the rating tint: they must be impossible to miss before applying.
@@ -72,7 +79,7 @@ function paragraphDecorations(node: PMNode, pos: number, opts: HighlightOptions)
     for (const p of info.placeholders) {
       out.push(Decoration.inline(from + p.start, from + p.start + p.text.length, { class: "doc-ph" }));
     }
-  } else if (opts.showHighlights && info.fb && from < to) {
+  } else if (!master && opts.showHighlights && info.fb && from < to) {
     out.push(Decoration.inline(from, to, { class: RATING[info.fb.rating].tint }));
   }
 
