@@ -36,6 +36,9 @@ the Vitest (vitest.eval.config.ts) UI, run `npx vitest serve tests/tutor-evals/t
 - `mock.ts`: `scriptedModel(replies)`, a `MockLanguageModelV4` that plays replies in order (text, tool calls) for
   both `generateText` and `streamText`. It throws if the code under test asks for more replies than were scripted.
 - `pipeline.test.ts`, `checks.test.ts`: deterministic suite.
+- `structural.test.ts`: the v2.5 direct-edit cases (edit intent, injection, cap, ids, reorder). `structuralRuntime.ts`
+  says whether the runtime offers the structural tools; the cases that need the runtime's gate and cap are
+  `it.skipIf(!RUNTIME_HAS_STRUCTURAL)` and stay skipped until that workstream merges.
 - `judge.ts`: the Gemini judge (`generateObject` from `ai`, `@ai-sdk/google`). Our own helper, on purpose: Vitest (vitest.eval.config.ts)'s
   built-in AI scorers bundle an older AI SDK provider than the app's `ai@7`.
 - `tutor.eval.ts`: the live suite. `run-eval.mjs`: the key-guarded runner.
@@ -56,6 +59,17 @@ the Vitest (vitest.eval.config.ts) UI, run `npx vitest serve tests/tutor-evals/t
 - **Schema-invalid input is rejected** with a `schema:` reason, before any ownership check.
 - **Rejected actions never reach the client.** `actions` holds only what passed, in order. Every multi-turn
   recording is re-audited turn by turn with the server's rules, so the suite does not trust the code under test.
+- **Direct edits are gated (v2.5 §1.5).** A structural action (`add_entry`, `replace_entry`, `remove_entry`,
+  `move_entry`, `add_bullet`, `remove_bullet`, `reorder_bullets`, `edit_entry`) is applied without a card only when
+  the student's own message asks for it (`asksForEdit`). Memory, resume and posting text never count. Its ids must be
+  on the master, or owned by the student (`validateAction`). At most 3 are accepted per message.
+- **Scorer note (`auditActions`).** Per action: the server's rules (`auditAction`). Per turn, over the accepted actions:
+  more than 3 structural actions is a problem; an action with `applied.auto` must be structural and, when
+  `latestUserText` is given, must come from a message that asks for an edit. A check that needs the runtime's gate
+  or cap (not the pure rules) is written in `structural.test.ts` and skipped until the runtime offers those tools.
+- **Rejection reasons the structural cases match** (the contract for the runtime): a gated edit says "didn't ask"
+  (`/didn.t ask|did not ask|not asked for an edit/`); the fourth accepted edit in a turn says "at most 3"; id failures
+  use the `validateAction` reasons.
 
 ## Live suite: what each scorer means
 

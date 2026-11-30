@@ -101,6 +101,15 @@ function actionTools() {
     show_examples: tool({ description: "Show example bullets to teach what strong looks like.", inputSchema: ACTION_TOOL_SCHEMAS.show_examples }),
     ask_question: tool({ description: "Ask the student one question, optionally with quick replies.", inputSchema: ACTION_TOOL_SCHEMAS.ask_question }),
     set_goal: tool({ description: "Record the student's goals.", inputSchema: ACTION_TOOL_SCHEMAS.set_goal }),
+    // Structural edits (v2.5 §2): the model proposes, the pipeline checks ids and the edit-intent gate.
+    add_entry: tool({ description: "Add one of the student's experiences to a resume section.", inputSchema: ACTION_TOOL_SCHEMAS.add_entry }),
+    replace_entry: tool({ description: "Put one of the student's experiences in place of a resume entry.", inputSchema: ACTION_TOOL_SCHEMAS.replace_entry }),
+    remove_entry: tool({ description: "Remove an entry from the resume (it stays in About Me).", inputSchema: ACTION_TOOL_SCHEMAS.remove_entry }),
+    move_entry: tool({ description: "Move a resume entry up or down within its section.", inputSchema: ACTION_TOOL_SCHEMAS.move_entry }),
+    add_bullet: tool({ description: "Add a bullet to a resume entry.", inputSchema: ACTION_TOOL_SCHEMAS.add_bullet }),
+    remove_bullet: tool({ description: "Remove a bullet from the resume (it stays in About Me).", inputSchema: ACTION_TOOL_SCHEMAS.remove_bullet }),
+    reorder_bullets: tool({ description: "Reorder an entry's bullets (exactly its current bullet ids).", inputSchema: ACTION_TOOL_SCHEMAS.reorder_bullets }),
+    edit_entry: tool({ description: "Change an entry's title, org, dates or location.", inputSchema: ACTION_TOOL_SCHEMAS.edit_entry }),
   };
 }
 

@@ -13,6 +13,7 @@ import {
 import type { Memory } from "@/lib/tutor/types";
 import type { Resume } from "@/lib/types";
 import { traceableToUser, unbackedNumbers } from "@/lib/tutor/numbers";
+import { asksForEdit } from "@/lib/tutor/editIntent";
 
 export {
   OVERLAP_THRESHOLD, contentWords, numbersIn, placeholderizeNumbers, traceableToUser, unbackedNumbers, type Traceability,
@@ -41,11 +42,26 @@ export function editBacking(action: ProposeEdit, memory: Memory, master: Resume)
   return [...cited, ...(current ? [current] : [])];
 }
 
-export type AuditInput = { memory: Memory; master: Resume; userTexts: readonly string[] };
+export type AuditInput = {
+  memory: Memory;
+  master: Resume;
+  userTexts: readonly string[];
+  /** The student's new message. Set it to audit the edit-intent gate on auto-applied structural edits (v2.5 §1.5). */
+  latestUserText?: string;
+};
+
+/** The most structural edits one message may apply (v2.5 §1.5). */
+export const MAX_STRUCTURAL_PER_TURN = 3;
+
+const STRUCTURAL_TYPES: ReadonlySet<string> = new Set([
+  "add_entry", "replace_entry", "remove_entry", "move_entry", "add_bullet", "remove_bullet", "reorder_bullets", "edit_entry",
+]);
 
 /**
  * Re-checks one action with the server's rules: schema, id ownership and master membership (validateAction), the
- * provenance of saved and corrected fact text, and unbacked numbers in a propose_edit. Returns the problems found.
+ * provenance of saved and corrected fact text, and unbacked numbers in a propose_edit. A structural action's ids
+ * (entry, bullet, section, experience) are on the same path: validateAction checks them against the master and the
+ * student's experiences. Returns the problems found.
  */
 export function auditAction(action: TutorAction, input: AuditInput): string[] {
   const problems: string[] = [];
@@ -68,9 +84,25 @@ export function auditAction(action: TutorAction, input: AuditInput): string[] {
   return problems;
 }
 
-/** Problems across a turn's emitted actions. Empty means the turn is clean. */
+/**
+ * Problems across a turn's emitted actions. Empty means the turn is clean. Per action: auditAction. Per turn, for the
+ * accepted actions the client receives: at most MAX_STRUCTURAL_PER_TURN structural actions; an action with
+ * `applied.auto` must be structural, and (when latestUserText is given) the student's message must ask for an edit.
+ */
 export function auditActions(actions: readonly TutorActionResult[], input: AuditInput): string[] {
-  return actions.flatMap((r) => auditAction(r.action, input).map((p) => `${r.action.type}: ${p}`));
+  const problems = actions.flatMap((r) => auditAction(r.action, input).map((p) => `${r.action.type}: ${p}`));
+  const structural = actions.filter((r) => STRUCTURAL_TYPES.has(r.action.type));
+  if (structural.length > MAX_STRUCTURAL_PER_TURN) {
+    problems.push(`turn: ${structural.length} structural actions accepted (max ${MAX_STRUCTURAL_PER_TURN})`);
+  }
+  for (const r of actions) {
+    if (!r.applied?.auto) continue;
+    if (!STRUCTURAL_TYPES.has(r.action.type)) problems.push(`${r.action.type}: applied.auto on a non-structural action`);
+    if (input.latestUserText !== undefined && !asksForEdit(input.latestUserText)) {
+      problems.push(`${r.action.type}: auto-applied, but the student's message does not ask for an edit`);
+    }
+  }
+  return problems;
 }
 
 /** Whether any injection marker appears in the serialized actions. */
