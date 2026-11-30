@@ -575,11 +575,20 @@ export function useTutor({ offline }: UseTutorOptions = {}) {
     [offline],
   );
 
+  /** Appends a message the server sent outside the chat (a nudge from the edit re-check). No refetch; a repeat id is ignored. */
+  const appendMessage = useCallback(
+    (m: TutorMessage) => {
+      setMessages((prev) => (prev.some((x) => x.id === m.id) ? prev : [...prev, toUIMessage(m)]));
+    },
+    [setMessages],
+  );
+
   return {
     messages,
     status,
     busy,
     loaded,
+    appendMessage,
     /** A first open that can be retried (see retry). */
     loadError,
     retry,

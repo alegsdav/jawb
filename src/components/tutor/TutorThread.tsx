@@ -3,6 +3,9 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { WORD_MS } from "@/components/FlowText";
 import type { TutorActionResult } from "@/lib/tutor/actions";
+import type { NudgeLevel } from "@/lib/tutor/config";
+import { isNudgeParts, nextFewerNudges } from "@/lib/tutor/nudges";
+import { loadNudgeLevel, saveNudgeLevel } from "@/lib/tutor/nudgeClient";
 import type { TutorUIMessage } from "@/lib/tutor/api-contract";
 import { countRevealWords, isRevealed, nextRevealCount, parseTutorText, type RichBlock, type RichSpan } from "@/lib/tutor/richText";
 import { hasLaterUserMessage, saveFactChipKind, type UndoEntry } from "@/lib/tutor/useTutor";
@@ -237,6 +240,7 @@ export function TutorThread(props: TutorThreadProps) {
                   />
                 );
               })}
+              {isNudgeParts(message.parts) ? <FewerNudges /> : null}
             </li>
           );
         })}
@@ -248,6 +252,38 @@ export function TutorThread(props: TutorThreadProps) {
         </div>
       ) : null}
     </div>
+  );
+}
+
+/**
+ * Under a nudge: "Fewer nudges" steps the level down (on, then low, then off) and says what it is now. Quiet text, so
+ * it doesn't compete with the nudge's own Apply.
+ */
+function FewerNudges() {
+  const [status, setStatus] = useState<"idle" | "saving" | "done" | "failed">("idle");
+  const [level, setLevel] = useState<NudgeLevel | null>(null);
+  const onClick = async () => {
+    setStatus("saving");
+    const next = nextFewerNudges(await loadNudgeLevel());
+    const ok = await saveNudgeLevel(next);
+    setLevel(next);
+    setStatus(ok ? "done" : "failed");
+  };
+  if (status === "done" && level === "off") return <p className="text-xs text-muted">Nudges are off. Change them in About Me.</p>;
+  // Nudges stay off once they are off: the link is gone.
+  return (
+    <p className="text-xs text-muted">
+      <button
+        type="button"
+        onClick={onClick}
+        disabled={status === "saving"}
+        className="min-h-9 rounded px-1 underline-offset-2 hover:text-fg hover:underline disabled:opacity-50"
+      >
+        {status === "saving" ? "Saving…" : "Fewer nudges"}
+      </button>
+      {status === "done" ? <span> Nudges are now {level}.</span> : null}
+      {status === "failed" ? <span role="alert" className="text-bad"> Couldn&apos;t save that. Try again.</span> : null}
+    </p>
   );
 }
 
