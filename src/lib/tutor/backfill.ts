@@ -3,9 +3,14 @@
  * master has one experience, keyed by its entry_id, so About Me and the tutor see what the resume shows.
  *
  * Mirroring goes both ways. An experience whose entry is gone from the master is unlinked (entry_id = null, it becomes
- * "Not on resume"), never deleted. An experience with an entry can't be deleted or re-pointed here (memory.ts), so
- * removing it from the resume is the only way to get rid of it. Facts with an entry_id are linked to that entry's
- * experience. Idempotent: running it again changes nothing once the master and the experiences agree.
+ * "Not on resume"), never deleted. The one exception: an experience whose entry is now skipped (a non-experience
+ * section, or an inline label line such as "Relevant Coursework: …") and that holds no facts and no saved bullets was
+ * never a real experience, so it is deleted. An experience that an older version mirrored from a label line keeps its
+ * entry but has its title and organization set back to the entry's real values.
+ *
+ * An experience with an entry can't be deleted or re-pointed by the student (memory.ts), so removing it from the
+ * resume is the only way to get rid of it. Facts with an entry_id are linked to that entry's experience. Idempotent:
+ * running it again changes nothing once the master and the experiences agree.
  *
  * `backfillExperiences` is pure; `runBackfill` applies it through a MemoryStore.
  */
@@ -13,7 +18,7 @@ import { headingKey } from "../doc/outline";
 import { isUniqueViolation } from "../db";
 import type { Fact, Item, Resume } from "../types";
 import type { MemoryStore, NewExperience } from "./memoryStore";
-import type { Experience, ExperienceKind } from "./types";
+import type { Experience, ExperienceKind, SavedBullet } from "./types";
 
 const TITLE_MAX = 120;
 const clip = (s: string) => (s.length > TITLE_MAX ? s.slice(0, TITLE_MAX) : s);
@@ -32,11 +37,36 @@ const NOT_EXPERIENCE_HEADINGS = new Set([
   "certifications",
 ]);
 
+/**
+ * A line that labels a list of facts about the student rather than naming an experience: "Relevant Coursework: …",
+ * "Languages & Tools | …", "Skills: …". Only a label followed by ":" or "|" counts. A GPA line ("GPA 3.85 …") counts too.
+ */
+const LABEL_LINE_RE =
+  /^(relevant coursework|coursework|technical skills|skills|languages & tools|languages|tools|technologies|frameworks|certifications|interests|honors)\s*[:|]|^gpa\b/i;
+
+/** True for a line that is a label (see LABEL_LINE_RE), not an experience's name. */
+export function isLabelLine(text: string): boolean {
+  return LABEL_LINE_RE.test(text.trim());
+}
+
+/**
+ * True for an entry that is a label line itself: its title is one ("GPA 3.85 …", "Relevant Coursework: …" when it
+ * starts the entry). Such an entry is skipped whole. A label line in the entry's second line only is dropped from the
+ * experience's name (see roleOf), so the entry's first line, a citation or a job, is kept.
+ */
+export function isLabelEntry(item: Pick<Item, "title">): boolean {
+  return isLabelLine(item.title);
+}
+
 export type ExperiencePlan = {
   /** Experiences to create: one per mirrored master entry that has none yet. */
   toCreate: NewExperience[];
   /** Ids of experiences whose entry is no longer on the master: they become "Not on resume" (entry_id null). */
   toUnlink: string[];
+  /** Ids of experiences whose entry is now skipped and that hold nothing (no facts, no saved bullets): deleted. */
+  toDelete: string[];
+  /** Experiences an older version mirrored from a label line: their title and organization are set back. */
+  toRefresh: { id: string; title: string; org: string | null }[];
   /** Facts with no experience yet whose entry_id is an entry that has (or will have) an experience. */
   factLinks: { fact_id: string; entry_id: string }[];
 };
@@ -60,26 +90,52 @@ export function isExperienceSection(title: string): boolean {
   return !NOT_EXPERIENCE_HEADINGS.has(headingKey(title));
 }
 
-/** The ids of the master's entries that can be experiences (items of experience sections). Used to validate entry ids. */
-export function masterEntryIds(master: Resume | null | undefined): Set<string> {
-  return new Set(
-    (master?.sections ?? []).filter((s) => isExperienceSection(s.title)).flatMap((s) => s.items.map((it) => it.id)),
-  );
-}
-
 /** The master entries that mirror as experiences, with their kind. */
-function mirroredEntries(master: Resume): { kind: ExperienceKind; item: Item }[] {
-  return (master.sections ?? [])
+function mirroredEntries(master: Resume | null): { kind: ExperienceKind; item: Item }[] {
+  return (master?.sections ?? [])
     .filter((s) => isExperienceSection(s.title))
     .flatMap((s) => {
       const kind = kindForSection(s.title);
-      return s.items.map((item) => ({ kind, item }));
+      return s.items.filter((item) => !isLabelEntry(item)).map((item) => ({ kind, item }));
     });
+}
+
+/** The ids of the master's entries that can be experiences. Used to validate entry ids. Same rule as mirroring. */
+export function masterEntryIds(master: Resume | null | undefined): Set<string> {
+  return new Set(mirroredEntries(master ?? null).map((m) => m.item.id));
+}
+
+/** The ids of master entries that exist but are skipped: in a non-experience section, or a label entry. */
+function skippedEntryIds(master: Resume): Set<string> {
+  const all = (master.sections ?? []).flatMap((s) =>
+    s.items.map((item) => ({ item, skipped: !isExperienceSection(s.title) || isLabelEntry(item) })),
+  );
+  return new Set(all.filter((x) => x.skipped).map((x) => x.item.id));
+}
+
+/** The experience's role line: the entry's second line, unless that line is a label. */
+function roleOf(item: Item): string {
+  const role = item.subtitle.trim();
+  return isLabelLine(role) ? "" : role;
+}
+
+/** The experience row for a mirrored entry (see backfillExperiences for the naming rule). */
+function rowFor(kind: ExperienceKind, item: Item): NewExperience {
+  const role = roleOf(item);
+  const entry = item.title.trim();
+  return {
+    kind,
+    title: clip(role || entry || "Untitled"),
+    org: role && entry ? clip(entry) : null,
+    dates: item.dates.trim() || null,
+    location: item.location.trim() || null,
+    entry_id: item.id,
+  };
 }
 
 /**
  * True when the experiences need writing: a mirrored master entry has no experience, or an experience's entry is no
- * longer mirrored (it has to be unlinked). Pure; runBackfill writes exactly what backfillExperiences plans.
+ * longer mirrored (it has to be unlinked or deleted). Pure; runBackfill writes exactly what backfillExperiences plans.
  */
 export function backfillNeeded(master: Resume, existing: Experience[]): boolean {
   const entries = new Set(mirroredEntries(master).map((m) => m.item.id));
@@ -92,38 +148,49 @@ export function backfillNeeded(master: Resume, existing: Experience[]): boolean 
  * The plan that brings experiences in line with the master. An entry's title is its role line (subtitle) when it
  * has one, with the entry line (title) as the organization; otherwise the entry line is the title.
  */
-export function backfillExperiences(master: Resume, existing: Experience[], facts: Fact[]): ExperiencePlan {
-  const entries = new Set(mirroredEntries(master).map((m) => m.item.id));
-  const toUnlink = existing.filter((e) => !!e.entry_id && !entries.has(e.entry_id)).map((e) => e.id);
+export function backfillExperiences(
+  master: Resume,
+  existing: Experience[],
+  facts: Fact[],
+  bullets: Pick<SavedBullet, "experience_id">[] = [],
+): ExperiencePlan {
+  const mirrored = mirroredEntries(master);
+  const entries = new Set(mirrored.map((m) => m.item.id));
+  const rows = new Map(mirrored.map(({ kind, item }) => [item.id, rowFor(kind, item)]));
+  const skipped = skippedEntryIds(master);
+
+  const gone = existing.filter((e) => !!e.entry_id && !entries.has(e.entry_id));
+  // An experience on a skipped entry that holds nothing was never real: delete it. Anything else is unlinked.
+  const empty = (id: string) => !facts.some((f) => f.experience_id === id) && !bullets.some((b) => b.experience_id === id);
+  const toDelete = gone.filter((e) => skipped.has(e.entry_id as string) && empty(e.id)).map((e) => e.id);
+  const toUnlink = gone.filter((e) => !toDelete.includes(e.id)).map((e) => e.id);
+
+  const toRefresh = existing
+    .filter((e) => !!e.entry_id && entries.has(e.entry_id) && isLabelLine(e.title))
+    .map((e) => {
+      const row = rows.get(e.entry_id as string) as NewExperience;
+      return { id: e.id, title: row.title, org: row.org };
+    });
 
   const have = new Set(existing.map((e) => e.entry_id).filter((x): x is string => !!x && entries.has(x)));
   const toCreate: NewExperience[] = [];
-  for (const { kind, item } of mirroredEntries(master)) {
+  for (const { item } of mirrored) {
     if (have.has(item.id)) continue;
     have.add(item.id);
-    const role = item.subtitle.trim();
-    const entry = item.title.trim();
-    toCreate.push({
-      kind,
-      title: clip(role || entry || "Untitled"),
-      org: role && entry ? clip(entry) : null,
-      dates: item.dates.trim() || null,
-      location: item.location.trim() || null,
-      entry_id: item.id,
-    });
+    toCreate.push(rows.get(item.id) as NewExperience);
   }
 
   const factLinks = facts
     .filter((f) => !f.experience_id && f.entry_id && have.has(f.entry_id))
     .map((f) => ({ fact_id: f.id, entry_id: f.entry_id as string }));
-  return { toCreate, toUnlink, factLinks };
+  return { toCreate, toUnlink, toDelete, toRefresh, factLinks };
 }
 
 /**
- * Applies the mirror for one student: creates, unlinks and fact links, each only when there is something to write.
- * `master` is null when the student has no resume; then nothing is mirrored and experiences are left as they are
- * (a missing master is not a signal to unlink). Safe to run on every read. A concurrent run that creates the same
- * experience first (unique violation) counts as done.
+ * Applies the mirror for one student: creates, refreshes, unlinks, deletes and fact links, each only when there is
+ * something to write. `master` is null when the student has no resume; then nothing is mirrored and experiences are
+ * left as they are (a missing master is not a signal to unlink). Safe to run on every read. A concurrent run that
+ * creates the same experience first (unique violation) counts as done.
  *
  * Deleting an experience that is still on the resume is refused in memory.ts, so a re-derived experience after
  * "Delete all memory" is expected: those entries are on the resume and come back from it, with nothing else.
@@ -132,17 +199,20 @@ export async function runBackfill(
   store: MemoryStore,
   userId: string,
   master: Resume | null,
-): Promise<{ created: number; unlinked: number; linked: number }> {
-  if (!master) return { created: 0, unlinked: 0, linked: 0 };
+): Promise<{ created: number; unlinked: number; linked: number; deleted: number }> {
+  if (!master) return { created: 0, unlinked: 0, linked: 0, deleted: 0 };
   const existing = await store.listExperiences(userId);
   const facts = await store.listFacts(userId);
-  const plan = backfillExperiences(master, existing, facts);
+  const bullets = await store.listBullets(userId);
+  const plan = backfillExperiences(master, existing, facts, bullets);
 
+  for (const id of plan.toDelete) await store.deleteExperience(userId, id);
+  for (const r of plan.toRefresh) await store.updateExperience(userId, r.id, { title: r.title, org: r.org });
   const unlinkIds = new Set(plan.toUnlink);
   for (const id of plan.toUnlink) await store.updateExperience(userId, id, { entry_id: null });
 
   const byEntry = new Map(
-    existing.filter((e) => e.entry_id && !unlinkIds.has(e.id)).map((e) => [e.entry_id as string, e.id]),
+    existing.filter((e) => e.entry_id && !unlinkIds.has(e.id) && !plan.toDelete.includes(e.id)).map((e) => [e.entry_id as string, e.id]),
   );
   let created = 0;
   for (const row of plan.toCreate) {
@@ -164,5 +234,5 @@ export async function runBackfill(
     await store.updateFact(userId, link.fact_id, { experience_id: experienceId });
     linked++;
   }
-  return { created, unlinked: plan.toUnlink.length, linked };
+  return { created, unlinked: plan.toUnlink.length, linked, deleted: plan.toDelete.length };
 }

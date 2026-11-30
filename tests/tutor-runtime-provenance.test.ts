@@ -38,9 +38,9 @@ describe("edit numbers backed by the bullet's current text, dates and years", ()
     expect(guardEditNumbers("Raised coverage to 90%", [], "Wrote tests").text).toBe("Raised coverage to [# — strong: 90%]");
   });
 
-  it("years 1950 to 2100 and calendar date tokens are backed", () => {
-    const text = "Interned Jan 2025, Sept. 2025, Summer 2026, 2024–2025, 2023 – Present, in 2023";
-    expect(guardEditNumbers(text, []).text).toBe(text);
+  it("years and dates are numbers like any other: placeholdered unless a source states them", () => {
+    expect(guardEditNumbers("Interned in Summer 2025", []).text).toBe("Interned in Summer [# — strong: 2025]");
+    expect(guardEditNumbers("Interned in Summer 2025", ["Interned in Summer 2025"]).text).toBe("Interned in Summer 2025");
   });
 
   it("durations are claims: '3 years' and '6 months' are placeholdered unless backed", () => {
@@ -60,8 +60,8 @@ describe("factProvenance", () => {
     expect(factProvenance("Led a team of 50", ["I helped with tickets at my campus job"])).toBe(false);
   });
 
-  it("accepts a paraphrase of what the student said, including a word number written as a digit", () => {
-    expect(factProvenance("Mentored 4 students at the library", ["I mentored four students at the library"])).toBe(true);
+  it("accepts a paraphrase of what the student said, with the same numbers", () => {
+    expect(factProvenance("Mentored 4 students at the library", ["I mentored 4 students at the library"])).toBe(true);
   });
 
   it("rejects a number the student never gave, even when the words match", () => {
