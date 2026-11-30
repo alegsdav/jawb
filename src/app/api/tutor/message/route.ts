@@ -1,27 +1,27 @@
-// STUB (Step 0): replaced by workstream B
+import { after } from "next/server";
 import { NextResponse } from "next/server";
-import { createUIMessageStream, createUIMessageStreamResponse } from "ai";
 import { requireUser } from "@/lib/supabase/server";
-import { MessageRequestSchema, type TutorUIMessage } from "@/lib/tutor/api-contract";
-import { FIXTURE_ACTION_RESULT } from "@/lib/tutor/fixtures";
+import { MessageRequestSchema } from "@/lib/tutor/api-contract";
+import { createSupabaseTutorDeps } from "@/lib/tutor/runtimeStore";
+import { runTutorTurn, tutorErrorResponse, tutorModel } from "@/lib/tutor/runtime";
 
-/** A short streamed reply with one data-action part, from fixtures. No model call. */
+// A streamed reply can run for a while (up to three model steps).
+export const maxDuration = 120;
+
+/**
+ * One turn of the Resume Tutor. The body is exactly MessageRequest ({ text, chip?, focus? }); the history stays on the
+ * server. The reply is a UI message stream: text parts, plus data-action parts for each validated action.
+ */
 export async function POST(req: Request) {
-  const { user } = await requireUser();
+  const { supabase, user } = await requireUser();
   if (!user) return NextResponse.json({ error: "Not signed in" }, { status: 401 });
   const parsed = MessageRequestSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Write a message first." }, { status: 400 });
-
-  const id = "stub-text";
-  const stream = createUIMessageStream<TutorUIMessage>({
-    execute: ({ writer }) => {
-      writer.write({ type: "start" });
-      writer.write({ type: "text-start", id });
-      writer.write({ type: "text-delta", id, delta: "Got it. I've noted that for your memory." });
-      writer.write({ type: "text-end", id });
-      writer.write({ type: "data-action", id: FIXTURE_ACTION_RESULT.id, data: FIXTURE_ACTION_RESULT });
-      writer.write({ type: "finish" });
-    },
-  });
-  return createUIMessageStreamResponse({ stream });
+  try {
+    return await runTutorTurn(createSupabaseTutorDeps(supabase, user.id), parsed.data, tutorModel(), {
+      schedule: (task) => after(task),
+    });
+  } catch (e) {
+    return tutorErrorResponse(e);
+  }
 }
