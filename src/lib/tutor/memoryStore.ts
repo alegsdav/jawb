@@ -68,6 +68,10 @@ export interface MemoryStore {
   /** Also deletes the experience's saved bullets (the database cascades; the fake store does the same). */
   deleteExperience(userId: string, id: string): Promise<void>;
   deleteAllExperiences(userId: string): Promise<void>;
+  /** Experiences with an embedding, by experience id (parsed to numbers). */
+  listExperienceEmbeddings(userId: string): Promise<Map<string, number[]>>;
+  /** Stores an experience's embedding (computed lazily; see autolink.ts ensureExperienceVectors). */
+  setExperienceEmbedding(userId: string, id: string, vector: number[]): Promise<void>;
 
   // Saved bullets ("for later")
   listBullets(userId: string): Promise<SavedBullet[]>;
@@ -156,6 +160,20 @@ export function supabaseMemoryStore(supabase: SupabaseClient): MemoryStore {
     },
     async deleteAllExperiences(userId) {
       const { error } = await t("experiences").delete().eq("user_id", userId);
+      if (error) fail(error);
+    },
+    async listExperienceEmbeddings(userId) {
+      const { data, error } = await t("experiences").select("id, embedding").eq("user_id", userId).not("embedding", "is", null);
+      if (error) fail(error);
+      const out = new Map<string, number[]>();
+      for (const r of (data ?? []) as { id: string; embedding: unknown }[]) {
+        const v = parseVector(r.embedding);
+        if (v) out.set(r.id, v);
+      }
+      return out;
+    },
+    async setExperienceEmbedding(userId, id, vector) {
+      const { error } = await t("experiences").update({ embedding: vector }).eq("user_id", userId).eq("id", id);
       if (error) fail(error);
     },
 

@@ -14,6 +14,8 @@ export type FakeState = {
   bullets: Owned<SavedBullet>[];
   facts: Owned<Fact>[];
   embeddings: Map<string, number[]>;
+  /** Experience vectors by experience id (experiences.embedding). */
+  experienceEmbeddings: Map<string, number[]>;
   messages: { id: string; user_id: string }[];
   profiles: Owned<ProfileRow>[];
 };
@@ -27,7 +29,9 @@ export const CREATED = "2026-11-12T17:40:00.000Z";
 const dbError = (code: string, message: string) => Object.assign(new Error(message), { code });
 
 export function fakeMemoryStore() {
-  const state: FakeState = { experiences: [], bullets: [], facts: [], embeddings: new Map(), messages: [], profiles: [] };
+  const state: FakeState = {
+    experiences: [], bullets: [], facts: [], embeddings: new Map(), experienceEmbeddings: new Map(), messages: [], profiles: [],
+  };
   const mine = <T extends { user_id: string }>(rows: T[], userId: string) => rows.filter((r) => r.user_id === userId);
 
   const store: MemoryStore = {
@@ -78,6 +82,17 @@ export function fakeMemoryStore() {
       state.experiences = state.experiences.filter((x) => !(x.user_id === userId && x.id === id));
       state.bullets = state.bullets.filter((b) => !(b.user_id === userId && b.experience_id === id));
       for (const f of state.facts) if (f.user_id === userId && f.experience_id === id) f.experience_id = null;
+    },
+    async listExperienceEmbeddings(userId) {
+      const out = new Map<string, number[]>();
+      for (const e of mine(state.experiences, userId)) {
+        const v = state.experienceEmbeddings.get(e.id);
+        if (v) out.set(e.id, v);
+      }
+      return out;
+    },
+    async setExperienceEmbedding(userId, id, vector) {
+      if (state.experiences.some((e) => e.user_id === userId && e.id === id)) state.experienceEmbeddings.set(id, vector);
     },
     async deleteAllExperiences(userId) {
       const ids = mine(state.experiences, userId).map((e) => e.id);

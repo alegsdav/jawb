@@ -137,6 +137,11 @@ export type TutorActionResult = {
     duplicate?: true;
     /** propose_edit: the facts it cites, with the text and date the edit card shows ("From what you said · Nov 12"). */
     sources?: { fact_id: string; text: string; created_at: string }[];
+    /**
+     * The ask_question that follows an auto-link "ask": the experiences the fact may belong to. Stored with the reply,
+     * so the next turn can see the open question (autolink.ts pendingLinkFrom) and link_fact the student's answer.
+     */
+    link_candidates?: { experience_id: string; title: string }[];
   };
 };
 

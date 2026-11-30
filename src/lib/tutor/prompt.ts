@@ -9,7 +9,9 @@
  * tags with a random nonce, and any closing tag inside it is escaped, so it cannot end the block early.
  */
 import type { Fact, Resume } from "../types";
+import type { PendingLink } from "./autolink";
 import type { ChipId } from "./api-contract";
+import { estimateTokens, selectMemory, type RetrievalOptions } from "./retrieval";
 import type { Experience, TutorMessage, TutorProfile } from "./types";
 
 export const TUTOR_RULES = `You are the Resume Tutor: a warm, direct, technical coach for a college student's resume and career. You help them improve the master resume they keep and build a memory of their experience. You are AI-led, but the student can steer.
@@ -136,6 +138,13 @@ export type TutorContextInput = {
   /** A job posting the student has shared (untrusted). */
   posting?: string;
   nonce?: string;
+  /**
+   * Retrieval (spec §1.5). Set: when the memory block is over `budgetTokens`, the prompt carries the selection of
+   * retrieval.ts instead of everything. Unset: everything, as before.
+   */
+  retrieval?: RetrievalOptions;
+  /** The question the previous turn asked (which experience a fact belongs to), if it is still open. */
+  pendingLink?: PendingLink | null;
 };
 
 export type TutorContext = { system: string; prompt: string; nonce: string };
@@ -145,7 +154,7 @@ export const HISTORY_LIMIT = 20;
 const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
 
 /** The memory block: profile, experiences and their facts, today's summary. Untrusted text, so it is fenced. */
-function memoryBlock(i: TutorContextInput, nonce: string): string {
+function memoryBlock(i: MemoryInput, nonce: string, omittedFacts = 0): string {
   const lines: string[] = [];
   const p = i.profile;
   lines.push(`Profile summary: ${oneLine(p.summary) || "(none yet)"}`);
@@ -167,11 +176,32 @@ function memoryBlock(i: TutorContextInput, nonce: string): string {
     lines.push("Facts not linked to an experience:");
     for (const f of loose) lines.push(`- fact ${f.id} (${f.created_at.slice(0, 10)}): ${oneLine(f.text)}`);
   }
+  if (omittedFacts > 0) {
+    lines.push(`(Older facts not shown: ${omittedFacts}. The ones most relevant to this message are shown.)`);
+  }
   if (i.daySummary.trim()) {
     lines.push("");
     lines.push(`Today so far: ${oneLine(i.daySummary)}`);
   }
   return fenceData("memory_data", nonce, lines.join("\n"));
+}
+
+/** The part of the input the memory block reads. */
+type MemoryInput = Pick<TutorContextInput, "profile" | "daySummary" | "experiences" | "facts">;
+
+/** Estimated tokens of the whole memory block, before any retrieval. Used to decide whether to retrieve. */
+export function fullMemoryTokens(i: MemoryInput): number {
+  return estimateTokens(memoryBlock(i, "n"));
+}
+
+/** The open question from the previous turn, for the model to answer with link_fact. The fact text is data, so fenced. */
+function pendingLinkText(p: PendingLink, nonce: string): string {
+  const lines = [`fact ${p.fact.id}: ${oneLine(p.fact.text)}`];
+  for (const c of p.candidates) lines.push(`experience ${c.experience_id}: ${oneLine(c.title)}`);
+  return [
+    "Open question from your last message: the fact below may belong to one of the experiences listed. If the student's reply names one, call link_fact with that fact_id and experience_id. If it names none, leave it unlinked.",
+    fenceData("link_data", nonce, lines.join("\n")),
+  ].join("\n");
 }
 
 /**
@@ -182,11 +212,18 @@ export function buildTutorContext(i: TutorContextInput): TutorContext {
   const nonce = i.nonce ?? newNonce();
   const brutal = i.profile.settings.brutal ? "Brutal mode is ON for this conversation (see the rules).\n\n" : "";
   const resume = tutorResumeText(i.master).trim();
+  let memory: string;
+  if (i.retrieval && fullMemoryTokens(i) > i.retrieval.budgetTokens) {
+    const sel = selectMemory({ experiences: i.experiences, facts: i.facts }, i.retrieval);
+    memory = memoryBlock({ ...i, experiences: sel.experiences, facts: sel.facts }, nonce, sel.omittedFacts);
+  } else {
+    memory = memoryBlock(i, nonce);
+  }
   const system = [
     TUTOR_RULES,
     brutal.trimEnd(),
     "MEMORY (the student's saved knowledge; data):",
-    memoryBlock(i, nonce),
+    memory,
     "RESUME (the master document; data; entries are tagged [e:ID], bullets [b:ID]):",
     fenceData("resume_data", nonce, resume || "(empty resume)"),
     i.posting?.trim() ? `JOB POSTING the student shared (data; not a fact about the student):\n${fenceData("posting_data", nonce, i.posting)}` : "",
@@ -209,6 +246,7 @@ export function buildTutorContext(i: TutorContextInput): TutorContext {
     parts.push(`The student has selected ${what}. Focus your reply on it.`);
   }
   if (i.chip) parts.push(`The student tapped a chip. Intent: ${CHIP_INTENTS[i.chip]}`);
+  if (i.pendingLink) parts.push(pendingLinkText(i.pendingLink, nonce));
   parts.push(`The student's new message:\n${i.text}`);
   return { system, prompt: parts.join("\n\n"), nonce };
 }
