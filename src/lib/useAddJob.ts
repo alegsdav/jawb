@@ -1,12 +1,13 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { postApi } from "@/lib/api";
 import { findDuplicateJob } from "@/lib/status";
 import {
   addHint, classifyOneBox, isLinkInput, pasteBody, type ExistingJob, type IntakeBody, type PasteReason,
 } from "@/lib/addJob";
+import { browserStorage, clearDraft, isEmptyDraft, readDraft, writeDraft } from "@/lib/addJobDraft";
 
 /** A job already on the list that the entry matches: waiting for "Open it" or "Add anyway". */
 export type AddJobDup = { id: string; created_at: string; body: IntakeBody; fromUrl: string | null };
@@ -16,6 +17,11 @@ type Options = {
   existing?: readonly ExistingJob[];
   /** After a job is added: the router has been told to open it. */
   onAdded?: (id: string) => void;
+  /**
+   * localStorage key for the typed draft (mode, input, link, desc). Restored after mount, saved on each change, cleared
+   * when the box is empty or a job is added. No key: nothing is kept.
+   */
+  draftKey?: string;
 };
 
 /**
@@ -23,12 +29,35 @@ type Options = {
  * pasted description; for a site the server can't read, a paste step with the link kept; duplicate detection;
  * the closed-posting message; errors. State and actions only: each component draws its own UI.
  */
-export function useAddJob({ existing = [], onAdded }: Options = {}) {
+export function useAddJob({ existing = [], onAdded, draftKey }: Options = {}) {
   const router = useRouter();
   const [mode, setMode] = useState<"one" | "paste">("one");
   const [input, setInput] = useState("");
   const [link, setLink] = useState("");
   const [desc, setDesc] = useState("");
+  // False until the stored draft has been read (in an effect, after hydration): nothing is saved before that, so the
+  // empty first render can't overwrite the draft.
+  const [restored, setRestored] = useState(!draftKey);
+
+  useEffect(() => {
+    if (!draftKey) return;
+    const d = readDraft(draftKey, browserStorage());
+    if (d) {
+      setMode(d.mode);
+      setInput(d.input);
+      setLink(d.link);
+      setDesc(d.desc);
+    }
+    setRestored(true);
+  }, [draftKey]);
+
+  useEffect(() => {
+    if (!draftKey || !restored) return;
+    const d = { mode, input, link, desc };
+    const storage = browserStorage();
+    if (isEmptyDraft(d)) clearDraft(draftKey, storage);
+    else writeDraft(draftKey, d, storage);
+  }, [draftKey, restored, mode, input, link, desc]);
   const [reason, setReason] = useState<PasteReason | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -78,6 +107,7 @@ export function useAddJob({ existing = [], onAdded }: Options = {}) {
     setBusy(true);
     const r = await postApi<{ id: string }>("/api/intake", force ? { ...body, force: true } : body);
     if (r.data?.id) {
+      if (draftKey) clearDraft(draftKey, browserStorage());
       router.push(`/jobs/${r.data.id}`);
       onAdded?.(r.data.id);
       return;

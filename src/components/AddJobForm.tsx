@@ -24,7 +24,7 @@ export function AddJobForm({ existing = [] }: { existing?: readonly ExistingJob[
   const {
     mode, input, setInput, link, setLink, desc, setDesc, reason, busy, error, setError, dup, setDup,
     closedMsg, hint, isUrl, submit, send, reset, clear,
-  } = useAddJob({ existing });
+  } = useAddJob({ existing, draftKey: "jawb:addjob:dashboard" });
   const [dragging, setDragging] = useState(false);
 
   // The box grows with what's pasted, from one line up to its old fixed height (then it scrolls).
