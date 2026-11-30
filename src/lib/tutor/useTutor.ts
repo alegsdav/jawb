@@ -301,6 +301,61 @@ export async function loadThread(pollOpts: { intervalMs?: number; limitMs?: numb
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// The first open, kept outside React
+
+/** What the pane showed when it last settled: restored on a remount so the tutor does not reload or reopen. */
+export type OpenSnapshot = {
+  messages: TutorUIMessage[];
+  undoEntries: UndoEntry[];
+  undone: Record<string, true>;
+  oldestAt: string | null;
+  hasMore: boolean;
+  /** A turn was still streaming when this was taken; the restore re-reads the thread to pick its reply up. */
+  busy: boolean;
+};
+
+export type OpenEntry = {
+  /** The one load (thread read, or opener). Every mount waits on this promise rather than starting another. */
+  promise: Promise<LoadOutcome>;
+  /** When the load started (epoch ms): the loading timer counts from here after a remount. */
+  startedAt: number;
+  /** The load's outcome once it settles. */
+  result?: LoadOutcome;
+  /** The pane's last state, mirrored while mounted (see useTutor). */
+  snapshot?: OpenSnapshot;
+};
+
+let openEntry: OpenEntry | null = null;
+
+/**
+ * The first open's entry, created by `start` when there is none. One signed-in user per tab, so one entry: a remount
+ * gets the entry in flight or settled, and `start` runs once. Pure apart from the module slot, so it is testable.
+ */
+export function ensureOpenEntry(start: () => Promise<LoadOutcome> = loadThread, now: () => number = () => Date.now()): OpenEntry {
+  if (openEntry) return openEntry;
+  const entry = { startedAt: now() } as OpenEntry;
+  entry.promise = start().then((result) => {
+    entry.result = result;
+    return result;
+  });
+  openEntry = entry;
+  return entry;
+}
+
+/** The current entry, or null before the first open starts (or after a reset). */
+export function currentOpenEntry(): OpenEntry | null {
+  return openEntry;
+}
+
+/**
+ * Forgets the first open: the next mount loads again. Used by retry, and should be called when the signed-in user
+ * changes (sign-out), since the entry is per tab.
+ */
+export function resetOpenEntry(): void {
+  openEntry = null;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 // Hook
 
 export type UseTutorOptions = {
@@ -335,13 +390,14 @@ export function useTutor({ offline }: UseTutorOptions = {}) {
   const [undoError, setUndoError] = useState<string | null>(null);
   /** Action ids already seen. History is marked seen when it loads, so only live actions join the undo stack. */
   const seen = useRef(new Set<string>());
-  /**
-   * The one load per attempt. StrictMode runs the load effect twice on mount; the second run must reuse this request
-   * rather than fetch the thread (and POST onboard on an empty thread) again. A retry clears it.
-   */
-  const loadRef = useRef<Promise<LoadOutcome> | null>(null);
+  /** When the first open started: the loading line counts from here, so a remount keeps the original count. */
+  const [startedAt, setStartedAt] = useState<number | undefined>(() => currentOpenEntry()?.startedAt);
+  /** The open entry this mount loaded from: the pane's state is mirrored into it (see the snapshot effect). */
+  const openRef = useRef<OpenEntry | null>(null);
 
   // Load the thread once per attempt (not per tab: the pane stays mounted). An empty thread opens with the opener.
+  // The load lives in the module store, so a remount (navigating away and back) reuses it instead of asking again;
+  // StrictMode's second run reuses it too.
   useEffect(() => {
     if (offline) {
       setMessages(toUIMessages(offline.messages));
@@ -349,8 +405,36 @@ export function useTutor({ offline }: UseTutorOptions = {}) {
       return;
     }
     let cancelled = false;
-    loadRef.current ??= loadThread();
-    void loadRef.current.then((res) => {
+    const entry = ensureOpenEntry();
+    openRef.current = entry;
+    setStartedAt(entry.startedAt);
+
+    const restore = entry.snapshot;
+    if (restore && entry.result?.kind === "ok") {
+      // A remount after the first open settled: show what the pane had, at once.
+      for (const id of actionIds(restore.messages)) seen.current.add(id);
+      setMessages(restore.messages);
+      setUndoEntries(restore.undoEntries);
+      setUndone(restore.undone);
+      setOldestAt(restore.oldestAt);
+      setHasMore(restore.hasMore);
+      setLoaded(true);
+      // The pane was unmounted mid-reply: the reply is on the server, so read the thread again for it.
+      if (restore.busy) {
+        void readThread()
+          .then(({ messages: fresh }) => {
+            if (cancelled) return;
+            for (const id of actionIds(toUIMessages(fresh))) seen.current.add(id);
+            setMessages(toUIMessages(fresh));
+          })
+          .catch(() => {});
+      }
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    void entry.promise.then((res) => {
       if (cancelled) return;
       if (res.kind !== "ok") {
         setLoadError(res.kind === "stuck" ? "The tutor is taking longer than usual to open." : res.error);
@@ -371,10 +455,18 @@ export function useTutor({ offline }: UseTutorOptions = {}) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [attempt]);
 
-  // The loading line turns reassuring when the first open is slow.
+  // Mirror the pane's state into the open entry while it is loaded, so a remount can restore it.
+  useEffect(() => {
+    const entry = openRef.current;
+    if (!entry || !loaded || offline) return;
+    entry.snapshot = { messages, undoEntries, undone, oldestAt, hasMore, busy: status === "submitted" || status === "streaming" };
+  }, [messages, undoEntries, undone, oldestAt, hasMore, loaded, status, offline]);
+
+  // The loading line turns reassuring when the first open is slow (counted from the original start).
   useEffect(() => {
     if (loaded || loadError || offline) return;
-    const t = setTimeout(() => setSlow(true), SLOW_OPEN_MS);
+    const since = currentOpenEntry()?.startedAt ?? Date.now();
+    const t = setTimeout(() => setSlow(true), Math.max(0, SLOW_OPEN_MS - (Date.now() - since)));
     return () => {
       clearTimeout(t);
       setSlow(false);
@@ -383,7 +475,8 @@ export function useTutor({ offline }: UseTutorOptions = {}) {
 
   /** Tries the first open again (after a stuck or failed one). */
   const retry = useCallback(() => {
-    loadRef.current = null;
+    resetOpenEntry();
+    openRef.current = null;
     setLoadError(null);
     setAttempt((a) => a + 1);
   }, []);
@@ -492,6 +585,8 @@ export function useTutor({ offline }: UseTutorOptions = {}) {
     retry,
     /** The first open is taking a while. */
     slow,
+    /** When the first open started (epoch ms), for the loading timer. */
+    startedAt,
     /** Send and undo errors: shown in red. */
     error: undoError ?? chatError?.message ?? null,
     earlierError,

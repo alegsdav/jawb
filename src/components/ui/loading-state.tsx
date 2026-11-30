@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { elapsedSeconds, formatElapsed } from "@/lib/elapsed";
 
 /*
  * LOADING STATE: a shimmering label with a live elapsed timer, for long-running work. The label gets a trailing "..."
@@ -13,15 +14,15 @@ import { useEffect, useState } from "react";
 /** @deprecated The pixel-grid variants are gone; the prop is accepted and ignored so existing callers still compile. */
 export type LoadingVariant = "Drive" | "Dots" | "Orbit";
 
-/** Whole seconds since mount, ticking once per second: "0s", "59s", then "1m 0s", "1m 5s". */
-function useElapsed(): string {
-  const [seconds, setSeconds] = useState(0);
+/** The elapsed label, ticking once per second from `since` (epoch ms), or from mount when `since` is not given. */
+function useElapsed(since?: number): string {
+  const [mountedAt] = useState(() => Date.now());
+  const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    const t = setInterval(() => setSeconds((s) => s + 1), 1000);
+    const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
   }, []);
-  if (seconds < 60) return `${seconds}s`;
-  return `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
+  return formatElapsed(elapsedSeconds(since ?? mountedAt, now));
 }
 
 export type LoadingStateProps = {
@@ -31,10 +32,12 @@ export type LoadingStateProps = {
   variant?: LoadingVariant;
   /** Extra classes for the root (it is `w-fit` by default). */
   className?: string;
+  /** When the work started (epoch ms): the timer counts from here, so a remount keeps the original count. */
+  since?: number;
 };
 
-export function LoadingState({ label = "Churning", className }: LoadingStateProps) {
-  const elapsed = useElapsed();
+export function LoadingState({ label = "Churning", className, since }: LoadingStateProps) {
+  const elapsed = useElapsed(since);
   return (
     <span
       role="status"
