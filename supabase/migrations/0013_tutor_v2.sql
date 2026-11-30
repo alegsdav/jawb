@@ -78,9 +78,8 @@ grant execute on function public.reserve_tutor_call(text, int, int) to authentic
 -- ---------- suggestion_choices: anonymous, insert-only ----------
 
 -- One row per pick the student opted in to share: the examples shown, which one they picked (index into shown),
--- and coarse context. Deliberately has NO user_id, so a row can't be tied to a student. Clients can insert only:
--- there is no select, update or delete policy, and no select grant, so nothing a client can run reads these rows.
--- Read them with the service role.
+-- and coarse context. Deliberately has NO user_id, so a row can't be tied to a student. Only the server
+-- (service role) reads or writes it; clients have no grants and no policies.
 create table if not exists public.suggestion_choices (
   id uuid primary key default gen_random_uuid(),
   created_at timestamptz not null default now(),
@@ -91,13 +90,12 @@ create table if not exists public.suggestion_choices (
 
 alter table public.suggestion_choices enable row level security;
 
+-- No client policies at all: a client could otherwise insert unscrubbed text directly through the API. The server
+-- writes rows with the service role (src/lib/supabase/admin.ts) after scrubbing and checking consent + the
+-- TUTOR_PREF_LOGGING flag. Drop any policy an earlier draft left behind.
 drop policy if exists "insert suggestion choices" on public.suggestion_choices;
-create policy "insert suggestion choices" on public.suggestion_choices for insert to authenticated
-  with check (true);
--- Drop any select/update/delete policy an earlier draft may have left behind.
 drop policy if exists "read suggestion choices" on public.suggestion_choices;
 drop policy if exists "update suggestion choices" on public.suggestion_choices;
 drop policy if exists "delete suggestion choices" on public.suggestion_choices;
 
 revoke all on public.suggestion_choices from public, anon, authenticated;
-grant insert on public.suggestion_choices to authenticated;
