@@ -83,6 +83,8 @@ type ImportReviewState = { fileName: string; before: Resume; addedFacts: Fact[];
 /** The master's tabs on a phone: the document, then the tutor's two tabs. Desktop shows the document and the tutor side by side. */
 type Tab = "resume" | "tutor" | "about";
 const PHONE_TABS = [["resume", "Resume"], ["tutor", "Tutor"], ["about", "About me"]] as const;
+/** Desktop: the tutor's two tabs, in the top bar of the right column (ids match TutorPane's panels). */
+const DESKTOP_TUTOR_TABS = [["tutor", "Tutor"], ["about", "About Me"]] as const;
 
 /** "Your master resume was changed elsewhere": autosave is paused until the user picks a side. */
 function ConflictBanner({
@@ -640,7 +642,28 @@ export default function MasterResumePage() {
             }`}
           >
             <div className="hidden app-bar shrink-0 items-stretch border-b border-border pl-6 pr-1.5 lg:flex">
-              <div className="min-w-0 flex-1" />
+              {/* The tutor's tabs, in the bar's own row (desktop only: on phones the page's tab row above drives `tab`). */}
+              <div role="tablist" aria-label="Right pane" className="flex min-w-0 flex-1 items-stretch gap-4">
+                {DESKTOP_TUTOR_TABS.map(([key, label]) => {
+                  const active = tutorTab === key;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      role="tab"
+                      id={`tutor-tab-${key}`}
+                      aria-selected={active}
+                      aria-controls={`tutor-panel-${key}`}
+                      onClick={() => setTab(key)}
+                      className={`-mb-px flex shrink-0 items-center whitespace-nowrap border-b-[1.5px] px-0.5 text-[13px] transition-colors ${
+                        active ? "border-fg text-fg" : "border-transparent text-muted hover:text-fg"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
               <ReviewPanelToggle placement="panel" />
             </div>
             {notices}
@@ -659,6 +682,7 @@ export default function MasterResumePage() {
                 bridge={bridge}
                 tab={tutorTab}
                 onTab={(t) => setTab(t)}
+                showTabs={false}
                 outline={outlineCounts}
                 aboutMe={<AboutMe onOpenInTutor={openInTutor} />}
                 request={tutorRequest}
