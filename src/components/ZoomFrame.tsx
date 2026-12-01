@@ -49,7 +49,7 @@ export function ZoomFrame({ scale, reflow = false, children }: { scale: number; 
  * `plain` drops the grey for a page shown inside a card or dialog, where the surrounding surface is the backdrop.
  */
 export function EditorCanvas({
-  zoom, children, className = "", footer, plain = false,
+  zoom, children, className = "", footer, plain = false, onBackgroundPress,
 }: {
   zoom: number;
   children: React.ReactNode;
@@ -58,6 +58,11 @@ export function EditorCanvas({
   footer?: React.ReactNode;
   /** No grey backdrop. Default false (the editor's grey). */
   plain?: boolean;
+  /**
+   * A click (pointer up) on the grey around the page. Presses inside `.doc-canvas` are left to the document (it reports
+   * its own empty-canvas presses), and so are buttons, links and fields.
+   */
+  onBackgroundPress?: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
@@ -84,7 +89,19 @@ export function EditorCanvas({
   return (
     // On lg+ the grey starts 4px in from the canvas's left edge: the same white as the divider's sides, so the menu and
     // the canvas read as apart. The border isn't in clientWidth, so the Fit zoom still measures the grey's width.
-    <div ref={ref} className={`overflow-x-auto ${plain ? "" : "bg-[#f1f3f4] lg:border-l-4 lg:border-surface"} ${className}`}>
+    <div
+      ref={ref}
+      className={`overflow-x-auto ${plain ? "" : "bg-[#f1f3f4] lg:border-l-4 lg:border-surface"} ${className}`}
+      onPointerUp={
+        onBackgroundPress
+          ? (e) => {
+              const t = e.target as Element;
+              if (t.closest?.(".doc-canvas, button, a, input, select, textarea, [role='menu'], [role='dialog']")) return;
+              onBackgroundPress();
+            }
+          : undefined
+      }
+    >
       {/* Until the canvas is measured (the server's HTML, before hydration) the page would draw at 100% and then
           jump to its fitted size, or from the desktop page to the phone reflow; keep it invisible for that frame. */}
       <div style={viewport ? undefined : { visibility: "hidden" }}>

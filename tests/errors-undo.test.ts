@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { AI_DOWN_MESSAGE, AI_KEY_MESSAGE, AI_LIMIT_MESSAGE, friendlyGeminiError } from "@/lib/gemini";
+import { AI_CREDITS_MESSAGE, AI_DOWN_MESSAGE, AI_KEY_MESSAGE, friendlyGeminiError } from "@/lib/gemini";
 
 describe("friendlyGeminiError", () => {
   it("maps quota, key and outage errors to plain sentences", () => {
-    expect(friendlyGeminiError(429, '{"error":{"status":"RESOURCE_EXHAUSTED"}}')).toBe(AI_LIMIT_MESSAGE);
+    // Quota and billing refusals (429, RESOURCE_EXHAUSTED) now read as "out of credits" (tests/ai-errors.test.ts).
+    expect(friendlyGeminiError(429, '{"error":{"status":"RESOURCE_EXHAUSTED"}}')).toBe(AI_CREDITS_MESSAGE);
     expect(friendlyGeminiError(400, '{"error":{"message":"API key not valid. Please pass a valid API key.","status":"INVALID_ARGUMENT"}}')).toBe(
       AI_KEY_MESSAGE,
     );

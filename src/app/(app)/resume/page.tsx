@@ -843,7 +843,11 @@ export default function MasterResumePage() {
                   </div>
                 </EditorToolbar>
               </div>
-              <EditorCanvas zoom={zoom} className="min-w-0 flex-1 pb-6 max-lg:pb-36 lg:min-h-0 lg:overflow-auto">
+              <EditorCanvas
+                zoom={zoom}
+                className="min-w-0 flex-1 pb-6 max-lg:pb-36 lg:min-h-0 lg:overflow-auto"
+                onBackgroundPress={onEmptyCanvasPress}
+              >
                 <ResumeDocument
                   value={resume}
                   onChange={onEditorChange}
