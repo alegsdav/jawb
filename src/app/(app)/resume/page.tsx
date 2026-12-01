@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import { focusReduce, NO_FOCUS } from "@/lib/tutor/targets";
+import { readMasterPanelTab, writeMasterPanelTab } from "@/lib/masterPanelTab";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
 import { bulletTextMap, emptyResume, isEmptyResume, normalizeResume, reconcileIds, resumeDoc, uid, withDoc } from "@/lib/resume";
@@ -255,6 +256,15 @@ export default function MasterResumePage() {
    * the others are the tutor's tabs. Both halves stay mounted; the hidden one is only hidden with CSS.
    */
   const [tab, setTab] = useState<Tab>("resume");
+  /** The tutor's tab is remembered per device, so a return visit reopens on it. Desktop only: phones start on the document. */
+  useLayoutEffect(() => {
+    if (window.matchMedia("(min-width: 1024px)").matches) setTab(readMasterPanelTab());
+  }, []);
+  /** Every pick of the tutor's tabs (the desktop row, the sheet, the pane, "Open in tutor") goes through here, so it sticks. */
+  const pickTutorTab = (t: TutorTab) => {
+    writeMasterPanelTab(t);
+    setTab(t);
+  };
   /** Phones: the tutor sheet's snap, and the latest message's first line for its peek bar. */
   const [sheet, setSheet] = useState<SheetSnap>("peek");
   const [latestLine, setLatestLine] = useState<string | null>(null);
@@ -809,7 +819,7 @@ export default function MasterResumePage() {
   const openInTutor: AboutMeProps["onOpenInTutor"] = (target) => {
     requestSeq.current += 1;
     setTutorRequest({ key: requestSeq.current, ...openInTutorRequest(target) });
-    setTab("tutor");
+    pickTutorTab("tutor");
     setSheet((s) => (s === "peek" ? "half" : s));
   };
 
@@ -875,7 +885,7 @@ export default function MasterResumePage() {
 
           {/* The tutor column: on desktop the right column, on phones a bottom sheet over the document (TutorSheet). Its
               tab row is desktop only; the sheet draws its own phone header. */}
-          <TutorSheet snap={sheet} onSnap={setSheet} tab={tutorTab} onTab={(t) => setTab(t)} latestLine={latestLine}>
+          <TutorSheet snap={sheet} onSnap={setSheet} tab={tutorTab} onTab={pickTutorTab} latestLine={latestLine}>
             <div className="hidden app-bar shrink-0 items-stretch border-b border-border pl-6 pr-1.5 lg:flex">
               {/* The tutor's tabs, in the bar's own row (desktop only: on phones the page's tab row above drives `tab`). */}
               <div role="tablist" aria-label="Right pane" className="flex min-w-0 flex-1 items-stretch gap-4">
@@ -889,13 +899,14 @@ export default function MasterResumePage() {
                       id={`tutor-tab-${key}`}
                       aria-selected={active}
                       aria-controls={`tutor-panel-${key}`}
-                      onClick={() => setTab(key)}
-                      className={`-mb-px flex shrink-0 items-center whitespace-nowrap border-b-[1.5px] px-0.5 text-[13px] transition-colors ${
-                        active ? "border-fg text-fg" : "border-transparent text-muted hover:text-fg"
+                      onClick={() => pickTutorTab(key)}
+                      className={`relative -mb-px flex shrink-0 items-center whitespace-nowrap pb-[1.5px] px-0.5 text-[13px] transition-colors ${
+                        active ? "text-fg" : "text-muted hover:text-fg"
                       }`}
                     >
                       {label}
                       {key === "tutor" && tutorUnseen ? <span role="img" aria-label="New message from the tutor" className="ml-1.5 h-1.5 w-1.5 rounded-full bg-accent" /> : null}
+                      {active ? <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-accent" /> : null}
                     </button>
                   );
                 })}
@@ -913,7 +924,7 @@ export default function MasterResumePage() {
               <TutorPane
                 bridge={bridge}
                 tab={tutorTab}
-                onTab={(t) => setTab(t)}
+                onTab={pickTutorTab}
                 showTabs={false}
                 outline={outlineCounts}
                 aboutMe={<AboutMe onOpenInTutor={openInTutor} master={resume} onShowInResume={showInResume} bridge={bridge} />}

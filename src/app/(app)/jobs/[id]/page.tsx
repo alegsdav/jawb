@@ -1099,12 +1099,13 @@ export default function JobPage() {
           role="tab"
           aria-selected={current === key}
           onClick={() => selectTab(key)}
-          className={`-mb-px flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-[1.5px] px-0.5 text-[13px] transition-colors ${
-            current === key ? "border-fg text-fg" : "border-transparent text-muted hover:text-fg"
+          className={`relative -mb-px flex shrink-0 items-center gap-1.5 whitespace-nowrap pb-[1.5px] px-0.5 text-[13px] transition-colors ${
+            current === key ? "text-fg" : "text-muted hover:text-fg"
           }`}
         >
           {key === "facts" ? `Facts (${facts.facts.length})` : label}
           {key === "overview" && analyzeError && !quiet && <span className="text-bad" aria-label="Analysis failed">!</span>}
+          {current === key ? <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-accent" /> : null}
         </button>
       ))}
     </div>
