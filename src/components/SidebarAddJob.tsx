@@ -110,7 +110,7 @@ export function SidebarAddJob() {
           // Keeps focus on the row when it is pressed, so the row doesn't take focus from a field it is about to show.
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => setOpen(true)}
-          className={`${ROW} ${ROW_IDLE} w-full cursor-pointer`}
+          className={`${ROW} ${ROW_IDLE} cursor-pointer`}
         >
           <PlusIcon className={ICON} />
           <span>Add job</span>

@@ -14,7 +14,7 @@ import {
 } from "@/lib/jobNav";
 import { jobLabel } from "@/lib/jobLabel";
 import { useSidebar } from "./sidebarState";
-import { ICON, JOB_ROW, ROW, ROW_ACTIVE, ROW_BASE, ROW_IDLE } from "./sidebarRows";
+import { ICON, JOB_MORE_RIGHT, JOB_ROW, ROW, ROW_ACTIVE, ROW_BASE, ROW_IDLE } from "./sidebarRows";
 import { SidebarResizeHandle } from "./SidebarResizeHandle";
 import { Menu, MenuItem, MenuSeparator } from "./Menu";
 import { useAccount } from "./account";
@@ -96,7 +96,7 @@ function JobRow({
             }
           }}
           onBlur={(e) => a.endRename(j.id, e.currentTarget.value)}
-          className={`${ROW_BASE} w-full bg-fg/[0.06] px-2 outline-none ring-1 ring-fg/25`}
+          className={`${ROW_BASE} bg-fg/[0.06] px-2 outline-none ring-1 ring-fg/25`}
         />
       ) : (
         <Link
@@ -116,7 +116,7 @@ function JobRow({
       {!renaming && (
         // The popup is portalled (fixed, in document.body): the sidebar's nav and scrolling job list would clip it.
         // z-10: the ⋯ button sits over the label's faded right edge, on its own layer.
-        <div className="absolute right-1 top-1/2 z-10 -translate-y-1/2">
+        <div className={`absolute ${JOB_MORE_RIGHT} top-1/2 z-10 -translate-y-1/2`}>
           <Menu label={<MoreIcon className="h-4 w-4" />} title={`More options for ${label}`} buttonClassName={MORE_BTN} portal>
             <MenuItem onSelect={() => a.pin(j.id)}>{pinned ? "Unpin" : "Pin"}</MenuItem>
             <MenuItem onSelect={() => a.rename(j.id)}>Rename</MenuItem>
@@ -544,7 +544,8 @@ export function Sidebar({ peek = false, onExpand }: { peek?: boolean; onExpand?:
 
         {/* The profile sits below the scrolling list (never under it) and is never faded: the list itself fades out
             above it (a mask on the list, so it works on the rail's grey and the peek's glass alike). */}
-        <div className="relative">
+        {/* -mr-3 as the list above has: the profile row takes the same 6px inset from the canvas as every other row. */}
+        <div className="relative -mr-3">
           {/* The profile: a picture (or initial) inside a usage ring, and the name. The row and the ring open the popup:
               Account and Sign out above, the AI usage breakdown below (spec §1.6). */}
           <Menu

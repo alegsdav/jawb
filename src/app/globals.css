@@ -27,9 +27,10 @@
   --accent-hover: color-mix(in srgb, var(--theme) 85%, white);
   --accent-soft: color-mix(in srgb, var(--theme) 9%, white);
   --accent-fg: #ffffff;
-  --primary-bg: #bcdcf6;
-  --primary-bg-hover: #a9d0f2;
-  --primary-fg: #10263d;
+  /* Primary buttons are the theme: the accent fill, white text (9.1:1 on --theme; the hover tint is 6.1:1). */
+  --primary-bg: var(--accent);
+  --primary-bg-hover: var(--accent-hover);
+  --primary-fg: var(--accent-fg);
   --good: #178a5c;
   --ok: #b8650f;
   --bad: #d23c3c;
