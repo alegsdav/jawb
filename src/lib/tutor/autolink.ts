@@ -6,6 +6,7 @@
  */
 import type { Fact, Resume } from "../types";
 import { cosine } from "./memory";
+import { isRejectedSave } from "./honesty";
 import type { Experience, TutorMessage } from "./types";
 
 /** At most this many experiences are offered as chips for one fact. */
@@ -118,6 +119,7 @@ export function pendingLinkFrom(history: TutorMessage[], facts: Fact[]): Pending
   const last = history[history.length - 1];
   if (!last || last.role !== "assistant") return null;
   for (const r of last.actions) {
+    if (isRejectedSave(r)) continue;
     const candidates = r.applied?.link_candidates;
     const factId = r.applied?.fact?.id;
     if (!candidates?.length || !factId) continue;

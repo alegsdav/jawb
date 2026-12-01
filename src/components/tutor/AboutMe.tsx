@@ -43,7 +43,9 @@ const KIND_OPTIONS: { value: ExperienceKind; label: string }[] = [
   { value: "other", label: "Other" },
 ];
 
-const LIST_NOUN: Record<ListKey, string> = { goals: "goal", skills: "skill", avoid: "topic" };
+const LIST_NOUN: Record<ListKey, string> = { goals: "goal", skills: "skill", avoid: "topic", strengths: "strength", gaps: "gap" };
+/** Today's note is stored at most this long (the server's limit for day_summary). */
+const DAY_NOTE_LIMIT = 1000;
 const RESUME_LOCK = "It's on your resume. Click its dot to take it off first.";
 
 const EMPTY_PROFILE: TutorProfile = {
@@ -65,7 +67,8 @@ const EMPTY_MEMORY: Memory = { profile: EMPTY_PROFILE, experiences: [], facts: [
  */
 type Creates = { tmpId: string; find: (before: Memory, after: Memory) => string | undefined };
 type Change = { optimistic: (m: Memory) => Memory; ops: MemoryPatch[]; creates?: Creates };
-type ProfilePatch = Omit<Extract<MemoryPatch, { op: "profile" }>, "op">;
+/** The profile fields a plain change sets. The priorities and today's note have their own changes (listChange, dayNoteChange). */
+type ProfilePatch = Omit<Extract<MemoryPatch, { op: "profile" }>, "op" | "priorities" | "day_summary">;
 
 const profileChange = (patch: ProfilePatch): Change => ({
   optimistic: (m) => ({ ...m, profile: { ...m.profile, ...patch } }),
@@ -74,6 +77,21 @@ const profileChange = (patch: ProfilePatch): Change => ({
 
 const listPatch = (list: ListKey, items: string[]): ProfilePatch =>
   list === "goals" ? { goals: items } : list === "skills" ? { skills: items } : { avoid: items };
+
+/** A list the tutor reads (goals, skills, topics to avoid): the profile. The priorities (strengths, gaps) are stored apart. */
+const listChange = (list: ListKey, items: string[]): Change =>
+  list === "strengths" || list === "gaps"
+    ? {
+        optimistic: (m) => ({ ...m, profile: { ...m.profile, priorities: { ...m.profile.priorities, [list]: items } } }),
+        ops: [{ op: "profile", priorities: list === "strengths" ? { strengths: items } : { gaps: items } }],
+      }
+    : profileChange(listPatch(list, items));
+
+/** Today's note: what the tutor reads from today's chat. "" clears it. */
+const dayNoteChange = (text: string): Change => ({
+  optimistic: (m) => ({ ...m, day_summary: text }),
+  ops: [{ op: "profile", day_summary: text }],
+});
 
 const experienceUpsert = (e: Experience): MemoryPatch => ({
   op: "experience.upsert",
@@ -312,23 +330,44 @@ export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: bool
     void commit(profileChange({ summary: text }));
   };
 
-  const listItems = (list: ListKey) => memoryRef.current?.profile[list] ?? [];
+  const listItems = (list: ListKey): string[] => {
+    const profile = memoryRef.current?.profile;
+    if (!profile) return [];
+    return list === "strengths" || list === "gaps" ? profile.priorities[list] : profile[list];
+  };
 
   const editListItem = (list: ListKey, index: number, text: string) => {
-    void commit(profileChange(listPatch(list, listItems(list).map((t, i) => (i === index ? text : t)))));
+    void commit(listChange(list, listItems(list).map((t, i) => (i === index ? text : t))));
   };
 
   const addListItem = (list: ListKey, text: string) => {
-    void commit(profileChange(listPatch(list, [...listItems(list), text])));
+    void commit(listChange(list, [...listItems(list), text]));
   };
 
   const removeListItem = (list: ListKey, index: number) => {
     const before = listItems(list);
     void withUndo(
       `Removed “${short(before[index] ?? "")}”`,
-      profileChange(listPatch(list, before.filter((_, i) => i !== index))),
-      profileChange(listPatch(list, before)),
+      listChange(list, before.filter((_, i) => i !== index)),
+      listChange(list, before),
     );
+  };
+
+  const saveDayNote = (text: string) => {
+    if (text === (memoryRef.current?.day_summary ?? "")) return;
+    void commit(dayNoteChange(text));
+  };
+
+  /** Clears today's note: the tutor stops reading it at once. Undo puts it back. */
+  const clearDayNote = () => {
+    const before = memoryRef.current?.day_summary ?? "";
+    if (!before) return;
+    void withUndo("Cleared today’s notes", dayNoteChange(""), dayNoteChange(before));
+  };
+
+  const setBrutal = (on: boolean) => {
+    const settings = memoryRef.current?.profile.settings ?? {};
+    void commit(profileChange({ settings: { ...settings, brutal: on } }));
   };
 
   const saveFact = (fact: Fact, text: string) => {
@@ -555,6 +594,8 @@ export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: bool
           label: `Edit ${LIST_NOUN[node.list]}`,
           value: node.text,
         });
+      case "day-note":
+        return setDraft({ key: node.key, target: { t: "day-note" }, label: "Edit today’s notes", value: node.text });
       case "fact":
         return setDraft({ key: node.key, target: { t: "fact", id: node.fact.id }, label: "Edit fact", value: node.fact.text });
       case "bullet":
@@ -586,6 +627,8 @@ export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: bool
         return removeFact(node.fact);
       case "bullet":
         return removeBullet(node.bullet);
+      case "day-note":
+        return clearDayNote();
       case "experience":
         if (node.experience.entry_id) {
           setActionError(RESUME_LOCK);
@@ -604,6 +647,7 @@ export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: bool
     const t = d.target;
     const limit =
       t.t === "summary" ? LIMIT.summary
+      : t.t === "day-note" ? DAY_NOTE_LIMIT
       : t.t === "list" || t.t === "add-list" ? LIMIT.listItem
       : t.t === "bullet" || t.t === "line" ? LIMIT.bullet
       : t.t === "experience" ? LIMIT.title
@@ -615,13 +659,16 @@ export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: bool
     setDraft(null);
     const m = memoryRef.current;
     if (!m) return;
-    if (value === "" && t.t !== "summary") return; // an empty edit is a cancel; use Delete to remove something
+    // An empty edit is a cancel; use Delete to remove something. Today's note may be emptied (that clears it).
+    if (value === "" && t.t !== "summary" && t.t !== "day-note") return;
 
     switch (t.t) {
       case "summary":
         return saveSummary(value);
+      case "day-note":
+        return saveDayNote(value);
       case "list": {
-        const current = m.profile[t.list][t.index];
+        const current = listItems(t.list)[t.index];
         return current !== value && editListItem(t.list, t.index, value);
       }
       case "add-list":
@@ -770,6 +817,19 @@ export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: bool
           <AboutMeTree nodes={tree} ctx={ctx} />
 
           <footer className="space-y-4 border-t border-border pt-4">
+            <label className="flex cursor-pointer items-start gap-2.5 text-[13px] leading-snug">
+              <input
+                type="checkbox"
+                className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--accent)]"
+                checked={profile?.settings.brutal ?? false}
+                disabled={!memory}
+                onChange={(e) => setBrutal(e.target.checked)}
+              />
+              <span>
+                Blunt feedback: the tutor calls weak bullets weak and says what a recruiter will think. It still ends with one next step.
+              </span>
+            </label>
+
             <div className="space-y-2">
               <p id="about-me-nudges" className="text-[13px] font-medium">
                 Nudges

@@ -150,7 +150,7 @@ describe("save_fact auto-link", () => {
     });
     expect(actions[1].applied?.link_candidates).toEqual([{ experience_id: h.mem.state.experiences[0].id, title: "Campus IT Help Desk" }]);
     // The ask is stored with the reply, so the next turn can see it.
-    expect(h.messages.at(-1)?.actions.map((a) => a.action.type)).toEqual(["save_fact", "ask_question"]);
+    expect(h.messages.at(-1)?.actions.map((a) => (a as { action: { type: string } }).action.type)).toEqual(["save_fact", "ask_question"]);
   });
 
   it("leaves the fact unlinked when nothing reaches the medium threshold", async () => {

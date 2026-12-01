@@ -16,9 +16,9 @@ import { flattenDoc } from "../doc/model";
 import { headingKey, outlineFromDoc, outlineGroups } from "../doc/outline";
 import type { FlatParagraph } from "../doc/types";
 import type { Fact, Resume } from "../types";
-import { bulletTextMap, resumeDoc } from "../resume";
+import { resumeDoc } from "../resume";
 import { isExperienceSection, isLabelEntry, kindForSection, masterEntryIds, matchRelinks } from "./backfill";
-import { normalizeForDedupe } from "./dedupeText";
+import { resumeCopyTest } from "./visibleFacts";
 import type { Experience, ExperienceKind, Memory, SavedBullet } from "./types";
 import type { MemoryPatch } from "./api-contract";
 import type { StructuralAction } from "./actions";
@@ -28,10 +28,14 @@ export const NEW_FACT_WINDOW_MS = 24 * 60 * 60 * 1000;
 /** Allowance for a server clock that runs slightly ahead of the browser's. */
 const CLOCK_SKEW_MS = 5 * 60 * 1000;
 
-export type ListKey = "goals" | "skills" | "avoid";
+/** The list folders. strengths and gaps are the tutor's priorities: the model reads them (the opener prompt). */
+export type ListKey = "goals" | "skills" | "avoid" | "strengths" | "gaps";
 
-/** Folder ids: the resume's header, the profile summary, the three list folders, the five kind folders, and Unsorted. */
-export type FolderId = "contact" | "summary" | ListKey | ExperienceKind | "unsorted";
+/**
+ * Folder ids: the resume's header, the profile summary, the list folders, "focus" (what the tutor is focusing on),
+ * "today" (today's chat notes), the five kind folders, and Unsorted.
+ */
+export type FolderId = "contact" | "summary" | "focus" | "today" | ListKey | ExperienceKind | "unsorted";
 
 export type FolderNode = {
   type: "folder";
@@ -68,6 +72,9 @@ export type FactNode = {
 };
 
 export type BulletNode = { type: "bullet"; key: string; bullet: SavedBullet };
+
+/** Today's rolling note (tutor_profile.day_summary), which the model reads. Editable, and cleared from About Me. */
+export type DayNoteNode = { type: "day-note"; key: "day-note"; text: string };
 
 /**
  * A line of the resume: a header line, an entry's title or detail line (dates, GPA, coursework), a bullet, or a skills
@@ -130,11 +137,15 @@ export function entryIdsOf(master: Resume | null, experiences: Experience[]): Ma
   return out;
 }
 
-export type TreeNode = FolderNode | ExperienceNode | SummaryNode | ListItemNode | FactNode | BulletNode | ResumeLineNode;
+export type TreeNode = FolderNode | ExperienceNode | SummaryNode | ListItemNode | FactNode | BulletNode | ResumeLineNode | DayNoteNode;
 
 export const FOLDER_LABEL: Record<FolderId, string> = {
   contact: "Contact",
   summary: "How the tutor sees you",
+  focus: "What the tutor is focusing on",
+  strengths: "Strengths it sees",
+  gaps: "Gaps to work on",
+  today: "Notes from today's chat",
   goals: "Goals",
   project: "Projects",
   work: "Work",
@@ -301,12 +312,7 @@ export function buildTree(
   // A fact that copies a line of the resume (a bullet, or a detail line such as "GPA …" or "Relevant Coursework: …") is
   // that line's row, not a second one. A bullet link counts when the bullet is on the master (with no master, every
   // bullet link counts as one: its bullet is not shown anywhere else). Text is compared with normalizeForDedupe.
-  const masterBullets = master ? bulletTextMap(master) : new Map<string, string>();
-  const masterLines = new Set(
-    master ? flattenDoc(resumeDoc(master)).map((p) => normalizeForDedupe(p.text)).filter(Boolean) : [],
-  );
-  const isMasterCopy = (f: Fact) =>
-    (f.bullet_id ? !master || masterBullets.has(f.bullet_id) : false) || masterLines.has(normalizeForDedupe(f.text));
+  const isMasterCopy = resumeCopyTest(master);
 
   const known = new Set(experiences.map((e) => e.id));
   const factsByExperience = new Map<string, Fact[]>();
@@ -395,8 +401,16 @@ export function buildTree(
   if (rows && rows.contact.length > 0) tree.push(folder("contact", rows.contact));
   tree.push(
     folder("summary", [{ type: "summary", key: "summary", text: profile?.summary ?? "" }]),
-    listFolder("goals", profile?.goals ?? []),
+    // Everything the model reads from the profile is a row here: the priorities, today's note, goals, topics, skills.
+    folder("focus", [
+      listFolder("strengths", profile?.priorities?.strengths ?? []),
+      listFolder("gaps", profile?.priorities?.gaps ?? []),
+    ]),
   );
+  if (memory.day_summary?.trim()) {
+    tree.push(folder("today", [{ type: "day-note", key: "day-note", text: memory.day_summary }]));
+  }
+  tree.push(listFolder("goals", profile?.goals ?? []));
   for (const kind of KIND_ORDER) {
     const node = kindFolder(kind);
     if (node) tree.push(node);
@@ -404,6 +418,36 @@ export function buildTree(
   tree.push(listFolder("skills", profile?.skills ?? [], rows?.skills ?? []));
   tree.push(listFolder("avoid", profile?.avoid ?? []));
   return tree;
+}
+
+/** Every string a tree node shows as content (the prompt's strings are checked against these in the tests). */
+export function treeTexts(nodes: TreeNode[]): string[] {
+  const out: string[] = [];
+  const walk = (n: TreeNode) => {
+    switch (n.type) {
+      case "folder":
+        n.children.forEach(walk);
+        return;
+      case "experience":
+        out.push(n.experience.title, n.experience.org ?? "", n.experience.dates ?? "", n.experience.location ?? "");
+        n.children.forEach(walk);
+        return;
+      case "fact":
+        out.push(n.fact.text);
+        return;
+      case "list-item":
+      case "summary":
+      case "day-note":
+      case "resume-line":
+        out.push(n.text);
+        return;
+      case "bullet":
+        out.push(n.bullet.text);
+        return;
+    }
+  };
+  nodes.forEach(walk);
+  return out;
 }
 
 /** True when an experience folder holds a "New" fact, so it starts expanded. */

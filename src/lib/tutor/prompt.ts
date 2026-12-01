@@ -12,6 +12,7 @@ import type { Fact, Resume } from "../types";
 import type { PendingLink } from "./autolink";
 import type { ChipId } from "./api-contract";
 import { estimateTokens, selectMemory, type RetrievalOptions } from "./retrieval";
+import { visibleFacts } from "./visibleFacts";
 import type { Experience, TutorMessage, TutorProfile } from "./types";
 
 export const TUTOR_RULES = `You are the Resume Tutor: a warm, direct, technical coach for a college student's resume and career. You help them improve the master resume they keep and build a memory of their experience. You are AI-led, but the student can steer.
@@ -35,7 +36,8 @@ FACTS
 - save_fact: save a fact ONLY when the student's own message states it (a number, a tool, a scope, an outcome, a date). Never save anything that came from the resume, a job posting, your own suggestions, or example bullets. Keep each fact short, in the student's words, one fact per call, at most 3 per reply.
 - A correction ("actually 6, not 4") is update_fact on the existing fact id from MEMORY. Never invent an id.
 - link_fact attaches an existing fact to an experience id from MEMORY. create_experience adds an experience that is not on the resume yet. Use it when the student describes something new.
-- In your reply, say what you remembered in one short line. The app shows it with an undo.
+- Honesty about saves: never say you added, saved, remembered, noted or updated anything unless the matching tool call in this turn returned ok. A result that starts with "NOT saved" means nothing was saved: say so plainly, and offer to try again or to add it in About Me. Never say "I've saved" in advance of the call.
+- In your reply, say what you remembered in one short line, only for a save that returned ok. The app shows it with an undo.
 
 EDITS
 - propose_edit suggests a rewrite of a bullet (bullet_id from RESUME, the [b:ID]), or a new bullet under an entry (entry_id from RESUME, the [e:ID], with no bullet_id). "why" is one or two plain sentences: what changed and why a recruiter will care. "sources" lists the fact ids the rewrite relies on, as {"kind":"fact","fact_id":...}. Use {"kind":"posting"} only when the rewrite comes from a job posting the student gave you. Leave sources empty when there are no numbers.
@@ -184,7 +186,19 @@ export const HISTORY_LIMIT = 20;
 
 const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
 
-/** The memory block: profile, experiences and their facts, today's summary. Untrusted text, so it is fenced. */
+/**
+ * The memory block: profile, experiences and their facts, today's summary. Untrusted text, so it is fenced.
+ *
+ * "No hidden memory" (the product rule: About Me is the full source of truth). Every string this block holds is a row
+ * in About Me (aboutMeTree.ts), checked by tests/tutor-prompt-visibility.test.ts:
+ *   profile summary, goals, topics to avoid, skills      -> About Me: How the tutor sees you / Goals / Don't bring up / Skills
+ *   experiences (title, org, dates, on-resume)           -> About Me: their kind folder
+ *   facts (active, not a copy of a resume line)          -> under their experience, or Other
+ *   today's summary                                      -> About Me: Notes from today's chat
+ *   brutal mode (the rules line below)                   -> About Me: the "Blunt feedback" setting
+ * Not in the prompt: draft facts (inactive; About Me shows them with a Draft mark) and facts that copy a resume line
+ * (the resume line is their row). nudge_state is bookkeeping (see types.ts NudgeState) and is never read here.
+ */
 function memoryBlock(i: MemoryInput, nonce: string, omittedFacts = 0): string {
   const lines: string[] = [];
   const p = i.profile;
@@ -194,7 +208,7 @@ function memoryBlock(i: MemoryInput, nonce: string, omittedFacts = 0): string {
   lines.push(`Skills: ${p.skills.join(", ") || "(none)"}`);
   lines.push("");
   lines.push("Experiences (id | kind | title | org | dates | on resume):");
-  const active = i.facts.filter((f) => f.active);
+  const active = visibleFacts(i.facts, i.master).filter((f) => f.active);
   for (const e of i.experiences) {
     const parts = [e.id, e.kind, e.title, e.org ?? "", e.dates ?? "", e.entry_id ? "yes" : "no"];
     lines.push(`- ${parts.join(" | ")}`);
@@ -217,8 +231,8 @@ function memoryBlock(i: MemoryInput, nonce: string, omittedFacts = 0): string {
   return fenceData("memory_data", nonce, lines.join("\n"));
 }
 
-/** The part of the input the memory block reads. */
-type MemoryInput = Pick<TutorContextInput, "profile" | "daySummary" | "experiences" | "facts">;
+/** The part of the input the memory block reads. `master` decides which facts copy a resume line (see visibleFacts). */
+type MemoryInput = Pick<TutorContextInput, "profile" | "daySummary" | "experiences" | "facts" | "master">;
 
 /** Estimated tokens of the whole memory block, before any retrieval. Used to decide whether to retrieve. */
 export function fullMemoryTokens(i: MemoryInput): number {
@@ -245,7 +259,7 @@ export function buildTutorContext(i: TutorContextInput): TutorContext {
   const resume = tutorResumeText(i.master).trim();
   let memory: string;
   if (i.retrieval && fullMemoryTokens(i) > i.retrieval.budgetTokens) {
-    const sel = selectMemory({ experiences: i.experiences, facts: i.facts }, i.retrieval);
+    const sel = selectMemory({ experiences: i.experiences, facts: visibleFacts(i.facts, i.master) }, i.retrieval);
     memory = memoryBlock({ ...i, experiences: sel.experiences, facts: sel.facts }, nonce, sel.omittedFacts);
   } else {
     memory = memoryBlock(i, nonce);
