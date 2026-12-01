@@ -14,6 +14,7 @@ import type { ReactRequest, ReactResponse } from "./api-contract";
 import type { TutorActionResult } from "./actions";
 import { fullValidate, type GuardContext } from "./guard";
 import { fenceData, newNonce } from "./prompt";
+import { visibleFacts } from "./visibleFacts";
 import { createSupabaseTutorDeps } from "./runtimeStore";
 import { TutorSchemaMissingError, tutorThinkingBudget, type NewMessage } from "./runtime";
 import { NUDGE_APPLY_CHIP, NUDGE_ID_PREFIX } from "./nudges";
@@ -148,13 +149,16 @@ export function buildReactPrompt(args: {
   changed: ChangedBullet[];
   others: { id: string; text: string }[];
   facts: Fact[];
+  /** The master: a fact that copies one of its lines is that line's row in About Me, so the model gets it only once. */
+  master: Resume;
   goals: string[];
   nudgeAllowed: boolean;
   nonce: string;
 }): string {
   const changed = args.changed.map((b) => `- [b:${b.bullet_id}] ${b.text}`).join("\n");
   const others = args.others.map((b) => `- [b:${b.id}] ${b.text}`).join("\n") || "(none)";
-  const facts = activeFacts(args.facts)
+  // The same facts About Me shows as rows (visibleFacts), active ones only.
+  const facts = activeFacts(visibleFacts(args.facts, args.master))
     .map((f) => `- fact ${f.id}: ${f.text.replace(/\s+/g, " ").trim()}`)
     .join("\n") || "(none)";
   return [
@@ -284,6 +288,7 @@ export async function runReact(
     changed: todo,
     others: entry.bullets.filter((b) => !todo.some((t) => t.bullet_id === b.id)),
     facts: ctx.facts,
+    master: ctx.master,
     goals: ctx.profile.goals,
     nudgeAllowed: allowed,
     nonce,

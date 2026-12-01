@@ -5,7 +5,7 @@
 import type { UIMessage } from "ai";
 import { z } from "zod";
 import type { TutorActionResult } from "./actions";
-import type { Experience, ExperienceKind, Memory, TutorMessage, TutorSettings } from "./types";
+import type { Experience, ExperienceKind, Memory, RejectedSave, TutorMessage, TutorSettings } from "./types";
 
 /** The quick-reply chips (spec §2 catalogue, id → label): forgotten "Find experiences I'm forgetting", thin "I don't have much experience", new_entry "Add a new experience", numbers "Add numbers to my bullets", no_metrics "I don't have any metrics", hit_harder "Make this bullet hit harder", deeper "Go deeper on this experience", keep "Is this worth keeping?", top3 "What are my top 3 fixes?", cut "What should I cut to fit one page?", ai_sounding "Does this sound AI-written?", brutal "Be brutally honest". */
 export const CHIP_IDS = [
@@ -29,9 +29,10 @@ export const ChipIdSchema = z.enum(CHIP_IDS);
 
 /**
  * The UI message the tutor streams: text parts are the reply; each `data-action` part is one validated action
- * (TutorActionResult), keyed by the action's id so the client can update it in place.
+ * (TutorActionResult), keyed by the action's id so the client can update it in place. A `data-rejected` part is a memory
+ * write the server refused ("Couldn't save: ..."), so the student sees that nothing was saved.
  */
-export type TutorUIMessage = UIMessage<unknown, { action: TutorActionResult }>;
+export type TutorUIMessage = UIMessage<unknown, { action: TutorActionResult; rejected: RejectedSave }>;
 
 /** POST /api/tutor/message. The reply is an AI SDK UI message stream (text parts + data-action parts). */
 export const MessageRequestSchema = z.object({
@@ -49,7 +50,12 @@ export type MessageRequest = z.infer<typeof MessageRequestSchema>;
 
 /** GET /api/tutor/thread?before=<iso>&limit=50 (limit defaults to 50 and is capped at 50 on the server). */
 export const ThreadQuerySchema = z.object({
-  before: z.iso.datetime().optional(),
+  // Stored timestamps carry a numeric offset ("+00:00"). A raw "+" in a query string decodes to a space, so a space
+  // before the offset is read back as "+" (the client encodes it, so this is only a safety net).
+  before: z.preprocess(
+    (v) => (typeof v === "string" ? v.replace(/ (\d{2}:\d{2})$/, "+$1") : v),
+    z.iso.datetime({ offset: true }).optional(),
+  ),
   limit: z.coerce.number().int().min(1).max(50).optional(),
 });
 
@@ -88,6 +94,10 @@ export type MemoryPatch =
       skills?: string[];
       settings?: TutorSettings;
       data_consent?: boolean;
+      /** What the tutor is focusing on: each list replaces the stored one; the other priorities (bullet ids) are kept. */
+      priorities?: { strengths?: string[]; gaps?: string[] };
+      /** Today's note: replaces it; "" clears it. */
+      day_summary?: string;
     }
   | { op: "experience.upsert"; experience: Partial<Experience> & { kind: ExperienceKind; title: string } }
   | { op: "experience.delete"; id: string }
@@ -134,6 +144,8 @@ export const MemoryPatchSchema = z.discriminatedUnion("op", [
     skills: shortList.optional(),
     settings: SettingsSchema.optional(),
     data_consent: z.boolean().optional(),
+    priorities: z.object({ strengths: shortList.optional(), gaps: shortList.optional() }).strict().optional(),
+    day_summary: z.string().max(1000).optional(),
   }),
   z.object({
     op: z.literal("experience.upsert"),

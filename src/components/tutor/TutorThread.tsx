@@ -246,6 +246,10 @@ export function TutorThread(props: TutorThreadProps) {
                     </div>
                   ) : null;
                 }
+                if (part.type === "data-rejected") {
+                  // A memory write the server refused: the student is told nothing was saved, and why.
+                  return <ActionNote key={`${message.id}-${i}`}>Couldn&apos;t save: {part.data.rejected.reason}</ActionNote>;
+                }
                 if (part.type !== "data-action") return null;
                 const result = part.data;
                 return (

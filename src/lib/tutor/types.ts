@@ -46,12 +46,24 @@ export type TutorProfile = {
   onboarded_at: string | null;
 };
 
+/** The memory-writing actions: the only ones that save something the student can see in About Me. */
+export type MemoryWriteName = "save_fact" | "update_fact" | "link_fact" | "create_experience" | "set_goal";
+
+/**
+ * A memory write the server refused. Shown as "Couldn't save: <reason>" and stored with the message, so it survives a
+ * reload. `reason` is plain English (honesty.ts plainSaveReason), never the model's raw input.
+ */
+export type RejectedSave = { id: string; rejected: { name: MemoryWriteName; reason: string } };
+
+/** What a message stores per item: an accepted action (with its applied result), or a refused memory write. */
+export type TutorStoredAction = TutorActionResult | RejectedSave;
+
 export type TutorMessage = {
   id: string;
   role: "user" | "assistant";
   content: string;
-  /** Validated actions emitted on this turn, with their ids and applied results (assistant only; [] for user messages). */
-  actions: TutorActionResult[];
+  /** Validated actions emitted on this turn, with their ids and applied results, and refused saves, in order (assistant only; [] for user messages). */
+  actions: TutorStoredAction[];
   created_at: string;
 };
 
@@ -61,11 +73,16 @@ export type Memory = {
   experiences: Experience[];
   facts: Fact[];
   saved_bullets: SavedBullet[];
+  /** tutor_profile.day_summary: today's rolling note the model reads ("" when none). Shown in About Me as "Notes from today's chat". */
+  day_summary?: string;
 };
 
 /**
  * tutor_profile.nudge_state (migration 0013): when the tutor last nudged the student, and a hash of each
  * bullet's text as of its last re-check (so an unchanged bullet isn't re-checked).
+ *
+ * Not in About Me on purpose: this is bookkeeping. It is never placed in a prompt. The model reads only the bullet
+ * text (the resume) and the facts, and `checked` holds SHA-256 hashes of bullet text, which show the student nothing.
  */
 export type NudgeState = {
   last_nudge_at?: string;

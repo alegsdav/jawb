@@ -69,7 +69,7 @@ describe("buildTree: grouping", () => {
       NOW,
     );
     // Leadership and Education are empty here, so they are hidden; Projects and Work always show.
-    expect(folderIds(tree)).toEqual(["summary", "goals", "project", "work", "other", "skills", "avoid"]);
+    expect(folderIds(tree)).toEqual(["summary", "focus", "goals", "project", "work", "other", "skills", "avoid"]);
     const all = buildTree(
       memory({
         experiences: [
@@ -79,7 +79,7 @@ describe("buildTree: grouping", () => {
       }),
       NOW,
     );
-    expect(folderIds(all)).toEqual(["summary", "goals", "project", "work", "leadership", "education", "skills", "avoid"]);
+    expect(folderIds(all)).toEqual(["summary", "focus", "goals", "project", "work", "leadership", "education", "skills", "avoid"]);
   });
 
   it("files each experience under the folder for its kind", () => {
@@ -235,7 +235,7 @@ describe("buildTree: ordering", () => {
 describe("buildTree: hidden empty folders", () => {
   it("hides empty kind folders except Projects and Work", () => {
     const tree = buildTree(memory({ experiences: [] }), NOW);
-    expect(folderIds(tree)).toEqual(["summary", "goals", "project", "work", "skills", "avoid"]);
+    expect(folderIds(tree)).toEqual(["summary", "focus", "goals", "project", "work", "skills", "avoid"]);
     expect(find(tree, "project")?.count).toBe(0);
     expect(find(tree, "work")?.count).toBe(0);
   });

@@ -71,8 +71,10 @@ import {
 import { tutorConfig, type TutorConfig } from "./config";
 import { isBuildDone, isBuildMode } from "../resumeTemplate";
 import type { RetrievalOptions } from "./retrieval";
-import type { Experience, TutorMessage, TutorPriorities, TutorProfile, TutorSettings } from "./types";
+import type { Experience, RejectedSave, TutorMessage, TutorPriorities, TutorProfile, TutorSettings, TutorStoredAction } from "./types";
 import { masterIdsOf } from "./masterIds";
+import { SAVE_CLAIM_NOTE, claimsSave, isMemoryWrite, plainSaveReason } from "./honesty";
+import { visibleFacts } from "./visibleFacts";
 
 /**
  * The tutor's model calls and writes, behind one injected interface (spec §5B). The Supabase implementation is in
@@ -130,7 +132,7 @@ export type TutorContextData = {
 };
 
 /** A message to persist. Assistant messages keep their validated actions as TutorActionResult (with id and applied). */
-export type NewMessage = { role: "user" | "assistant"; content: string; actions: TutorActionResult[] };
+export type NewMessage = { role: "user" | "assistant"; content: string; actions: TutorStoredAction[] };
 
 export type TutorDeps = {
   loadContext(): Promise<TutorContextData>;
@@ -418,6 +420,18 @@ export async function afterTurn(deps: TutorDeps, model: LanguageModel, s: TurnSt
     .catch((e) => console.warn("tutor: day summary skipped:", e));
 }
 
+/** A pass-through that calls `done` once its input has ended (the model's stream, read to the end). */
+export function onFlushed<T>(done: () => void): TransformStream<T, T> {
+  return new TransformStream<T, T>({
+    transform(chunk, controller) {
+      controller.enqueue(chunk);
+    },
+    flush() {
+      done();
+    },
+  });
+}
+
 /** UI chunks that may reach the client from the model's stream: text and step/finish boundaries, never tool parts. */
 const CLIENT_SAFE_CHUNKS = new Set(["start", "finish", "start-step", "finish-step", "text-start", "text-delta", "text-end", "error", "abort"]);
 
@@ -647,7 +661,7 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
       const loadVectorsCached = () => (vectorsLoad ??= loadVectorsOrEmpty(deps));
       // Over the budget, the memory is retrieved: the message is embedded once and the vectors rank what to keep.
       let retrieval: RetrievalOptions | undefined;
-      if (fullMemoryTokens({ profile, daySummary: loaded.daySummary, experiences: loaded.experiences, facts: loaded.facts }) > cfg.retrievalTokenBudget) {
+      if (fullMemoryTokens({ profile, daySummary: loaded.daySummary, experiences: loaded.experiences, facts: loaded.facts, master: loaded.master }) > cfg.retrievalTokenBudget) {
         const vectors = await loadVectorsCached();
         retrieval = {
           budgetTokens: cfg.retrievalTokenBudget,
@@ -727,6 +741,8 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
         recent: [...history.filter((m) => m.created_at.slice(0, 10) === today()), { role: "user", content: input.text }],
       };
       const accepted: TutorActionResult[] = [];
+      /** What the message stores, in order: each accepted action and each refused memory write (so a reload shows both). */
+      const emitted: TutorStoredAction[] = [];
       const done = deferred<void>();
       // v2.5 §1.5: structural edits apply only when the student's own latest message asks for one (or a chip does).
       const editAsked = asksForEdit(input.text, input.chip);
@@ -740,12 +756,31 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
         onError: () => STREAM_ERROR_MESSAGE,
         execute: async ({ writer }) => {
           try {
+            /**
+             * A memory write the server refused. The student sees "Couldn't save: <reason>" (persisted with the reply), so a
+             * refusal is never silent. Other refusals are not shown: they are retried or dropped by the model.
+             */
+            const reject = (name: string, reason: string) => {
+              if (!isMemoryWrite(name)) return;
+              const rejection: RejectedSave = {
+                id: `${turnId}:rejected:${emitted.length}`,
+                rejected: { name, reason: plainSaveReason(reason) },
+              };
+              emitted.push(rejection);
+              writer.write({ type: "data-rejected", id: rejection.id, data: rejection });
+            };
+
             const run = async (name: ActionName, input: unknown, callId: string): Promise<{ ok: boolean; reason?: string }> => {
               // An example or edit that names no bullet or entry is about what the student has selected (B3).
               const raw = fillTargetFromFocus(name, input, focus, entryOfBullet);
               const refuse = (reason: string, toolReason: string) => {
                 console.warn(`tutor: dropped ${name} action: ${reason}`);
                 opts.onRejected?.({ raw: { type: name, input: raw }, reason });
+                if (isMemoryWrite(name)) {
+                  // The model is told plainly, so it does not tell the student it was saved (TUTOR_RULES, Honesty about saves).
+                  reject(name, reason);
+                  return { ok: false, reason: `NOT saved: ${reason}. Do not tell the student it was saved. ${RETRY_HINT}` };
+                }
                 return { ok: false, reason: toolReason };
               };
               // v2.5 §1.5: a structural edit needs the student's own request, and at most MAX_STRUCTURAL_PER_TURN a turn.
@@ -824,6 +859,10 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
                 }
               } catch (e) {
                 console.error(`tutor: ${action.type} failed:`, e);
+                if (isMemoryWrite(action.type)) {
+                  reject(action.type, "could not save");
+                  return { ok: false, reason: "NOT saved: could not save. Do not tell the student it was saved." };
+                }
                 return { ok: false, reason: "could not save" };
               }
               const result: TutorActionResult = { id: `${turnId}:${callId}`, action, applied };
@@ -837,9 +876,11 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
               }
               writer.write({ type: "data-action", id: result.id, data: result });
               accepted.push(result);
+              emitted.push(result);
               if (followUp) {
                 writer.write({ type: "data-action", id: followUp.id, data: followUp });
                 accepted.push(followUp);
+                emitted.push(followUp);
               }
               return { ok: true };
             };
@@ -891,20 +932,35 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
                   raw: { type: toolCall.toolName, input: toolCall.input },
                   reason,
                 });
+                reject(toolCall.toolName, reason);
                 return null;
               },
             });
             // Only text and boundary chunks come from the model's stream; tool parts never reach the client.
+            const modelStreamed = deferred<void>();
             writer.merge(
               toUIMessageStream({ stream: result.stream, onError: () => STREAM_ERROR_MESSAGE })
                 .pipeThrough(onlyClientSafeChunks())
-                .pipeThrough(dropRepeatedTextSegments()),
+                .pipeThrough(dropRepeatedTextSegments())
+                .pipeThrough(onFlushed<ClientChunk>(() => modelStreamed.resolve())),
             );
             // The saved reply is the same text the student saw: each step's text, with repeats dropped (B11).
             const steps = await result.steps;
-            const text = savedReplyText(steps.map((s) => s.text));
+            let text = savedReplyText(steps.map((s) => s.text));
             meter.add(meterUsage(await result.totalUsage));
-            await deps.saveMessage({ role: "assistant", content: text, actions: accepted });
+            // Honesty (honesty.ts): a reply that says it saved something must follow an accepted memory write or a
+            // structural edit this turn. If not, a note is appended to the reply, streamed and stored.
+            const wrote = accepted.some((a) => isMemoryWrite(a.action.type) || isStructuralAction(a.action));
+            if (!wrote && claimsSave(text)) {
+              // The note goes after the model's text, so wait until that text has been streamed.
+              await Promise.race([modelStreamed.promise, new Promise<void>((r) => setTimeout(r, 1000))]);
+              const noteId = `${turnId}:honesty`;
+              writer.write({ type: "text-start", id: noteId });
+              writer.write({ type: "text-delta", id: noteId, delta: `\n\n${SAVE_CLAIM_NOTE}` });
+              writer.write({ type: "text-end", id: noteId });
+              text = `${text}\n\n${SAVE_CLAIM_NOTE}`;
+            }
+            await deps.saveMessage({ role: "assistant", content: text, actions: emitted });
             state.recent.push({ role: "assistant", content: text });
             finished.resolve({ ...state, previousSummary: loaded.daySummary });
             done.resolve();
@@ -1040,7 +1096,8 @@ async function runFirstRun(deps: TutorDeps, model: LanguageModel, ctx: TutorCont
       model,
       prompt: masterReviewPrompt({
         resume,
-        facts: formatFacts(ctx.facts.filter((f) => f.active).map((f) => f.text)),
+        // The facts About Me shows as rows (visibleFacts): the review reads nothing the student cannot see.
+        facts: formatFacts(visibleFacts(ctx.facts, ctx.master).filter((f) => f.active).map((f) => f.text)),
         answers: "",
       }),
     });

@@ -21,6 +21,8 @@ import type { Experience, TutorMessage, TutorProfile } from "@/lib/tutor/types";
 import type { Fact } from "@/lib/types";
 import { normalizeForDedupe, saveTutorFact } from "@/lib/tutor/memory";
 import { saveFactChipKind } from "@/lib/tutor/useTutor";
+import { SAVE_CLAIM_NOTE } from "@/lib/tutor/honesty";
+import type { RejectedSave } from "@/lib/tutor/types";
 import { fakeMemoryStore } from "./tutor-memory-fake";
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -952,11 +954,11 @@ describe("a rejected display-only action is reported to the model, which may ret
     expect(JSON.stringify(model.doStreamCalls[1].prompt)).toContain("not shown: bullet_id is not on the master");
   });
 
-  it("a rejected non-display action is 'not applied' with the reason", async () => {
+  it("a rejected memory write is 'NOT saved' with the reason, so the model does not claim it was saved", async () => {
     const store = fakeStore();
     const model = modelFor(callStream("update_fact", { fact_id: FACT_OTHER_USER, text: "Cut build time by 90%" }), textStream("Okay."));
     await turn(store, "Actually it was 90%", model);
-    expect(JSON.stringify(model.doStreamCalls[1].prompt)).toContain("not applied: fact_id is not the student's");
+    expect(JSON.stringify(model.doStreamCalls[1].prompt)).toContain("NOT saved: fact_id is not the student's");
   });
 });
 
@@ -1266,5 +1268,58 @@ describe("runOnboarding in build mode (the clean template)", () => {
     await expect(runOnboarding(store.deps, model as never, { waitMs: 0, attempts: 1 })).rejects.toThrow();
     expect(store.budgetCalls).toEqual(["tutor_onboard"]);
     expect(model.doGenerateCalls).toHaveLength(1);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Honest saves (honesty.ts): a refused memory write is shown and stored; a reply that claims a save needs one.
+
+describe("honest saves", () => {
+  it("a refused save is shown as 'Couldn't save' and stored with the reply, and no fact is written", async () => {
+    const store = fakeStore();
+    const model = modelFor(callStream("save_fact", { text: "Led a team of 50 engineers" }), textStream("Noted."));
+    const res = await runTutorTurn(store.deps, { text: "I helped with tickets at my campus job" }, model as never, { schedule: () => {} });
+    const rejected = (await readFrames(res)).filter((f) => f.type === "data-rejected");
+    expect(rejected).toHaveLength(1);
+    const notice = rejected[0].data as RejectedSave;
+    expect(notice.rejected.name).toBe("save_fact");
+    expect(notice.rejected.reason).toContain("didn't match what you said closely enough");
+    const saved = store.messages.at(-1);
+    expect(saved?.actions.filter((a) => "rejected" in a)).toHaveLength(1);
+    expect(store.state.facts.some((f) => f.text.includes("Led a team"))).toBe(false);
+  });
+
+  it("the model is told plainly that a refused save was NOT saved", async () => {
+    const store = fakeStore();
+    const model = modelFor(callStream("save_fact", { text: "Led a team of 50 engineers" }), textStream("I couldn't save that one."));
+    await turn(store, "I helped with tickets at my campus job", model);
+    const prompt = JSON.stringify(model.doStreamCalls[1].prompt);
+    expect(prompt).toContain("NOT saved:");
+    expect(prompt).toContain("Do not tell the student it was saved");
+  });
+
+  it("a reply that claims a save with no accepted save this turn gets the note, streamed and stored", async () => {
+    const store = fakeStore();
+    const model = modelFor(textStream("I've added that to your About Me."));
+    const res = await runTutorTurn(store.deps, { text: "I resolved support tickets at my campus job" }, model as never, { schedule: () => {} });
+    const frames = await readFrames(res);
+    const streamed = frames.filter((f) => f.type === "text-delta").map((f) => (f as { delta?: string }).delta ?? "").join("");
+    expect(streamed).toContain(SAVE_CLAIM_NOTE);
+    expect(store.messages.at(-1)?.content.endsWith(SAVE_CLAIM_NOTE)).toBe(true);
+  });
+
+  it("a claim backed by an accepted save this turn gets no note", async () => {
+    const store = fakeStore();
+    const model = modelFor(callStream("save_fact", { text: "Resolved support tickets at a campus job" }), textStream("I've added that to your About Me."));
+    await turn(store, "I resolved support tickets at my campus job", model);
+    expect(store.messages.at(-1)?.content).not.toContain(SAVE_CLAIM_NOTE);
+    expect(store.messages.at(-1)?.actions.some((a) => "action" in a && a.action.type === "save_fact")).toBe(true);
+  });
+
+  it("resume-style wording ('you saved 400+ hours') is not a claim: no note", async () => {
+    const store = fakeStore();
+    const model = modelFor(textStream("You saved 400+ hours on the Lumen pipeline, which is worth a bullet."));
+    await turn(store, "What do you think of my Lumen bullet?", model);
+    expect(store.messages.at(-1)?.content).not.toContain(SAVE_CLAIM_NOTE);
   });
 });
