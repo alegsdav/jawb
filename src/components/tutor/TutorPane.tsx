@@ -300,7 +300,7 @@ export function TutorPane({
         id="tutor-panel-about"
         aria-labelledby="tutor-tab-about"
         hidden={tab !== "about"}
-        className={`min-h-0 flex-1 overflow-y-auto ${tab === "about" ? "" : "hidden"}`}
+        className={`quiet-scroll min-h-0 flex-1 overflow-y-auto ${tab === "about" ? "" : "hidden"}`}
       >
         {aboutMe ?? <p className="p-4 text-sm text-muted">About Me</p>}
       </div>
