@@ -49,6 +49,7 @@ import { embedText } from "./embed";
 import { bulletEntryMap, fillTargetFromFocus } from "./targets";
 import { stripTagTokens } from "./richText";
 import {
+  BUILD_OPENER,
   HISTORY_LIMIT,
   SUMMARY_RULES,
   TUTOR_RULES,
@@ -68,6 +69,7 @@ import {
   type LinkCandidate,
 } from "./autolink";
 import { tutorConfig, type TutorConfig } from "./config";
+import { isBuildDone, isBuildMode } from "../resumeTemplate";
 import type { RetrievalOptions } from "./retrieval";
 import type { Experience, TutorMessage, TutorPriorities, TutorProfile, TutorSettings } from "./types";
 import { masterIdsOf } from "./masterIds";
@@ -622,6 +624,14 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
         await deps.setSettings({ brutal: true });
         profile = { ...profile, settings: { ...profile.settings, brutal: true } };
       }
+      // Build mode (resumeTemplate.ts): on while the template still has placeholders and the student hasn't said they're
+      // done. The flag is cleared once it ends, so a later placeholder never brings it back by itself.
+      let buildMode = isBuildMode(profile.settings, loaded.master);
+      if (buildMode && isBuildDone(input.text)) buildMode = false;
+      if (!buildMode && profile.settings.build_mode) {
+        await deps.setSettings({ build_mode: false });
+        profile = { ...profile, settings: { ...profile.settings, build_mode: false } };
+      }
       const history = loaded.history.filter((m) => m.id !== userMsg.id);
       const focus = resolveFocus(input.focus, loaded.master);
       const entryOfBullet = bulletEntryMap(loaded.master);
@@ -663,6 +673,7 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
         focus,
         retrieval,
         pendingLink: pendingLinkFrom(history, loaded.facts),
+        buildMode,
       });
 
       /** The factual text for an experience's embedding: its linked, active facts (as this turn sees them). */
@@ -719,6 +730,7 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
       const done = deferred<void>();
       // v2.5 §1.5: structural edits apply only when the student's own latest message asks for one (or a chip does).
       const editAsked = asksForEdit(input.text, input.chip);
+      // Build mode: the student's answers are the request, so structural edits need no ask (the cap still applies).
       /** Structural edits applied this turn (at most MAX_STRUCTURAL_PER_TURN). */
       let structuralApplied = 0;
       /** Entry and bullet ids this turn has removed from the resume: a later action in the turn may not name them. */
@@ -738,7 +750,7 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
               };
               // v2.5 §1.5: a structural edit needs the student's own request, and at most MAX_STRUCTURAL_PER_TURN a turn.
               if (STRUCTURAL_TYPES.has(name)) {
-                const gate = structuralGate({ editAsked, appliedSoFar: structuralApplied });
+                const gate = structuralGate({ editAsked, appliedSoFar: structuralApplied, buildMode });
                 if (!gate.ok) return refuse(gate.reason, `not applied: ${gate.reason}`);
               }
               const v = fullValidate({ toolName: name, input: raw }, guard);
@@ -974,7 +986,9 @@ export async function runOnboarding(
     const existing = await deps.findOpener();
     if (existing) return { message: existing };
   }
-  if (isEmptyResume(ctx.master)) {
+  // Build mode (the clean template): nothing to review yet, so the opener is the build's first question.
+  const buildMode = isBuildMode(ctx.profile.settings, ctx.master);
+  if (!buildMode && isEmptyResume(ctx.master)) {
     throw new TutorInputError("Add your experience to your master resume first, then come back to the tutor.");
   }
   // The claim is a conditional write (onboarded_at is null -> now). Only the winner runs the review; anyone else
@@ -983,7 +997,7 @@ export async function runOnboarding(
   if (!claimed) return { message: await waitForOpener(deps, opts) };
 
   try {
-    return { message: await runFirstRun(deps, model, ctx) };
+    return { message: buildMode ? await runBuildOpener(deps) : await runFirstRun(deps, model, ctx) };
   } catch (e) {
     // Let the next attempt run the review again. A failed run must not leave the student marked onboarded.
     await deps.releaseOnboarding().catch((r) => console.warn("tutor: releasing the onboarding claim failed:", r));
@@ -1001,6 +1015,21 @@ async function waitForOpener(deps: TutorDeps, opts: { waitMs?: number; attempts?
     await new Promise((r) => setTimeout(r, waitMs));
   }
   throw new TutorBusyError("The tutor is still setting up. Try again in a moment.");
+}
+
+/** The build-mode opener (no model call). The claim is already held, so a second request waits for this one. */
+async function runBuildOpener(deps: TutorDeps): Promise<TutorMessage> {
+  await deps.completeOnboarding({ strengths: [], gaps: [], weakest_bullet_ids: [] });
+  return deps.saveMessage({
+    role: "assistant",
+    content: BUILD_OPENER.message,
+    actions: [
+      {
+        id: globalThis.crypto.randomUUID(),
+        action: { type: "ask_question", question: BUILD_OPENER.question, chips: [...BUILD_OPENER.chips] },
+      },
+    ],
+  });
 }
 
 async function runFirstRun(deps: TutorDeps, model: LanguageModel, ctx: TutorContextData): Promise<TutorMessage> {
