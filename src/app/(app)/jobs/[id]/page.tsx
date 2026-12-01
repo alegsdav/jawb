@@ -1203,12 +1203,12 @@ export default function JobPage() {
               </div>
             ) : !resume ? (
               <>
-                <BlankDocument zoom={zoom} className="min-w-0 flex-1 pb-6 lg:min-h-0 lg:overflow-auto" />
+                <BlankDocument zoom={zoom} className="min-w-0 flex-1 pb-6 lg:min-h-0 lg:overflow-auto quiet-scroll" />
                 <StatusBarFrame />
               </>
             ) : (
               <>
-                <EditorCanvas zoom={zoom} className="min-w-0 flex-1 pb-6 lg:min-h-0 lg:overflow-auto">
+                <EditorCanvas zoom={zoom} className="min-w-0 flex-1 pb-6 lg:min-h-0 lg:overflow-auto quiet-scroll">
                   <ResumeDocument
                     value={resume}
                     onChange={setResume}
@@ -1250,7 +1250,7 @@ export default function JobPage() {
             {tabList(PANEL_TABS, panelTab, "flex h-full min-w-0 items-stretch gap-4 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden")}
             <ReviewPanelToggle placement="panel" />
           </div>
-          <div ref={panelScrollRef} className="min-h-0 flex-1 lg:overflow-y-auto">
+          <div ref={panelScrollRef} className="quiet-scroll min-h-0 flex-1 lg:overflow-y-auto">
             <div className="mx-auto w-full max-w-[760px] px-4 py-6 sm:px-6">
               {panelTab === "overview" && (
                 <JobOverview

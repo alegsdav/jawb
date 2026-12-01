@@ -152,7 +152,7 @@ export function SplitPane({ storageKey, children }: { storageKey: string; childr
           onLostPointerCapture={endDrag}
           onDoubleClick={() => commit(SPLIT_DEFAULT)}
           onKeyDown={onKeyDown}
-          className={`group relative w-[9px] shrink-0 cursor-col-resize touch-none select-none outline-none ${
+          className={`split-divider group relative w-[9px] shrink-0 cursor-col-resize touch-none select-none outline-none ${
             collapsed ? "hidden" : "hidden lg:block"
           }`}
         >

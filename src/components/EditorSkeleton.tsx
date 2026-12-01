@@ -130,7 +130,7 @@ function SkeletonFrame({ tabs, panelTabs, active }: {
                 </div>
               </EditorToolbar>
             </div>
-            <BlankDocument zoom={zoom} className="min-w-0 flex-1 pb-6 lg:min-h-0 lg:overflow-auto" />
+            <BlankDocument zoom={zoom} className="min-w-0 flex-1 pb-6 lg:min-h-0 lg:overflow-auto quiet-scroll" />
             <StatusBarFrame />
           </div>
         </section>
