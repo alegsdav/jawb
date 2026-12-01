@@ -9,6 +9,7 @@ import { isMissingColumn, isMissingRelation, isUniqueViolation } from "../db";
 import type { Fact, Resume } from "../types";
 import { masterEntryIds } from "./backfill";
 import { normalizeForDedupe } from "./dedupeText";
+import { clampPriorityList } from "./priorities";
 import type { MemoryPatch } from "./api-contract";
 import { parseVector, type FactUpdate, type MemoryStore, type NewExperience, type ProfileRow } from "./memoryStore";
 import type { Experience, Memory, SavedBullet, TutorPriorities, TutorProfile } from "./types";
@@ -57,7 +58,12 @@ const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v =
 
 function toPriorities(v: unknown): TutorPriorities {
   const p = isObject(v) ? v : {};
-  const out: TutorPriorities = { strengths: strings(p.strengths), gaps: strings(p.gaps), weakest_bullet_ids: strings(p.weakest_bullet_ids) };
+  // Clamped like the writers and the PATCH schema, so a long stored item reads back as a value the API accepts.
+  const out: TutorPriorities = {
+    strengths: clampPriorityList(p.strengths),
+    gaps: clampPriorityList(p.gaps),
+    weakest_bullet_ids: strings(p.weakest_bullet_ids),
+  };
   if (typeof p.opener_strength === "string") out.opener_strength = p.opener_strength;
   return out;
 }

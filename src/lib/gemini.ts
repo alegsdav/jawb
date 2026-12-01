@@ -1,4 +1,5 @@
 import "server-only";
+import { AI_CREDITS_MESSAGE, isProviderOutOfCredits } from "./aiErrors";
 
 const MODEL = process.env.GEMINI_MODEL || "gemini-4-hydrogen";
 
@@ -30,13 +31,15 @@ export function readUsage(data: unknown, model = MODEL): TokenUsage {
 export const AI_LIMIT_MESSAGE = "The AI's daily limit was reached. Try again later.";
 export const AI_DOWN_MESSAGE = "The AI service is having trouble. Try again in a minute.";
 export const AI_KEY_MESSAGE = "The Gemini API key isn't valid. Check GEMINI_API_KEY in Vercel.";
+export { AI_CREDITS_MESSAGE };
 
 /**
  * A short, user-facing message for a failed Gemini call. Raw response bodies only go to the server
  * log (they can be long JSON and mention internals); the browser gets one of these sentences.
  */
 export function friendlyGeminiError(status: number, body = "", model = MODEL): string {
-  if (status === 429 || /RESOURCE_EXHAUSTED/i.test(body)) return AI_LIMIT_MESSAGE;
+  // Billing or quota (402, 429, RESOURCE_EXHAUSTED, "credits depleted"): the same wording as the tutor's.
+  if (isProviderOutOfCredits({ statusCode: status, message: body })) return AI_CREDITS_MESSAGE;
   if (
     (status === 400 || status === 401 || status === 403) &&
     /API[_ ]?KEY|API key|UNAUTHENTICATED|PERMISSION_DENIED/i.test(body)

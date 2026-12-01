@@ -5,6 +5,7 @@
 import type { UIMessage } from "ai";
 import { z } from "zod";
 import type { TutorActionResult } from "./actions";
+import { PRIORITY_MAX_CHARS, PRIORITY_MAX_ITEMS, trimPriorityList } from "./priorities";
 import type { Experience, ExperienceKind, Memory, RejectedSave, TutorMessage, TutorSettings } from "./types";
 
 /** The quick-reply chips (spec §2 catalogue, id → label): forgotten "Find experiences I'm forgetting", thin "I don't have much experience", new_entry "Add a new experience", numbers "Add numbers to my bullets", no_metrics "I don't have any metrics", hit_harder "Make this bullet hit harder", deeper "Go deeper on this experience", keep "Is this worth keeping?", top3 "What are my top 3 fixes?", cut "What should I cut to fit one page?", ai_sounding "Does this sound AI-written?", brutal "Be brutally honest". */
@@ -123,6 +124,14 @@ export type MemoryPatch =
   | { op: "bullet.unsave"; id?: string; experience_id?: string; text?: string };
 
 const shortList = z.array(z.string().min(1).max(200)).max(50);
+/**
+ * A priority list (strengths, gaps). Model-written, so items can run long: trimmed and empties dropped, then at most
+ * PRIORITY_MAX_ITEMS items of up to PRIORITY_MAX_CHARS characters each. Writers clamp to these limits (priorities.ts).
+ */
+const priorityList = z.preprocess(
+  (v) => (Array.isArray(v) ? trimPriorityList(v) : v),
+  z.array(z.string().min(1).max(PRIORITY_MAX_CHARS)).max(PRIORITY_MAX_ITEMS),
+);
 /** A paragraph id on the master (8+ characters) or another short id. */
 const docId = z.string().min(1).max(64);
 const kindSchema = z.enum(["work", "project", "leadership", "education", "other"]);
@@ -144,7 +153,7 @@ export const MemoryPatchSchema = z.discriminatedUnion("op", [
     skills: shortList.optional(),
     settings: SettingsSchema.optional(),
     data_consent: z.boolean().optional(),
-    priorities: z.object({ strengths: shortList.optional(), gaps: shortList.optional() }).strict().optional(),
+    priorities: z.object({ strengths: priorityList.optional(), gaps: priorityList.optional() }).strict().optional(),
     day_summary: z.string().max(1000).optional(),
   }),
   z.object({

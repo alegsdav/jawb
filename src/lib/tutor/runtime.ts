@@ -16,8 +16,10 @@ import {
 import { NextResponse } from "next/server";
 import { z, type ZodType } from "zod";
 import type { Meter } from "../aiBudget";
-import { budgetErrorResponse } from "../aiBudget";
+import { AiBudgetError, budgetErrorResponse } from "../aiBudget";
+import { AI_CREDITS_MESSAGE, isProviderOutOfCredits } from "../aiErrors";
 import { normalizeMasterAnalysis } from "../analysis";
+import { clampPriorityList } from "./priorities";
 import type { TokenUsage } from "../gemini";
 import { bulletTextMap, isEmptyResume, resumeDoc, resumeToPromptText } from "../resume";
 import { outlineFromDoc } from "../doc/outline";
@@ -85,6 +87,15 @@ import { visibleFacts } from "./visibleFacts";
 export const TUTOR_MIGRATION_MESSAGE =
   "The Resume Tutor's database tables are missing. Run supabase/migrations/0012_tutor.sql in the Supabase SQL editor, then try again.";
 const STREAM_ERROR_MESSAGE = "The tutor hit a problem. Try again.";
+
+/**
+ * The text a failed tutor reply shows. A provider billing or quota refusal gets the out-of-credits sentence; anything
+ * else keeps the generic one. The app's own budget refusal (AiBudgetError) is not a provider error, so it stays generic.
+ */
+export function tutorStreamErrorText(e: unknown): string {
+  if (!(e instanceof AiBudgetError) && isProviderOutOfCredits(e)) return AI_CREDITS_MESSAGE;
+  return STREAM_ERROR_MESSAGE;
+}
 /** A rolling day summary is written every this many user messages today. */
 export const SUMMARY_EVERY = 10;
 const MAX_STEPS = 3;
@@ -753,7 +764,7 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
       const turnRemoved = new Set<string>();
 
       const stream = createUIMessageStream<TutorUIMessage>({
-        onError: () => STREAM_ERROR_MESSAGE,
+        onError: tutorStreamErrorText,
         execute: async ({ writer }) => {
           try {
             /**
@@ -939,7 +950,7 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
             // Only text and boundary chunks come from the model's stream; tool parts never reach the client.
             const modelStreamed = deferred<void>();
             writer.merge(
-              toUIMessageStream({ stream: result.stream, onError: () => STREAM_ERROR_MESSAGE })
+              toUIMessageStream({ stream: result.stream, onError: tutorStreamErrorText })
                 .pipeThrough(onlyClientSafeChunks())
                 .pipeThrough(dropRepeatedTextSegments())
                 .pipeThrough(onFlushed<ClientChunk>(() => modelStreamed.resolve())),
@@ -966,7 +977,7 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
             done.resolve();
           } catch (e) {
             console.error("tutor turn failed:", e);
-            writer.write({ type: "error", errorText: STREAM_ERROR_MESSAGE });
+            writer.write({ type: "error", errorText: tutorStreamErrorText(e) });
             finished.reject(e);
             done.reject(e);
           }
@@ -1020,12 +1031,19 @@ const OpenerSchema = z.object({
   options: z.array(z.string().trim().min(1).max(60)).min(2).max(3),
 });
 
-const toPriorities = (a: ReturnType<typeof normalizeMasterAnalysis>): TutorPriorities => ({
-  strengths: a.strengths.slice(0, 5),
-  gaps: a.gaps.map((g) => g.issue).filter(Boolean).slice(0, 5),
-  weakest_bullet_ids: a.weakest,
-  opener_strength: a.strengths[0],
-});
+const toPriorities = (a: ReturnType<typeof normalizeMasterAnalysis>): TutorPriorities => {
+  // Clamped to the PATCH schema's limits (priorities.ts) so the stored lists round-trip through About Me.
+  const strengths = clampPriorityList(a.strengths, 5);
+  return {
+    strengths,
+    gaps: clampPriorityList(
+      a.gaps.map((g) => g.issue),
+      5,
+    ),
+    weakest_bullet_ids: a.weakest,
+    opener_strength: strengths[0],
+  };
+};
 
 /**
  * First-run onboarding (spec §2, §5B). The silent master review sets the student's priorities (never shown), then the
@@ -1132,6 +1150,10 @@ export function tutorErrorResponse(e: unknown): NextResponse {
   if (e instanceof TutorInputError) return NextResponse.json({ error: e.message }, { status: 400 });
   if (e instanceof TutorBusyError) return NextResponse.json({ error: e.message }, { status: 409 });
   if (e instanceof TutorSchemaMissingError) return NextResponse.json({ error: TUTOR_MIGRATION_MESSAGE }, { status: 503 });
+  if (isProviderOutOfCredits(e)) {
+    console.error("tutor: provider out of credits:", e);
+    return NextResponse.json({ error: AI_CREDITS_MESSAGE }, { status: 503 });
+  }
   console.error("tutor request failed:", e);
   return NextResponse.json({ error: "The tutor couldn't answer. Try again in a minute." }, { status: 502 });
 }
