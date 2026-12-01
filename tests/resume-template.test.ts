@@ -88,6 +88,9 @@ describe("build mode", () => {
     expect(isBuildDone("skip the rest")).toBe(true);
     expect(isBuildDone("Stanford, B.S. in computer science")).toBe(false);
     expect(isBuildDone("that's it for Stanford, I worked there two years")).toBe(false);
+    // An answer that happens to start with "I'm done" is not the end of the build.
+    expect(isBuildDone("I'm done with school in May 2028")).toBe(false);
+    expect(isBuildDone("I'm done for now.")).toBe(true);
   });
 
   it("gives the build opener (no review) with school or latest job chips", () => {
