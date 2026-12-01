@@ -11,13 +11,61 @@ import type { Resume } from "../types";
 export type Target = { bullet_id?: string; entry_id?: string };
 
 /**
- * The document selection the tutor pane holds (TutorPane's useHeldSelection). A press or focus inside the pane keeps
- * the live selection, or the one already held when the document has just cleared its own (a press on a chip clears the
- * document's selection before the click). A press or focus outside the pane drops the hold (null).
+ * The focus the student has attached to their next message. `attached` is what a send carries and what the pane's pill
+ * shows. `marker` is the purple "discussing" box on the document (a paragraph id). The tutor's own actions move the
+ * marker only: a bullet or entry becomes attached only when the student names it (a click, or a send that names one).
  */
-export function nextHeldSelection(prev: { sel: Target | null } | null, inside: boolean, live: Target | null): { sel: Target | null } | null {
-  if (!inside) return null;
-  return { sel: live ?? prev?.sel ?? null };
+export type FocusState = { attached: Target | null; marker: string | null };
+export const NO_FOCUS: FocusState = { attached: null, marker: null };
+
+export type FocusEvent =
+  /** The student clicked a bullet or entry in the document (or a send named one): attach it and mark it. */
+  | { kind: "attach"; target: Target }
+  /** The pill's ×, Escape in the composer, or a click on the empty canvas: drop the attachment and the marker. */
+  | { kind: "clear" }
+  /** The tutor's marker (its latest action's target, or a change it made): the box moves, the attachment does not. */
+  | { kind: "mark"; target: Target | null }
+  /** The marker's timer ran out: clear it, unless it has since moved on. */
+  | { kind: "unmark"; id: string };
+
+/** The paragraph id a target names (a bullet's, else its entry's), or null. */
+export function targetId(t: Target | null | undefined): string | null {
+  return t?.bullet_id ?? t?.entry_id ?? null;
+}
+
+export function focusReduce(state: FocusState, event: FocusEvent): FocusState {
+  switch (event.kind) {
+    case "attach": {
+      const attached = pick(event.target);
+      return attached ? { attached, marker: targetId(attached) } : state;
+    }
+    case "clear":
+      return NO_FOCUS;
+    case "mark":
+      return { ...state, marker: targetId(event.target) };
+    case "unmark":
+      return state.marker === event.id ? { ...state, marker: null } : state;
+  }
+}
+
+/** After a send: a send that named a target attaches it (it stays attached for the follow-ups); otherwise nothing changes. */
+export function afterSend(state: FocusState, sent: Target | null | undefined): FocusState {
+  return pick(sent) ? focusReduce(state, { kind: "attach", target: pick(sent) as Target }) : state;
+}
+
+/** The pill's snippet: whitespace collapsed; the first 40 characters and "…" when the text is longer. "" when there is none. */
+export const FOCUS_LABEL_MAX = 40;
+export function focusLabel(text: string | null | undefined): string {
+  const one = (text ?? "").replace(/\s+/g, " ").trim();
+  if (!one) return "";
+  return one.length > FOCUS_LABEL_MAX ? `${one.slice(0, FOCUS_LABEL_MAX).trimEnd()}…` : one;
+}
+
+/** The pill's words: About: “<snippet>” for the attached bullet or entry; a plain name when its text is not known. */
+export function focusPillText(target: Target, text: string | null | undefined): string {
+  const label = focusLabel(text);
+  if (label) return `About: “${label}”`;
+  return target.bullet_id ? "About: this bullet" : "About: this entry";
 }
 
 /**

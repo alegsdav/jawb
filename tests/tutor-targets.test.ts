@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { FIXTURE_MASTER } from "@/lib/tutor/fixtures";
-import { bulletEntryMap, examplesTarget, fillTargetFromFocus, nextHeldSelection, pickSendFocus } from "@/lib/tutor/targets";
+import {
+  afterSend,
+  bulletEntryMap,
+  examplesTarget,
+  focusLabel,
+  focusPillText,
+  focusReduce,
+  fillTargetFromFocus,
+  NO_FOCUS,
+  pickSendFocus,
+} from "@/lib/tutor/targets";
 import { chipRequest, CHIP_LABELS } from "@/lib/tutor/chips";
 import { CHIP_IDS, type ChipId } from "@/lib/tutor/api-contract";
 import { CHIP_INTENTS } from "@/lib/tutor/prompt";
@@ -31,26 +41,89 @@ describe("pickSendFocus (B1): what a send carries", () => {
   });
 });
 
-describe("nextHeldSelection (B1, B2): the selection survives a press on the tutor", () => {
-  it("a press outside the pane drops the hold, so the document's selection is used again", () => {
-    expect(nextHeldSelection({ sel: { bullet_id: BULLET } }, false, null)).toBeNull();
+describe("focus state (attached bullet): only the student attaches, and only × / Escape / empty canvas clear", () => {
+  const OTHER = "bulletl1";
+
+  it("a click on a bullet attaches it and marks it", () => {
+    const s = focusReduce(NO_FOCUS, { kind: "attach", target: { entry_id: ENTRY, bullet_id: BULLET } });
+    expect(s).toEqual({ attached: { entry_id: ENTRY, bullet_id: BULLET }, marker: BULLET });
   });
 
-  it("a press inside the pane holds the live selection", () => {
-    expect(nextHeldSelection(null, true, { bullet_id: BULLET })).toEqual({ sel: { bullet_id: BULLET } });
+  it("a click on an entry attaches the entry", () => {
+    expect(focusReduce(NO_FOCUS, { kind: "attach", target: { entry_id: ENTRY } })).toEqual({ attached: { entry_id: ENTRY }, marker: ENTRY });
   });
 
-  it("a press inside the pane after the document cleared its selection keeps the one held before", () => {
-    // The chip press: the document clears its selection on pointerdown, so the live value is already null here.
-    expect(nextHeldSelection({ sel: { bullet_id: BULLET } }, true, null)).toEqual({ sel: { bullet_id: BULLET } });
+  it("a click on another bullet moves the attachment", () => {
+    const s = focusReduce({ attached: { bullet_id: BULLET }, marker: BULLET }, { kind: "attach", target: { bullet_id: OTHER } });
+    expect(s).toEqual({ attached: { bullet_id: OTHER }, marker: OTHER });
   });
 
-  it("with nothing held and nothing selected, the hold is empty (not missing)", () => {
-    expect(nextHeldSelection(null, true, null)).toEqual({ sel: null });
+  it("a target that names nothing attaches nothing", () => {
+    const before = { attached: { bullet_id: BULLET }, marker: BULLET };
+    expect(focusReduce(before, { kind: "attach", target: {} })).toBe(before);
   });
 
-  it("a newer live selection replaces the held one", () => {
-    expect(nextHeldSelection({ sel: { bullet_id: BULLET } }, true, { entry_id: ENTRY })).toEqual({ sel: { entry_id: ENTRY } });
+  it("the pill's × clears the attachment and the marker", () => {
+    expect(focusReduce({ attached: { bullet_id: BULLET }, marker: BULLET }, { kind: "clear" })).toEqual(NO_FOCUS);
+  });
+
+  it("the empty-canvas click and Escape use the same clear", () => {
+    const attached = { attached: { entry_id: ENTRY }, marker: ENTRY };
+    expect(focusReduce(attached, { kind: "clear" })).toEqual(NO_FOCUS);
+  });
+
+  it("a tutor marker moves the box but never attaches the focus", () => {
+    const s = focusReduce(NO_FOCUS, { kind: "mark", target: { bullet_id: BULLET } });
+    expect(s).toEqual({ attached: null, marker: BULLET });
+  });
+
+  it("a tutor marker leaves an existing attachment as it is", () => {
+    const s = focusReduce({ attached: { bullet_id: BULLET }, marker: BULLET }, { kind: "mark", target: { bullet_id: OTHER } });
+    expect(s).toEqual({ attached: { bullet_id: BULLET }, marker: OTHER });
+  });
+
+  it("a marker timer clears the box only while it still marks that paragraph", () => {
+    expect(focusReduce({ attached: { bullet_id: BULLET }, marker: BULLET }, { kind: "unmark", id: BULLET })).toEqual({ attached: { bullet_id: BULLET }, marker: null });
+    const moved = { attached: { bullet_id: BULLET }, marker: OTHER };
+    expect(focusReduce(moved, { kind: "unmark", id: BULLET })).toBe(moved);
+  });
+
+  it("a send that names no target keeps the attachment", () => {
+    const s = { attached: { bullet_id: BULLET }, marker: BULLET };
+    expect(afterSend(s, null)).toBe(s);
+    expect(afterSend(s, undefined)).toBe(s);
+  });
+
+  it("a send that names a target attaches it, so follow-ups stay on it", () => {
+    expect(afterSend(NO_FOCUS, { entry_id: ENTRY })).toEqual({ attached: { entry_id: ENTRY }, marker: ENTRY });
+  });
+
+  it("after the × a send carries no focus (pickSendFocus with nothing attached)", () => {
+    const cleared = focusReduce({ attached: { bullet_id: BULLET }, marker: BULLET }, { kind: "clear" });
+    expect(pickSendFocus(null, cleared.attached)).toBeNull();
+  });
+});
+
+describe("focus label (the pill's snippet)", () => {
+  it("collapses whitespace and keeps a short text whole", () => {
+    expect(focusLabel("  Led   the\nteam ")).toBe("Led the team");
+  });
+
+  it("cuts a long text to 40 characters with an ellipsis", () => {
+    const out = focusLabel("a".repeat(30) + " " + "b".repeat(30));
+    expect(out).toBe("a".repeat(30) + " " + "b".repeat(9) + "…");
+    expect([...out.replace("…", "")].length).toBe(40);
+  });
+
+  it("is empty when there is no text", () => {
+    expect(focusLabel(null)).toBe("");
+    expect(focusLabel("   ")).toBe("");
+  });
+
+  it("the pill names the bullet or entry, or falls back to the plain name", () => {
+    expect(focusPillText({ bullet_id: BULLET }, "Ran the spring fair")).toBe("About: “Ran the spring fair”");
+    expect(focusPillText({ bullet_id: BULLET }, null)).toBe("About: this bullet");
+    expect(focusPillText({ entry_id: ENTRY }, null)).toBe("About: this entry");
   });
 });
 
