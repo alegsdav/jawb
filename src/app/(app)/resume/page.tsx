@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { focusReduce, NO_FOCUS } from "@/lib/tutor/targets";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
 import { bulletTextMap, emptyResume, isEmptyResume, normalizeResume, reconcileIds, resumeDoc, uid, withDoc } from "@/lib/resume";
@@ -219,10 +220,12 @@ export default function MasterResumePage() {
   const facts = useFacts(supabase);
   const mirrorRef = useRef(facts.mirror);
   mirrorRef.current = facts.mirror;
-  /** What the student has selected in the document (the tutor reads it through the bridge). */
-  const [selection, setSelection] = useState<DocTarget | null>(null);
-  /** The bullet or entry the tutor is discussing: its paragraph gets the discussing marker. */
-  const [discussing, setDiscussing] = useState<string | null>(null);
+  /**
+   * The bullet or entry the student has attached to their next message (`attached`, the tutor's pill) and the purple
+   * "discussing" marker (`marker`, a paragraph id). Only a click in the document or a send that names a target attaches;
+   * the tutor's own markers move the box alone (see targets.ts focusReduce).
+   */
+  const [focus, dispatchFocus] = useReducer(focusReduce, NO_FOCUS);
   /**
    * The last tutor edit put into the document, for the "Applied to your resume" toast's Undo. `n` is new per apply, so a
    * second apply restarts the toast's clock.
@@ -273,13 +276,13 @@ export default function MasterResumePage() {
   const [email, setEmail] = useState("");
   const latestDoc = useRef<Resume | null>(null);
   latestDoc.current = resume;
-  const onSelection = useCallback((sel: DocSelection | null) => {
-    if (!sel || sel.kind === "section") {
-      setSelection(null);
-      return;
-    }
-    setSelection(sel.kind === "bullet" ? { entry_id: sel.entryId, bullet_id: sel.bulletId } : { entry_id: sel.entryId });
+  /** A click on a bullet or entry in the document attaches it to the student's next message (and marks it). */
+  const onPickInDocument = useCallback((sel: DocSelection) => {
+    if (sel.kind === "section") return;
+    dispatchFocus({ kind: "attach", target: sel.kind === "bullet" ? { entry_id: sel.entryId, bullet_id: sel.bulletId } : { entry_id: sel.entryId } });
   }, []);
+  /** A click on the empty canvas (outside any paragraph) drops the attached focus and the purple box. */
+  const onEmptyCanvasPress = useCallback(() => dispatchFocus({ kind: "clear" }), []);
 
   /**
    * Puts a new document value in place: the editor takes it as one undoable step (Ctrl+Z reverses it too). Any change
@@ -307,8 +310,8 @@ export default function MasterResumePage() {
   /** The changed bullet's marker: purple "discussing" for a few seconds, so the student sees where it went. */
   function flashBullet(bulletId: string) {
     window.clearTimeout(flashTimer.current);
-    setDiscussing(bulletId);
-    flashTimer.current = window.setTimeout(() => setDiscussing((d) => (d === bulletId ? null : d)), 3000);
+    dispatchFocus({ kind: "mark", target: { bullet_id: bulletId } });
+    flashTimer.current = window.setTimeout(() => dispatchFocus({ kind: "unmark", id: bulletId }), 3000);
   }
 
   /**
@@ -496,13 +499,17 @@ export default function MasterResumePage() {
 
   /** What the tutor's panel may do to the document (spec §4.5). */
   const bridge: DocBridge = {
-    selection,
+    selection: focus.attached,
     bulletText: (bid) => bulletTextMap(latestDoc.current ?? emptyResume()).get(bid) ?? null,
+    targetText: (t) => (t.bullet_id ? (bulletTextMap(latestDoc.current ?? emptyResume()).get(t.bullet_id) ?? null) : t.entry_id ? (findParagraph(resumeDoc(latestDoc.current ?? emptyResume()), t.entry_id)?.text ?? null) : null),
     applyEdit: (edit, opts) => {
       if (edit.bullet_id) editWatch.suppress([edit.bullet_id]);
       return applyTutorEdit(edit, opts.source);
     },
-    focus: (target) => setDiscussing(target ? (target.bullet_id ?? target.entry_id ?? null) : null),
+    focus: (target, mode = "mark") => {
+      if (!target) dispatchFocus({ kind: "clear" });
+      else dispatchFocus(mode === "attach" ? { kind: "attach", target } : { kind: "mark", target });
+    },
     pageCount: measure.pages,
     applyStructural: (action) => applyStructuralEdit(action),
     // About Me's live edit of a line on the resume: one document step, no reveal (typing is not a tutor edit).
@@ -846,10 +853,11 @@ export default function MasterResumePage() {
                   onMeasure={setMeasure}
                   actionsSlot={slot}
                   commentSlot={commentEl}
-                  onSelectionChange={onSelection}
+                  onPick={onPickInDocument}
+                  onEmptyPress={onEmptyCanvasPress}
                   commandsRef={commandsRef}
                   onFormatStateChange={setFormatState}
-                  focusId={discussing}
+                  focusId={focus.marker}
                 />
               </EditorCanvas>
               <StatusBar

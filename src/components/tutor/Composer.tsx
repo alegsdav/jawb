@@ -4,8 +4,11 @@ import { useState } from "react";
 
 export const MAX_MESSAGE = 2000;
 
-/** The message box with a square accent send button. Enter sends; Shift+Enter adds a line. */
-export function Composer({ onSend, disabled }: { onSend(text: string): void; disabled: boolean }) {
+/**
+ * The message box with a square accent send button. Enter sends; Shift+Enter adds a line. Escape (this box has no other
+ * use for it) calls `onEscape`, which drops the attached bullet.
+ */
+export function Composer({ onSend, disabled, onEscape }: { onSend(text: string): void; disabled: boolean; onEscape?(): void }) {
   const [value, setValue] = useState("");
   const text = value.trim();
   const canSend = !disabled && text.length > 0;
@@ -40,6 +43,9 @@ export function Composer({ onSend, disabled }: { onSend(text: string): void; dis
           if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
             e.preventDefault();
             submit();
+          } else if (e.key === "Escape" && onEscape) {
+            e.preventDefault();
+            onEscape();
           }
         }}
         placeholder="Ask the tutor, or tell it what changed"

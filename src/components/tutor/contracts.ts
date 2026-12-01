@@ -13,8 +13,14 @@ export type DocBridge = {
   bulletText(id: string): string | null;
   /** Applies the edit to the document at once, as one undoable step (a rewrite, or a new bullet at the end of its entry). */
   applyEdit(edit: ProposeEdit, opts: { source: "edit" | "example" }): { ok: true } | { ok: false; error: string };
-  /** Purple "discussing" marker and scroll to the target. null clears it. */
-  focus(target: { bullet_id?: string; entry_id?: string } | null): void;
+  /**
+   * Purple "discussing" marker and scroll to the target. null clears the marker and the attachment (the pill's ×).
+   * "attach" also makes the target the student's attached focus (a send that names it); "mark" (the default) moves
+   * the marker only, which is what the tutor's own actions do.
+   */
+  focus(target: { bullet_id?: string; entry_id?: string } | null, mode?: "mark" | "attach"): void;
+  /** Optional: the text of a bullet or entry, for the attached-focus pill. */
+  targetText?(target: { bullet_id?: string; entry_id?: string }): string | null;
   pageCount: number;
   /**
    * v2.5 §1: applies a structural action (entry add/replace/remove/move, bullet add/remove/reorder, entry details) as one

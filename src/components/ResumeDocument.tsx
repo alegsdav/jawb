@@ -59,6 +59,10 @@ type Props = {
   quiet?: boolean;
   /** Called when the selection changes (null when nothing is selected). The coaching panel follows it. */
   onSelectionChange?: (selection: DocSelection | null) => void;
+  /** Master: the student clicked a bullet or entry (the tutor attaches it to the next message). Not fired for a section. */
+  onPick?: (selection: DocSelection) => void;
+  /** Master: the student clicked the empty canvas, outside any paragraph (the attached focus is dropped). */
+  onEmptyPress?: () => void;
   /** Filled with the document commands on every render. */
   commandsRef?: React.RefObject<DocCommands | null>;
   /** Called when the caret's formatting state changes. */
@@ -369,7 +373,7 @@ const EMPTY_FMT: Omit<FormatState, "active"> = {
 
 export function ResumeDocument({
   value, onChange, feedback, showHighlights = true, baseline, showChanges = true, onReject, onMeasure, actionsSlot,
-  commentSlot, reveal, quiet = false, onSelectionChange, commandsRef, onFormatStateChange, focusId = null,
+  commentSlot, reveal, quiet = false, onSelectionChange, onPick, onEmptyPress, commandsRef, onFormatStateChange, focusId = null,
   mode = "job", suggestions, onSuggestionsChange, newSuggestions, onAcceptNew, onRejectNew, typeIn,
 }: Props) {
   // The new-bullet rows call these; they are read at click time, so the rows always reach the page's current handlers.
@@ -703,6 +707,25 @@ export function ResumeDocument({
     };
   }, [revertOn]);
 
+  /**
+   * A click (pointer up) on the canvas. On a paragraph: the bullet or entry under the pointer is picked (read from the
+   * click's own position, so re-clicking the bullet the caret is already in still counts). On the empty canvas, outside
+   * any paragraph: onEmptyPress. Buttons, links and fields inside the canvas are left alone.
+   */
+  function canvasPress(e: React.PointerEvent<HTMLDivElement>) {
+    const t = e.target as Element;
+    if (t.closest?.("button, a, input, select, textarea, [role='menu'], [role='dialog']")) return;
+    if (!t.closest?.(".ProseMirror p, .ProseMirror h1, .ProseMirror h2, .ProseMirror h3, .ProseMirror h4")) {
+      onEmptyPress?.();
+      return;
+    }
+    if (!editor || !onPick) return;
+    const hit = editor.view.posAtCoords({ left: e.clientX, top: e.clientY });
+    const id = hit ? ((editor.state.doc.resolve(hit.pos).parent.attrs.id as string | null) ?? null) : null;
+    const sel = id ? selectionFor(editor.getJSON() as DocJSON, id) : null;
+    if (sel) onPick(sel);
+  }
+
   const editAnchor = editing ? anchorAt(editing.pos) : null;
   const bubbleAnchor = bubble && selActive && !editing ? anchorAt(bubble.pos) : null;
 
@@ -763,6 +786,7 @@ export function ResumeDocument({
         ref={canvasRef}
         className="doc-canvas"
         onPointerDownCapture={() => setSelActive(true)}
+        onPointerUp={canvasPress}
         onKeyDown={(e) => {
           // Ctrl/Cmd+K opens the link box.
           if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k") {

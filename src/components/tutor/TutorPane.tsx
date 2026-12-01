@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ChipId } from "@/lib/tutor/api-contract";
 import { chipRequest, pickChips } from "@/lib/tutor/chips";
-import { nextHeldSelection, pickSendFocus, type Target } from "@/lib/tutor/targets";
+import { focusPillText, pickSendFocus, type Target } from "@/lib/tutor/targets";
 import {
   factsFromMessages,
   flushWithTimeout,
@@ -37,34 +37,6 @@ const TABS: { id: TutorTab; label: string }[] = [
   { id: "tutor", label: "Tutor" },
   { id: "about", label: "About Me" },
 ];
-
-/**
- * The document's selection as the pane acts on it. The document clears its selection when the pointer or focus moves
- * to the tutor (that is what a press on a chip or the composer does), so a chip could vanish before its click, and a
- * send would lose the bullet the student meant. While the student presses or focuses inside the pane, the pane keeps
- * the selection it had just before (`held`). A press or focus outside the pane drops the hold, and the live selection
- * is used again.
- */
-export function useHeldSelection(live: Target | null, paneRef: RefObject<HTMLElement | null>): Target | null {
-  const liveRef = useRef(live);
-  liveRef.current = live;
-  const [held, setHeld] = useState<{ sel: Target | null } | null>(null);
-  useEffect(() => {
-    const onPress = (e: Event) => {
-      const inside = paneRef.current?.contains(e.target as Node) ?? false;
-      const current = liveRef.current;
-      setHeld((prev) => nextHeldSelection(prev, inside, current));
-    };
-    // Capture phase on the document: runs before the document's own handlers clear the selection.
-    document.addEventListener("pointerdown", onPress, true);
-    document.addEventListener("focusin", onPress, true);
-    return () => {
-      document.removeEventListener("pointerdown", onPress, true);
-      document.removeEventListener("focusin", onPress, true);
-    };
-  }, [paneRef]);
-  return held ? held.sel : live;
-}
 
 /**
  * The right pane on the master page: Tutor | About Me tabs, the conversation, and the composer with its chips and undo
@@ -123,16 +95,19 @@ export function TutorPane({
     onLatestLine?.(latestLine);
   }, [latestLine, onLatestLine]);
   const [showAll, setShowAll] = useState(false);
-  const paneRef = useRef<HTMLElement>(null);
   const tutorPanelRef = useRef<HTMLDivElement>(null);
   /** Whether the Tutor panel is on screen (false on About Me, and on a phone's Resume tab where the panel is hidden). */
   const [tutorVisible, setTutorVisible] = useState(false);
   const [unseen, setUnseen] = useState(false);
   const facts = useMemo(() => factsFromMessages(chat.messages), [chat.messages]);
-  /** What the student has selected, as the pane sends it and picks chips for (see useHeldSelection). */
-  const selection = useHeldSelection(bridge.selection ?? null, paneRef);
+  /**
+   * The bullet or entry the student has attached to their next message: what a send carries, what the chips are picked
+   * for, and what the pill shows. Set only by the student (see the page's focus state); null means no focus is sent.
+   */
+  const selection = bridge.selection ?? null;
 
-  // The thread's latest action may point at a bullet or entry: mark it as the one being discussed.
+  // The thread's latest action may point at a bullet or entry: mark it as the one being discussed. A marker is the
+  // tutor's, so it moves the purple box only and never attaches the focus.
   const target = latestActionTarget(chat.messages);
   const targetKey = target ? JSON.stringify(target) : "";
   const bridgeRef = useRef(bridge);
@@ -140,12 +115,13 @@ export function TutorPane({
     bridgeRef.current = bridge;
   });
   useEffect(() => {
-    if (targetKey) bridgeRef.current.focus(JSON.parse(targetKey) as Focus);
+    if (targetKey) bridgeRef.current.focus(JSON.parse(targetKey) as Focus, "mark");
   }, [targetKey]);
 
   /**
-   * Every send from this pane: the text, the chip, and `focus` (the explicit one, else the selection). A send that carries
-   * a focus also moves the purple "discussing" marker to it at once. Before the send, the page writes any pending autosave
+   * Every send from this pane: the text, the chip, and `focus` (an explicit one the caller names, else the attached
+   * focus; none when neither). A send that names a focus attaches it, so follow-ups stay on it until the student removes
+   * the pill. Before the send, the page writes any pending autosave
    * (bridge.flushSave, at most 3 s), so the tutor reads the current resume. Sends made while one is still flushing
    * queue behind it in order (nothing typed is dropped); an identical send within a second (a double press) is ignored.
    */
@@ -156,7 +132,7 @@ export function TutorPane({
     if (lastSend.current && lastSend.current.text === text && now - lastSend.current.at < 1000) return;
     lastSend.current = { text, at: now };
     const focus = pickSendFocus(explicit, selection);
-    if (focus) bridge.focus(focus);
+    if (focus) bridge.focus(focus, "attach");
     sendQueue.current = sendQueue.current
       .then(() => flushWithTimeout(bridge.flushSave?.bind(bridge)))
       .then(() => chat.send(text, { chip, focus }))
@@ -164,6 +140,8 @@ export function TutorPane({
   };
   const submitRef = useRef(submit);
   submitRef.current = submit;
+  /** The pill's ×, and Escape in the composer: the next message carries no focus, and the purple box goes. */
+  const clearFocus = () => bridge.focus(null);
 
   // A requested message goes out once per key, when the thread is loaded and no turn is running (a request that
   // arrives mid-turn waits for it). The key ref also stops StrictMode's second effect run from sending it again.
@@ -212,7 +190,7 @@ export function TutorPane({
 
   return (
     // Fills its column: on phones the page gives the column a definite height, and the thread inside it scrolls.
-    <section ref={paneRef} className="flex min-h-0 flex-1 flex-col bg-surface [container-type:size] lg:h-full">
+    <section className="flex min-h-0 flex-1 flex-col bg-surface [container-type:size] lg:h-full">
       {/* Desktop only: on phones the page's own tab row (resume | tutor | about) drives `tab`. */}
       {showTabs && (
         <div role="tablist" aria-label="Right pane" className="hidden shrink-0 gap-1 border-b border-border px-2 lg:flex">
@@ -295,7 +273,25 @@ export function TutorPane({
             }}
             disabled={chat.busy || !chat.loaded}
           />
-          <Composer onSend={(text) => submit(text)} disabled={chat.busy || !chat.loaded} />
+          {/* The attached bullet or entry: shown whenever a send would carry it, and × (or Escape) drops it. */}
+          {selection ? (
+            <div className="flex min-w-0 px-3 pb-2">
+              <span className="inline-flex min-w-0 max-w-full items-center gap-1 rounded-full bg-surface-2 py-0.5 pl-3 pr-0.5 text-xs text-fg">
+                <span className="min-w-0 truncate">{focusPillText(selection, bridge.targetText?.(selection) ?? null)}</span>
+                <button
+                  type="button"
+                  onClick={clearFocus}
+                  aria-label="Stop referring to this bullet"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted hover:bg-border hover:text-fg focus-visible:outline-2 focus-visible:outline-accent max-lg:h-11 max-lg:w-11"
+                >
+                  <svg aria-hidden="true" viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round">
+                    <path d="M6 6l12 12M18 6L6 18" />
+                  </svg>
+                </button>
+              </span>
+            </div>
+          ) : null}
+          <Composer onSend={(text) => submit(text)} disabled={chat.busy || !chat.loaded} onEscape={clearFocus} />
         </div>
       </div>
 
