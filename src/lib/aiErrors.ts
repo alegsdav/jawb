@@ -6,7 +6,7 @@
 
 /** Shown when the provider has no credits left. The resume and About Me still work, so the message says so. */
 export const AI_CREDITS_MESSAGE =
-  "The AI service is out of credits right now, so the tutor can't reply. Your resume and About Me still work — try again later.";
+  "The AI service has hit its usage limit or run out of credits, so the tutor can't reply right now. Your resume and About Me still work — try again in a little while.";
 
 /** A billing or quota refusal in the provider's wording: Gemini's RESOURCE_EXHAUSTED, or "credits depleted" style text. */
 const CREDIT_TEXT = /RESOURCE_EXHAUSTED|prepayment credits are depleted|credits? (?:are|is) (?:depleted|exhausted)|out of credits|insufficient (?:credits?|balance|quota)|quota/i;
