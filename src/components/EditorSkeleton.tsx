@@ -1,6 +1,7 @@
 "use client";
 
 import { PAGE_DEFAULTS } from "@/lib/doc/types";
+import { useMasterPanelTab } from "@/lib/masterPanelTab";
 import { DocToolbar, EditorToolbar, IconButton, MenuBar, ToolbarSep, useZoom } from "./DocToolbar";
 import { FormatToolbar } from "./FormatToolbar";
 import { REVIEW_SPLIT_KEY, SplitPane } from "./SplitPane";
@@ -73,11 +74,12 @@ function SkeletonTabs({
       {tabList.map(([key, label]) => (
         <span
           key={key}
-          className={`-mb-px flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-[1.5px] px-0.5 text-[13px] transition-colors ${
-            key === active ? "border-fg text-fg" : "border-transparent text-muted"
+          className={`relative -mb-px flex shrink-0 items-center gap-1.5 whitespace-nowrap pb-[1.5px] px-0.5 text-[13px] transition-colors ${
+            key === active ? "text-fg" : "text-muted"
           }`}
         >
           {label}
+          {key === active ? <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-accent" /> : null}
         </span>
       ))}
     </div>
@@ -88,10 +90,11 @@ function SkeletonTabs({
  * Shell of an editor page: the same frame as the real page (document column, panel column), with no data. The job and
  * master pages share it; only the tab lists and the document's zoom key differ, and the zoom key is shared too.
  */
-function SkeletonFrame({ tabs, panelTabs, active }: {
+function SkeletonFrame({ tabs, panelTabs, active, panelActive }: {
   tabs: readonly (readonly [string, string])[];
   panelTabs: readonly (readonly [string, string])[];
   active: string;
+  panelActive: string;
 }) {
   const [zoom] = useZoom("doc");
   return (
@@ -138,7 +141,7 @@ function SkeletonFrame({ tabs, panelTabs, active }: {
         {/* The panel's frame: its tab row (desktop only; phones have the row above) and an empty column. */}
         <section className="hidden min-w-0 flex-col lg:flex lg:min-h-0">
           <div className="app-bar flex shrink-0 items-stretch border-b border-border pl-6 pr-1.5">
-            <SkeletonTabs tabList={panelTabs} active="overview" className="flex h-full min-w-0 items-stretch gap-4 overflow-hidden" />
+            <SkeletonTabs tabList={panelTabs} active={panelActive} className="flex h-full min-w-0 items-stretch gap-4 overflow-hidden" />
           </div>
         </section>
       </SplitPane>
@@ -148,9 +151,11 @@ function SkeletonFrame({ tabs, panelTabs, active }: {
 
 /** The loading state of either editor page, with the chrome the real page shows. Nothing in it is data. */
 export function EditorSkeleton({ kind }: { kind: EditorKind }) {
+  // The master page's panel shows the tab the user last had open, the same one the page restores on desktop.
+  const masterTab = useMasterPanelTab();
   return kind === "job" ? (
-    <SkeletonFrame tabs={JOB_TABS} panelTabs={PANEL_TABS} active="resume" />
+    <SkeletonFrame tabs={JOB_TABS} panelTabs={PANEL_TABS} active="resume" panelActive="overview" />
   ) : (
-    <SkeletonFrame tabs={MASTER_TABS} panelTabs={MASTER_PANEL_TABS} active="resume" />
+    <SkeletonFrame tabs={MASTER_TABS} panelTabs={MASTER_PANEL_TABS} active="resume" panelActive={masterTab} />
   );
 }
