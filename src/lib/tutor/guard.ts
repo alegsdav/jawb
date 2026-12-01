@@ -100,10 +100,15 @@ export const NOT_ASKED_REASON = "the student didn't ask for an edit — propose 
 /**
  * The gate for a structural action (v2.5 §1.5): it applies only when the student's own message asked for an edit
  * (asksForEdit, decided by the caller), and only while the turn has room under MAX_STRUCTURAL_PER_TURN.
+ * In build mode (resumeTemplate.ts) the student's answers are the request, so the ask is not needed; the cap still is.
  * `appliedSoFar` counts the structural actions already applied this turn.
  */
-export function structuralGate(opts: { editAsked: boolean; appliedSoFar: number }): { ok: true } | { ok: false; reason: string } {
-  if (!opts.editAsked) return { ok: false, reason: NOT_ASKED_REASON };
+export function structuralGate(opts: {
+  editAsked: boolean;
+  appliedSoFar: number;
+  buildMode?: boolean;
+}): { ok: true } | { ok: false; reason: string } {
+  if (!opts.editAsked && !opts.buildMode) return { ok: false, reason: NOT_ASKED_REASON };
   if (opts.appliedSoFar >= MAX_STRUCTURAL_PER_TURN) {
     return { ok: false, reason: `at most ${MAX_STRUCTURAL_PER_TURN} structural edits per message; this one is not applied` };
   }

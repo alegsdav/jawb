@@ -47,8 +47,9 @@ import { type ImportSource } from "@/components/ResumeImport";
 import { FlashToast } from "@/components/FlashToast";
 import { resumePlainText } from "@/lib/importReview";
 import { getApi, patchApi, postApi } from "@/lib/api";
-import { Builder } from "@/components/Builder";
 import { Onboarding } from "@/components/Onboarding";
+import { useAccount } from "@/components/account";
+import { buildTemplateResume } from "@/lib/resumeTemplate";
 import { useFacts } from "@/lib/useFacts";
 import { importedBulletFacts } from "@/lib/facts";
 import { SaveErrorToast, useAutosaveWithRetry } from "@/lib/useAutosave";
@@ -207,8 +208,6 @@ export default function MasterResumePage() {
   const [dismissedError, setDismissedError] = useState("");
   const [pageSetupOpen, setPageSetupOpen] = useState(false);
   const [justImported, setJustImported] = useState(false);
-  /** The first draft from the builder is in: its notice shows above the tutor until dismissed. */
-  const [built, setBuilt] = useState(false);
   const [measure, setMeasure] = useState({ pages: 1, overflowLines: 0 });
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
   const [commentEl, setCommentEl] = useState<HTMLDivElement | null>(null);
@@ -268,8 +267,9 @@ export default function MasterResumePage() {
   // Print and save shortcuts, and the File/toolbar actions. Hooks run before the early returns below.
   useEditorShortcuts({ onPrint: () => window.print(), onSave: () => {} });
   const actions = useResumeActions(resume ?? emptyResume(), `${resume?.header.name ?? ""} Resume`, { placeholderNotice: true });
-  /** Onboarding: "I don't have a resume yet" opens the builder. */
-  const [building, setBuilding] = useState(false);
+  const account = useAccount();
+  /** "I don't have a resume yet" is starting: the template is being saved as the master. */
+  const startingRef = useRef(false);
   const [email, setEmail] = useState("");
   const latestDoc = useRef<Resume | null>(null);
   latestDoc.current = resume;
@@ -731,40 +731,38 @@ export default function MasterResumePage() {
     if (review.addedFacts.length) void facts.remove(review.addedFacts.map((f) => f.id));
     setReview(null);
   };
-  /** The builder's draft becomes the master; its "what did you do" answers are already facts. */
-  const onBuilt = (r: Resume, saved: Fact[]) => {
-    setResume(normalizeResume(r));
-    facts.absorb(saved);
-    setBuilding(false);
-    setBuilt(true);
+  /**
+   * "I don't have a resume yet": the clean template becomes the master, saved on the server now (the tutor reads the
+   * server copy for its opener), with build mode on (resumeTemplate.ts). The tutor then builds it with the student.
+   */
+  const startFromTemplate = async () => {
+    if (!id || !base.current || startingRef.current) return;
+    startingRef.current = true;
+    try {
+      const flag = await patchApi("/api/tutor/memory", { op: "profile", settings: { build_mode: true } });
+      if (flag.error) throw new Error(flag.error);
+      const next = buildTemplateResume({ name: account?.profileName ?? "", email });
+      const out = await saveMasterDocument(supabase, id, next, base.current);
+      if (out.kind !== "saved") throw new Error("Your master resume changed elsewhere. Reload the page and try again.");
+      base.current = { content: out.content, updatedAt: out.updatedAt };
+      setResume(out.content);
+    } catch (e) {
+      setDismissedError("");
+      setError(e instanceof Error ? e.message : "Couldn't start the resume. Try again.");
+    } finally {
+      startingRef.current = false;
+    }
   };
-  /** The first-draft and next-step notices, above the tutor. */
-  const notices = built || justImported ? (
+  /** The next-step notice (after an import), above the tutor. */
+  const notices = justImported ? (
     <div className="shrink-0 space-y-4 px-4 pt-4 text-[15px] sm:px-6">
-      {built && (
-        <section aria-labelledby="built-heading" className="space-y-2 text-[15px]">
-          <h2 id="built-heading" className="font-medium text-fg">Your first draft is ready.</h2>
-          <p className="text-muted">
-            It uses only what you told us. Replace each [placeholder] with a real number. Ask the tutor to go deeper on any
-            experience: a few quick questions help you find numbers worth adding.
-          </p>
-          <div className="flex flex-wrap gap-x-5 gap-y-2 text-[13px]">
-            <Link href="/" className="text-fg underline underline-offset-2">Next: add a job →</Link>
-            <button type="button" className="text-muted underline underline-offset-2 hover:text-fg" onClick={() => setBuilt(false)}>
-              Dismiss
-            </button>
-          </div>
-        </section>
-      )}
-      {justImported && (
-        <section aria-label="Next step" className="space-y-2 text-[15px]">
-          <p className="font-medium text-fg">Step 1 done — your master resume is ready.</p>
-          <p className="text-muted">Check it, then add the first job you want to tailor it for.</p>
-          <p className="text-[13px]">
-            <Link href="/" className="text-fg underline underline-offset-2">Next: add a job →</Link>
-          </p>
-        </section>
-      )}
+      <section aria-label="Next step" className="space-y-2 text-[15px]">
+        <p className="font-medium text-fg">Step 1 done — your master resume is ready.</p>
+        <p className="text-muted">Check it, then add the first job you want to tailor it for.</p>
+        <p className="text-[13px]">
+          <Link href="/" className="text-fg underline underline-offset-2">Next: add a job →</Link>
+        </p>
+      </section>
     </div>
   ) : null;
 
@@ -815,18 +813,12 @@ export default function MasterResumePage() {
     // document. The document keeps its growing page; the tutor is a sheet over it (TutorSheet), so nothing here sizes for it.
     <div className="flex flex-col min-h-[calc(100dvh-7rem)] sm:min-h-[calc(100dvh-7.5rem)] lg:h-full lg:min-h-0">
       {empty ? (
-        <>
-          {topBar}
-          <div className="min-h-0 flex-1 lg:overflow-y-auto">
-            <div className="mx-auto w-full max-w-[860px] space-y-3 px-4 pb-6 pt-4 sm:px-8">
-              {building ? (
-                <Builder email={email} onBuilt={onBuilt} onCancel={() => setBuilding(false)} />
-              ) : (
-                <Onboarding onImported={onImported} onBuild={() => setBuilding(true)} />
-              )}
-            </div>
+        // No document yet: no editor toolbar (File / Format) on the white canvas, only the onboarding.
+        <div className="min-h-0 flex-1 lg:overflow-y-auto">
+          <div className="mx-auto w-full max-w-[860px] space-y-3 px-4 pb-6 pt-4 sm:px-8">
+            <Onboarding onImported={onImported} onBuild={() => void startFromTemplate()} />
           </div>
-        </>
+        </div>
       ) : (
         <SplitPane storageKey={REVIEW_SPLIT_KEY}>
           <section className={`flex min-w-0 flex-col lg:min-h-0 ${tab === "resume" ? "flex-1" : "max-lg:flex-none"}`}>

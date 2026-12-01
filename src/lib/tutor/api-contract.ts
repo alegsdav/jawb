@@ -122,6 +122,7 @@ const SettingsSchema = z.object({
   brutal: z.boolean().optional(),
   nudges: z.enum(["on", "low", "off"]).optional(),
   consent_asked: z.boolean().optional(),
+  build_mode: z.boolean().optional(),
 });
 
 export const MemoryPatchSchema = z.discriminatedUnion("op", [

@@ -14,7 +14,8 @@ import {
   type TutorDeps,
   type TutorContextData,
 } from "@/lib/tutor/runtime";
-import { buildTutorContext, TUTOR_RULES, tutorResumeText } from "@/lib/tutor/prompt";
+import { buildTutorContext, BUILD_OPENER, TUTOR_RULES, tutorResumeText } from "@/lib/tutor/prompt";
+import { buildTemplateResume } from "@/lib/resumeTemplate";
 import { resumeToPromptText } from "@/lib/resume";
 import type { Experience, TutorMessage, TutorProfile } from "@/lib/tutor/types";
 import type { Fact } from "@/lib/types";
@@ -1232,5 +1233,38 @@ describe("structural edits: the other actions are unchanged", () => {
     expect(actions[0].action.type).toBe("propose_edit");
     expect(actions[0].applied?.auto).toBeUndefined();
     expect(actions[0].applied?.note).toBeUndefined();
+  });
+});
+
+describe("runOnboarding in build mode (the clean template)", () => {
+  const generate = (text: string) => ({
+    content: [{ type: "text", text }],
+    finishReason: { unified: "stop", raw: undefined },
+    usage,
+    warnings: [],
+  });
+
+  it("opens with the build opener and no model call, and marks the student onboarded", async () => {
+    const store = fakeStore({
+      master: buildTemplateResume({ name: "Ada" }),
+      profile: { ...FIXTURE_PROFILE, onboarded_at: null, settings: { build_mode: true } },
+    });
+    const model = new MockLanguageModelV4({ doGenerate: [generate("unused")] as never });
+    const out = await runOnboarding(store.deps, model as never);
+    expect(out.message.content).toBe(BUILD_OPENER.message);
+    expect(out.message.actions[0]).toMatchObject({
+      action: { type: "ask_question", question: BUILD_OPENER.question, chips: [...BUILD_OPENER.chips] },
+    });
+    expect(model.doGenerateCalls).toHaveLength(0);
+    expect(store.budgetCalls).toEqual([]);
+    expect(store.raw.completeOnboarding).toHaveBeenCalledTimes(1);
+  });
+
+  it("without the build flag, the template is not treated as a build: the review runs", async () => {
+    const store = fakeStore({ master: buildTemplateResume({ name: "Ada" }), profile: { ...FIXTURE_PROFILE, onboarded_at: null, settings: {} } });
+    const model = new MockLanguageModelV4({ doGenerate: [generate("not json")] as never });
+    await expect(runOnboarding(store.deps, model as never, { waitMs: 0, attempts: 1 })).rejects.toThrow();
+    expect(store.budgetCalls).toEqual(["tutor_onboard"]);
+    expect(model.doGenerateCalls).toHaveLength(1);
   });
 });
