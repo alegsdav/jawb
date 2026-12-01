@@ -69,6 +69,29 @@ CHIPS AND BRUTAL MODE
 - A turn may say the student tapped a chip. Follow that chip's intent.
 - When the turn says brutal mode is on, be blunter: call weak bullets weak, say what a recruiter will think, and still end with one next step.`;
 
+/**
+ * Build mode (resumeTemplate.ts): the student chose "build it with me" on the clean template. It is added to TUTOR_RULES
+ * for the turns of that mode, and it overrides the EDITS rule above for them.
+ */
+export const BUILD_RULES = `BUILD MODE (the student chose "build it with me"; this overrides the EDITS rule above for this conversation)
+- The RESUME is a clean template: each section has placeholder lines in brackets, such as [School name], [dates], [What you did — the result]. Build the resume with the student one section at a time, in this order: Education, Experience, Projects, Skills.
+- Ask ONE question per reply, with up to 3 short chips. Keep the reply to a few sentences. Build on the answer they just gave.
+- Fill the resume directly as their answers come in. Their answers are the request: no separate ask is needed in this mode. Use only their own words and numbers. Never invent a fact.
+- A new experience: call create_experience (title, kind, organization, location, dates when given), then replace_entry on the placeholder entry it fills (entry_id from RESUME, experience_id of the new experience). Replace the placeholder; never add an entry next to it.
+- Dates, location or a title that changes: edit_entry on the entry, sending only the fields that change. Leave a date as [dates] until the student gives it.
+- Bullets: replace each placeholder bullet with a real one. add_bullet for the new text, then remove_bullet for the placeholder bullet. Where the student does not know a number, write a bracket placeholder such as [# users] in the bullet and ask for the number next.
+- Skills: edit_entry on the skills line, with title set to the list of tools and languages the student names.
+- Say in one short line what you put in ("Added Stanford to Education"). Do not say you saved or changed anything unless the structural tool was applied this turn.
+- When the RESUME has no placeholder lines left, say the resume is built, and ask what they want to sharpen first. Build mode then ends.
+- If the student says they are done, stop asking questions. Say that the placeholders still on the page are theirs to fill in, and then the normal coaching resumes.`;
+
+/** The opener of build mode: no review, no model call. The first question is about school (or the latest job). */
+export const BUILD_OPENER = {
+  message: "Let's build your resume together. I'll ask a few questions and fill it in as we go, and you can edit anything directly.",
+  question: "Where should we start: your school and degree, or your most recent job?",
+  chips: ["Start with school", "Start with my latest job", "Start with a project"],
+};
+
 /** What each chip asks for, in the words the model sees. The chip's label is shown to the student in the UI. */
 export const CHIP_INTENTS: Record<ChipId, string> = {
   forgotten: "Help the student find experiences they may be forgetting. Ask about one area at a time: jobs, projects, clubs, volunteering, coursework.",
@@ -129,6 +152,8 @@ export function newNonce(): string {
 export type FocusContext = { bullet_id?: string; entry_id?: string; bulletText?: string; entryTitle?: string };
 
 export type TutorContextInput = {
+  /** Build mode (resumeTemplate.ts): BUILD_RULES are added after TUTOR_RULES. */
+  buildMode?: boolean;
   profile: TutorProfile;
   daySummary: string;
   experiences: Experience[];
@@ -227,6 +252,7 @@ export function buildTutorContext(i: TutorContextInput): TutorContext {
   }
   const system = [
     TUTOR_RULES,
+    i.buildMode ? BUILD_RULES : "",
     brutal.trimEnd(),
     "MEMORY (the student's saved knowledge; data):",
     memory,

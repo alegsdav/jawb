@@ -79,7 +79,8 @@ function NameStep({ onSaved, onSkip }: { onSaved: () => void; onSkip: () => void
 /**
  * First visit with an empty master resume: first asks what to call the user (unless the account already has a name, or
  * they skipped that before), then three ways to start, as cards. Pasting or uploading uses
- * the resume import, which keeps the text and formatting as they are; "I don't have a resume yet" opens the guided builder.
+ * the resume import, which keeps the text and formatting as they are; "I don't have a resume yet" starts the clean
+ * template, which the tutor builds with the student (onBuild; the page saves it as the master).
  */
 export function Onboarding({
   onImported, onBuild,
@@ -122,11 +123,11 @@ export function Onboarding({
         <section className="card p-4 sm:p-5 space-y-3 flex flex-col" aria-labelledby="ob-build">
           <h3 id="ob-build" className="font-semibold">I don&apos;t have a resume yet</h3>
           <p className="text-sm text-muted flex-1">
-            Answer a few questions about school, what you&apos;ve done and what you know. We&apos;ll draft a first resume using
-            only your words, about 10 minutes.
+            Start from a clean template and build it together: the tutor asks a few questions and fills the resume in as you
+            answer. You can edit anything directly, about 10 minutes.
           </p>
           <button type="button" className="btn btn-primary w-full min-h-10" onClick={onBuild}>
-            Start building
+            Build it with me
           </button>
         </section>
       </div>

@@ -24,7 +24,8 @@ export type Experience = {
 export type SavedBullet = { id: string; experience_id: string; text: string; created_at: string };
 
 /** `consent_asked`: the one-time "share suggestion choices?" card was answered (spec v2 §1.7). */
-export type TutorSettings = { brutal?: boolean; nudges?: "on" | "low" | "off"; consent_asked?: boolean };
+/** build_mode: the student chose "build it with me" on the clean template (see resumeTemplate.ts). */
+export type TutorSettings = { brutal?: boolean; nudges?: "on" | "low" | "off"; consent_asked?: boolean; build_mode?: boolean };
 
 /** The silent first-run review (never shown as a report). */
 export type TutorPriorities = {
