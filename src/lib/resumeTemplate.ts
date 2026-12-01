@@ -72,7 +72,7 @@ export function isBuildMode(settings: BuildSettings, r: Resume): boolean {
 
 /** The student says they are finished with the build ("I'm done", "that's all", "skip the rest"). */
 const BUILD_DONE =
-  /^\s*(?:ok(?:ay)?[,.!\s]*)?(?:i'?m|i am) done\b|^\s*(?:that'?s (?:all|it)|done|stop)\s*[.!]*\s*$|\b(?:done building|skip the rest|stop building)\b/i;
+  /^\s*(?:ok(?:ay)?[,.!\s]*)?(?:i'?m|i am) done(?:\s+(?:for now|building|with (?:this|it|the resume|my resume)))?\s*[.!]*\s*$|^\s*(?:that'?s (?:all|it)|done|stop)\s*[.!]*\s*$|\b(?:done building|skip the rest|stop building)\b/i;
 
 /** Whether the student's message says the build is over. Only read in build mode. */
 export function isBuildDone(text: string): boolean {
