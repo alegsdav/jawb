@@ -191,7 +191,7 @@ export function TutorThread(props: TutorThreadProps) {
         if (el) nearBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
       }}
       // The thread is the only part that scrolls: on phones the pane fills the height, so this takes what is left.
-      className="min-h-0 flex-1 overflow-y-auto px-4 py-4"
+      className="quiet-scroll min-h-0 flex-1 overflow-y-auto px-4 py-4"
     >
       {props.hasMore ? (
         <div className="mb-4 flex justify-center">

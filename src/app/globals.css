@@ -123,9 +123,12 @@ body {
 
 /* The sidebar's Add job box is a plain tinted box: focus shows as a slightly darker tint, not the blue ring. */
 .sidebar-add-box:focus-visible { outline: none; }
+/* The split divider is focused on drag; its accent bar (the inner span) already shows focus, so drop the outline's extra edges. */
+.split-divider:focus-visible { outline: none; }
 /* The sidebar's one scroll container: a thin scrollbar that shows only while the pointer is over the list. */
-.sidebar-scroll { scrollbar-width: thin; scrollbar-color: transparent transparent; }
-.sidebar-scroll:hover { scrollbar-color: rgb(127 127 127 / 0.45) transparent; }
+/* quiet-scroll is the same behaviour, reused by the editor and the tutor / review panels. */
+.sidebar-scroll, .quiet-scroll { scrollbar-width: thin; scrollbar-color: transparent transparent; }
+.sidebar-scroll:hover, .quiet-scroll:hover { scrollbar-color: rgb(127 127 127 / 0.45) transparent; }
 .sidebar-scroll:focus-visible { outline-offset: -2px; }
 
 /*
@@ -349,8 +352,9 @@ li[data-job-id]:is(:hover, :focus-within, :has([aria-expanded="true"])) .row-fad
 }
 
 /* The coach's focus: an accent outline around the paragraph the coaching panel is on (ResumeDocument focusId), with
-   square corners. An outline adds no layout, and it is never printed. */
-.doc-focus { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 0; }
+   square corners. An outline adds no layout, and it is never printed. z-index lifts it above the sibling bullets and
+   headings painted after it, which would otherwise cover parts of the outline. */
+.doc-focus { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 0; position: relative; z-index: 1; }
 @media print {
   .doc-focus { outline: none !important; }
 }

@@ -845,7 +845,7 @@ export default function MasterResumePage() {
               </div>
               <EditorCanvas
                 zoom={zoom}
-                className="min-w-0 flex-1 pb-6 max-lg:pb-36 lg:min-h-0 lg:overflow-auto"
+                className="min-w-0 flex-1 pb-6 max-lg:pb-36 lg:min-h-0 lg:overflow-auto quiet-scroll"
                 onBackgroundPress={onEmptyCanvasPress}
               >
                 <ResumeDocument

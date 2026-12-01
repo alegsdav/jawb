@@ -464,7 +464,8 @@ export function Sidebar({ peek = false, onExpand }: { peek?: boolean; onExpand?:
         ) : (
           // The header row is the editor bar's row (9..45 in window y): the toggle is centred on it, at --toggle-top.
           // -mb-px: the row's last pixel is the bar's divider, so the nav's gap below ends where it did before (Dashboard at 60).
-          <div className="-mb-px flex h-[var(--bar-h)] shrink-0 items-center">
+          // -mr-1.5: the nav's rows end 6px short of the rail's edge (see the list's -mr-3), so the toggle's hover box ends there too.
+          <div className="-mb-px -mr-1.5 flex h-[var(--bar-h)] shrink-0 items-center">
             <Link href="/" className="flex h-8 min-w-0 items-center px-2">
               <Wordmark />
             </Link>
