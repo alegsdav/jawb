@@ -11,7 +11,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { API_CALLED_EVENT, friendlyError, GENERIC_MESSAGE, getApi, postApi, SERVER_DOWN_MESSAGE, SIGNED_OUT_MESSAGE } from "@/lib/api";
 import type { ChipId, OkResponse, ThreadResponse, TutorUIMessage } from "./api-contract";
 import { isStructuralAction, type TutorAction, type TutorActionResult } from "./actions";
-import type { TutorMessage } from "./types";
+import { MEMORY_CHANGED_EVENT } from "./aboutMeTree";
+import { MEMORY_WRITE, isRejectedSave } from "./honesty";
+import type { TutorMessage, TutorStoredAction } from "./types";
 
 export const MESSAGE_API = "/api/tutor/message";
 export const ONBOARD_API = "/api/tutor/onboard";
@@ -46,7 +48,15 @@ export type UndoEntry = {
  * A stored message as the client gets it. `actions` is either the bare validated actions (older rows, the opener) or
  * the results the server persists (with `applied`, so the fact chips can undo). Both shapes are accepted.
  */
-export type StoredMessage = Omit<TutorMessage, "actions"> & { actions: (TutorAction | TutorActionResult)[] };
+export type StoredMessage = Omit<TutorMessage, "actions"> & { actions: (TutorAction | TutorStoredAction)[] };
+
+/**
+ * Whether a turn's live arrivals include an accepted memory write (a save, an update, a link, a new experience, a goal).
+ * Those were written before their result was sent, so About Me can reload at once.
+ */
+export function refreshesMemory(arrived: TutorActionResult[]): boolean {
+  return arrived.some((r) => MEMORY_WRITE.has(r.action.type));
+}
 
 /** True for a stored result (id + action + optional applied), false for a bare action (which has `type`). */
 export function isActionResult(a: TutorAction | TutorActionResult): a is TutorActionResult {
@@ -54,11 +64,15 @@ export function isActionResult(a: TutorAction | TutorActionResult): a is TutorAc
   return typeof r.id === "string" && typeof r.action === "object" && r.action !== null;
 }
 
-/** Maps one stored message to a UI message: its text, then one data-action part per stored action. */
+/** Maps one stored message to a UI message: its text, then one part per stored item (an action, or a refused save). */
 export function toUIMessage(m: StoredMessage): TutorUIMessage {
   const parts: TutorUIMessage["parts"] = [];
   if (m.content) parts.push({ type: "text", text: m.content });
   m.actions.forEach((a, i) => {
+    if (isRejectedSave(a)) {
+      parts.push({ type: "data-rejected", id: a.id, data: a });
+      return;
+    }
     // A bare action gets a deterministic id, so the same history always maps to the same parts.
     const result: TutorActionResult = isActionResult(a) ? a : { id: `${m.id}:${i}`, action: a };
     parts.push({ type: "data-action", id: result.id, data: result });
@@ -151,6 +165,7 @@ export function undoEntriesFromHistory(messages: StoredMessage[], now: number): 
     const at = Date.parse(m.created_at);
     if (!Number.isFinite(at) || now - at >= UNDO_LINGER_MS) continue;
     m.actions.forEach((a, i) => {
+      if (isRejectedSave(a)) return;
       const result: TutorActionResult = isActionResult(a) ? a : { id: `${m.id}:${i}`, action: a };
       const entry = undoEntryFor(result, at);
       if (entry && entry.expiresAt > now) out.push(entry);
@@ -572,6 +587,8 @@ export function useTutor({ offline, onLiveAction }: UseTutorOptions = {}) {
       if (entry) fresh.push(entry);
     }
     if (fresh.length) setUndoEntries((es) => [...es, ...fresh]);
+    // The tutor saved something: an open About Me reloads, so what it remembers shows at once.
+    if (refreshesMemory(arrived) && typeof window !== "undefined") window.dispatchEvent(new Event(MEMORY_CHANGED_EVENT));
     for (const result of autoArrivals(arrived, turnInFlight.current)) onLiveRef.current?.(result);
   }, [messages]);
 

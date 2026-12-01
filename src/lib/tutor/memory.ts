@@ -13,6 +13,9 @@ import type { MemoryPatch } from "./api-contract";
 import { parseVector, type FactUpdate, type MemoryStore, type NewExperience, type ProfileRow } from "./memoryStore";
 import type { Experience, Memory, SavedBullet, TutorPriorities, TutorProfile } from "./types";
 
+/** Today's note is stored at most this long (the schema's limit, api-contract.ts). */
+const DAY_SUMMARY_MAX = 1000;
+
 /** Cosine similarity at or above which a new fact duplicates an existing one (spec §5 A). */
 export const DUPLICATE_COSINE = 0.92;
 
@@ -92,13 +95,13 @@ async function ensureProfileRow(store: MemoryStore, userId: string): Promise<Pro
  * facts copy a bullet on the resume is decided where About Me is built, against the live master (aboutMeTree.ts).
  */
 export async function loadMemory(store: MemoryStore, userId: string): Promise<Memory> {
-  const [profile, experiences, facts, saved_bullets] = await Promise.all([
-    loadProfile(store, userId),
+  const [row, experiences, facts, saved_bullets] = await Promise.all([
+    ensureProfileRow(store, userId),
     store.listExperiences(userId),
     store.listFacts(userId),
     store.listBullets(userId),
   ]);
-  return { profile, experiences, facts, saved_bullets };
+  return { profile: toProfile(row), experiences, facts, saved_bullets, day_summary: row?.day_summary ?? "" };
 }
 
 /** Re-exported for the tests and the server's de-duplication; the definition is in dedupeText.ts. */
@@ -134,7 +137,7 @@ async function ownedFact(store: MemoryStore, userId: string, id: string): Promis
 export async function applyPatch(store: MemoryStore, userId: string, patch: MemoryPatch, master: Resume | null): Promise<PatchResult> {
   switch (patch.op) {
     case "profile": {
-      await ensureProfileRow(store, userId);
+      const row = await ensureProfileRow(store, userId);
       const update: Parameters<MemoryStore["updateProfile"]>[1] = {};
       if (patch.summary !== undefined) update.summary = patch.summary;
       if (patch.goals !== undefined) update.goals = patch.goals;
@@ -142,6 +145,20 @@ export async function applyPatch(store: MemoryStore, userId: string, patch: Memo
       if (patch.skills !== undefined) update.skills = patch.skills;
       if (patch.settings !== undefined) update.settings = patch.settings;
       if (patch.data_consent !== undefined) update.data_consent = patch.data_consent;
+      if (patch.priorities !== undefined) {
+        // Only the lists sent change; the bullet ids the review kept stay as they are.
+        const current = toPriorities(row?.priorities);
+        update.priorities = {
+          ...current,
+          ...(patch.priorities.strengths !== undefined ? { strengths: patch.priorities.strengths } : {}),
+          ...(patch.priorities.gaps !== undefined ? { gaps: patch.priorities.gaps } : {}),
+        };
+      }
+      if (patch.day_summary !== undefined) {
+        const text = patch.day_summary.trim().slice(0, DAY_SUMMARY_MAX);
+        update.day_summary = text;
+        update.day_summary_at = text ? new Date().toISOString().slice(0, 10) : null;
+      }
       if (Object.keys(update).length) await store.updateProfile(userId, update);
       return {};
     }

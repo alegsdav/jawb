@@ -8,6 +8,8 @@ import { PencilIcon, TrashIcon } from "@/components/icons";
 /** What an open edit (or add) row is changing. Built by AboutMe from the node or the add row. */
 export type EditTarget =
   | { t: "summary" }
+  /** Today's chat note (tutor_profile.day_summary). */
+  | { t: "day-note" }
   | { t: "list"; list: ListKey; index: number }
   | { t: "fact"; id: string }
   | { t: "bullet"; id: string; experience_id: string }
@@ -46,15 +48,21 @@ export type TreeCtx = {
 /** Summary and experience titles are short; facts, bullets and the summary use a textarea (Shift+Enter for a line break). */
 export function isMultiline(t: EditTarget): boolean {
   if (t.t === "line") return t.multiline;
-  return t.t === "summary" || t.t === "fact" || t.t === "bullet" || t.t === "add-fact";
+  return t.t === "summary" || t.t === "day-note" || t.t === "fact" || t.t === "bullet" || t.t === "add-fact";
 }
 
 const ROW = "flex min-h-[34px] w-full items-center gap-2 rounded-md px-1.5 py-1 text-left text-[14px] hover:bg-surface-2";
 const CHILDREN = "ml-[13px] space-y-px border-l border-border pl-[10px]";
 /** Row actions: hidden until the row is hovered or has keyboard focus (opacity, so they stay reachable). */
 const REVEAL = "opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 focus-within:opacity-100";
-const LIST_FOLDERS: ListKey[] = ["goals", "skills", "avoid"];
-const ADD_LABEL: Record<ListKey, string> = { goals: "Add goal", skills: "Add skill", avoid: "Add topic to avoid" };
+const LIST_FOLDERS: ListKey[] = ["goals", "skills", "avoid", "strengths", "gaps"];
+const ADD_LABEL: Record<ListKey, string> = {
+  goals: "Add goal",
+  skills: "Add skill",
+  avoid: "Add topic to avoid",
+  strengths: "Add strength",
+  gaps: "Add gap",
+};
 const RESUME_LOCK = "It's on your resume. Click its dot to take it off first.";
 
 function isOpen(ctx: TreeCtx, key: string, defaultOpen: boolean): boolean {
@@ -96,6 +104,18 @@ function nodeItems(nodes: TreeNode[], ctx: TreeCtx): ReactNode[] {
         );
       case "fact":
         return <FactRow key={node.key} node={node} ctx={ctx} />;
+      case "day-note":
+        return (
+          <FileRow
+            key={node.key}
+            rowKey={node.key}
+            ctx={ctx}
+            onEdit={() => ctx.actions.edit(node)}
+            onRemove={() => ctx.actions.remove(node)}
+            removeLabel="Clear today's notes"
+            text={node.text}
+          />
+        );
       case "resume-line":
         return <ResumeLineRow key={node.key} node={node} ctx={ctx} />;
       case "bullet":
@@ -192,6 +212,8 @@ function ExperienceItem({ node, ctx }: { node: ExperienceNode; ctx: TreeCtx }) {
             </span>
             <span className="min-w-0 flex-1 break-words py-0.5 font-medium">
               {node.label}
+              {experience.dates && <span className="ml-2 text-[12px] font-normal text-muted">{experience.dates}</span>}
+              {experience.location && <span className="ml-2 text-[12px] font-normal text-muted">{experience.location}</span>}
               <span className="ml-2 inline-block whitespace-nowrap text-[12px] font-normal text-muted">
                 · {factCount} {factCount === 1 ? "fact" : "facts"}
               </span>
@@ -247,7 +269,16 @@ function FactRow({ node, ctx }: { node: FactNode; ctx: TreeCtx }) {
       onRemove={() => ctx.actions.remove(node)}
       removeLabel={`Delete fact: ${node.fact.text}`}
       text={node.fact.text}
-      pill={node.isNew ? <span className="shrink-0 rounded-full bg-accent-soft px-2 py-px text-[11px] font-medium text-accent">New</span> : null}
+      pill={
+        node.fact.active ? (
+          node.isNew ? <span className="shrink-0 rounded-full bg-accent-soft px-2 py-px text-[11px] font-medium text-accent">New</span> : null
+        ) : (
+          // A draft (a [placeholder] fact) is not read by the tutor until its placeholder is filled in.
+          <span className="shrink-0 rounded-full border border-border px-2 py-px text-[11px] font-medium text-muted" title="Not used by the tutor until the placeholder is filled in">
+            Draft
+          </span>
+        )
+      }
     />
   );
 }

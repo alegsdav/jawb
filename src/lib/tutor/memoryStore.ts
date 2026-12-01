@@ -36,7 +36,9 @@ export type ProfileRow = {
   onboarded_at: string | null;
 };
 
-export type ProfileUpdate = Partial<Pick<ProfileRow, "summary" | "goals" | "avoid" | "skills" | "settings" | "data_consent">>;
+export type ProfileUpdate = Partial<
+  Pick<ProfileRow, "summary" | "goals" | "avoid" | "skills" | "settings" | "data_consent" | "priorities" | "day_summary" | "day_summary_at">
+>;
 
 /** A fact the tutor (or About Me) inserts. */
 export type NewMemoryFact = {
