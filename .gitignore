@@ -43,3 +43,6 @@ next-env.d.ts
 
 # Playwright MCP page snapshots and screenshots
 .playwright-mcp/
+
+# Agent worktrees (Claude Code)
+.claude/worktrees/
