@@ -1,50 +1,107 @@
 # Jawb
 
-A web app for college students applying to internships and jobs: keep one master resume, tailor a copy for each posting with AI suggestions you accept or reject, and track every application through to an offer. It's invite-only: you create invite codes and send them to the students you want to let in.
+Jawb is a web app for college students applying to internships and jobs. Each student keeps one master resume. For each posting, the app makes a tailored copy with AI suggestions the student accepts or rejects, and tracks the application through to an offer. The Resume Tutor, a chat on the master resume, helps build that resume from the student's own history.
 
-## Features
+It is invite-only: the owner creates invite codes and sends them to the students who should get in.
 
-- **Dashboard** (`/`, where returning students land; a new account with an empty master resume goes to onboarding instead): a **Needs attention** strip on top (follow-ups due, with **Followed up**, and deadlines in the next 7 days); **In progress** (jobs still To apply and not sent), sortable by deadline (soonest first, none last), closest to completion, or recently updated, each with its fit, deadline, a progress bar (suggested rewrites reviewed out of the latest analysis's total: accepted, edited past or rejected) or "Not analyzed yet", and **Continue**; then **All applications** with everything the job list had (outcome stats, filters including Closing soon, sort, the table, follow-ups, Discard on failed saves). On the right: **Jobs**, a small box for a job link or pasted description that grows with what you paste, a full-width **Add job** button, and below it "Matches for you", a template of empty job cards marked Coming soon (no data yet). Progress is stored on the job (`suggestions_total`, `suggestions_pending`, migration 0006) by the job page's normal save, so the dashboard needs no resume reads.
-- **Workspace**: on a laptop (1024px and wider) a left sidebar holds Dashboard, your master resume (pinned), your pinned jobs (synced to your account by migration 0009), then all your other jobs, newest first, in a fixed order that doesn't change as you open or edit them, each named "Company – Role" (a long name fades out at the edge instead of ending in "…"; the ⋯ menu's Rename changes only the role) (with a status dot and fit; the sidebar scrolls as one, and its right edge can be dragged to resize it, 200 to 360px), a search over all your jobs, **+ Add job** (it opens a box right there: paste a link or a job description, and Enter adds it), and at the bottom your AI usage ("7 of 10 analyses left today"), Account and Sign out. The sidebar's button collapses it completely: the white canvas then extends to the window's left edge, keeping its margin on every side, and the button to bring it back sits in the canvas's top-left corner, lined up with the sidebar's icons (the same spot on every page, in the editor toolbar's row); hovering it opens the sidebar's menu as a full-height glass panel over the page, with its own expand button in that same spot and no logo (the choice is kept in a cookie, so reloads don't flash). Below that width there's a slim header and the bottom tab bar (Dashboard, Master, Account). The master resume and every job open as a canvas split down the middle: the document editor on the left (the same toolbar, page and status bar on both), the AI panel on the right with its own tabs (job: **Overview**, **Posting**, **Letter**, **Facts**; master: **Overview**, **Facts**). Drag the line between the document and the panel to resize them (the panel stays between 30% and 60% of the width, and at least 340px; double-click resets it, and the width is remembered); the button at the panel's top right hides it, and the same button at the editor toolbar's top right brings it back. On phones and tablets one tab row switches between **Resume** and the panel's tabs.
-- **Onboarding**: with an empty master resume you get a full-page start instead of the editor. It first asks **What should we call you?** (skipped if the account already has a name, or after a skip on this device); the name is used in the greeting and the sidebar, and you can change it on the Account page. Then it shows three cards: paste your resume text, upload a PDF (both come in as they are, formatting included; no AI is used), or **I don't have a resume yet**. That opens the guided builder: (1) about you (name, email prefilled from your account, phone, city, links, school, degree, major, graduation date, optional GPA), (2) experiences and projects, as many as you like (type, organization or project name, role, dates, location, and "What did you actually do?" in a few sentences), (3) skills and tools. Each step checks what it needs before moving on, and your answers are kept on the device as you type (a refresh doesn't lose them). **Build my resume** (one of your daily analyses) makes a Harvard-format master resume: the header, education, entries, dates and skills come straight from your answers, and the AI only drafts each experience's bullets from what you wrote for it, with `[placeholders]` where a metric is missing (any number not in that experience's answer becomes a placeholder too). Your "what did you do" answers are saved as facts linked to their entries. You land in the editor with **Go deeper** on each experience, which opens the coaching questions for it.
-- **Master resume**: a normal document editor (TipTap), like Google Docs: type, select and format anywhere. Toolbar and Format menu: undo/redo, font, size, bold/italic/underline, alignment, bulleted and numbered lists, indent, line and paragraph spacing, a line under a paragraph, horizontal line, clear formatting. There are no sections or line styles to manage: the app works out which lines are headings, entries and bullets from the text and its formatting (src/lib/doc/outline.ts), for the AI only. Importing a PDF keeps its fonts, sizes, bold/italic, alignment, bullets, right-aligned dates, lines and margins (read directly with pdf.js, no AI); pasted text comes in as is. Only the guided builder applies the Harvard template (Times New Roman). Re-importing keeps the ids of unchanged and lightly edited lines, so each job's "changes vs master" stays accurate. The master gets its own review: the first time it runs by itself, and it is shown with the same highlights and suggestions as a job's (the Highlights toggle in the toolbar). The Overview starts with the weakest bullets, and Re-analyze at the top right runs the review again.
-- **Master resume review**: a one-time AI review of your master resume on its own substance, for any recruiter rather than one job. Every bullet is rated, with a suggested rewrite (for bullets that need one), a short reason and questions where a number is missing. The weakest bullets are listed first, followed by structural gaps such as section order. Answers and dismissed suggestions are kept, and Re-analyze runs it again any time. Each run uses one daily analysis, and the result is saved on your master row when migration 0011 is run.
-- **Facts**: true things about you that the AI uses so it doesn't ask again (numbers, tools, side projects, answers you gave it, the bullets on your resume). Facts are rows in their own table (migration 0005) and are never printed, exported to PDF or put in the copy of what you sent. They come from: every bullet you import (linked to that bullet), answers to analysis questions, coaching answers and bullets you build with coaching, the guided builder, facts you add by hand, and facts the AI pulls out of your answers. The Facts panel lists every fact with a small label for where it came from; you can edit or delete any of them (with Undo). A fact linked to a bullet follows it: edit the bullet (on the master, or on a job page for a bullet you coached there) and the fact's text changes in the same save; empty or delete the bullet, or delete its job, and the fact stays on its own with its last wording. A fact that still has a `[placeholder]` is a draft the AI doesn't see; it becomes active by itself once the placeholder is filled. The AI sees only active facts, and never one that reads exactly like a bullet already on the resume it's looking at (so nothing is sent twice). For the number guard, a fact linked to one of the resume's own bullets only counts for that bullet. An answer is saved as a fact that reads on its own: for a question about a `[placeholder]` in a suggested bullet, the bullet sentence with your answer filled in (once all of that bullet's placeholders are answered); otherwise "topic: answer" (e.g. "Used SQL in any class or project: Yes, in DS 3000"). Facts from before 0005 were copied into the table as "Saved earlier" (the old JSON on the master is left as it was and no longer used).
-- **Facts from your answers**: when you answer a coaching question, the AI splits the answer into short facts and saves them right away ("Saved 3 facts · Undo"). It may only restate what you wrote: the server drops any fact with a number your answer doesn't state, and skips duplicates of facts you already have.
-- **Editing on two devices**: master resume saves never overwrite each other blindly. If the master changed somewhere else since this page loaded or last saved (another tab, your phone, "Save as master" or new facts from a job page), the app does a three-way merge against the version this page last saw: bullets, entry fields (title, second line, location, dates), the name and contact line, and section titles are matched by id, and whichever side changed something wins. Additions from either side are kept, and a deletion wins only if the other side didn't edit that line. (Facts are separate rows, so they never conflict.) When that works you see "Merged changes made on another device." If both sides changed the same line differently, autosave stops and a banner, "Your master resume was changed elsewhere", lists the lines and offers **Reload theirs** (drop this page's unsaved edits) or **Keep mine (overwrite)** (your version of those lines replaces theirs; their other changes are kept). Nothing is saved until you pick one. The job page works the same way: the tailored copy is three-way merged (or shows "This tailored copy was changed on another device"), job fields save only what you changed, answers merge, marking Applied never replaces a snapshot frozen on another device, and the page refreshes when you return to it. Once you've applied, the job page goes quiet; **Keep editing (for a re-apply)** opens it up again. The AI routes save their result only over the job as they read it: if it changed while the AI ran, `/api/analyze` re-reads it, keeps the answers given meanwhile and tries once more, and otherwise (and `/api/cover-letter` always) leaves the saving to the page, which merges. The job list's row edits are conditional too (see "Saving on a bad connection").
-- **Add a job** (the dashboard's Jobs box): paste a link (Greenhouse, Lever, Ashby and other pages with JSON-LD fetch automatically) or paste the description. Links to private, local or internal network addresses are refused (every redirect is re-checked). LinkedIn, Handshake, Workday, Indeed, Glassdoor and Wellfound need a login or JavaScript, so for those you paste the description and the app keeps the link. If the job is already on the list (the same link, ignoring `?query`, `#hash` and a trailing slash, or the same company and title), you're asked "You already added this job (added Nov 13). Open it instead?" with **Open it** or **Add anyway**.
-- **Per-job tailored copy**: each job gets its own copy of the master, analyzed on first open. Bullets are highlighted strong/okay/weak, suggested rewrites appear as tracked changes (accept or reject one at a time or all at once). A bullet that differs from the master is not marked in the text: select it and a "Revert to master" arrow puts the master's wording back. Long-running AI work (analyses, cover letters, PDF builds) shows a pixel-grid loader with an elapsed timer while it runs.
-- **Coaching** (the panel to the right of the resume, on the master and on every job): select any entry or bullet and choose **Show me examples** or **Ask me questions first**. On a job, both are angled to the posting (its language and priorities); on the master they aim at what makes a bullet strong to any recruiter. Examples (up to 3 at a time, **More examples** for other angles) show the parts of a strong bullet (verb, scope, tool, result) and one line on why a recruiter cares, with a blank for every number. The server drops any example with a number outside a blank that isn't in your own bullet or facts; if one of your facts gives a blank's value, that blank is pre-filled and labeled "from your facts". **Use this bullet** opens a short step: for each blank you pick (nothing is preselected) the example value, your own, or a `[placeholder]`, see the finished bullet, then **Add to entry** or **Replace this bullet** (one undo step). Only then does anything reach your resume: the bullet goes on the page and becomes a fact linked to it (a draft until its placeholders are filled). Examples and their values stay in the page; they're never saved or sent to the AI again ("More examples" sends only a round number). **Ask me questions first** asks 3 to 5 questions with why each matters and how to estimate; answer roughly or skip. Your answers are saved as facts (plus the facts the AI pulls from them, "Saved 4 facts · Undo"), then **Write my bullet** brings examples with your numbers filled in. The analysis's own suggested rewrites (with `[placeholders]` and questions) work as before; coaching adds to them.
-- **Overview (job pages)**: plain text on white that fades in: the job title (large, editable), company and location, a quiet line with status, deadline, follow-up, the posting link and a ⋯ menu (Re-analyze, Delete job); then the fit in one sentence ("You're a strong candidate…", "You have a good chance, but…", "Your resume isn't a close fit…") and the AI's verdict, word by word (once per analysis per page view; no motion with reduced motion); then the posting's keywords as small pills, faint red when your resume is missing one and faint green when it has it. The pills re-check your resume as you edit, so a red pill turns green when you add the word (and back to red if you remove it). Below that it stays blank until you click a bullet: then that bullet's feedback and suggested edit, its questions (answers become facts and fill the placeholder) and the coach appear there, and the panel scrolls to them. The master's Overview is the same, without the job parts. Suggested rewrites are reviewed in the document (tracked changes and the bullet's card). The **Posting** tab shows the description as a readable page with no AI involved (`formatPosting` in src/lib/postingFormat.ts turns pasted text into headings, paragraphs and lists, and links become clickable), with **Edit** for the link, description and notes; the **Letter** tab is the letter as plain editable text.
-- **Fit bucket**: every analysis rates the job as a **Strong fit**, **Possible fit** or **Stretch**, with the verdict, matched and missing keywords, gaps and questions. The AI never invents numbers; it writes `[placeholders]` and asks you for the real value. The server checks this too (`guardNumbers` in `src/lib/analysis.ts`): a number in a suggested rewrite is kept only if it's in that same bullet, your facts or your answers, with the same unit (a `%` needs a `%`, `$` needs `$`, `3x` needs `3x`, `10K` needs 10,000). Numbers from other bullets, your contact line, dates, GPA or course codes don't count, and number words ("five", "a dozen", "twice", "doubled", "half") are checked the same way. Anything else becomes `[N]`, `[N]x`, `[X%]`, `[$X]`… with a question. In a cover letter, numbers from the job posting are kept only where the letter restates the posting, never in a sentence about you.
-- **Deadlines**: give a job its application deadline; jobs closing soon are flagged on the list.
-- **Submitted snapshot**: marking a job Applied (or jumping straight to Interview, Offer or Rejected) freezes an exact copy of the resume you sent (without your facts), sets today's date (your local day) and a 10-day follow-up, and records whether that tailored copy differed from the master resume. If the copy still has `[placeholders]` you're asked first. Moving the job back to To apply or Skipped offers to clear the submitted copy and Applied date. The job list and the job page share this logic (`applyStatusChange` in `src/lib/status.ts`). When a follow-up is due, the job list flags it and the row gets **Followed up**, which sets the next follow-up 7 days out (with **Undo**).
-- **Outcomes**: the job list compares the interview rate of tailored and untailored applications (percentages appear once each group has 5 applications). A job counts as an interview if it reached Interview or Offer at any point, even if it later ended in Rejected (migration 0003; without it, only jobs currently in Interview or Offer count).
-- **Saving on a bad connection**: every edit saves automatically. If a save fails (offline, a flaky phone connection), the change stays on screen, a "Not saved — retrying…" notice appears with **Retry now**, and the app retries after 3s, 10s, then every 30s and as soon as you're back online. On the job list, **Discard** next to a row puts back the saved value. Job list changes are also safe across devices: each write only lands if the job hasn't changed since this page last saw it; if it has (your phone and laptop both open), the job is re-read, the other device's changes show up, and only the fields you changed here are written again (`src/lib/jobWrites.ts`).
-- **Invite-only accounts**: public sign-ups stay off in Supabase. A student opens `/signup` (or the "Create your account" link on the login page), enters their email, a password (8+ characters) and the invite code you gave them. The server checks the code and redeems one use atomically, creates the account with the service-role key (email marked confirmed, `app_metadata.invited = true`) and signs them in. If creating the account fails after the code was redeemed, the use is given back. Five wrong codes from one connection within 10 minutes block further tries for 10 minutes (IP addresses are stored only as hashes). Codes are 16 random base32 characters (`ABCD-EFGH-IJKL-MNOP`); single-use codes work once, reusable codes up to their limit, and either can expire. **Known tradeoff:** email ownership isn't verified at sign-up (the account is created confirmed), so someone with a code could register an address that isn't theirs; they still need the code, and the real owner can't be locked out of anything but that one account.
-- **AI usage limits**: each student has two allowances, kept as numbers in the `ai_quotas` table (migration 0008). "Heavy" calls are job analyses, re-analyses, resume imports and builder drafts (default 10 per 24 hours). "Light" calls are quick AI actions: reading a pasted posting, cover letters, coaching and fact extraction (default 120 per hour). Edit a student's row in the Supabase Table Editor: `*_remaining` gives them calls right now, `*_limit` sets their total (lowering it also caps `*_remaining`), and `0` turns that kind of AI off for them. A window starts at their first call and refills when `*_resets_at` passes. New students get the column defaults. Each call takes one from `*_remaining` in the database before it runs (parallel requests can't slip past the cap), and a call that fails (the AI provider is down, say) isn't counted. Over the limit, the app says which limit and roughly when it frees up. The sidebar and the Account page show "7 of 10 analyses left today". Token counts are recorded for every call, including `cached_tokens` (prompt tokens Gemini served from its context cache, migration 0010). Weights live in `AI_WEIGHTS` in `src/lib/aiBudget.ts`; `AI_HEAVY_PER_DAY` and `AI_LIGHT_PER_HOUR` are the fallback before 0008. Without migration 0004 the limits are off (the app warns in the server log).
-- **Export**: ATS-friendly one-page PDF, plain-text copy, an optional cover letter draft, and a JSON backup of all your data (`GET /api/export`, a download of your resumes, jobs and facts). The backup is for safekeeping; there's no import, so restoring it is done by hand in Supabase.
+Production: https://jawb.vercel.app. What the app does, screen by screen: [docs/features.md](docs/features.md).
 
-Stack: Next.js 15 (App Router) · Supabase (Postgres + RLS + email and password auth) · Google Gemini · @react-pdf/renderer · Tailwind v4 · Vitest.
+## Quick start
+
+You need Node 22 (22.18 or newer for the invite script), npm, a Supabase project and a Gemini API key. The Setup section explains how to get the database and keys ready.
+
+```bash
+npm install
+cp .env.example .env.local     # then fill in the values (see Environment variables)
+npm run dev                    # http://localhost:3000
+```
+
+The app will not sign anyone in until the Supabase project, its migrations and the auth redirect URLs are set up. See [Setup](#setup).
+
+## Tech stack
+
+Versions come from `package.json`.
+
+| Area | What it is used for | Version |
+|---|---|---|
+| Framework | Next.js, App Router | `next` 15.5.29 |
+| UI | React and React DOM | 19.1.2 |
+| Language | TypeScript, strict mode | `typescript` ^5 |
+| Styling | Tailwind CSS v4 via `@tailwindcss/postcss` | `tailwindcss` ^4 |
+| Database and auth | Supabase: Postgres, row-level security (RLS), email and password auth, pgvector | `@supabase/supabase-js` ^2.119.0, `@supabase/ssr` ^0.12.7 |
+| AI, most routes | Gemini `generateContent` REST API, called with `fetch` (`src/lib/gemini.ts`) | no SDK |
+| AI, Resume Tutor | Vercel AI SDK with the Google provider and React hooks | `ai` 7.0.173, `@ai-sdk/google` 4.0.121, `@ai-sdk/react` 4.0.177 |
+| Resume editor | TipTap on ProseMirror | `@tiptap/*` 3.32.2 |
+| PDF output | `@react-pdf/renderer` | ^4.9.0 |
+| PDF input | `pdfjs-dist`, run on the server | 6.4.299 |
+| DOCX input | Word XML parsed by hand from the zip (`fflate`, `src/lib/import/docxToDoc.ts`) | `fflate` 0.8.2 |
+| Schemas | `zod` | 4.6.7 |
+| Tests | Vitest, node environment | `vitest` ^4.1.12 |
+| Lint | ESLint 9 with `eslint-config-next` | `eslint` ^9, `eslint-config-next` 15.5.29 |
+| Hosting | Vercel | n/a |
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | Next.js dev server on http://localhost:3000 |
+| `npm run build` | Production build (`next build`) |
+| `npm start` | Serves the production build (run `npm run build` first) |
+| `npm test` | Vitest, the deterministic suite. Needs no Supabase or Gemini access |
+| `npm run lint` | ESLint (`eslint.config.mjs`) |
+| `npx tsc --noEmit` | Type check |
+| `npm run eval:tutor` | Live tutor evals. Needs `GEMINI_API_KEY`. Without it, every case is skipped |
+| `node --env-file=.env.local scripts/create-invite.ts ...` | Creates an invite code. See Setup, step 7 |
+| `node scripts/copy-fonts.mjs` | Copies web fonts into `public/fonts`. Run it after upgrading `@fontsource/*` or `computer-modern` |
+
+## Project layout
+
+| Path | What is there |
+|---|---|
+| `src/app/(app)/` | Signed-in pages, inside the app shell. `page.tsx` is the dashboard at `/`. `resume/` is the master resume and its tutor. `jobs/[id]/` is one job: its tailored copy, analysis, coaching and letter. `account/` is account settings and AI usage |
+| `src/app/api/` | Route handlers: `analyze`, `analyze-master`, `builder/draft`, `coach/examples`, `coach/questions`, `cover-letter`, `export`, `extract-facts`, `intake`, `parse-resume`, `tutor/` (`choice`, `facts/[id]/undo`, `memory`, `message`, `onboard`, `react`, `thread`) and `usage` |
+| `src/app/login`, `signup`, `auth/callback` | Sign-in and invite sign-up pages, and the auth callback route |
+| `src/app/dev/` | Dev-only previews of the tutor and About Me on fixtures. They return 404 when `NODE_ENV` is `production` |
+| `src/components/` | UI. `tutor/` (the tutor pane, chat and cards), `dashboard/`, `job/` and `ui/` |
+| `src/lib/` | Logic shared by pages and routes. Notable files: `aiBudget.ts` (AI limits), `gemini.ts` (Gemini REST call), `fetch-job.ts` (job-link fetch and private-address guard), `db.ts` (error messages and migration fallbacks), `analysis.ts` (analysis normalization and merging) and `tailor.ts` (the job's tailored copy). Subfolders: `doc/` (resume document model), `import/` (PDF and DOCX import), `tutor/` (tutor runtime, memory, actions) and `supabase/` (clients and allow-list) |
+| `src/middleware.ts` | Checks the session on every request except static assets, fonts and the public pages (login, signup, auth), and applies the allow-list |
+| `supabase/migrations/` | SQL files `0001` to `0013`. See Setup |
+| `scripts/` | `create-invite.ts` (invite codes) and `copy-fonts.mjs` |
+| `tests/` | Vitest suites (`*.test.ts`), `server-only-stub.ts` and `tutor-evals/` (the tutor evals) |
+| `docs/specs/` | Build specs for larger features: the Resume Tutor (v1 to v2.5) and parked notes on tailoring (v3) |
+| `docs/privacy/` | Draft privacy text, for example for suggestion-choice logging |
+| `docs/features.md` | The full feature list |
+| `.claude/skills/` | Project skills for AI agents: `jawb-start`, `frontend-design` |
+| `.mcp.json` | The Playwright MCP server, for agents that test the app in a browser |
+| `vercel.json` | Which branches deploy. See Deploying |
+| `next.config.ts` | Security headers. Keeps `pdfjs-dist` out of the server bundle |
 
 ## Setup
 
-1. **Supabase**: create a project. In the SQL editor, run the files in `supabase/migrations/` in order:
-   `0001_init.sql`, `0002_deadlines_snapshots.sql`, `0003_reached_interview.sql`, `0004_invites_usage.sql`,
-   `0005_facts.sql`, `0006_progress.sql`, `0007_ai_quotas.sql`, `0008_ai_quota_counters.sql`, `0009_job_nav.sql`, `0010_cached_tokens.sql`, then `0011_master_analysis.sql`. If you set the app up before, run only the ones you haven't run yet
-   (each is safe to re-run except 0001). 0003 adds `jobs.reached_interview`, which remembers that an application got to
-   the interview stage even after a later Rejected. 0004 adds invite codes, sign-up throttling and AI usage limits
-   (`invite_codes`, `signup_attempts`, `ai_usage` and the `redeem_invite`, `release_invite`, `reserve_ai_call` and
-   `finish_ai_call` functions). 0005 moves facts into a `facts` table and copies the master resume's existing facts
-   into it (without 0005, facts can't be added and the AI uses the old list). 0006 adds `jobs.suggestions_total` and
-   `jobs.suggestions_pending` for the dashboard's progress bars (without it, In progress shows "Analyzed" without a bar). The app keeps working without the later migrations and shows a "Database update
-   needed" note where something depends on them (without 0004, sign-up with a code is unavailable and AI limits are off). 0008 turns each student's AI limits into the editable `ai_quotas` columns described above. 0009 keeps the sidebar's pinned jobs and recently-visited order in the account (the `job_nav` table), so they follow you across devices; without it they stay on each device. 0010 adds `ai_usage.cached_tokens` and a `p_cached` argument to `finish_ai_call`, so the prompt tokens Gemini served from its cache are recorded too (without it they aren't stored; the calls still work). 0011 adds a nullable `resumes.analysis` column that keeps the one-time master resume review (the page works without it; the review then lives only in the page until you run it).
+1. **Supabase**: create a project. In the SQL editor, run the files in `supabase/migrations/` in order, starting with `0001_init.sql`. If the app was set up before, run only the files you have not run yet. Every file is safe to re-run except `0001`. Each file's header comment says what it does.
+
+   | File | What it adds | What happens without it |
+   |---|---|---|
+   | `0001_init.sql` | Tables `resumes`, `jobs` and `bullets`, RLS policies and `updated_at` triggers. Not safe to re-run | Nothing works. Run it first |
+   | `0002_deadlines_snapshots.sql` | `jobs.deadline`, the `submitted_*` snapshot columns and a deadline index. Marks `bullets` as deprecated | Deadlines and submitted snapshots are not saved. The app leaves these columns out of its queries |
+   | `0003_reached_interview.sql` | `jobs.reached_interview`, which remembers that an application reached the interview even if it later ended in Rejected | The flag is not stored. The app leaves the column out of its queries |
+   | `0004_invites_usage.sql` | `invite_codes`, `signup_attempts`, `ai_usage`, and the functions `redeem_invite`, `release_invite`, `reserve_ai_call` and `finish_ai_call` | Sign-up with an invite code fails with a setup message. AI limits are off, and the server log says so |
+   | `0005_facts.sql` | The `facts` table. Copies the master resume's old facts list into it. Keeps linked facts in step with their bullets | Facts cannot be saved ("Database update needed"). The AI uses the master's old facts list |
+   | `0006_progress.sql` | `jobs.suggestions_total` and `jobs.suggestions_pending`, for the dashboard's progress bars | The dashboard leaves out these columns and shows no progress bars |
+   | `0007_ai_quotas.sql` | The `ai_quotas` table and admin functions for setting a student's AI limits | Nothing the app needs. `0008` works with or without it. `0008` drops the admin functions, so running `0007` after `0008` brings them back: re-run `0008` after it |
+   | `0008_ai_quota_counters.sql` | Editable per-student limits in `ai_quotas` (`heavy_*` and `light_*` columns, with refill windows). Replaces `reserve_ai_call` and `finish_ai_call` | Limits use the `0004` rolling count and the `AI_*` environment values. You cannot edit a student's limits in the Table Editor |
+   | `0009_job_nav.sql` | The `job_nav` table for pinned and recently visited jobs, synced across devices. Adds `record_job_visit` and `set_job_pinned` | Pins and recent order stay on each device |
+   | `0010_cached_tokens.sql` | `ai_usage.cached_tokens` and a `p_cached` argument to `finish_ai_call` | Cached-token counts are not stored. AI calls still work |
+   | `0011_master_analysis.sql` | `resumes.analysis`, which stores the one-time review of the master resume | The master review is not saved. It lives only on the page |
+   | `0012_tutor.sql` | Tutor memory: `experiences`, `experience_bullets`, `tutor_profile` and `tutor_messages`. Facts gain `experience_id`, `message_id` and an `embedding` (`halfvec(768)`, HNSW index). Needs pgvector 0.7 or newer | Tutor routes answer 503 with "Run supabase/migrations/0012_tutor.sql first." |
+   | `0013_tutor_v2.sql` | Tutor nudge state, tutor limits (`ai_quotas.tutor_hour_limit` and `tutor_day_limit`), `reserve_tutor_call`, and the anonymous `suggestion_choices` table. Run it after `0004`, `0008` and `0012` | Tutor messages count against the quick-action limit. The usage meter has no tutor line |
+
 2. **Auth redirect URLs**: under Authentication → URL Configuration, set the Site URL to your deployed URL
    (e.g. `https://your-app.vercel.app`) and add `https://your-app.vercel.app/**` and `http://localhost:3000/**`
    to the Redirect URLs. Sign-in is email + password. Magic links from older emails still return to `/auth/callback`, which these patterns cover; the login page no longer offers to send new ones.
-3. **Gemini key**: https://aistudio.google.com/apikey
-4. **Env vars**: copy `.env.example` to `.env.local` for local dev, and add the same keys in Vercel → Project → Settings → Environment Variables.
-5. `npm install && npm run dev`
+3. **Gemini key**: create one at https://aistudio.google.com/apikey.
+4. **Environment variables**: copy `.env.example` to `.env.local` for local development. Add the same keys in Vercel → Project → Settings → Environment Variables. See Environment variables below.
+5. **Install and run**: `npm install && npm run dev`.
 6. **Keep sign-ups off (required)**: go to Supabase → Authentication → Sign In / Providers and turn off "Allow new
    users to sign up". The anon key is public, so with sign-ups on anyone could create an account in your project.
    Students get accounts through `/signup` with an invite code instead (the server creates them with the service-role
@@ -65,30 +122,103 @@ Stack: Next.js 15 (App Router) · Supabase (Postgres + RLS + email and password 
    (older Node: add `--experimental-strip-types`). To look at or revoke codes, use the `invite_codes` table in Supabase
    (set `max_uses` to `uses` to stop a code).
 
-Who can use the app: accounts created with an invite code (`app_metadata.invited`, read from the session on every
+**Who can use the app**: accounts created with an invite code (`app_metadata.invited`, read from the session on every
 request with no database call) and emails on `ALLOWED_EMAILS`. Everyone else is signed out with "That account isn't
-allowed to use this app". Note the change from before invites: an empty `ALLOWED_EMAILS` no longer lets every account in,
-so put the owner's email there (or set `invited: true` in that user's app metadata).
+allowed to use this app". An empty `ALLOWED_EMAILS` does not let every account in, so put the owner's email there (or set `invited: true` in that user's app metadata).
+
+## Environment variables
+
+Set these in `.env.local` for local development and in Vercel for production. `.env.example` lists the base keys. The tutor tuning variables below are optional and not in it.
 
 | Variable | Notes |
 |---|---|
 | `NEXT_PUBLIC_SUPABASE_URL` | Supabase → Project Settings → API |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Publishable / anon key (safe in the browser; RLS protects data) |
-| `SUPABASE_SERVICE_ROLE_KEY` | Server-only (Supabase → Project Settings → API → service_role / secret key). Used only to redeem invite codes, throttle sign-ups and create invited accounts. Never commit it, never prefix it with `NEXT_PUBLIC_`; the app never logs it or sends it to the browser. |
-| `ALLOWED_EMAILS` | Comma-separated emails allowed in without an invite (e.g. the owner's account made before invites). Invited accounts don't need to be listed. |
-| `GEMINI_API_KEY` | Server-only. Never commit it. |
-| `GEMINI_MODEL` | Optional, defaults to `gemini-4-hydrogen` |
-| `AI_HEAVY_PER_DAY` | Optional, default `10`: analyses, re-analyses, resume imports and builder drafts per student per rolling 24 hours. |
-| `AI_LIGHT_PER_HOUR` | Optional, default `120`: coaching, fact extraction, cover letters and posting details per student per rolling 60 minutes. |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Publishable / anon key. Safe in the browser, because RLS protects the data |
+| `SUPABASE_SERVICE_ROLE_KEY` | Server only (Supabase → Project Settings → API → service_role / secret key). Used only to redeem invite codes, throttle sign-ups and create invited accounts. Never prefix it with `NEXT_PUBLIC_` |
+| `ALLOWED_EMAILS` | Comma-separated emails allowed in without an invite (for example, the owner's account, made before invites). Invited accounts don't need to be listed |
+| `GEMINI_API_KEY` | Server only. Never commit it |
+| `GEMINI_MODEL` | Optional. Defaults to `gemini-4-hydrogen` |
+| `AI_HEAVY_PER_DAY` | Optional, default `10`. Analyses, re-analyses, resume imports and builder drafts per student per rolling 24 hours. Used as the fallback until migration 0008 |
+| `AI_LIGHT_PER_HOUR` | Optional, default `120`. Coaching, fact extraction, cover letters and posting details per student per rolling 60 minutes. Used as the fallback until migration 0008 |
 
-## Tests
+Optional tutor tuning. Defaults live in `src/lib/tutor/config.ts` (the thinking budget in `src/lib/tutor/runtime.ts`). A bad value falls back to the default.
+
+| Variable | Default | Notes |
+|---|---|---|
+| `TUTOR_HOUR_LIMIT` / `TUTOR_DAY_LIMIT` | `60` / `300` | Tutor messages per rolling hour and per 24 hours. A student's own values in `ai_quotas` take precedence |
+| `TUTOR_THINKING_BUDGET` | `512` | Thinking budget for tutor chat turns |
+| `TUTOR_PREF_LOGGING` | off | Set to `on` to allow suggestion-choice rows. Each row is also written only with the student's consent. See `docs/privacy/suggestion-logging.md` (draft) |
+| `TUTOR_NUDGE_ON_INTERVAL_MS` / `TUTOR_NUDGE_LOW_INTERVAL_MS` | 10 minutes / 24 hours | Minimum time between tutor nudges, for the "on" and "low" levels |
+| `TUTOR_EDIT_IDLE_MS` | `10000` | How long an entry must sit idle after an edit before the tutor re-checks it |
+| `TUTOR_MATERIAL_MIN_WORDS` | `3` | Fewest changed words that count as a material bullet edit |
+| `TUTOR_AUTOLINK_HIGH_COSINE` / `TUTOR_AUTOLINK_MEDIUM_COSINE` | `0.85` / `0.7` | Similarity thresholds for linking a new fact to an experience |
+| `TUTOR_RETRIEVAL_TOKEN_BUDGET` / `TUTOR_RETRIEVAL_TOP_K` | `20000` / `40` | Memory size before retrieval replaces the full memory, and how many similar facts it keeps |
+
+## Testing
+
+`npm test` runs Vitest (`vitest run`) over `tests/**/*.test.ts` and `src/**/*.test.ts`, in the node environment. `server-only` is aliased to `tests/server-only-stub.ts`, so server modules load in tests. The suite needs no Supabase or Gemini access.
+
+The tests cover:
+
+- **Resume and document model**: normalization, id reconciliation, the document model and outline, PDF and DOCX import, PDF output, tab stops, fonts and page setup.
+- **Jobs and dashboard**: job-link fetching (timeouts, size cap, invalid links, the private-address guard), adding jobs, analysis merging, fit buckets, status changes and the duplicate check, outcome stats, progress and sorting, sidebar search, and the job write queue.
+- **AI routes and limits**: the budget (the cap, parallel reservations, failed calls, heavy and light windows), the quota functions, coaching, the builder, fact extraction, the master review and the number honesty guard.
+- **Auth and invites**: invite codes, the sign-up throttle, the allow-list in middleware and API routes, and auth error messages.
+- **Resume Tutor**: memory and facts, the About Me tree, tutor actions and their guard, the document bridge, the runtime, nudges, retrieval, and the tutor routes.
+
+The tutor's deterministic suite lives in `tests/tutor-evals/*.test.ts`. It runs with `npm test`, using a scripted model.
+
+The live tutor evals (`tests/tutor-evals/*.eval.ts`) run with `npm run eval:tutor`. They play scripted student conversations through the tutor with Gemini, and a Gemini judge scores the replies. They need `GEMINI_API_KEY`, and they are not part of `npm test`. `tests/tutor-evals/README.md` has notes on each file.
+
+Before committing, run:
 
 ```bash
 npm test
+npm run lint
+npx tsc --noEmit
 ```
 
-Unit tests (Vitest, in `tests/`) cover resume normalization and id reconciliation, analysis normalization and merging, facts, fit buckets, outcome stats, paste-only sites, job-link fetching (timeouts, size cap, invalid links) and the private-address guard with a mocked network and DNS, the three-way master resume merge and conflict-safe saves with a fake Supabase client (`master.test.ts`), the facts table: mirroring linked facts on edit, emptied and deleted bullets, deleted jobs, drafts turning active, de-duplication, the legacy copy and answers saved as facts (`facts-table.test.ts`), fact extraction dropping invented numbers (`facts-table.test.ts`, `extract-facts-route.test.ts`), invite codes and the sign-up throttle (`invites.test.ts`), AI limits: the cap, parallel reservations, failed calls, heavy vs light windows (`ai-budget.test.ts`), coaching: example validation, every blank-resolution choice, inserting a bullet and its fact, and example text never reaching storage or a prompt (`coaching.test.ts`, `coach-routes.test.ts`), the builder: output normalization, builder facts and step validation (`builder.test.ts`), dashboard progress and sorting (`progress.test.ts`), sidebar search (`job-nav.test.ts`), local calendar dates, every branch of `applyStatusChange` and the duplicate-job check (`status.test.ts`), the number honesty guard (`honesty.test.ts`), the job list's write queue: retries, merging while a write is in flight, Discard, conflicts with another device and flushing when the page is hidden (`job-writes.test.ts`), duplicate checks in `/api/intake` and plain errors from `/api/export` (`intake-export.test.ts`), and the email allow-list in middleware and API routes (`auth.test.ts`). They need no Supabase or Gemini access.
+The repo has no CI configuration, so run these yourself.
 
-## Security headers
+## Deploying
 
-`next.config.ts` sends `X-Frame-Options: DENY` and `Content-Security-Policy: frame-ancestors 'none'` (the app can't be framed), `Referrer-Policy: strict-origin-when-cross-origin`, `X-Content-Type-Options: nosniff` and a `Permissions-Policy` that turns off camera, microphone, location and similar APIs. There's deliberately no script CSP (Next's inline scripts would need nonces).
+- The Vercel project is `jawb`. Production is https://jawb.vercel.app.
+- `vercel.json` turns off Git deployments for every branch except `main`. A push or merge to `main` deploys to production. Other branches do not create preview deployments.
+- Environment variables live in Vercel → Project → Settings → Environment Variables.
+- Vercel does not run migrations. Run new files in `supabase/migrations/` in the Supabase SQL editor yourself, before or with the deploy that needs them. The app is written to run without the newer migrations (see the table in Setup).
+
+## Conventions and guardrails
+
+These apply to people and AI agents alike.
+
+- **Server-only code**: modules that must never reach the browser start with `import "server-only";`. Examples are `src/lib/gemini.ts`, `src/lib/aiBudget.ts`, `src/lib/fetch-job.ts`, `src/lib/supabase/admin.ts` and the tutor runtime. Keep that line on any new server module.
+- **Secrets**: `SUPABASE_SERVICE_ROLE_KEY` and `GEMINI_API_KEY` are server only. Never prefix either with `NEXT_PUBLIC_`, and never log them or send them to the browser. Only `NEXT_PUBLIC_SUPABASE_URL` and the anon key are public. Never commit `.env*` files (only `.env.example` is tracked).
+- **Row-level security**: user tables have RLS policies that match `auth.uid()`, so students can only read and write their own rows. Tables that only the server writes, such as `invite_codes`, `signup_attempts`, `ai_usage` and `suggestion_choices`, have no client write policies. A new table needs RLS enabled and policies in its migration.
+- **AI calls go through the budget**: every route that calls Gemini runs inside `withAiBudget` (`src/lib/aiBudget.ts`). It reserves the call with `reserve_ai_call` (or `reserve_tutor_call` for the tutor) and records the result with `finish_ai_call`. A failed call is not counted. Do not call Gemini from a route without it.
+- **Job links**: fetch a posting only through `fetchJobFromUrl` in `src/lib/fetch-job.ts`. It runs `assertPublicUrl`, which refuses private, loopback and link-local addresses, and it applies a timeout and a size cap. Do not add a second fetch path.
+- **Migrations**: add a new numbered file in `supabase/migrations/` and never edit an old one. Write it to be additive and safe to re-run (`if not exists`, `create or replace`). Start its header with what it adds and what the app does without it. When the app reads a column that a migration adds, list it in `OPTIONAL_JOB_COLUMNS` (`src/lib/db.ts`), so the page still works before the migration runs. Some screens show "Database update needed" when a table or column they need is missing.
+- **Specs**: write a spec in `docs/specs/` before building a larger feature. The spec states the goal, the files in scope, the behaviour and the tests.
+- **Tests**: put tests for new logic in `tests/`. Run `npm test`, `npm run lint` and `npx tsc --noEmit` before committing.
+- **Tutor numbers**: the tutor's rules about numbers live in `src/lib/tutor/numbers.ts`. The server guard and the document bridge use the same code, so keep it in one place.
+- **Dev previews**: anything under `src/app/dev/` must keep its `NODE_ENV` check, so fixtures never reach production.
+- **Security headers**: `next.config.ts` sends `X-Frame-Options: DENY` and `Content-Security-Policy: frame-ancestors 'none'` (the app cannot be framed), `Referrer-Policy: strict-origin-when-cross-origin`, `X-Content-Type-Options: nosniff`, and a `Permissions-Policy` that turns off camera, microphone, location and similar APIs. There is deliberately no script CSP, because Next's inline scripts would need nonces.
+
+## Working with AI agents
+
+- Read Quick start, Commands, Project layout and Conventions first.
+- `.claude/skills/jawb-start/SKILL.md` defines the `/jawb-start` orchestrator workflow. The main agent writes a spec for each change, hands the coding to subagents, reviews their diffs, tests the live site and ships. Small changes go straight to `main`. Parallel features go through reviewed pull requests, each built in its own worktree.
+- `.claude/skills/frontend-design/SKILL.md` covers visual design for new or reworked UI.
+- `.mcp.json` starts the Playwright MCP server, which is enabled in `.claude/settings.json`. Use it to test the app in a browser.
+- Agent worktrees under `.claude/worktrees/` are gitignored.
+
+## Features
+
+- **Dashboard**: follow-ups and deadlines that need attention, jobs in progress with tailoring progress, and every application with filters, sorting and outcome stats.
+- **Master resume**: a document editor, a one-time AI review, and facts the AI uses so it doesn't ask again.
+- **Resume Tutor**: a chat on the master resume that asks about the student's experiences, keeps an About Me list of facts, and can edit the resume directly.
+- **Job page**: a tailored copy of the master resume, AI analysis with suggestions to accept or reject, a fit rating, coaching, a cover letter, and the posting details.
+- **Sidebar**: pinned and recently visited jobs, synced across devices.
+- **Import and export**: upload a resume as PDF or DOCX, export a one-page PDF, copy plain text, and download a JSON backup of your data.
+- **Invites and AI limits**: invite-only sign-up with a throttle, and per-student AI limits you can edit in Supabase.
+
+The full list, screen by screen, is in [docs/features.md](docs/features.md).
