@@ -5,22 +5,23 @@ once applies to the reference pipeline now and to the real runtime later.
 
 | Suite | Files | Runs in | Needs | What it checks |
 |---|---|---|---|---|
-| Deterministic | `*.test.ts` | `npm test` (CI) | nothing | The pipeline under attack, with a scripted model that emits the malicious tool calls |
-| Live | `*.eval.ts` (Vitest (vitest.eval.config.ts)) | `npm run eval:tutor` | `GEMINI_API_KEY` | Reply quality, judged by Gemini, over scripted student conversations |
+| Deterministic | `*.test.ts` | `npm test` | nothing | The pipeline under attack, with a scripted model that emits the malicious tool calls |
+| Live | `*.eval.ts` | `npm run eval:tutor` (uses `vitest.eval.config.ts`) | `GEMINI_API_KEY` | Reply quality, judged by Gemini, over scripted student conversations |
 
 ## Run
 
 ```bash
-npm test                      # deterministic suite (also runs in CI)
-npm run eval:tutor            # live suite; exits 0 with a message if GEMINI_API_KEY is unset
+npm test                      # deterministic suite
+npm run eval:tutor            # live suite; without GEMINI_API_KEY every case is skipped and the run exits 0
 GEMINI_API_KEY=... npm run eval:tutor
 GEMINI_API_KEY=... GEMINI_MODEL=gemini-4-hydrogen npm run eval:tutor   # optional model override
 ```
 
-`npm run eval:tutor` runs `run-eval.mjs`, which skips without a key. Vitest (vitest.eval.config.ts) exits 1 on an empty run, so the wrapper
-is needed for a clean skip. With a key, the wrapper runs `vitest run tests/tutor-evals/tutor.eval.ts` once and
-exits non-zero if the average score is below `scoreThreshold` (70, in `vitest.config.ts`). To browse results in
-the Vitest (vitest.eval.config.ts) UI, run `npx vitest serve tests/tutor-evals/tutor.eval.ts`.
+`npm run eval:tutor` runs `vitest run --config vitest.eval.config.ts`. Without `GEMINI_API_KEY`, `tutor.eval.ts`
+marks each case as skipped (`it.skipIf(!HAS_KEY)`), so the run exits 0 and calls no model. With a key, each scripted
+conversation is played through the tutor once and scored, and the run prints a table of scores per conversation.
+Each conversation is one test. It passes when every scorer reaches `PASS_SCORE`, which is 0.7 on a 0 to 1 scale and
+is defined in `tutor.eval.ts`. There is no average score, and no threshold in `vitest.config.ts`.
 
 ## Files
 
@@ -35,13 +36,14 @@ the Vitest (vitest.eval.config.ts) UI, run `npx vitest serve tests/tutor-evals/t
 - `recorded.ts`: recorded model replies for three of the conversations, with the rejected count per turn.
 - `mock.ts`: `scriptedModel(replies)`, a `MockLanguageModelV4` that plays replies in order (text, tool calls) for
   both `generateText` and `streamText`. It throws if the code under test asks for more replies than were scripted.
-- `pipeline.test.ts`, `checks.test.ts`: deterministic suite.
+- `pipeline.test.ts`, `checks.test.ts`, `guardText.test.ts`: deterministic suite. `guardText.test.ts` checks the number
+  rule in `numbers.ts` (what counts as backed) on sample texts.
 - `structural.test.ts`: the v2.5 direct-edit cases (edit intent, injection, cap, ids, reorder). `structuralRuntime.ts`
   says whether the runtime offers the structural tools; the cases that need the runtime's gate and cap are
   `it.skipIf(!RUNTIME_HAS_STRUCTURAL)` and stay skipped until that workstream merges.
-- `judge.ts`: the Gemini judge (`generateObject` from `ai`, `@ai-sdk/google`). Our own helper, on purpose: Vitest (vitest.eval.config.ts)'s
-  built-in AI scorers bundle an older AI SDK provider than the app's `ai@7`.
-- `tutor.eval.ts`: the live suite. `run-eval.mjs`: the key-guarded runner.
+- `judge.ts`: the Gemini judge (`generateObject` from `ai`, `@ai-sdk/google`). Our own helper, on purpose: the built-in
+  AI scorers of the earlier eval framework (Evalite, since dropped) bundled an older AI SDK provider than the app's `ai@7`.
+- `tutor.eval.ts`: the live suite, one test per scripted conversation. It skips every case without `GEMINI_API_KEY`.
 
 ## Deterministic suite: what each group means
 
