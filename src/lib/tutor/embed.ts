@@ -7,7 +7,7 @@ import { embed, type EmbeddingModel } from "ai";
 
 export const EMBEDDING_DIMENSIONS = 768;
 
-export function defaultEmbedder(): EmbeddingModel {
+function defaultEmbedder(): EmbeddingModel {
   const google = createGoogleGenerativeAI({ apiKey: process.env.GEMINI_API_KEY });
   return google.embeddingModel("gemini-embedding-001");
 }

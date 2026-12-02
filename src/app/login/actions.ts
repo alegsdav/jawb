@@ -1,6 +1,5 @@
 "use server";
 
-import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { authErrorMessage } from "@/lib/authErrors";
@@ -27,24 +26,6 @@ export async function signInWithPassword(_: State, form: FormData): Promise<Stat
     return { message: NOT_ALLOWED_MESSAGE, email };
   }
   redirect("/");
-}
-
-/** Fallback for a forgotten or never-set password: one-time sign-in link. */
-export async function sendMagicLink(_: State, form: FormData): Promise<State> {
-  const email = String(form.get("email") ?? "").trim().toLowerCase();
-  if (!email) return { message: "Enter your email." };
-  // Existing accounts only (shouldCreateUser: false); middleware signs out anyone not allowed.
-  const h = await headers();
-  const origin = h.get("origin") ?? `https://${h.get("host")}`;
-  const supabase = await createClient();
-  const { error } = await supabase.auth.signInWithOtp({
-    email,
-    options: { emailRedirectTo: `${origin}/auth/callback?next=/account`, shouldCreateUser: false },
-  });
-  if (error) console.error("magic link failed:", error.message);
-  return error
-    ? { message: authErrorMessage(error, "link") }
-    : { message: "Check your inbox. The link signs you in and opens Account so you can set a password.", ok: true };
 }
 
 export async function updatePassword(_: State, form: FormData): Promise<State> {

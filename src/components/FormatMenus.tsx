@@ -3,7 +3,7 @@
 import { useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { MenuItem, MenuSeparator } from "./Menu";
-import { MenuBarMenu, docEdit } from "./DocToolbar";
+import { MenuBarMenu } from "./DocToolbar";
 import { TabStopsDialog } from "./TabStopsDialog";
 import type { Align, DocCommands, FormatState } from "./editorTypes";
 
@@ -99,18 +99,3 @@ export function FormatMenu({ commandsRef, fmt }: MenuProps) {
   );
 }
 
-/** Edit menu: undo and redo (the editor's own history), then the clipboard actions. */
-export function EditMenu({ commandsRef, fmt }: MenuProps) {
-  const off = !fmt.active;
-  return (
-    <MenuBarMenu label="Edit">
-      <MenuItem onSelect={() => commandsRef.current?.undo()} disabled={!fmt.canUndo} shortcut="Ctrl+Z">Undo</MenuItem>
-      <MenuItem onSelect={() => commandsRef.current?.redo()} disabled={!fmt.canRedo} shortcut="Ctrl+Shift+Z">Redo</MenuItem>
-      <MenuSeparator />
-      <MenuItem onSelect={() => void docEdit("cut")} disabled={off} shortcut="Ctrl+X">Cut</MenuItem>
-      <MenuItem onSelect={() => void docEdit("copy")} disabled={off} shortcut="Ctrl+C">Copy</MenuItem>
-      <MenuItem onSelect={() => void docEdit("paste")} disabled={off} shortcut="Ctrl+V">Paste</MenuItem>
-      <MenuItem onSelect={() => void docEdit("selectAll")} disabled={off} shortcut="Ctrl+A">Select all</MenuItem>
-    </MenuBarMenu>
-  );
-}

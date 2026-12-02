@@ -37,7 +37,7 @@ const notFound = (what: string) => new MemoryError(404, `That ${what} isn't in y
 const onResume = (fix: string) => new MemoryError(409, `It's on your resume, so ${fix}.`);
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-export const isUuid = (v: unknown): v is string => typeof v === "string" && UUID_RE.test(v);
+const isUuid = (v: unknown): v is string => typeof v === "string" && UUID_RE.test(v);
 
 /**
  * Maps an error to the response a route sends: a MemoryError as is, a missing 0012 table or column as 503 with the

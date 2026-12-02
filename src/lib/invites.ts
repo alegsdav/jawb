@@ -38,7 +38,7 @@ export function generateInviteCode(length = INVITE_CODE_LENGTH): string {
 }
 
 /** SHA-256 of the IP (hex), so the attempts table never stores raw addresses. */
-export async function hashIp(ip: string): Promise<string> {
+async function hashIp(ip: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`signup:${ip || "unknown"}`));
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
 }

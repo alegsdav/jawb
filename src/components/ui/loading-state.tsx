@@ -11,9 +11,6 @@ import { elapsedSeconds, formatElapsed } from "@/lib/elapsed";
  * the label as plain muted text; the timer still ticks.
  */
 
-/** @deprecated The pixel-grid variants are gone; the prop is accepted and ignored so existing callers still compile. */
-export type LoadingVariant = "Drive" | "Dots" | "Orbit";
-
 /** The elapsed label, ticking once per second from `since` (epoch ms), or from mount when `since` is not given. */
 function useElapsed(since?: number): string {
   const [mountedAt] = useState(() => Date.now());
@@ -28,8 +25,6 @@ function useElapsed(since?: number): string {
 export type LoadingStateProps = {
   /** The text shown before the "...", without an ellipsis: "Analyzing", "Saving a copy". */
   label?: string;
-  /** @deprecated Ignored. The grid variants were removed. */
-  variant?: LoadingVariant;
   /** Extra classes for the root (it is `w-fit` by default). */
   className?: string;
   /** When the work started (epoch ms): the timer counts from here, so a remount keeps the original count. */

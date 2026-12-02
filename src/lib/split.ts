@@ -4,9 +4,9 @@
  */
 export const SPLIT_DEFAULT = 0.5;
 /** The reviewer's smallest share of the split. */
-export const SPLIT_MIN = 0.3;
+const SPLIT_MIN = 0.3;
 /** The reviewer's largest share: the editor always keeps at least 40%. */
-export const SPLIT_MAX = 0.6;
+const SPLIT_MAX = 0.6;
 /** The reviewer is never narrower than this, in px. */
 export const REVIEW_MIN_PX = 340;
 /** The divider's grid column. */

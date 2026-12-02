@@ -124,7 +124,7 @@ const ZOOM_OPTIONS: { label: string; value: number }[] = [
 ];
 
 /** Compact native zoom picker. Value 0 = Fit, 1 = 100%. */
-export function ZoomSelect({ value, onChange }: { value: number; onChange: (v: number) => void }) {
+function ZoomSelect({ value, onChange }: { value: number; onChange: (v: number) => void }) {
   const known = ZOOM_OPTIONS.some((o) => o.value === value);
   return (
     <select

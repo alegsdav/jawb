@@ -9,7 +9,7 @@ change `doc` and go through `withDoc`.
 Key files: src/lib/doc/model.ts (flatten/build and paragraph edits), src/lib/doc/legacy.ts (v1-3 migration),
 src/lib/import/pdfToDoc.ts (PDF import as is: fonts, sizes, bold/italic, alignment, bullets, tabs, rules, margins, links; no AI), src/lib/import/textToHarvard.ts (pasted text: AI parse into the Harvard template), src/lib/docRender.ts + ResumeView.tsx + ResumePdf.tsx
 (read-only and PDF), src/components/aiHighlights.ts (AI tints, dots, changed bar), src/lib/template.ts (Harvard
-template, builder only), src/lib/tailor.ts / jobSync.ts / master.ts (paragraph-level pull, save-as-master, 3-way merge).
+template: builder, pasted-text import, resume.ts), src/lib/tailor.ts / jobSync.ts / master.ts (paragraph-level pull, save-as-master, 3-way merge).
 
 ## Known limitations
 - The outline is a heuristic (all-caps / bordered / known heading words). An entry titled with a heading word
@@ -20,17 +20,11 @@ template, builder only), src/lib/tailor.ts / jobSync.ts / master.ts (paragraph-l
   A link whose label differs from its URL is placed by proportional width and can be a character or two off.
 - PDF import runs on the server (upload + cold start). Parsing in the browser with pdf.js would make it instant
   (worker via new URL("pdfjs-dist/legacy/build/pdf.worker.min.mjs", import.meta.url), dynamic import on click).
-- Production (main) still runs the pre-rewrite code until this branch is merged.
 - A horizontal line inserted from inside a list goes after the whole list.
 
 ## Next round (from round 4 review)
-- Tabs: the editor right-aligns only the LAST tab in a line (earlier tabs go to 0.5in stops), but docRender (view/PDF)
-  puts everything after the FIRST tab on the right. Make them agree (last tab rule) so a "A ⇥ B ⇥ C" line looks the same.
 - .docx import turns every w:tab into a tab node; check the paragraph's tab stops (w:tabs, val="right") and turn tabs
   that go to LEFT stops into spaces/indent, like pdfToDoc's resolveTabs does for PDFs.
-- "Moves then resets" on the master page: not reproduced without a login; check the master save/merge path
-  (saveMasterDocument → mergeResumes → setDoc) with a real session.
-- Branch work since the last merge (Reset to master, .docx import, tab fixes) is not on main yet.
 
 ## How to verify
 `npx tsc --noEmit -p .`, `npx eslint src tests`, `npx vitest run`, `npx next build`. For UX: a temporary public

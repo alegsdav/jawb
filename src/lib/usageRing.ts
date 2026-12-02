@@ -16,7 +16,7 @@ export type RingState = {
 };
 
 /** At or above this share of a bucket used, the ring turns to the warning colour. */
-export const RING_WARN_AT = 0.8;
+const RING_WARN_AT = 0.8;
 
 /** The buckets the ring looks at, in tie-break order. The tutor buckets are missing before migration 0013. */
 export function ringBuckets(usage: UsageSummary | null | undefined): { label: string; bucket: UsageBucket }[] {

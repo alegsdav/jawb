@@ -301,12 +301,5 @@ const wrap = (m: RawMessage): TutorMessage => ({ ...m, actions: m.actions.map((a
 export const FIXTURE_OPENER: TutorMessage = wrap(RAW_OPENER);
 export const FIXTURE_THREAD: TutorMessage[] = RAW_THREAD.map(wrap);
 
-/** One validated action as the message route streams it (the stub sends this one). */
-export const FIXTURE_ACTION_RESULT: TutorActionResult = {
-  id: `${M1}:0`,
-  action: RAW_THREAD[1].actions[0],
-  applied: { fact: FIXTURE_FACTS[0] },
-};
-
 /** Every action type once, for tests that check each schema and validator. */
 export const FIXTURE_ACTIONS: TutorAction[] = RAW_THREAD.flatMap((m) => m.actions);
