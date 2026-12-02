@@ -1,5 +1,5 @@
 /**
- * The Harvard look for a resume made by the builder: paragraph builders for the document, and the page setup.
+ * The Harvard look (Times New Roman, centered name, ruled headings): paragraph builders for the document, and the page setup.
  * Nothing reads this at display time: every paragraph carries its own font, size, tab stops and rules, and the
  * user can change any of it like in any document.
  *

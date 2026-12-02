@@ -59,7 +59,7 @@ Versions come from `package.json`.
 | Path | What is there |
 |---|---|
 | `src/app/(app)/` | Signed-in pages, inside the app shell. `page.tsx` is the dashboard at `/`. `resume/` is the master resume and its tutor. `jobs/[id]/` is one job: its tailored copy, analysis, coaching and letter. `account/` is account settings and AI usage |
-| `src/app/api/` | Route handlers: `analyze`, `analyze-master`, `builder/draft`, `coach/examples`, `coach/questions`, `cover-letter`, `export`, `extract-facts`, `intake`, `parse-resume`, `tutor/` (`choice`, `facts/[id]/undo`, `memory`, `message`, `onboard`, `react`, `thread`) and `usage` |
+| `src/app/api/` | Route handlers: `analyze`, `coach/examples`, `coach/questions`, `cover-letter`, `export`, `extract-facts`, `intake`, `parse-resume`, `tutor/` (`choice`, `facts/[id]/undo`, `memory`, `message`, `onboard`, `react`, `thread`) and `usage` |
 | `src/app/login`, `signup`, `auth/callback` | Sign-in and invite sign-up pages, and the auth callback route |
 | `src/app/dev/` | Dev-only previews of the tutor and About Me on fixtures. They return 404 when `NODE_ENV` is `production` |
 | `src/components/` | UI. `tutor/` (the tutor pane, chat and cards), `dashboard/`, `job/` and `ui/` |
@@ -92,7 +92,7 @@ Versions come from `package.json`.
    | `0008_ai_quota_counters.sql` | Editable per-student limits in `ai_quotas` (`heavy_*` and `light_*` columns, with refill windows). Replaces `reserve_ai_call` and `finish_ai_call` | Limits use the `0004` rolling count and the `AI_*` environment values. You cannot edit a student's limits in the Table Editor |
    | `0009_job_nav.sql` | The `job_nav` table for pinned and recently visited jobs, synced across devices. Adds `record_job_visit` and `set_job_pinned` | Pins and recent order stay on each device |
    | `0010_cached_tokens.sql` | `ai_usage.cached_tokens` and a `p_cached` argument to `finish_ai_call` | Cached-token counts are not stored. AI calls still work |
-   | `0011_master_analysis.sql` | `resumes.analysis`, which stores the one-time review of the master resume | The master review is not saved. It lives only on the page |
+   | `0011_master_analysis.sql` | `resumes.analysis`, the column the retired one-time master review wrote to | Nothing. The app no longer reads or writes the column, so it can stay as it is |
    | `0012_tutor.sql` | Tutor memory: `experiences`, `experience_bullets`, `tutor_profile` and `tutor_messages`. Facts gain `experience_id`, `message_id` and an `embedding` (`halfvec(768)`, HNSW index). Needs pgvector 0.7 or newer | Tutor routes answer 503 with "Run supabase/migrations/0012_tutor.sql first." |
    | `0013_tutor_v2.sql` | Tutor nudge state, tutor limits (`ai_quotas.tutor_hour_limit` and `tutor_day_limit`), `reserve_tutor_call`, and the anonymous `suggestion_choices` table. Run it after `0004`, `0008` and `0012` | Tutor messages count against the quick-action limit. The usage meter has no tutor line |
 
@@ -138,7 +138,7 @@ Set these in `.env.local` for local development and in Vercel for production. `.
 | `ALLOWED_EMAILS` | Comma-separated emails allowed in without an invite (for example, the owner's account, made before invites). Invited accounts don't need to be listed |
 | `GEMINI_API_KEY` | Server only. Never commit it |
 | `GEMINI_MODEL` | Optional. Defaults to `gemini-4-hydrogen` |
-| `AI_HEAVY_PER_DAY` | Optional, default `10`. Analyses, re-analyses, resume imports and builder drafts per student per rolling 24 hours. Used as the fallback until migration 0008 |
+| `AI_HEAVY_PER_DAY` | Optional, default `10`. Analyses, re-analyses, resume imports and the tutor's first-run review per student per rolling 24 hours. Used as the fallback until migration 0008 |
 | `AI_LIGHT_PER_HOUR` | Optional, default `120`. Coaching, fact extraction, cover letters and posting details per student per rolling 60 minutes. Used as the fallback until migration 0008 |
 
 Optional tutor tuning. Defaults live in `src/lib/tutor/config.ts` (the thinking budget in `src/lib/tutor/runtime.ts`). A bad value falls back to the default.
@@ -162,7 +162,7 @@ The tests cover:
 
 - **Resume and document model**: normalization, id reconciliation, the document model and outline, PDF and DOCX import, PDF output, tab stops, fonts and page setup.
 - **Jobs and dashboard**: job-link fetching (timeouts, size cap, invalid links, the private-address guard), adding jobs, analysis merging, fit buckets, status changes and the duplicate check, outcome stats, progress and sorting, sidebar search, and the job write queue.
-- **AI routes and limits**: the budget (the cap, parallel reservations, failed calls, heavy and light windows), the quota functions, coaching, the builder, fact extraction, the master review and the number honesty guard.
+- **AI routes and limits**: the budget (the cap, parallel reservations, failed calls, heavy and light windows), the quota functions, coaching, fact extraction and the number honesty guard.
 - **Auth and invites**: invite codes, the sign-up throttle, the allow-list in middleware and API routes, and auth error messages.
 - **Resume Tutor**: memory and facts, the About Me tree, tutor actions and their guard, the document bridge, the runtime, nudges, retrieval, and the tutor routes.
 
@@ -214,7 +214,7 @@ These apply to people and AI agents alike.
 ## Features
 
 - **Dashboard**: follow-ups and deadlines that need attention, jobs in progress with tailoring progress, and every application with filters, sorting and outcome stats.
-- **Master resume**: a document editor, a one-time AI review, and facts the AI uses so it doesn't ask again.
+- **Master resume**: a document editor, and facts the AI uses so it doesn't ask again.
 - **Resume Tutor**: a chat on the master resume that asks about the student's experiences, keeps an About Me list of facts, and can edit the resume directly.
 - **Job page**: a tailored copy of the master resume, AI analysis with suggestions to accept or reject, a fit rating, coaching, a cover letter, and the posting details.
 - **Sidebar**: pinned and recently visited jobs, synced across devices.

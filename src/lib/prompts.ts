@@ -38,7 +38,7 @@ Resume review rubric (apply it on top of the job match; the number-honesty rules
 5. Questions help the student find what matters for this role: how success was measured, what changed because of their work,
    and scale (users, revenue, time saved). They are still subject to the never-invent rules.`;
 
-/** Shared by the coaching and builder prompts: what a strong bullet is made of. */
+/** Shared by the coaching prompts: what a strong bullet is made of. */
 const BULLET_CRAFT = `BULLET CRAFT:
 - Outcomes over duties: say what changed because of the student's work, not just what they were responsible for.
 - XYZ shape: "Accomplished X as measured by Y, by doing Z". Lead with the result, then the measure, then how.
@@ -152,7 +152,7 @@ export function masterReviewPrompt(args: {
   resume: string;
   /** Output of formatFacts(...) for the master's active facts. */
   facts: string;
-  /** The student's earlier answers as "Q: … / A: …" blocks (formatted by the route). */
+  /** The student's earlier answers as "Q: … / A: …" blocks (formatted by the caller). */
   answers: string;
 }) {
   return `You are a blunt, expert tech recruiter and resume coach reviewing a college student's MASTER resume: the full resume they keep, not a tailored copy for any one job. Judge it for a recruiter in general.
@@ -399,32 +399,6 @@ Return ONLY JSON: { "questions": [ { "question": "", "why": "", "tip": "" } ] }`
 The student's details follow.
 
 ${coachData(c)}`;
-}
-
-/**
- * Draft bullets for the guided builder. The page builds everything else (header, education, dates,
- * skills) from the student's answers; the model only writes bullets, keyed by experience id.
- */
-export function builderDraftPrompt(experiences: { id: string; type: string; org: string; role: string; what: string }[], major: string) {
-  return `A college student is writing their first resume. The MAJOR line below gives their major, or says (not given). For each experience in the EXPERIENCES section below, write 2 to 4
-Harvard-style resume bullets from what they wrote.
-${RULES}
-- Use ONLY what the student wrote for THAT experience: never add tools, people, employers, numbers or results they didn't
-  state. If a strong bullet needs a metric they didn't give, write a [placeholder] such as [N students] or [X%] instead.
-- Every number you keep must appear in that experience's own answer, with the same unit; any other number becomes a
-  placeholder automatically.
-- Start each bullet with a strong past-tense verb (present tense if it's ongoing). One line each.
-
-${BULLET_CRAFT}
-
-Return ONLY JSON: { "bullets": { "<experience id>": ["...", "..."] } }
-
-The student's details follow.
-
-MAJOR: ${major || "(not given)"}
-
-EXPERIENCES (JSON):
-${JSON.stringify(experiences.map((x) => ({ id: x.id, type: x.type, organization: x.org, role: x.role, what_they_did: x.what })), null, 1).slice(0, 14000)}`;
 }
 
 /**

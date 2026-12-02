@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { HARVARD_PAGE, harvardBullet, harvardContact, harvardEntry, harvardHeading, harvardLabelLine, harvardName, harvardRole, TEMPLATE } from "@/lib/template";
 import { normalizeResume, RESUME_VERSION, resumeDoc, resumeToPlainText, resumeToPromptText } from "@/lib/resume";
-import { buildDraftResume, emptyBuilder } from "@/lib/builder";
 import { buildDoc, flattenDoc } from "@/lib/doc/model";
 import type { DocMark, DocParagraph, DocText } from "@/lib/doc/types";
 import type { Resume } from "@/lib/types";
@@ -315,18 +314,7 @@ describe("the formatting never reaches the AI or the plain-text copy", () => {
   });
 });
 
-describe("the builder and the AI import get the template", () => {
-  it("builder output has the template's name and heading formatting", () => {
-    const a = emptyBuilder("jo@college.edu");
-    a.about.name = "Jo Lee";
-    a.about.school = "State U";
-    const r = buildDraftResume(a, "nonsense");
-    expect(r.version).toBe(RESUME_VERSION);
-    expect(find(r, "Jo Lee").attrs).toMatchObject({ textAlign: "center" });
-    expect(fontSize(find(r, "Jo Lee"))).toBe("16pt");
-    expect(find(r, "EDUCATION").attrs).toMatchObject({ borderBottom: true, spaceBefore: 10 });
-  });
-
+describe("imported resumes get the template", () => {
   it("a version 2 import gets the template", () => {
     const r = normalizeResume({ ...(v2() as object), version: 2 });
     expect(find(r, "Ada Lovelace").attrs).toMatchObject({ textAlign: "center" });
