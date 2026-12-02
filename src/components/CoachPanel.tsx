@@ -170,7 +170,7 @@ function BlankResolver({
  * Examples and their values are kept only in this component's state.
  */
 export function CoachPanel({
-  resume, resumeId, jobId, target, facts, onInsert, startWith, disabledReason,
+  resume, resumeId, jobId, target, facts, onInsert, disabledReason,
 }: {
   resume: Resume;
   /** The resume being coached (the master, or this job's tailored copy): new facts link to it. */
@@ -181,13 +181,11 @@ export function CoachPanel({
   facts: FactsApi;
   /** Put the bullet on the resume; returns its id (null if the entry is gone). */
   onInsert: (target: CoachTarget, text: string, mode: "add" | "replace") => string | null;
-  /** "Go deeper" from the builder opens the questions straight away (already zoomed). */
-  startWith?: "questions";
   disabledReason?: string;
 }) {
   const { item, bullet, name } = describe(resume, target);
   const [stage, setStage] = useState<Stage>({ kind: "choose" });
-  const [zoom, setZoom] = useState<ChoiceMode | null>(startWith === "questions" ? "questions" : null);
+  const [zoom, setZoom] = useState<ChoiceMode | null>(null);
   const [examples, setExamples] = useState<CoachExample[]>([]);
   const [round, setRound] = useState(0);
   const [questions, setQuestions] = useState<CoachQuestion[]>([]);
@@ -197,7 +195,6 @@ export function CoachPanel({
   const [error, setError] = useState("");
   const [done, setDone] = useState("");
   const [undo, setUndo] = useState<{ message: string; ids: string[] } | null>(null);
-  const started = useRef(false);
 
   const effectiveTarget = useMemo(() => ({ ...target, bulletId: bullet ? target.bulletId : null }), [target, bullet]);
 
@@ -239,14 +236,6 @@ export function CoachPanel({
     setAnswered(false);
     setStage({ kind: "questions" });
   }
-
-  useEffect(() => {
-    if (startWith === "questions" && !started.current && !disabledReason) {
-      started.current = true;
-      void loadQuestions();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [startWith]);
 
   /** Save the answers as facts (each answer, then the AI's atomic facts from them), with Undo. */
   async function saveAnswers() {

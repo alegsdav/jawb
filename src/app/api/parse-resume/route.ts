@@ -19,7 +19,7 @@ const MAX_TEXT_CHARS = 60_000;
  * A PDF is imported exactly as it is (no AI): its document keeps its fonts, sizes, lines and margins. The browser
  * normally reads PDFs itself (see lib/import/importPdf); this path is the fallback.
  * Pasted text and .txt/.md files have no formatting, so the AI works out the structure and the result is laid out
- * in the Harvard template (the look of the guided builder).
+ * in the Harvard template (the look of the clean template).
  */
 export async function POST(req: Request) {
   const { supabase, user } = await requireUser();

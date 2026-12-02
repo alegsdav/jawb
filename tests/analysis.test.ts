@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mergeAnalysis, normalizeAnalysis, stripBulletIds } from "@/lib/analysis";
+import { mergeAnalysis, normalizeAnalysis, normalizeMasterAnalysis, stripBulletIds } from "@/lib/analysis";
 import { formatAnswers } from "@/lib/answers";
 import type { Analysis } from "@/lib/types";
 
@@ -184,3 +184,62 @@ describe("normalizeAnalysis: no bullet ids in user-facing text", () => {
     expect(a.questions[0].placeholder).toBe("[X%]");
   });
 });
+
+describe("normalizeMasterAnalysis", () => {
+  const bullets = [
+    { bullet_id: "a", rating: "strong" as const, note: "", rewrite: "" },
+    { bullet_id: "b", rating: "ok" as const, note: "", rewrite: "" },
+    { bullet_id: "c", rating: "weak" as const, note: "", rewrite: "" },
+    { bullet_id: "d", rating: "weak" as const, note: "", rewrite: "" },
+    { bullet_id: "e", rating: "ok" as const, note: "", rewrite: "" },
+  ];
+
+  it("keeps the given weakest order, drops unknown and strong ids, and dedupes", () => {
+    const out = normalizeMasterAnalysis({ bullets, weakest: ["d", "a", "zz", "c", "d", "b"] });
+    expect(out.weakest).toEqual(["d", "c", "b"]);
+  });
+
+  it("caps weakest at five", () => {
+    const many = Array.from({ length: 8 }, (_, i) => ({ bullet_id: `x${i}`, rating: "weak", note: "", rewrite: "" }));
+    const out = normalizeMasterAnalysis({ bullets: many, weakest: many.map((b) => b.bullet_id) });
+    expect(out.weakest).toHaveLength(5);
+    expect(out.weakest[0]).toBe("x0");
+  });
+
+  it("derives weakest from the ratings when the model gave none: weak first, then ok, in bullet order, max 5", () => {
+    expect(normalizeMasterAnalysis({ bullets }).weakest).toEqual(["c", "d", "b", "e"]);
+    expect(normalizeMasterAnalysis({ bullets, weakest: [] }).weakest).toEqual(["c", "d", "b", "e"]);
+    // Only strong ids given: none usable, so derive.
+    expect(normalizeMasterAnalysis({ bullets, weakest: ["a"] }).weakest).toEqual(["c", "d", "b", "e"]);
+    const many = Array.from({ length: 7 }, (_, i) => ({ bullet_id: `w${i}`, rating: i < 2 ? "ok" : "weak", note: "", rewrite: "" }));
+    expect(normalizeMasterAnalysis({ bullets: many }).weakest).toEqual(["w2", "w3", "w4", "w5", "w6"]);
+  });
+
+  it("strips [b:ID] tokens from weakest and bullet ids, and from user-facing text", () => {
+    const out = normalizeMasterAnalysis({
+      verdict: "Fix [b:b1] first.",
+      bullets: [{ bullet_id: "[b:b1]", rating: "weak", note: "Duties", rewrite: "" }],
+      weakest: ["[b:b1]"],
+    });
+    expect(out.weakest).toEqual(["b1"]);
+    expect(out.bullets[0].bullet_id).toBe("b1");
+    expect(out.verdict).not.toContain("b:");
+  });
+
+  it("is defensive: any junk becomes a complete, empty review", () => {
+    expect(normalizeMasterAnalysis(null)).toEqual({ verdict: "", weakest: [], strengths: [], gaps: [], bullets: [], questions: [] });
+    expect(normalizeMasterAnalysis("nope")).toEqual(normalizeMasterAnalysis(null));
+    const out = normalizeMasterAnalysis({ gaps: [{ issue: "x", severity: "bogus" }], strengths: [null, "A"], questions: [{ question: "" }] });
+    expect(out.gaps).toEqual([{ issue: "x", severity: "medium", fix: "" }]);
+    expect(out.strengths).toEqual(["A"]);
+    expect(out.questions).toEqual([]);
+  });
+
+  it("keeps the user's answers, dismissals and timestamp from a stored review", () => {
+    const out = normalizeMasterAnalysis({ bullets: [], answers: { q1: 300 }, dismissed: ["b1", ""], analyzed_at: "2026-01-01T00:00:00.000Z" });
+    expect(out.answers).toEqual({ q1: "300" });
+    expect(out.dismissed).toEqual(["b1"]);
+    expect(out.analyzed_at).toBe("2026-01-01T00:00:00.000Z");
+  });
+});
+

@@ -1,6 +1,6 @@
 /**
  * Pasted text (and .txt/.md uploads) after the AI has parsed it into structure: the parsed JSON becomes a document
- * in the Harvard template, the same look the guided builder makes. The input is untrusted model output, so every
+ * in the Harvard template, the same look as the clean template. The input is untrusted model output, so every
  * field is checked, trimmed and capped here; nothing the model returns is rendered as it is.
  */
 import { buildDoc, normalizeHref, type FlatEntry } from "@/lib/doc/model";
@@ -168,7 +168,7 @@ function linkParagraph(node: DocParagraph): DocParagraph {
 const linkLine = (e: FlatEntry): FlatEntry => ({ ...e, node: linkParagraph(e.node) });
 
 /**
- * The AI's parsed resume as a Harvard-format resume (version 4, the page setup of the builder). Name and contact
+ * The AI's parsed resume as a Harvard-format resume (version 4, the Harvard page setup). Name and contact
  * come first, then one section per parsed section. Sections and items with nothing in them are dropped. Links in
  * the text (web and mail addresses, and "Label (address)" pairs) become links.
  */

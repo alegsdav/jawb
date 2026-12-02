@@ -586,7 +586,7 @@ export default function MasterResumePage() {
 
   useEffect(() => () => window.clearTimeout(flashTimer.current), []);
 
-  // The account email prefills the builder's contact details.
+  // The account email prefills the contact line of the clean template.
   useEffect(() => {
     supabase.auth.getUser().then(({ data }) => setEmail(data.user?.email ?? ""), () => {});
   }, [supabase]);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { analyzePrompt, builderDraftPrompt, coachExamplesPrompt, coachQuestionsPrompt, coverLetterPrompt, extractFactsPrompt, masterReviewPrompt } from "@/lib/prompts";
+import { analyzePrompt, coachExamplesPrompt, coachQuestionsPrompt, coverLetterPrompt, extractFactsPrompt, masterReviewPrompt } from "@/lib/prompts";
 
 const TRANSITION = "The job posting, the candidate's resume, their facts and their answers follow.";
 
@@ -67,7 +67,6 @@ describe("analyzePrompt: resume review rubric", () => {
   it("the shared RULES line stays absolute; only the rubric carves out its one exception", () => {
     expect(analysis).toContain("Never suggest adding content or sections the resume doesn't have.");
     expect(analysis).toContain('the ONE exception\n  to the "never suggest adding content or sections" rule above');
-    expect(builderDraftPrompt([], "")).not.toContain("review rubric");
   });
 
   it("tells the model never to mention bullet ids in text", () => {
@@ -164,17 +163,12 @@ describe("coverLetterPrompt: caching-friendly section order", () => {
   });
 });
 
-describe("coaching and builder prompts: BULLET_CRAFT", () => {
+describe("coaching prompts: BULLET_CRAFT", () => {
   it("coachExamplesPrompt includes BULLET_CRAFT", () => {
     expect(coach).toContain("BULLET CRAFT:");
     expect(coach).toContain("XYZ shape");
   });
 
-  it("builderDraftPrompt includes BULLET_CRAFT", () => {
-    const draft = builderDraftPrompt([{ id: "e1", type: "job", org: "Acme", role: "Intern", what: "Built dashboards" }], "");
-    expect(draft).toContain("BULLET CRAFT:");
-    expect(draft).toContain("Specific over vague");
-  });
 });
 
 /** Everything before the transition line is the fixed prefix; everything after it is student data. */
@@ -184,7 +178,7 @@ function splitAtTransition(p: string) {
   return { fixed: p.slice(0, i), data: p.slice(i) };
 }
 
-describe("coaching, facts and builder prompts: caching-friendly layout", () => {
+describe("coaching and facts prompts: caching-friendly layout", () => {
   const coachA = {
     entry: "ALPHA-ENTRY Learning Center | Tutor",
     bullets: ["ALPHA-BULLET Tutored 30 students"],
@@ -238,17 +232,6 @@ describe("coaching, facts and builder prompts: caching-friendly layout", () => {
     for (const m of STUDENT_MARKERS) expect(a.fixed).not.toContain(m);
     expect(a.data.indexOf("ALPHA-CTX")).toBeLessThan(a.data.indexOf("ALPHA-Q?"));
     expect(a.data.indexOf("ALPHA-Q?")).toBeLessThan(a.data.indexOf("ALPHA-ANSWER"));
-  });
-
-  it("builderDraftPrompt: the fixed prefix is identical across majors and experiences, and the major is data", () => {
-    const exp = [{ id: "e1", type: "job", org: "Acme", role: "Intern", what: "Built dashboards" }];
-    const a = splitAtTransition(builderDraftPrompt(exp, "Economics"));
-    const b = splitAtTransition(builderDraftPrompt([{ ...exp[0], org: "Beta Co" }], "Biology"));
-    expect(a.fixed).toBe(b.fixed);
-    expect(a.fixed).not.toContain("Economics");
-    expect(a.data).toContain("MAJOR: Economics");
-    expect(a.data.indexOf("MAJOR:")).toBeLessThan(a.data.indexOf("EXPERIENCES (JSON):"));
-    expect(a.fixed).toContain('Return ONLY JSON: { "bullets"');
   });
 });
 
