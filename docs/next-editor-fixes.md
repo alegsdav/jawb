@@ -9,7 +9,7 @@ change `doc` and go through `withDoc`.
 Key files: src/lib/doc/model.ts (flatten/build and paragraph edits), src/lib/doc/legacy.ts (v1-3 migration),
 src/lib/import/pdfToDoc.ts (PDF import as is: fonts, sizes, bold/italic, alignment, bullets, tabs, rules, margins, links; no AI), src/lib/import/textToHarvard.ts (pasted text: AI parse into the Harvard template), src/lib/docRender.ts + ResumeView.tsx + ResumePdf.tsx
 (read-only and PDF), src/components/aiHighlights.ts (AI tints, dots, changed bar), src/lib/template.ts (Harvard
-template: builder, pasted-text import, resume.ts), src/lib/tailor.ts / jobSync.ts / master.ts (paragraph-level pull, save-as-master, 3-way merge).
+template: pasted-text import, resume.ts), src/lib/tailor.ts / jobSync.ts / master.ts (paragraph-level pull, save-as-master, 3-way merge).
 
 ## Known limitations
 - The outline is a heuristic (all-caps / bordered / known heading words). An entry titled with a heading word

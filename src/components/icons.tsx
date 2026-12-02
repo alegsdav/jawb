@@ -89,11 +89,6 @@ export const PanelRightIcon = ({ className }: P) => (
   <svg {...base} className={className}><rect x="3.5" y="4.5" width="17" height="15" rx="3" /><path d="M14.5 4.5v15" /></svg>
 );
 
-/** A circular arrow: re-run something (the master resume's Re-analyze). */
-export const RefreshIcon = ({ className }: P) => (
-  <svg {...base} className={className}><path d="M20 11a8 8 0 1 0-2.3 5.7" /><path d="M20 5v6h-6" /></svg>
-);
-
 /** A filled curved back arrow (a rounded head pointing left, the tail sweeping down to the right): revert to the master's wording. */
 export const RevertIcon = ({ className }: P) => (
   <svg width={14} height={14} viewBox="0 0 512 512" fill="currentColor" className={className} aria-hidden>
