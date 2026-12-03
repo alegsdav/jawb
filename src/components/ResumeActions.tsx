@@ -20,7 +20,7 @@ const printable = (r: Resume): Resume => ({ version: r.version, doc: r.doc, page
  * shows how many, until `downloadAnyway()` (a non-blocking notice, never a dialog). Off by default: the PDF's own
  * confirm then runs, as before.
  */
-export function useResumeActions(full: Resume, fileName: string, opts: { placeholderNotice?: boolean } = {}) {
+export function useResumeActions(full: Resume, fileName: string | (() => string), opts: { placeholderNotice?: boolean } = {}) {
   const placeholderNotice = !!opts.placeholderNotice;
   const resume = useMemo(() => printable(full), [full]);
   const [busy, setBusy] = useState(false);
@@ -32,7 +32,7 @@ export function useResumeActions(full: Resume, fileName: string, opts: { placeho
     setBusy(true);
     setError("");
     try {
-      await downloadResumePdf(resume, fileName, { warn: !placeholderNotice });
+      await downloadResumePdf(resume, typeof fileName === "function" ? fileName() : fileName, { warn: !placeholderNotice });
     } catch (e) {
       console.error("PDF download failed:", e);
       setError("Couldn't build the PDF. Try again, or use Copy as text.");

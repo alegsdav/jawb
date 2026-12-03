@@ -3,6 +3,7 @@
 import type { Resume } from "@/lib/types";
 import { countPlaceholders, plural } from "@/lib/facts";
 import { visibleTexts } from "@/lib/status";
+import { downloadBaseName } from "@/lib/fileName";
 
 /** Every visible text field on the page (facts are never exported). Same function as visibleTexts in @/lib/status. */
 export const resumeTexts = visibleTexts;
@@ -22,13 +23,13 @@ export function confirmPlaceholders(n: number, what: string, action: string): bo
  * Build the Harvard-layout PDF in the browser and download it. Returns false if the user backed out
  * of the placeholder warning. The PDF renderer is loaded on demand (it's large).
  */
-export async function downloadResumePdf(resume: Resume, fileName: string, { warn = true } = {}): Promise<boolean> {
+export async function downloadResumePdf(resume: Resume, baseName: string, { warn = true } = {}): Promise<boolean> {
   if (warn && !confirmPlaceholders(countPlaceholders(resumeTexts(resume)), "This resume", "Download")) return false;
   const [{ pdf }, { ResumePdf }] = await Promise.all([import("@react-pdf/renderer"), import("./ResumePdf")]);
   const blob = await pdf(<ResumePdf resume={resume} />).toBlob();
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = `${fileName.replace(/[^\w\- ]+/g, "").trim() || "resume"}.pdf`;
+  a.download = `${downloadBaseName([baseName])}.pdf`;
   document.body.appendChild(a);
   a.click();
   a.remove();
