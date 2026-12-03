@@ -54,7 +54,7 @@ Tickets live in Linear, in the **JAWB** team. A ticket says what is wrong or mis
 Two automatic checks run on every PR. Both must be green before it merges.
 
 - **CI** (`.github/workflows/ci.yml`): tests, lint and type check.
-- **Vercel preview**: builds the PR to its own URL. The URL appears on the PR. Previews are behind Vercel login, and a cloud session's network reaches only `jawb.vercel.app`, so agents can't open previews. The owner clicks through previews; agents verify on production after the merge (step 8).
+- **Vercel preview**: builds the PR to its own URL. The URL appears on the PR. Previews are behind Vercel login, and a cloud session's network doesn't allow preview hosts, so agents can't click through a preview in a browser. They can fetch a preview page's HTML with the Vercel MCP tool `web_fetch_vercel_url` for a quick check. The owner clicks through previews; agents verify on production after the merge (step 8).
 
 Previews use whatever the Preview environment variables point at. Until Preview has its own Supabase project and Gemini key, a preview runs unmerged code against the production database and AI quota. So test previews only with the test account, and give a PR that writes or deletes data the Owner tier.
 
