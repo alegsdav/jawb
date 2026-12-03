@@ -5,10 +5,8 @@ import { createSaveQueue, type SaveQueue, type SaveState } from "./saveQueue";
 
 export { createSaveQueue, RETRY_DELAYS, type SaveQueue, type SaveState } from "./saveQueue";
 
-/** Retry functions of every mounted autosave, so <SaveErrorToast> can retry without being handed one. */
 const retryRegistry = new Set<() => void>();
 
-/** Retry every failed autosave on the page right now. */
 export function retryAllSaves() {
   for (const retry of retryRegistry) retry();
 }
@@ -89,7 +87,7 @@ export function useAutosaveWithRetry<T>(
       window.removeEventListener("online", onOnline);
       window.removeEventListener("beforeunload", onBeforeUnload);
       document.removeEventListener("visibilitychange", onVisibility);
-      flush(); // unmount (e.g. <Link> navigation): save whatever is pending, fire-and-forget
+      flush();
       q.dispose();
     };
   }, [retry]);
@@ -97,17 +95,11 @@ export function useAutosaveWithRetry<T>(
   return { status, retry, settle };
 }
 
-/** Combine several autosave statuses into the one to show: error > saving > unsaved > saved. */
 export function worstStatus(...all: SaveState[]): SaveState {
   for (const s of ["error", "saving", "unsaved"] as const) if (all.includes(s)) return s;
   return "saved";
 }
 
-/**
- * Hard-to-miss notice while a save is failing: fixed at the bottom of the screen (above the phone tab
- * bar), with a "Retry now" button. Renders nothing unless `status` is "error". Without `onRetry` it
- * retries every autosave on the page.
- */
 export function SaveErrorToast({ status, onRetry }: { status: string; onRetry?: () => void }) {
   const [offline, setOffline] = useState(false);
   useEffect(() => {

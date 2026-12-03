@@ -8,7 +8,6 @@ const PASTE_ONLY: { name: string; test: RegExp }[] = [
   { name: "Wellfound", test: /(^|\.)wellfound\.com$/i },
 ];
 
-/** Returns the site name if this URL can't be fetched and the user must paste the description; otherwise null. */
 export function pasteOnlySite(rawUrl: string): string | null {
   try {
     const host = new URL(rawUrl.trim()).hostname;

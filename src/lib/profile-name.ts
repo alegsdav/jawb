@@ -1,7 +1,6 @@
 import { checkAccountName } from "@/lib/account";
 import { createClient } from "@/lib/supabase/client";
 
-/** Set when someone skips the "What should we call you?" step, so onboarding doesn't ask again on this device. */
 export const NAME_SKIPPED_KEY = "jawb_name_skipped";
 
 export function readNameSkipped(): boolean {
@@ -16,7 +15,6 @@ export function rememberNameSkipped(): void {
   try {
     localStorage.setItem(NAME_SKIPPED_KEY, "1");
   } catch {
-    /* storage unavailable: they may see the step again on a later visit */
   }
 }
 

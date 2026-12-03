@@ -8,15 +8,8 @@ import type { Item, TextStyle } from "./types";
 
 type StyleField = "name" | "contact" | "sectionTitle" | "title" | "subtitle" | "location" | "dates";
 
-// Same predicate as isInlineItem in resume.ts. Inlined here because resume.ts imports cleanStyle from
-// this file, so importing back would be circular.
 const isInline = (it: Item) => !it.bullets.length && !it.dates && !it.location;
 
-/**
- * The Harvard default for a field. `item` is needed for the title/subtitle of inline items
- * ("Languages: Python"): the label is bold when there is one, and the details are plain.
- * Without `item`, title/subtitle use the normal-item defaults.
- */
 export function defaultStyle(field: StyleField, item?: Item): Required<TextStyle> {
   switch (field) {
     case "name":
@@ -35,13 +28,11 @@ export function defaultStyle(field: StyleField, item?: Item): Required<TextStyle
   }
 }
 
-/** The style in effect: override flags win, everything else falls back to the default. */
 export function effectiveStyle(field: StyleField, override: TextStyle | undefined, item?: Item): Required<TextStyle> {
   const d = defaultStyle(field, item);
   return { bold: override?.bold ?? d.bold, italic: override?.italic ?? d.italic };
 }
 
-/** Keep only boolean bold/italic from untrusted data. Undefined when nothing is left. */
 export function cleanStyle(raw: unknown): TextStyle | undefined {
   if (!raw || typeof raw !== "object") return undefined;
   const r = raw as Record<string, unknown>;

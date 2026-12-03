@@ -8,10 +8,6 @@ import { deleteFacts, FACTS_MIGRATION_HINT, insertFacts, loadFacts, mirrorFacts,
 
 export type FactsStatus = "loading" | "ready" | "missing" | "error";
 
-/**
- * The student's facts on a page (master resume or a job), with writes that keep the list in step.
- * `mirror` is called from a resume's autosave: it throws on failure so the autosave retries it.
- */
 export function useFacts(supabase: SupabaseClient) {
   const [facts, setState] = useState<Fact[]>([]);
   const ref = useRef<Fact[]>([]);
@@ -44,7 +40,6 @@ export function useFacts(supabase: SupabaseClient) {
     void reload();
   }, [reload]);
 
-  /** Insert facts (deduplicated against the list). Returns the rows added, or null on failure (`error` is set). */
   const add = useCallback(
     async (rows: NewFact[]): Promise<Fact[] | null> => {
       if (statusRef.current === "missing") {
@@ -63,7 +58,6 @@ export function useFacts(supabase: SupabaseClient) {
     [supabase, set],
   );
 
-  /** Delete facts. Shown gone right away; put back if the delete fails. */
   const remove = useCallback(
     async (ids: string[]): Promise<boolean> => {
       const gone = new Set(ids);
@@ -107,14 +101,12 @@ export function useFacts(supabase: SupabaseClient) {
     [supabase, set, remove],
   );
 
-  /** Undo a delete: insert the same facts again (with new ids), links included. */
   const restore = useCallback(
     (deleted: Fact[]) =>
       add(deleted.map((f) => ({ text: f.text, source: f.source, resume_id: f.resume_id, bullet_id: f.bullet_id, entry_id: f.entry_id }))),
     [add],
   );
 
-  /** Change fields of a fact as they are (no unlinking): e.g. a coached bullet's fact taking its new text. */
   const patch = useCallback(
     async (id: string, p: FactPatch): Promise<boolean> => {
       const cur = ref.current.find((f) => f.id === id);
@@ -131,7 +123,6 @@ export function useFacts(supabase: SupabaseClient) {
     [supabase, set],
   );
 
-  /** Add rows the server already inserted (e.g. /api/extract-facts) to the list. */
   const absorb = useCallback(
     (rows: Fact[]) => {
       const have = new Set(ref.current.map((f) => f.id));
@@ -141,7 +132,6 @@ export function useFacts(supabase: SupabaseClient) {
     [set],
   );
 
-  /** Mirror facts linked to `resumeId` onto `resume` (see planMirror). Throws on failure. */
   const mirror = useCallback(
     async (resumeId: string, resume: Resume) => {
       if (statusRef.current !== "ready") return;

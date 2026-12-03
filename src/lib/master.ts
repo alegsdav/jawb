@@ -15,7 +15,6 @@ import { dbErrorMessage } from "./db";
  * between, so we re-read and either re-apply (updateMaster) or three-way merge (saveMasterDocument).
  */
 
-/** Retries after the first attempt when another save lands in between. */
 export const MASTER_RETRIES = 3;
 
 type Row = { id: string; content: unknown; updated_at: string };
@@ -50,16 +49,11 @@ export async function updateMaster(
       .select("updated_at");
     if (e2) return { ok: false, error: dbErrorMessage(e2, "save") };
     if (rows?.length) return { ok: true, content: next };
-    // 0 rows: the master changed since we read it. Loop: re-read and re-apply.
   }
   return { ok: false, error: "Your master resume kept changing while saving (another tab?). Try again." };
 }
 
-// ---------- three-way merge ----------
-
-/** One spot that both sides changed differently. `local` is what the merged result holds for it. */
 export type MergeConflict = {
-  /** Human label, e.g. `Line "Built a dashboard"`. */
   where: string;
   local: string;
   server: string;
@@ -67,7 +61,6 @@ export type MergeConflict = {
 
 export type MergeResult = { merged: Resume; conflicts: MergeConflict[] };
 
-/** Structural equality for plain JSON values (key order doesn't matter). */
 export function sameJson(a: unknown, b: unknown): boolean {
   if (a === b) return true;
   if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
@@ -86,7 +79,6 @@ export function sameJson(a: unknown, b: unknown): boolean {
 
 const paragraphDoc = (p: FlatParagraph): DocJSON => ({ type: "doc", content: [p.node] });
 
-/** Two paragraphs are the same when their text, formatting and list placement all match. */
 export function sameParagraph(a: FlatParagraph, b: FlatParagraph): boolean {
   return (
     a.listType === b.listType && a.depth === b.depth && a.bullet === b.bullet && docEquals(paragraphDoc(a), paragraphDoc(b))
@@ -128,10 +120,6 @@ function pickParagraph(
   return only;
 }
 
-/**
- * `primary` (its ids in order, those in `keep` only), with the ids only `other` has inserted after their nearest
- * preceding neighbour that is already placed (first in front when there is none).
- */
 export function placeInto(primary: string[], other: string[], keep: Set<string>): string[] {
   const order = primary.filter((id) => keep.has(id));
   const placed = new Set(order);
@@ -166,11 +154,6 @@ function mergeOrder(base: FlatParagraph[], local: FlatParagraph[], server: FlatP
   return placeInto(ids(primary), ids(other), keep);
 }
 
-/**
- * Three-way merge of two edited documents, paragraph by paragraph. `base` is what both sides started from,
- * `local` what this side has, `server` what the other side has now. Each paragraph is compared as a whole (text,
- * formatting and list placement). Inputs are not changed.
- */
 export function mergeDocs(base: DocJSON, local: DocJSON, server: DocJSON): { doc: DocJSON; conflicts: MergeConflict[] } {
   if (docEquals(local, server) || docEquals(server, base)) return { doc: local, conflicts: [] };
   if (docEquals(local, base)) return { doc: server, conflicts: [] };
@@ -238,35 +221,21 @@ export function mergeResumes(base: Resume, local: Resume, server: Resume): Merge
   return { merged, conflicts };
 }
 
-// ---------- master page autosave ----------
-
 export type MasterSaveResult =
   | {
       kind: "saved";
-      /** What is now on the server. A different object from `local` when changes from elsewhere were merged in. */
       content: Resume;
       updatedAt: string;
       merged: boolean;
     }
   | {
       kind: "conflict";
-      /** The row as it is now, and its `updated_at`. */
       server: Resume;
       serverUpdatedAt: string;
-      /** Line-level clashes. Empty when `replaced`, where no line list applies. */
       conflicts: MergeConflict[];
-      /** The row is a different resume (another tab re-imported or rebuilt it), not an edit of ours. */
       replaced: boolean;
     };
 
-/**
- * The master page's autosave: write the local document, conditional on the `updated_at` the page
- * last saw. If the row changed elsewhere in between, three-way merge (base = what the page last
- * loaded or saved, local = on screen, server = the row now) and save the merged result; if both
- * sides changed the same thing, stop and return the conflict without writing anything.
- *
- * Throws (with a plain sentence) on database or network errors, so autosave retries.
- */
 export async function saveMasterDocument(
   supabase: SupabaseClient,
   id: string,
@@ -304,9 +273,7 @@ export async function saveMasterDocument(
     }
     const { merged, conflicts } = mergeResumes(baseContent, content, server);
     if (conflicts.length) return { kind: "conflict", server, serverUpdatedAt: s.updated_at, conflicts, replaced: false };
-    // Nothing of ours left to add: the server already has it.
     if (sameJson(merged, server)) return { kind: "saved", content: server, updatedAt: s.updated_at, merged: !sameJson(server, local) };
-    // Next round (if someone saves again before our write): base = this server copy, local = our merge.
     baseContent = server;
     content = merged;
     known = s.updated_at;

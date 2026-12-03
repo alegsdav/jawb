@@ -10,10 +10,6 @@ import { isSansFamily, isSerifFamily, isTexSerifFamily } from "./doc/fonts";
  */
 export type WebFace = "carlito" | "dejavuSerif" | "dejavuSans" | "cmuSerif";
 
-/**
- * The family each web face is registered under, its file prefix in public/fonts (400, 400-italic, 700, 700-italic)
- * and the file type react-pdf reads: woff for the DejaVu and Carlito files, ttf for CMU Serif.
- */
 export const WEB_FACES: Record<WebFace, { family: string; file: string; ext: "woff" | "ttf" }> = {
   carlito: { family: "Carlito", file: "carlito", ext: "woff" },
   dejavuSerif: { family: "DejaVu Serif", file: "dejavu-serif", ext: "woff" },
@@ -21,7 +17,6 @@ export const WEB_FACES: Record<WebFace, { family: string; file: string; ext: "wo
   cmuSerif: { family: "CMU Serif", file: "cmu-serif", ext: "ttf" },
 };
 
-/** Style props for one run in @react-pdf: a registered family with weight/style, or a built-in face by its name. */
 export type PdfFont = { fontFamily: string; fontWeight?: 700; fontStyle?: "italic" };
 
 type BuiltInFace = "times" | "helvetica";
@@ -43,7 +38,6 @@ const BUILT_IN: Record<BuiltInFace, [regular: string, bold: string, italic: stri
   helvetica: ["Helvetica", "Helvetica-Bold", "Helvetica-Oblique", "Helvetica-BoldOblique"],
 };
 
-/** The PDF font for a document family with bold and italic: the style props to spread on a Text. */
 export function pdfFontFor(family: string | null, bold: boolean, italic: boolean): PdfFont {
   const kind = pdfFaceKind(family);
   if (kind === "times" || kind === "helvetica") {

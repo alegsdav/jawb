@@ -4,15 +4,10 @@
  * done) live here together so they always say the same thing. `@/lib/api` re-exports friendlyError.
  */
 
-/** Postgres/PostgREST errors meaning migration 0002 hasn't been applied (a new column is missing). */
 export const isMissingColumn = (e: { code?: string; message?: string } | null | undefined) =>
   !!e &&
   (e.code === "42703" || e.code === "PGRST204" || /column .* does not exist|could not find the .* column/i.test(e.message ?? ""));
 
-/**
- * A table or function that doesn't exist yet (a migration after 0003 hasn't been run): Postgres
- * "undefined table/function" or PostgREST "not in the schema cache".
- */
 export const isMissingRelation = (e: { code?: string; message?: string } | null | undefined) =>
   !!e &&
   (e.code === "42P01" ||
@@ -21,7 +16,6 @@ export const isMissingRelation = (e: { code?: string; message?: string } | null 
     e.code === "PGRST205" ||
     /(?:relation|function) .* does not exist|could not find the (?:table|function)/i.test(e.message ?? ""));
 
-/** Unique-constraint violation (e.g. a second tab created the same master/tailored row first). */
 export const isUniqueViolation = (e: { code?: string } | null | undefined) => e?.code === "23505";
 
 export const MIGRATION_HINT =
@@ -30,13 +24,10 @@ export const MIGRATION_HINT =
 /** Columns added by migration 0002; strip them from writes when the migration is missing. */
 export const MIGRATION_0002_COLUMNS = ["deadline", "submitted_resume", "submitted_at", "submitted_tailored"] as const;
 
-/** Columns added by migration 0006 (tailoring progress for the dashboard). */
 export const MIGRATION_0006_COLUMNS = ["suggestions_total", "suggestions_pending"] as const;
 
 /** Every job column added after 0001; strip these from writes/selects when a migration is missing. */
 export const OPTIONAL_JOB_COLUMNS = [...MIGRATION_0002_COLUMNS, "reached_interview", ...MIGRATION_0006_COLUMNS] as const;
-
-// ---------- plain-language errors ----------
 
 export const NETWORK_MESSAGE = "Couldn't reach the server. Check your connection and try again.";
 export const SERVER_DOWN_MESSAGE = "The server is having trouble right now. Try again in a minute.";
@@ -56,7 +47,6 @@ type ErrorLike = { message?: unknown; code?: unknown; status?: unknown; details?
 const messageOf = (e: unknown) =>
   typeof e === "string" ? e : e && typeof e === "object" ? String((e as ErrorLike).message ?? "") : "";
 
-/** Signed out, from a Supabase error's code or status, or the message. */
 const isSignedOut = (obj: ErrorLike | null, msg: string) =>
   obj?.code === "PGRST301" || obj?.code === "PGRST302" || obj?.status === 401 || AUTH_RE.test(msg);
 
@@ -81,10 +71,6 @@ export function friendlyError(e: unknown, fallback = GENERIC_MESSAGE): string {
   return fallback;
 }
 
-/**
- * A message we wrote ourselves: a short sentence that starts with a capital and ends with "." / "!" / "?"
- * and carries no machine detail (codes, JSON, stack traces, snake_case or HTTP jargon).
- */
 function looksFriendly(msg: string): boolean {
   const m = msg.trim();
   if (!m || m.length > 240) return false;

@@ -229,11 +229,6 @@
       "count": 2
     }
   },
-  "src/lib/account.ts": {
-    "jawb/no-comments": {
-      "count": 5
-    }
-  },
   "src/lib/addJob.ts": {
     "jawb/no-comments": {
       "count": 1
@@ -259,16 +254,6 @@
       "count": 16
     }
   },
-  "src/lib/api.ts": {
-    "jawb/no-comments": {
-      "count": 10
-    }
-  },
-  "src/lib/authErrors.ts": {
-    "jawb/no-comments": {
-      "count": 1
-    }
-  },
   "src/lib/coachServer.ts": {
     "jawb/no-comments": {
       "count": 1
@@ -281,12 +266,12 @@
   },
   "src/lib/dates.ts": {
     "jawb/no-comments": {
-      "count": 7
+      "count": 1
     }
   },
   "src/lib/db.ts": {
     "jawb/no-comments": {
-      "count": 14
+      "count": 7
     }
   },
   "src/lib/doc/extensions.ts": {
@@ -321,32 +306,22 @@
   },
   "src/lib/docRender.ts": {
     "jawb/no-comments": {
-      "count": 45
-    }
-  },
-  "src/lib/elapsed.ts": {
-    "jawb/no-comments": {
-      "count": 2
+      "count": 8
     }
   },
   "src/lib/factStore.ts": {
     "jawb/no-comments": {
-      "count": 12
+      "count": 4
     }
   },
   "src/lib/facts.ts": {
     "jawb/no-comments": {
-      "count": 18
+      "count": 2
     }
   },
   "src/lib/fetch-job.ts": {
     "jawb/no-comments": {
       "count": 15
-    }
-  },
-  "src/lib/fit.ts": {
-    "jawb/no-comments": {
-      "count": 2
     }
   },
   "src/lib/gemini.ts": {
@@ -386,17 +361,12 @@
   },
   "src/lib/importReview.ts": {
     "jawb/no-comments": {
-      "count": 6
+      "count": 1
     }
   },
   "src/lib/invites.ts": {
     "jawb/no-comments": {
-      "count": 14
-    }
-  },
-  "src/lib/jobLabel.ts": {
-    "jawb/no-comments": {
-      "count": 1
+      "count": 5
     }
   },
   "src/lib/jobNav.ts": {
@@ -416,7 +386,7 @@
   },
   "src/lib/jobsites.ts": {
     "jawb/no-comments": {
-      "count": 2
+      "count": 1
     }
   },
   "src/lib/keywords.ts": {
@@ -426,12 +396,12 @@
   },
   "src/lib/master.ts": {
     "jawb/no-comments": {
-      "count": 27
+      "count": 10
     }
   },
   "src/lib/masterPanelTab.ts": {
     "jawb/no-comments": {
-      "count": 6
+      "count": 3
     }
   },
   "src/lib/outcomes.ts": {
@@ -439,34 +409,29 @@
       "count": 2
     }
   },
-  "src/lib/pageSetup.ts": {
-    "jawb/no-comments": {
-      "count": 7
-    }
-  },
   "src/lib/pageZoom.ts": {
     "jawb/no-comments": {
-      "count": 7
+      "count": 4
     }
   },
   "src/lib/pdfFaces.ts": {
     "jawb/no-comments": {
-      "count": 5
+      "count": 2
     }
   },
   "src/lib/pdfFonts.ts": {
     "jawb/no-comments": {
-      "count": 3
+      "count": 2
     }
   },
   "src/lib/pdfTextWidths.ts": {
     "jawb/no-comments": {
-      "count": 7
+      "count": 1
     }
   },
   "src/lib/profile-name.ts": {
     "jawb/no-comments": {
-      "count": 3
+      "count": 1
     }
   },
   "src/lib/progress.ts": {
@@ -481,32 +446,17 @@
   },
   "src/lib/resume.ts": {
     "jawb/no-comments": {
-      "count": 22
+      "count": 6
     }
   },
   "src/lib/resumeTemplate.ts": {
     "jawb/no-comments": {
-      "count": 11
-    }
-  },
-  "src/lib/richText.ts": {
-    "jawb/no-comments": {
-      "count": 5
-    }
-  },
-  "src/lib/saveQueue.ts": {
-    "jawb/no-comments": {
-      "count": 9
+      "count": 2
     }
   },
   "src/lib/sidebar.ts": {
     "jawb/no-comments": {
-      "count": 5
-    }
-  },
-  "src/lib/split.ts": {
-    "jawb/no-comments": {
-      "count": 10
+      "count": 2
     }
   },
   "src/lib/status.ts": {
@@ -516,7 +466,7 @@
   },
   "src/lib/tabStopsUi.ts": {
     "jawb/no-comments": {
-      "count": 9
+      "count": 1
     }
   },
   "src/lib/tailor.ts": {
@@ -526,12 +476,12 @@
   },
   "src/lib/template.ts": {
     "jawb/no-comments": {
-      "count": 14
+      "count": 2
     }
   },
   "src/lib/textStyle.ts": {
     "jawb/no-comments": {
-      "count": 6
+      "count": 1
     }
   },
   "src/lib/tutor/aboutMeTree.ts": {
@@ -696,12 +646,12 @@
   },
   "src/lib/types.ts": {
     "jawb/no-comments": {
-      "count": 41
+      "count": 15
     }
   },
   "src/lib/usageRing.ts": {
     "jawb/no-comments": {
-      "count": 7
+      "count": 1
     }
   },
   "src/lib/useAddJob.ts": {
@@ -711,22 +661,17 @@
   },
   "src/lib/useAutosave.tsx": {
     "jawb/no-comments": {
-      "count": 9
+      "count": 4
     }
   },
   "src/lib/useFacts.ts": {
     "jawb/no-comments": {
-      "count": 8
+      "count": 1
     }
   },
   "src/lib/useFocusTrap.ts": {
     "jawb/no-comments": {
-      "count": 4
-    }
-  },
-  "src/lib/useVisualViewport.ts": {
-    "jawb/no-comments": {
-      "count": 4
+      "count": 1
     }
   },
   "tests/ai-budget.test.ts": {

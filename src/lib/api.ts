@@ -1,21 +1,15 @@
 import { friendlyError, GENERIC_MESSAGE, NETWORK_MESSAGE, SERVER_DOWN_MESSAGE, SIGNED_OUT_MESSAGE } from "./db";
 
-// Error wording lives in db.ts (shared with dbErrorMessage); re-exported here for existing imports.
 export { friendlyError, GENERIC_MESSAGE, NETWORK_MESSAGE, SERVER_DOWN_MESSAGE, SIGNED_OUT_MESSAGE } from "./db";
 
-/** POST to one of our API routes. Never throws; turns timeouts/HTML error pages into readable messages. */
 export type ApiResult<T> = {
   data?: T;
   error?: string;
-  /** Set when the intake API refuses a login-walled job board (e.g. "LinkedIn"); switch to the paste flow. */
   pasteOnly?: string;
-  /** Set when the intake API found this job already on the list (resend with `force: true` to add it anyway). */
   duplicate?: { id: string; created_at: string };
-  /** Set when the intake API found the link's posting closed (or a list of openings): nothing was added. */
   closed?: true;
 };
 
-/** Fired on `window` after any POST to our API, so the AI usage meter can refresh itself. */
 export const API_CALLED_EVENT = "jp:api-called";
 
 export async function postApi<T>(path: string, body: unknown): Promise<ApiResult<T>> {
@@ -33,7 +27,6 @@ export async function postApi<T>(path: string, body: unknown): Promise<ApiResult
   }
 }
 
-/** PATCH JSON to one of our API routes. Never throws (same error handling as postApi; no AI-usage event: nothing is analysed). */
 export async function patchApi<T>(path: string, body: unknown): Promise<ApiResult<T>> {
   try {
     return await readApi<T>(
@@ -44,7 +37,6 @@ export async function patchApi<T>(path: string, body: unknown): Promise<ApiResul
   }
 }
 
-/** GET one of our API routes. Never throws (same error handling as postApi). */
 export async function getApi<T>(path: string): Promise<ApiResult<T>> {
   try {
     return await readApi<T>(await fetch(path, { cache: "no-store" }));
@@ -59,7 +51,6 @@ async function readApi<T>(res: Response): Promise<ApiResult<T>> {
   try {
     json = JSON.parse(text);
   } catch {
-    /* not JSON */
   }
   if (!res.ok) {
     if (typeof json?.error === "string" && json.error) {
@@ -78,7 +69,6 @@ async function readApi<T>(res: Response): Promise<ApiResult<T>> {
     if (res.status >= 500) return { error: SERVER_DOWN_MESSAGE };
     return { error: `Something went wrong (error ${res.status}). Try again.` };
   }
-  // A 200 that isn't JSON is usually a login page after the session expired.
   if (!json) return { error: "Your session may have expired. Reload the page and try again." };
   return { data: json as T };
 }

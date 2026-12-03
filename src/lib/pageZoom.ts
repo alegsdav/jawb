@@ -7,15 +7,12 @@
 export const PAGE_W = 816;
 /** Below this window width the page reflows for phones (globals.css: max-width 639px), so it is never scaled. */
 const REFLOW_W = 640;
-/** The space kept between a fitted page and the canvas edges (24px each side). */
 const FIT_GUTTER_PX = 48;
 
-/** Whether a window this wide reflows the page for a phone instead of scaling it. An unmeasured window (0) does not. */
 export function reflowsAt(viewportPx: number): boolean {
   return viewportPx > 0 && viewportPx < REFLOW_W;
 }
 
-/** The scale "Fit" gives a canvas this wide: the page shrinks to the column, never grows past 100%. */
 export function fitScale(columnPx: number): number {
   return columnPx > 0 ? Math.min(1, (columnPx - FIT_GUTTER_PX) / PAGE_W) : 1;
 }

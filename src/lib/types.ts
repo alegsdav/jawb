@@ -9,14 +9,10 @@ import type { DocJSON, PageSetup } from "./doc/types";
  */
 export type Mark = { from: number; to: number; bold?: true; italic?: true; underline?: true; size?: number };
 
-/** Line (paragraph) formatting. Absent = left aligned, no rule line, normal case, no extra space. */
 export type Para = {
   align?: "center" | "right" | "justify";
-  /** A thin line under the paragraph (the template uses it under section headings). */
   rule?: true;
-  /** Shown in ALL CAPS (the stored text keeps its own case). */
   caps?: true;
-  /** Extra space above the paragraph, in points. */
   spaceBefore?: number;
 };
 
@@ -41,9 +37,7 @@ export type Item = {
   location: string;
   dates: string;
   bullets: Bullet[];
-  /** Inline formatting per field. Omitted when no field has any. */
   marks?: { title?: Mark[]; subtitle?: Mark[]; location?: Mark[]; dates?: Mark[] };
-  /** Paragraph formatting of the entry line (or the plain line of an inline item) and of the role line. */
   para?: { entry?: Para; role?: Para };
 };
 
@@ -51,9 +45,7 @@ export type Section = {
   id: string;
   title: string;
   items: Item[];
-  /** Inline formatting of the section title. */
   marks?: Mark[];
-  /** Paragraph formatting of the section heading line. */
   para?: Para;
 };
 
@@ -66,7 +58,6 @@ export type Resume = {
   version?: number;
   /** The resume document (TipTap JSON, see doc/types.ts). Required from version 4; the source of truth. */
   doc?: DocJSON;
-  /** Page margins in inches (see doc/types.ts). Absent = PAGE_DEFAULTS. */
   page?: PageSetup;
   /**
    * DERIVED from `doc` by outlineFromDoc (via withDoc), for the AI, facts and coaching code. Not edited directly in
@@ -80,10 +71,6 @@ export type Resume = {
   };
   /** DERIVED from `doc` by outlineFromDoc (via withDoc), for the AI, facts and coaching code. Not edited directly in version 4. */
   sections: Section[];
-  /**
-   * Legacy: the master's facts before they moved to the `facts` table (migration 0005 copied them).
-   * Kept as stored (never read or written by the app); see `Fact`.
-   */
   facts?: string[];
   /**
    * Tailored copies only: the master's text at the time the copy was made (or last pulled from the
@@ -93,7 +80,6 @@ export type Resume = {
   baseline?: Record<string, string>;
 };
 
-/** Where a fact came from (shown as a small label in the Facts panel). */
 export type FactSource = "resume" | "builder" | "answer" | "coaching" | "manual" | "extracted" | "legacy" | "tutor";
 
 /**
@@ -111,9 +97,7 @@ export type Fact = {
   resume_id: string | null;
   bullet_id: string | null;
   entry_id: string | null;
-  /** The tutor experience this fact belongs to (migration 0012). Null for facts not linked to one. */
   experience_id: string | null;
-  /** The tutor chat message (a user message) this fact came from (migration 0012). Null for other facts. */
   message_id: string | null;
   created_at: string;
   updated_at: string;
@@ -146,7 +130,6 @@ export type Analysis = {
     rating: "strong" | "ok" | "weak";
     note: string;
     rewrite: string;
-    /** One sentence for the student: what the rewrite changes and why a recruiter for this job cares. "" when there is no rewrite or in analyses from before this field. */
     why?: string;
     /** The bullet's text when it was rated. Feedback is stale once the bullet no longer reads like this. */
     original?: string;
@@ -155,21 +138,14 @@ export type Analysis = {
     id: string;
     question: string;
     why: string;
-    /** Set when the question asks for the value of a placeholder in this bullet's suggested rewrite. */
     bullet_id?: string;
-    /** That placeholder, e.g. "[N users]". */
     placeholder?: string;
   }[];
   answers?: Record<string, string>;
-  /** Bullet ids whose suggested rewrite the user rejected. */
   dismissed?: string[];
   analyzed_at?: string;
 };
 
-/**
- * What a job analysis and a master review share: the per-bullet feedback, the questions and the user's
- * answers and dismissals. The helpers that only need these accept this type, so both kinds of review use them.
- */
 export type ReviewCore = Pick<Analysis, "bullets" | "questions" | "answers" | "dismissed">;
 
 /**
@@ -177,14 +153,10 @@ export type ReviewCore = Pick<Analysis, "bullets" | "questions" | "answers" | "d
  * column (migration 0011). Judges bullets on substance for any recruiter.
  */
 export type MasterAnalysis = {
-  /** 2-3 sentences: overall substance + the single most important improvement. */
   verdict: string;
-  /** Bullet ids, weakest first, at most 5 (only bullets rated weak or ok). */
   weakest: string[];
   strengths: string[];
-  /** Structural issues (section order, missing leadership "if you have any…", etc.). */
   gaps: Analysis["gaps"];
-  /** Same shape as a job analysis's bullets: rating, note, rewrite, why, original. */
   bullets: Analysis["bullets"];
   questions: Analysis["questions"];
   answers?: Record<string, string>;
@@ -205,18 +177,14 @@ export type Job = {
   notes: string;
   analysis: Analysis | null;
   cover_letter: string;
-  /** Application deadline (migration 0002). */
   deadline: string | null;
   /** Frozen copy of the tailored resume when the job was marked Applied (migration 0002). */
   submitted_resume: Resume | null;
   submitted_at: string | null;
-  /** Whether the submitted resume differed from the master at submit time (for outcome stats). */
   submitted_tailored: boolean | null;
   /** Set the first time the status enters Interview or Offer; stays true after a later Rejected (migration 0003). */
   reached_interview?: boolean | null;
-  /** Suggested rewrites in the latest analysis (migration 0006; null = not analyzed). */
   suggestions_total?: number | null;
-  /** Of those, how many still wait for accept/reject (migration 0006). */
   suggestions_pending?: number | null;
   created_at: string;
   updated_at: string;

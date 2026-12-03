@@ -22,7 +22,6 @@ import {
 
 /** Left indent of each list level when the list has no indentPt: half an inch, as the editor's list padding. */
 export const LIST_INDENT_PT = 36;
-/** The gap between a right-aligned (custom indent) marker and the text after it. */
 const MARKER_GAP_PT = 5;
 /**
  * The gap between a default marker and its text: the space a browser's outside marker leaves before the text, so the
@@ -32,37 +31,20 @@ export const DEFAULT_MARKER_GAP_PT = 3;
 const BULLETS = ["•", "◦", "▪"];
 
 export type RunStyle = { bold: boolean; italic: boolean; underline: boolean; sizePt: number; fontFamily: string };
-/** A run of text; href is set when a link mark covers it (http(s) or mailto). */
 export type Run = { text: string; style: RunStyle; href?: string; tab?: true };
-/**
- * One visual line (a hard break starts a new one). `left` holds the parts with a `tab` run between each two; without
- * tab stops, the earlier tabs are 0.5in stops and `right` is the text after the last tab, right-aligned.
- */
 export type RenderLine = { left: Run[]; right: Run[] | null };
-/**
- * A bullet or number in the indent, from x (points from the left margin) to the paragraph's text. Both kinds are
- * right-aligned, `gapPt` before the text: a default one fills its level's indent (from the enclosing text), and one in a
- * list with its own indentPt starts at the content's left edge.
- */
 export type RenderMarker = { text: string; x: number; style: RunStyle; align: "left" | "right"; gapPt: number };
 export type RenderParagraph = {
   kind: "paragraph";
   align: "left" | "center" | "right" | "justify";
   spaceBeforePt: number;
   spaceAfterPt: number;
-  /** The line strut (see paragraphStrutPt): the paragraph's element size, and its marker's size. */
   strutPt: number;
-  /** Line spacing multiplier. */
   lineHeight: number;
-  /** A thin full-width rule under the paragraph (an empty paragraph with a bottom border is a horizontal line). */
   rule: boolean;
-  /** Left edge of the text in points (list levels indent it). */
   textIndentPt: number;
-  /** The bullet or number of a list item's first paragraph. */
   marker: RenderMarker | null;
-  /** True for a centered or right-aligned marker: it goes inline before the first line's text (see linesWithMarker). */
   markerInline: boolean;
-  /** The tab stops of the paragraph (see tabStopLayout), or null: its tabs then follow the default 0.5in rule. */
   tabStops: TabStop[] | null;
   lines: RenderLine[];
 };
@@ -75,7 +57,6 @@ const DEFAULT_STYLE: RunStyle = {
   fontFamily: DEFAULT_FONT_FAMILY,
 };
 
-/** The font size a run's marks set, or null when it has no size mark (it then renders at the document default). */
 function fontSizeOfMarks(marks: DocMark[] | undefined): number | null {
   let pt: number | null = null;
   for (const m of marks ?? []) {
@@ -103,10 +84,8 @@ export function paragraphStrutPt(content: DocInline[] | undefined): number {
   return smallest ?? DEFAULT_FONT_SIZE_PT;
 }
 
-/** The page setup of a resume (PAGE_DEFAULTS when it has none). */
 export const pageOf = (r: { page?: PageSetup }): PageSetup => r.page ?? PAGE_DEFAULTS;
 
-/** Run style from its marks; anything not set keeps the document default. */
 export function styleOf(marks: DocMark[] | undefined): RunStyle {
   const style = { ...DEFAULT_STYLE };
   for (const m of marks ?? []) {
@@ -128,21 +107,14 @@ function hrefOfMarks(marks: DocMark[] | undefined): string | undefined {
   return raw ? normalizeHref(raw) ?? undefined : undefined;
 }
 
-/** Page geometry in px at 96dpi, as the editor draws it. */
 export const PX_PER_IN = 96;
 export const PAGE_HEIGHT_IN = 11;
 
-/** Default tab stops, every 0.5in (at 96dpi). */
 export const TAB_STOP_PX = 48;
-/** A tab that would advance less than this skips to the following stop, so the gap is never a sliver. */
 const MIN_TAB_PX = 8;
-/** A px at 96dpi is three quarters of a point. */
 export const PT_PER_PX = 72 / PX_PER_IN;
-/** Default tab stops of a paragraph with tab stops, every 0.5in, in points. */
 export const DEFAULT_TAB_STEP_PT = 36;
-/** A stop must lie this far past the text before a tab to be reached, so a stop under the text's end is not a sliver. */
 const STOP_SLACK_PT = 1;
-/** The narrowest tab that moves the text on, in points. */
 const MIN_TAB_PT = 1;
 
 /**
@@ -155,10 +127,6 @@ export function tabGapPx(offset: number): number {
   return Math.round(w < MIN_TAB_PX ? w + TAB_STOP_PX : w);
 }
 
-/**
- * The gaps of a line given the widths (px) of the parts between its earlier tabs: part i ends at the running x, and
- * the tab after it advances to the next stop. Returns one gap per tab (parts.length - 1).
- */
 export function tabGapsPx(partWidths: number[]): number[] {
   const gaps: number[] = [];
   let x = 0;
@@ -190,7 +158,6 @@ export function tabStopLayout(segmentWidthsPt: number[], stops: TabStop[], defau
   return gaps;
 }
 
-/** The width of one tab that starts at x and is followed by a part `nextPt` wide (see tabStopLayout). */
 function tabGapPt(x: number, nextPt: number, stops: TabStop[], defaultStepPt: number): number {
   const target = firstStopPast(x, stops);
   if (target) {
@@ -201,7 +168,6 @@ function tabGapPt(x: number, nextPt: number, stops: TabStop[], defaultStepPt: nu
   return (Math.floor((x + STOP_SLACK_PT) / defaultStepPt) + 1) * defaultStepPt - x;
 }
 
-/** The leftmost stop that lies past x by the slack, or null when there is none. */
 function firstStopPast(x: number, stops: TabStop[]): TabStop | null {
   let best: TabStop | null = null;
   for (const s of stops) {
@@ -210,16 +176,11 @@ function firstStopPast(x: number, stops: TabStop[]): TabStop | null {
   return best;
 }
 
-/**
- * The tab widths in px of a line whose parts are `partWidthsPx` wide: the 0.5in rule without stops (tabGapsPx), else
- * the stops rule (tabStopLayout), worked in points. The editor and the read-only page size their tabs with it.
- */
 export function tabGapsPxFor(partWidthsPx: number[], stops: TabStop[] | null): number[] {
   if (!stops) return tabGapsPx(partWidthsPx);
   return tabStopLayout(partWidthsPx.map((w) => w * PT_PER_PX), stops).map((g) => g / PT_PER_PX);
 }
 
-/** A line's runs split at its earlier tabs: the parts before, between and after them (one part without tabs). */
 export function splitAtTabs(runs: Run[]): Run[][] {
   const parts: Run[][] = [[]];
   for (const r of runs) {
@@ -229,11 +190,6 @@ export function splitAtTabs(runs: Run[]): Run[][] {
   return parts;
 }
 
-/**
- * The top of the first line that does not fit on page 1, or null when all lines fit. A line that straddles the
- * bottom of the text area moves to page 2 whole, so its top is where page 2 starts. `pageBottom` is the bottom
- * edge of the text area in px from the page top.
- */
 export function firstLineOnNextPage(lines: { top: number; bottom: number }[], pageBottom: number): number | null {
   const over = lines.filter((l) => l.bottom > pageBottom);
   return over.length ? Math.min(...over.map((l) => l.top)) : null;
@@ -274,11 +230,6 @@ const ROMAN: [number, string][] = [
   [10, "x"], [9, "ix"], [5, "v"], [4, "iv"], [1, "i"],
 ];
 
-/**
- * The marker of an ordered list item in its numbering style, with its full stop: "3.", "c.", "iii.", "AA." (letters
- * run a..z, aa..az, ba.. as in a spreadsheet's column names; roman numerals go to 3999). A number the style cannot
- * write (zero, negative, fractional, too big for roman) is written in decimal.
- */
 export function orderedMarker(n: number, type: ListNumberType | null | undefined): string {
   const whole = Number.isInteger(n) && n >= 1;
   if (type === "a" || type === "A") {
@@ -303,10 +254,6 @@ export function orderedMarker(n: number, type: ListNumberType | null | undefined
   return `${n}.`;
 }
 
-/**
- * Position of a paragraph inside a list: its level (1 = top), whether it is numbered (and in what style), whether it is
- * the item's first paragraph, where its text starts (points from the left margin), and whether the list has its own indent.
- */
 type ListPos = {
   depth: number;
   ordered: boolean;
@@ -314,7 +261,6 @@ type ListPos = {
   bullet: boolean;
   number: number;
   textPt: number;
-  /** Where the enclosing list's text starts (0 at the top level): a default marker fills the indent from there. */
   parentPt: number;
   custom: boolean;
 };
@@ -323,20 +269,12 @@ function markerText(list: ListPos): string {
   return list.ordered ? orderedMarker(list.number, list.type) : BULLETS[Math.min(list.depth, BULLETS.length) - 1];
 }
 
-/**
- * The marker of a list item's first paragraph: right-aligned at the content's edge for a custom indent, else right-
- * aligned in its level's indent, just before the text as the editor's outside marker is.
- */
 function markerOf(list: ListPos, style: RunStyle): RenderMarker {
   const text = markerText(list);
   if (list.custom) return { text, x: 0, style, align: "right", gapPt: MARKER_GAP_PT };
   return { text, x: list.parentPt, style, align: "right", gapPt: DEFAULT_MARKER_GAP_PT };
 }
 
-/**
- * A left-aligned list paragraph hangs its marker in the indent before the text. A centered or right-aligned bullet
- * is marked inline (see linesWithMarker) and takes no indent.
- */
 function paragraphBlock(p: DocParagraph, list: ListPos | null): RenderParagraph {
   const a = p.attrs;
   const align = a?.textAlign ?? "left";
@@ -347,7 +285,6 @@ function paragraphBlock(p: DocParagraph, list: ListPos | null): RenderParagraph 
   const strutPt = paragraphStrutPt(p.content);
   const style = { ...(firstRun?.style ?? DEFAULT_STYLE), sizePt: strutPt };
 
-  // An empty line still takes one line of height, like a blank line in a document.
   for (const l of lines) {
     if (!l.left.length && !l.right) l.left.push({ text: " ", style });
   }
@@ -369,15 +306,10 @@ function paragraphBlock(p: DocParagraph, list: ListPos | null): RenderParagraph 
   };
 }
 
-/** The marker drawn hanging in the indent (null when it is inline or absent). */
 export function hangingMarkerOf(p: RenderParagraph): RenderMarker | null {
   return p.markerInline ? null : p.marker;
 }
 
-/**
- * The lines with an inline marker put before the first line's text, with one normal space after it. `glyph` maps
- * the marker to what the target can draw.
- */
 export function linesWithMarker(p: RenderParagraph, glyph: (text: string) => string = (t) => t): RenderLine[] {
   if (!p.markerInline || !p.marker) return p.lines;
   const [first, ...rest] = p.lines;
@@ -385,11 +317,6 @@ export function linesWithMarker(p: RenderParagraph, glyph: (text: string) => str
   return [{ ...first, left: [marker, ...first.left] }, ...rest];
 }
 
-/**
- * A list's items in order, nested lists one level deeper. Only an item's first paragraph carries the marker. A list
- * with an indentPt starts its text there; one without starts it LIST_INDENT_PT past its parent's text, as the editor's
- * padding does. `parentPt` is where the enclosing list's text starts.
- */
 function walkList(list: DocList, depth: number, parentPt: number, out: RenderParagraph[]): void {
   const own = list.attrs?.indentPt;
   const custom = typeof own === "number" && Number.isFinite(own);
@@ -409,7 +336,6 @@ function walkList(list: DocList, depth: number, parentPt: number, out: RenderPar
   });
 }
 
-/** The document as display paragraphs, in order. A horizontal line is a paragraph with `rule` set. */
 export function renderBlocks(doc: DocJSON): RenderParagraph[] {
   const out: RenderParagraph[] = [];
   for (const b of doc.content ?? []) {
