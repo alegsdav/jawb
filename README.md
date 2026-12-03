@@ -218,6 +218,7 @@ These apply to people and AI agents alike.
 - `.claude/skills/frontend-design/SKILL.md` covers visual design for new or reworked UI.
 - `.claude/skills/delete-comment/SKILL.md` defines `/delete-comment`: retire the grandfathered comments in part of the code, moving decisions into ADRs and filing issues for the hacks they excused.
 - `.mcp.json` starts the Playwright MCP server, which is enabled in `.claude/settings.json`. Agents use it only to reproduce an issue the owner reports (see `docs/workflow.md`, step 8).
+- `.claude/settings.json` lets agents read Linear and create or edit tickets, projects, milestones, comments and documents without a permission prompt. Deleting, archiving or retiring anything in Linear still asks.
 - Agent worktrees under `.claude/worktrees/` are gitignored.
 
 ## Features
