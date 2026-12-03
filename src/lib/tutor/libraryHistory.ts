@@ -19,7 +19,6 @@ import type { Resume } from "../types";
 
 export type HistoryEntry<T> = { id: number; before: string; after: string; undone: boolean; payload: T };
 
-/** What the library must do for an entry: its forward ops (apply or redo) or its inverse (undo). */
 export type HistorySend = { id: number; direction: "forward" | "undo" };
 
 export type HistoryEvent<T> =
@@ -38,15 +37,10 @@ export function hashText(text: string): string {
   return `${(h >>> 0).toString(16)}.${text.length}`;
 }
 
-/**
- * The key of a resume's document as the editor reports it: the document normalized the way the editor normalizes it
- * (so a round trip through the editor gives the same key).
- */
 export function resumeKey(resume: Resume): string {
   return hashText(JSON.stringify(normalizeDoc(resumeDoc(resume))));
 }
 
-/** The index where the undone suffix starts (the stack's length when nothing is undone). */
 const redoStart = <T>(stack: HistoryEntry<T>[]): number => {
   const k = stack.findIndex((e) => e.undone);
   return k < 0 ? stack.length : k;
@@ -55,15 +49,6 @@ const redoStart = <T>(stack: HistoryEntry<T>[]): number => {
 const withUndone = <T>(stack: HistoryEntry<T>[], index: number, undone: boolean): HistoryEntry<T>[] =>
   stack.map((e, j) => (j === index ? { ...e, undone } : e));
 
-/**
- * The next stack and the sends for one event. Pure: the caller stores the stack and runs the sends in order.
- *   - apply:   a new edit. Drops the redo side, pushes the entry; its forward ops are sent.
- *   - undo:    an explicit Undo (the toast or the chat) of the newest applied entry `id`; its inverse is sent. Any other
- *              id, or one that is not the newest applied entry, does nothing.
- *   - edit:    the student changed the document (not an undo or redo): the redo side is dropped; nothing is sent.
- *   - history: the editor's undo or redo, identified by the document's key (see the module comment). Nothing matches:
- *              nothing changes (the student undid typing, say).
- */
 export function reduceHistory<T>(
   stack: HistoryEntry<T>[],
   event: HistoryEvent<T>,

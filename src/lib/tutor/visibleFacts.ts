@@ -21,7 +21,6 @@ export function resumeCopyTest(master: Resume | null): (f: Fact) => boolean {
   return (f) => (f.bullet_id ? !master || masterBullets.has(f.bullet_id) : false) || masterLines.has(normalizeForDedupe(f.text));
 }
 
-/** The facts the tutor may read: every fact that About Me lists as its own row (not a copy of a resume line). */
 export function visibleFacts(facts: readonly Fact[], master: Resume | null): Fact[] {
   const isCopy = resumeCopyTest(master);
   return facts.filter((f) => !isCopy(f));

@@ -1,8 +1,3 @@
-/**
- * The pure helpers behind the master page's DocBridge (spec §4.5, §5 E): where a tutor edit lands in the document,
- * what text it puts there, and how to undo it. A suggested edit is applied at once, as one step; the undo puts the
- * bullet's previous text back, or removes the bullet the edit added. Pure: no DOM, no React, no network.
- */
 import type { ProposeEdit } from "./actions";
 import type { Fact, Resume } from "../types";
 import {
@@ -20,7 +15,6 @@ export type ResolvedTarget =
   | { kind: "bullet"; bullet_id: string; entry_id: string; section_id: string; text: string }
   | { kind: "entry"; entry_id: string; section_id: string; title: string };
 
-/** Where a target is on the resume now (from the outline). Null when it is not there, or names neither id. */
 export function resolveTarget(resume: Resume, target: DocTarget): ResolvedTarget | null {
   const { sections } = outlineFromDoc(resumeDoc(resume));
   for (const sec of sections) {
@@ -36,27 +30,17 @@ export function resolveTarget(resume: Resume, target: DocTarget): ResolvedTarget
   return null;
 }
 
-// ---------- numbers: the honesty guard for the document (the rule is in ./numbers.ts) ----------
-
 export { numberKey } from "./numbers";
 
-/** The backing keys of these texts (see backingKeys in ./numbers.ts). */
 export const backedNumbers = backingKeys;
 
-/**
- * The text with each claim whose key is not in `backed` replaced by its placeholder. Years, date tokens, [placeholders]
- * and glued tokens are kept as written. Applying it twice changes nothing.
- */
 export function guardNumbers(text: string, backed: Set<string>): string {
   return applyNumberGuard(text, backed).text;
 }
 
-// ---------- preparing an edit ----------
-
 export const GONE_BULLET = "That bullet is no longer on your resume";
 export const GONE_ENTRY = "That experience is no longer on your resume";
 
-/** A suggested edit with its target found and its numbers guarded: ready to show as a pending suggestion. */
 export type PreparedEdit =
   | { kind: "rewrite"; bullet_id: string; text: string; why: string }
   | { kind: "new"; entry_id: string; text: string; why: string };
@@ -104,7 +88,6 @@ export function prepareEdit(
   return { ok: false, error: "The edit doesn't say which bullet or experience it is for." };
 }
 
-/** The first text run's marks of a paragraph: a new bullet takes them, as the bullet it continues did. */
 const firstMarks = (p: FlatParagraph | undefined) =>
   (p?.node.content ?? []).find((n) => n.type === "text")?.marks;
 
@@ -130,8 +113,6 @@ export function addBulletToEntry(resume: Resume, entryId: string, bulletId: stri
   return withDoc(resume, insertParagraphsAfter(doc, anchor.id, [entry]));
 }
 
-// ---------- applying an edit, and undoing it ----------
-
 /**
  * The text of a pending suggestion, as the resume's own components type it (the job page's tailoring still uses the
  * pending maps in ResumeDocument). Kept so those types keep their names.
@@ -140,7 +121,6 @@ export type PendingSuggestion = { text: string; why: string };
 export type PendingMap = Record<string, PendingSuggestion>;
 export type PendingNewMap = Record<string, PendingSuggestion>;
 
-/** Drops one key; the same object when the key is not there. */
 export function withoutPending<T>(map: Record<string, T>, key: string): Record<string, T> {
   if (!(key in map)) return map;
   const next = { ...map };
@@ -148,27 +128,20 @@ export function withoutPending<T>(map: Record<string, T>, key: string): Record<s
   return next;
 }
 
-/** The resume with one bullet's text replaced (its id and marks kept). Null when there is no such paragraph. */
 export function setBulletText(resume: Resume, bulletId: string, text: string): Resume | null {
   const doc = resumeDoc(resume);
   if (!findParagraph(doc, bulletId)) return null;
   return withDoc(resume, setParagraphText(doc, bulletId, text));
 }
 
-/** The resume without one bullet. Null when there is no such paragraph. */
 export function removeBullet(resume: Resume, bulletId: string): Resume | null {
   const doc = resumeDoc(resume);
   if (!findParagraph(doc, bulletId)) return null;
   return withDoc(resume, removeParagraphs(doc, [bulletId]));
 }
 
-/** What applying an edit changed, so Undo can reverse it: the bullet's text before, or the bullet the edit added. */
 export type AppliedEdit = { kind: "rewrite"; bullet_id: string; previous: string } | { kind: "new"; bullet_id: string };
 
-/**
- * The resume with a prepared edit applied: a rewrite replaces its bullet's text; a new bullet is inserted at the end of
- * its entry under `newBulletId`. Null when the target is no longer on the resume.
- */
 export function applyPreparedEdit(
   resume: Resume,
   edit: PreparedEdit,
@@ -185,18 +158,11 @@ export function applyPreparedEdit(
   return { resume: next, applied: { kind: "new", bullet_id: newBulletId } };
 }
 
-/**
- * The resume as it was before `applied`: the old text is put back, or the added bullet is removed. Null when that bullet
- * is no longer on the resume (the student already changed or removed it), so there is nothing to undo.
- */
 export function undoApplied(resume: Resume, applied: AppliedEdit): Resume | null {
   if (applied.kind === "rewrite") return setBulletText(resume, applied.bullet_id, applied.previous);
   return removeBullet(resume, applied.bullet_id);
 }
 
-// ---------- export ----------
-
-/** [placeholders] still in the resume's bullets (the export warning counts the whole page; this counts the bullets). */
 export function countPlaceholders(resume: Resume): number {
   let n = 0;
   for (const sec of outlineFromDoc(resumeDoc(resume)).sections) {

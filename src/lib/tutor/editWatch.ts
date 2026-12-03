@@ -1,13 +1,3 @@
-/**
- * Reacts to the student's edits (spec v2 §1.1). When an entry has been idle for `editIdleMs` after a change, and a
- * changed bullet is material against the text the tutor last checked (>= materialMinChangedWords words changed, or any
- * number added, removed or changed), the changed bullets go to `onMaterialChange` once. Typing never fires it: every
- * change restarts the entry's idle timer. Bullets the tutor just changed itself (Apply) are passed to `suppress` and
- * are not reported.
- *
- * The diff helpers and the EditWatch state machine are pure (tested with fake timers). `useEditWatcher` is the thin
- * React wrapper the resume page calls.
- */
 import { useEffect, useMemo, useState } from "react";
 import { outlineFromDoc } from "../doc/outline";
 import { resumeDoc } from "../resume";
@@ -19,20 +9,14 @@ export type BulletSnapshot = { bullet_id: string; text: string };
 export type EntrySnapshot = { entry_id: string; bullets: BulletSnapshot[] };
 export type MaterialChange = { entry_id: string; bullets: BulletSnapshot[] };
 
-/** How long a bullet the tutor just changed stays out of the re-check (Apply lands after a render). */
 export const APPLY_SUPPRESS_MS = 30_000;
 
-/** Words as compared: lowercase, edge punctuation removed, empty tokens dropped. */
 const tokens = (s: string): string[] =>
   s
     .split(/\s+/)
     .map((w) => w.toLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ""))
     .filter(Boolean);
 
-/**
- * How many words changed between two texts: the words removed plus the words added, by a longest common subsequence
- * of the two word lists. A typo fix ("recieve" to "receive") counts 2; a rewritten phrase counts all its words.
- */
 export function wordsChanged(before: string, after: string): number {
   const a = tokens(before);
   const b = tokens(after);
@@ -49,20 +33,17 @@ export function wordsChanged(before: string, after: string): number {
   return a.length - lcs + (b.length - lcs);
 }
 
-/** Whether any number was added, removed or changed ("40%" to "45%" is a change; "2,000" and "2000" are the same). */
 export function numbersChanged(before: string, after: string): boolean {
   const a = numbersIn(before).sort();
   const b = numbersIn(after).sort();
   return a.length !== b.length || a.some((n, i) => n !== b[i]);
 }
 
-/** A change is material when a number moved, or enough words did. Typos never are. */
 export function isMaterial(before: string, after: string, cfg: Pick<TutorConfig, "materialMinChangedWords"> = tutorConfig()): boolean {
   if (before === after) return false;
   return numbersChanged(before, after) || wordsChanged(before, after) >= cfg.materialMinChangedWords;
 }
 
-/** Every entry of the master with its bullets' ids and texts (the same ids the tutor's validator uses). */
 export function snapshotEntries(resume: Resume): EntrySnapshot[] {
   const out: EntrySnapshot[] = [];
   for (const s of outlineFromDoc(resumeDoc(resume)).sections) {
@@ -81,10 +62,6 @@ function sameTexts(a: Map<string, string>, b: Map<string, string>): boolean {
   return true;
 }
 
-/**
- * The idle-and-material state machine. `update` takes each new snapshot of the master; the first one only sets the
- * baseline (opening a resume is not an edit). Each entry has one timer, restarted by any change in it.
- */
 export class EditWatch {
   private seen = new Map<string, Map<string, string>>();
   private checked = new Map<string, Map<string, string>>();
@@ -98,7 +75,6 @@ export class EditWatch {
     private readonly now: () => number = () => Date.now(),
   ) {}
 
-  /** `null` (no resume yet) changes nothing. */
   update(entries: EntrySnapshot[] | null): void {
     if (!entries) return;
     const present = new Set(entries.map((e) => e.entry_id));
@@ -115,20 +91,17 @@ export class EditWatch {
       const before = this.seen.get(e.entry_id);
       if (before && sameTexts(before, current)) continue;
       this.seen.set(e.entry_id, current);
-      // An entry new to the watch counts its bullets as changed from nothing.
       if (!this.checked.has(e.entry_id)) this.checked.set(e.entry_id, new Map());
       this.restart(e.entry_id);
     }
     this.started = true;
   }
 
-  /** The tutor changed these bullets itself (Apply): they are adopted as checked when the entry settles. */
   suppress(bulletIds: string[]): void {
     const until = this.now() + APPLY_SUPPRESS_MS;
     for (const id of bulletIds) this.suppressed.set(id, until);
   }
 
-  /** Clears every timer and all state. The next `update` starts again from a new baseline. */
   dispose(): void {
     for (const t of this.timers.values()) clearTimeout(t);
     this.timers.clear();
@@ -164,7 +137,6 @@ export class EditWatch {
       const before = checked.get(bullet_id) ?? "";
       if (before === text) continue;
       if ((this.suppressed.get(bullet_id) ?? 0) > now) {
-        // The tutor's own Apply: adopt the text as checked, silently.
         checked.set(bullet_id, text);
         continue;
       }
@@ -178,10 +150,6 @@ export class EditWatch {
   }
 }
 
-/**
- * Watches the master for material edits. `onMaterialChange` is read at fire time, so a new function each render is
- * fine. Returns `suppress`, which the page calls when the tutor applies an edit itself.
- */
 export function useEditWatcher(
   resume: Resume | null,
   onMaterialChange: (change: MaterialChange) => void,
