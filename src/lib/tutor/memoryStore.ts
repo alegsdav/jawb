@@ -11,7 +11,6 @@ import { normalizeResume } from "../resume";
 import type { Fact, FactSource, Resume } from "../types";
 import type { Experience, ExperienceKind, SavedBullet } from "./types";
 
-/** An experience to insert (id and timestamps are the database's). */
 export type NewExperience = {
   kind: ExperienceKind;
   title: string;
@@ -21,7 +20,6 @@ export type NewExperience = {
   entry_id: string | null;
 };
 
-/** The profile columns that can be written (jsonb columns as parsed values). */
 export type ProfileRow = {
   user_id: string;
   summary: string;
@@ -40,7 +38,6 @@ export type ProfileUpdate = Partial<
   Pick<ProfileRow, "summary" | "goals" | "avoid" | "skills" | "settings" | "data_consent" | "priorities" | "day_summary" | "day_summary_at">
 >;
 
-/** A fact the tutor (or About Me) inserts. */
 export type NewMemoryFact = {
   text: string;
   source: FactSource;
@@ -55,13 +52,11 @@ export type NewMemoryFact = {
 export type FactUpdate = Partial<Pick<Fact, "text" | "active" | "experience_id" | "entry_id">> & { embedding?: null };
 
 export interface MemoryStore {
-  // Profile. ensureProfile creates the row with defaults when it doesn't exist (create-on-read).
   ensureProfile(userId: string): Promise<void>;
   getProfile(userId: string): Promise<ProfileRow | null>;
   updateProfile(userId: string, patch: ProfileUpdate): Promise<void>;
   deleteProfile(userId: string): Promise<void>;
 
-  // Experiences
   listExperiences(userId: string): Promise<Experience[]>;
   getExperience(userId: string, id: string): Promise<Experience | null>;
   findExperienceByEntry(userId: string, entryId: string): Promise<Experience | null>;
@@ -70,29 +65,23 @@ export interface MemoryStore {
   /** Also deletes the experience's saved bullets (the database cascades; the fake store does the same). */
   deleteExperience(userId: string, id: string): Promise<void>;
   deleteAllExperiences(userId: string): Promise<void>;
-  /** Experiences with an embedding, by experience id (parsed to numbers). */
   listExperienceEmbeddings(userId: string): Promise<Map<string, number[]>>;
-  /** Stores an experience's embedding (computed lazily; see autolink.ts ensureExperienceVectors). */
   setExperienceEmbedding(userId: string, id: string, vector: number[]): Promise<void>;
 
-  // Saved bullets ("for later")
   listBullets(userId: string): Promise<SavedBullet[]>;
   getBullet(userId: string, id: string): Promise<SavedBullet | null>;
   insertBullet(userId: string, experienceId: string, text: string): Promise<SavedBullet>;
   deleteBullet(userId: string, id: string): Promise<void>;
   deleteAllBullets(userId: string): Promise<void>;
 
-  // Facts (all of the student's facts: resume facts and tutor facts)
   listFacts(userId: string): Promise<Fact[]>;
   getFact(userId: string, id: string): Promise<Fact | null>;
   insertFact(userId: string, row: NewMemoryFact): Promise<Fact>;
   updateFact(userId: string, id: string, patch: FactUpdate): Promise<void>;
   deleteFact(userId: string, id: string): Promise<void>;
-  /** Facts with an embedding, by fact id (parsed to numbers). */
   listFactEmbeddings(userId: string): Promise<Map<string, number[]>>;
   deleteTutorFacts(userId: string): Promise<void>;
 
-  // Chat messages
   messageBelongsTo(userId: string, id: string): Promise<boolean>;
   deleteAllMessages(userId: string): Promise<void>;
 }
@@ -268,7 +257,6 @@ export function supabaseMemoryStore(supabase: SupabaseClient): MemoryStore {
   };
 }
 
-/** The student's master resume (normalized, with its sections derived), or null when there is none. */
 export async function loadMasterResume(supabase: SupabaseClient): Promise<Resume | null> {
   const { data, error } = await supabase.from("resumes").select("content").eq("is_master", true).maybeSingle();
   if (error) fail(error);

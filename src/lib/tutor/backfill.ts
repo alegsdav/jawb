@@ -24,7 +24,6 @@ import type { Experience, ExperienceKind, SavedBullet } from "./types";
 const TITLE_MAX = 120;
 const clip = (s: string) => (s.length > TITLE_MAX ? s.slice(0, TITLE_MAX) : s);
 
-/** Sections that describe the student but are not experiences; their entries never become experiences. */
 const NOT_EXPERIENCE_HEADINGS = new Set([
   "skills",
   "technical skills",
@@ -38,49 +37,27 @@ const NOT_EXPERIENCE_HEADINGS = new Set([
   "certifications",
 ]);
 
-/**
- * A line that labels a list of facts about the student rather than naming an experience: "Relevant Coursework: …",
- * "Languages & Tools | …", "Skills: …". Only a label followed by ":" or "|" counts. A GPA line ("GPA 3.85 …") counts too.
- */
 const LABEL_LINE_RE =
   /^(relevant coursework|coursework|technical skills|skills|languages & tools|languages|tools|technologies|frameworks|certifications|interests|honors)\s*[:|]|^gpa\b/i;
 
-/** True for a line that is a label (see LABEL_LINE_RE), not an experience's name. */
 export function isLabelLine(text: string): boolean {
   return LABEL_LINE_RE.test(text.trim());
 }
 
-/**
- * True for an entry that is a label line itself: its title is one ("GPA 3.85 …", "Relevant Coursework: …" when it
- * starts the entry). Such an entry is skipped whole. A label line in the entry's second line only is dropped from the
- * experience's name (see roleOf), so the entry's first line, a citation or a job, is kept.
- */
 export function isLabelEntry(item: Pick<Item, "title">): boolean {
   return isLabelLine(item.title);
 }
 
 export type ExperiencePlan = {
-  /** Experiences to create: one per mirrored master entry that has none yet. */
   toCreate: NewExperience[];
-  /** Ids of experiences whose entry is no longer on the master: they become "Not on resume" (entry_id null). */
   toUnlink: string[];
-  /** Ids of experiences whose entry is now skipped and that hold nothing (no facts, no saved bullets): deleted. */
   toDelete: string[];
-  /** Experiences an older version mirrored from a label line: their title and organization are set back. */
   toRefresh: { id: string; title: string; org: string | null }[];
-  /** Experiences whose entry id went stale (the entry was re-created, e.g. by a rebuild): linked to the entry that matches. */
   relink: { id: string; entry_id: string }[];
-  /** Mirrored experiences whose dates and location are clearly swapped (see hasSwappedDateLocation): the values exchanged. */
   toSwap: { id: string; dates: string | null; location: string | null }[];
-  /** Facts with no experience yet whose entry_id is an entry that has (or will have) an experience. */
   factLinks: { fact_id: string; entry_id: string }[];
 };
 
-/**
- * The kind of experience for a section heading. Checked in this order, case-insensitively, by substring:
- * Education, then Project(s), then Leadership / Activities / Involvement / Volunteer, then Experience / Work /
- * Employment; anything else is "other" (Honors & Awards, for example).
- */
 export function kindForSection(title: string): ExperienceKind {
   const k = headingKey(title);
   if (/\beducation/.test(k)) return "education";
@@ -90,12 +67,10 @@ export function kindForSection(title: string): ExperienceKind {
   return "other";
 }
 
-/** False for sections that are not experiences (skills, interests, languages, summary, and so on). */
 export function isExperienceSection(title: string): boolean {
   return !NOT_EXPERIENCE_HEADINGS.has(headingKey(title));
 }
 
-/** True when an entry's first line names the experience: the line is its title or its organization (normalized). */
 function namesMatch(entryLine: string, e: Pick<Experience, "title" | "org">): boolean {
   const key = normalizeForDedupe(entryLine);
   return key !== "" && (key === normalizeForDedupe(e.title) || (!!e.org && key === normalizeForDedupe(e.org)));
@@ -127,7 +102,6 @@ export function matchRelinks(
   return out;
 }
 
-/** The master entries that mirror as experiences, with their kind. */
 function mirroredEntries(master: Resume | null): { kind: ExperienceKind; item: Item }[] {
   return (master?.sections ?? [])
     .filter((s) => isExperienceSection(s.title))
@@ -137,12 +111,10 @@ function mirroredEntries(master: Resume | null): { kind: ExperienceKind; item: I
     });
 }
 
-/** The ids of the master's entries that can be experiences. Used to validate entry ids. Same rule as mirroring. */
 export function masterEntryIds(master: Resume | null | undefined): Set<string> {
   return new Set(mirroredEntries(master ?? null).map((m) => m.item.id));
 }
 
-/** The ids of master entries that exist but are skipped: in a non-experience section, or a label entry. */
 function skippedEntryIds(master: Resume): Set<string> {
   const all = (master.sections ?? []).flatMap((s) =>
     s.items.map((item) => ({ item, skipped: !isExperienceSection(s.title) || isLabelEntry(item) })),
@@ -150,7 +122,6 @@ function skippedEntryIds(master: Resume): Set<string> {
   return new Set(all.filter((x) => x.skipped).map((x) => x.item.id));
 }
 
-/** The experience's role line: the entry's second line, unless that line is a label. */
 function roleOf(item: Item): string {
   const role = item.subtitle.trim();
   return isLabelLine(role) ? "" : role;
@@ -162,11 +133,6 @@ const YEAR_RE = /\b(19|20)\d{2}\b/;
 const PRESENT_RE = /\b(present|current|expected|ongoing|to date)\b/i;
 const RANGE_RE = /[–—]|\s-\s|\d-\d/;
 
-/**
- * True when a line's right-hand part is a date or a date range: a month name or abbreviation, a season with a year, a
- * 4-digit year, "Present" / "Expected", or a "–" / "-" range ("June 2026 - Present", "Dec. 2024 – June 2025",
- * "2024-Expected June 2028"). A place ("Saratoga, CA", "Fall River, MA") is not. Pure.
- */
 export function looksLikeDates(text: string): boolean {
   const t = text.trim();
   if (!t) return false;
@@ -186,7 +152,6 @@ export function datesAndLocationOf(item: Pick<Item, "location" | "dates">): { da
   };
 }
 
-/** The experience row for a mirrored entry (see backfillExperiences for the naming rule). */
 function rowFor(kind: ExperienceKind, item: Item): NewExperience {
   const role = roleOf(item);
   const entry = item.title.trim();
@@ -210,10 +175,6 @@ export function hasSwappedDateLocation(e: Pick<Experience, "dates" | "location">
   return !looksLikeDates(e.dates ?? "") && looksLikeDates(e.location ?? "");
 }
 
-/**
- * True when the experiences need writing: a mirrored master entry has no experience, or an experience's entry is no
- * longer mirrored (it has to be unlinked or deleted). Pure; runBackfill writes exactly what backfillExperiences plans.
- */
 export function backfillNeeded(master: Resume, existing: Experience[]): boolean {
   const entries = new Set(mirroredEntries(master).map((m) => m.item.id));
   const have = new Set(existing.map((e) => e.entry_id).filter((x): x is string => !!x));
@@ -221,10 +182,6 @@ export function backfillNeeded(master: Resume, existing: Experience[]): boolean 
   return existing.some((e) => !!e.entry_id && (!entries.has(e.entry_id) || hasSwappedDateLocation(e)));
 }
 
-/**
- * The plan that brings experiences in line with the master. An entry's title is its role line (subtitle) when it
- * has one, with the entry line (title) as the organization; otherwise the entry line is the title.
- */
 export function backfillExperiences(
   master: Resume,
   existing: Experience[],

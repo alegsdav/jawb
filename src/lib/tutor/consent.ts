@@ -1,15 +1,7 @@
-/**
- * The one-time consent question's state (spec v2 §1.7): read from the student's memory, and when the card is asked. Plain
- * TypeScript, no React, so it can be tested without rendering the card.
- */
 import type { TutorSettings } from "./types";
 
 export type ConsentState = { asked: boolean; granted: boolean; settings: TutorSettings };
 
-/**
- * The consent flags from a GET /api/tutor/memory body (`{ profile: { settings, data_consent, ... }, ... }`). Null when the
- * body has no profile object; a profile without settings reads as "never asked".
- */
 export function parseConsentState(memory: unknown): ConsentState | null {
   if (!memory || typeof memory !== "object") return null;
   const profile = (memory as { profile?: unknown }).profile;

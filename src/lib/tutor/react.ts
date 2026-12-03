@@ -29,22 +29,18 @@ import { masterIdsOf } from "./masterIds";
  * unbacked number.
  */
 
-/** The AI budget action of a re-check (weight 'tutor', see aiBudget.AI_WEIGHTS). */
 export const REACT_BUDGET_ACTION = "tutor_react";
 
-/** The chips a nudge's question offers. Both are yes-shaped: no chip ends with "?" (an open question is never offered). */
 export const NUDGE_CHIPS = [NUDGE_APPLY_CHIP, "Show me examples"] as const;
 
 const MAX_NUDGE_CHANGED = 10;
 
-/** SHA-256 of a bullet's text: what nudge_state.checked stores, so an unchanged bullet is not re-checked. */
 export function textHash(text: string): string {
   return createHash("sha256").update(text, "utf8").digest("hex");
 }
 
 export type ChangedBullet = { bullet_id: string; text: string; hash: string };
 
-/** The bullets whose text differs from the hash last checked for them (all of them, for a bullet never checked). */
 export function changedBullets(bullets: { bullet_id: string; text: string }[], checked: Record<string, string>): ChangedBullet[] {
   const out: ChangedBullet[] = [];
   for (const b of bullets) {
@@ -54,10 +50,6 @@ export function changedBullets(bullets: { bullet_id: string; text: string }[], c
   return out.slice(0, MAX_NUDGE_CHANGED);
 }
 
-/**
- * Whether a nudge may be posted now. `on`: at most one per `nudgeMinIntervalMs.on`; `low`: at most one per
- * `nudgeMinIntervalMs.low`; `off`: never. Nothing posted yet means the first is allowed.
- */
 export function nudgeAllowed(level: NudgeLevel, lastNudgeAt: string | null, nowMs: number, cfg: Pick<TutorConfig, "nudgeMinIntervalMs"> = tutorConfig()): boolean {
   if (level === "off") return false;
   if (!lastNudgeAt) return true;
@@ -66,19 +58,16 @@ export function nudgeAllowed(level: NudgeLevel, lastNudgeAt: string | null, nowM
   return nowMs - last >= cfg.nudgeMinIntervalMs[level];
 }
 
-/** Drops every chip that is an open question (ends with "?"). The nudge's chips are yes-shaped only. */
 export function yesShapedChips(chips: readonly string[]): string[] {
   return chips.filter((c) => !c.trim().endsWith("?"));
 }
 
-/** The first sentence of a critique, on one line. */
 export function oneSentence(text: string): string {
   const t = text.replace(/\s+/g, " ").trim();
   const m = t.match(/^.*?[.!](?=\s|$)/);
   return (m ? m[0] : t).trim();
 }
 
-/** The model's answer. `nudge` is null when there is nothing clearly stronger, or when no nudge is allowed. */
 export const ReactOutputSchema = z.object({
   weak_bullet_ids: z.array(z.string().min(1).max(64)).max(MAX_NUDGE_CHANGED),
   nudge: z
@@ -125,15 +114,12 @@ export type ReactContext = {
 export type ReactDeps = {
   load(): Promise<ReactContext>;
   saveMessage(message: NewMessage): Promise<TutorMessage>;
-  /** Writes nudge_state and the priorities (the silent review's output). */
   saveState(state: { nudgeState: NudgeState; priorities: TutorPriorities }): Promise<void>;
-  /** Runs fn inside the AI budget for 'tutor_react'. */
   withBudget<T>(fn: (meter: Meter) => Promise<T>): Promise<T>;
 };
 
 const activeFacts = (facts: Fact[]) => facts.filter((f) => f.active !== false);
 
-/** The entry with this id on the master, with its title and bullets (ids and texts), or null. */
 function findEntry(master: Resume, entryId: string): { title: string; bullets: { id: string; text: string }[] } | null {
   for (const s of outlineFromDoc(resumeDoc(master)).sections) {
     for (const it of s.items) {
@@ -143,13 +129,11 @@ function findEntry(master: Resume, entryId: string): { title: string; bullets: {
   return null;
 }
 
-/** The prompt for one re-check: the entry, the changed bullets, the other bullets, the facts. Fenced as untrusted data. */
 export function buildReactPrompt(args: {
   entryTitle: string;
   changed: ChangedBullet[];
   others: { id: string; text: string }[];
   facts: Fact[];
-  /** The master: a fact that copies one of its lines is that line's row in About Me, so the model gets it only once. */
   master: Resume;
   goals: string[];
   nudgeAllowed: boolean;
@@ -157,7 +141,6 @@ export function buildReactPrompt(args: {
 }): string {
   const changed = args.changed.map((b) => `- [b:${b.bullet_id}] ${b.text}`).join("\n");
   const others = args.others.map((b) => `- [b:${b.id}] ${b.text}`).join("\n") || "(none)";
-  // The same facts About Me shows as rows (visibleFacts), active ones only.
   const facts = activeFacts(visibleFacts(args.facts, args.master))
     .map((f) => `- fact ${f.id}: ${f.text.replace(/\s+/g, " ").trim()}`)
     .join("\n") || "(none)";
@@ -174,7 +157,6 @@ export function buildReactPrompt(args: {
   ].join("\n\n");
 }
 
-/** Merges the silent review: changed bullets leave the weakest list, then the newly weak ones join it (max 5). */
 export function mergePriorities(prev: TutorPriorities, weak: string[], changed: Set<string>): TutorPriorities {
   const kept = prev.weakest_bullet_ids.filter((id) => !changed.has(id));
   const weakest = [...new Set([...weak, ...kept])].slice(0, 5);
@@ -183,7 +165,6 @@ export function mergePriorities(prev: TutorPriorities, weak: string[], changed: 
 
 const newActionId = () => `${NUDGE_ID_PREFIX}${globalThis.crypto.randomUUID()}`;
 
-/** The guard context for a master: the ids and texts a validated action may name (same rule as the chat's). */
 function guardFor(ctx: ReactContext): GuardContext {
   return {
     ownedFactIds: new Set(ctx.facts.map((f) => f.id)),
@@ -194,10 +175,6 @@ function guardFor(ctx: ReactContext): GuardContext {
   };
 }
 
-/**
- * The nudge as tutor messages' content and actions, every action validated (fullValidate). Null when the nudge names a
- * bullet that wasn't changed, or none of its actions survives validation: then nothing is posted.
- */
 export function buildNudge(
   nudge: NonNullable<ReactOutput["nudge"]>,
   changedIds: Set<string>,
@@ -248,7 +225,6 @@ export function buildNudge(
   return { content: critique, actions };
 }
 
-/** Usage of one model call in the form the budget meter takes. */
 function meterUsage(u: LanguageModelUsage): TokenUsage {
   const promptTokens = u.inputTokens ?? 0;
   const outputTokens = u.outputTokens ?? 0;
@@ -260,10 +236,6 @@ function meterUsage(u: LanguageModelUsage): TokenUsage {
   };
 }
 
-/**
- * One re-check. Returns { nudged, message } where message is the nudge the Tutor tab appends. Entries or bullets that
- * aren't on the master are ignored; bullets whose text is unchanged since their last check cost nothing.
- */
 export async function runReact(
   deps: ReactDeps,
   model: LanguageModel,
@@ -328,7 +300,6 @@ export async function runReact(
   return message ? { nudged: true, message } : { nudged: false };
 }
 
-/** nudge_state from the database: anything malformed reads as empty (a fresh start, never an error). */
 export function parseNudgeState(raw: unknown): NudgeState {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
   const r = raw as { last_nudge_at?: unknown; checked?: unknown };
@@ -342,7 +313,6 @@ export function parseNudgeState(raw: unknown): NudgeState {
   };
 }
 
-/** The Supabase side of a re-check, for one signed-in student. */
 export function createReactDeps(supabase: SupabaseClient, userId: string): ReactDeps {
   const tutor = createSupabaseTutorDeps(supabase, userId);
   return {

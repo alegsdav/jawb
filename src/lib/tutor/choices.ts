@@ -11,7 +11,6 @@ import type { ExperienceKind, TutorProfile } from "./types";
 export const ROLE_CATEGORIES = ["swe", "data", "design", "product", "research", "business", "other"] as const;
 export type RoleCategory = (typeof ROLE_CATEGORIES)[number];
 
-/** Two-word terms that look like proper nouns but are ordinary skills or job words. Never redacted. */
 const COMMON_PHRASES = new Set(
   [
     "Machine Learning",
@@ -67,7 +66,6 @@ export function scrubExample(text: string, knownNames: readonly string[] = []): 
     .replace(URL_PATTERN, "<url>")
     .replace(HANDLE, "<handle>");
 
-  // Longest first, so "Acme Corp" is replaced before "Acme" alone.
   const names = [...new Set(knownNames.map((n) => n.trim()).filter((n) => n.length >= 2))].sort((a, b) => b.length - a.length);
   for (const name of names) {
     out = out.replace(new RegExp(`(?<!\\w)${escapeRegExp(name)}(?!\\w)`, "gi"), "<name>");
@@ -79,7 +77,6 @@ export function scrubExample(text: string, knownNames: readonly string[] = []): 
     .replace(CAP_RUN, (run, offset: number) => {
       if (COMMON_PHRASES.has(run.toLowerCase())) return run;
       const words = run.split(/\s+/);
-      // A bullet's first word is usually a verb: keep it, and redact only a run of two or more words after it.
       const keep = offset === 0 ? words.shift() : undefined;
       if (offset === 0 && words.length < 2) return run;
       if (COMMON_PHRASES.has(words.join(" ").toLowerCase())) return run;
@@ -90,7 +87,6 @@ export function scrubExample(text: string, knownNames: readonly string[] = []): 
   return out.replace(/\s{2,}/g, " ").trim();
 }
 
-/** Coarse role category from the student's goals (the first goal that matches wins). Unknown goals are `other`. */
 const ROLE_PATTERNS: [RoleCategory, RegExp][] = [
   ["data", /\b(data|analytics|analyst|machine learning|ml|bi)\b/],
   ["swe", /\b(software|engineer\w*|developer|frontend|backend|full.?stack|devops|programm\w*|coding)\b/],
@@ -140,7 +136,6 @@ export function coarseContext(
   };
 }
 
-/** The names the student's own memory and master resume contain, which the scrubber must redact. */
 export function knownNamesFrom(
   input: {
     experiences: readonly { org: string | null; title: string; location: string | null }[];
@@ -182,11 +177,6 @@ export function buildChoiceRow(input: {
   };
 }
 
-/**
- * A sliding-window counter per key: `take(key)` is true while the key has fewer than `max` events in the last
- * `windowMs`, and records the event then. Per instance of the server only; a restart or another instance starts
- * over, which is fine for a spam guard.
- */
 export function createWindowLimiter(max: number, windowMs: number, now: () => number = Date.now) {
   const hits = new Map<string, number[]>();
   return {
