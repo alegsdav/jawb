@@ -71,9 +71,11 @@ Versions come from `package.json`.
 | `docs/specs/` | Build specs for larger features: the Resume Tutor (v1 to v2.5) and parked notes on tailoring (v3) |
 | `docs/privacy/` | Draft privacy text, for example for suggestion-choice logging |
 | `docs/features.md` | The full feature list |
+| `docs/workflow.md` | How changes ship: tickets, pull requests, checks, review, merge rules and verification |
 | `.claude/skills/` | Project skills for AI agents: `jawb-start`, `frontend-design` |
 | `.mcp.json` | The Playwright MCP server, for agents that test the app in a browser |
-| `vercel.json` | Which branches deploy. See Deploying |
+| `.github/` | CI workflow (`workflows/ci.yml`) and the pull request template |
+| `CLAUDE.md` | Read first by Claude Code sessions. Points to `docs/workflow.md` |
 | `next.config.ts` | Security headers. Keeps `pdfjs-dist` out of the server bundle |
 
 ## Setup
@@ -178,12 +180,13 @@ npm run lint
 npx tsc --noEmit
 ```
 
-The repo has no CI configuration, so run these yourself.
+CI (`.github/workflows/ci.yml`) runs the same three on every pull request and on `main`.
 
 ## Deploying
 
 - The Vercel project is `jawb`. Production is https://jawb.vercel.app.
-- `vercel.json` turns off Git deployments for every branch except `main`. A push or merge to `main` deploys to production. Other branches do not create preview deployments.
+- A merge to `main` deploys to production. Every other branch, and so every pull request, gets a preview deployment at its own URL. Preview deployments need the environment variables set for the Preview environment too.
+- Changes reach `main` only through pull requests. The full flow is in [docs/workflow.md](docs/workflow.md).
 - Environment variables live in Vercel → Project → Settings → Environment Variables.
 - Vercel does not run migrations. Run new files in `supabase/migrations/` in the Supabase SQL editor yourself, before or with the deploy that needs them. The app is written to run without the newer migrations (see the table in Setup).
 
@@ -206,7 +209,8 @@ These apply to people and AI agents alike.
 ## Working with AI agents
 
 - Read Quick start, Commands, Project layout and Conventions first.
-- `.claude/skills/jawb-start/SKILL.md` defines the `/jawb-start` orchestrator workflow. The main agent writes a spec for each change, hands the coding to subagents, reviews their diffs, tests the live site and ships. Small changes go straight to `main`. Parallel features go through reviewed pull requests, each built in its own worktree.
+- [docs/workflow.md](docs/workflow.md) is how every change ships: ticket, branch, small PR, checks, review, merge by risk tier, verify. `CLAUDE.md` points agents to it.
+- `.claude/skills/jawb-start/SKILL.md` defines the `/jawb-start` orchestrator workflow. The main agent writes a spec for each change, hands the coding to subagents, reviews their diffs, ships each change as a pull request and tests the live site.
 - `.claude/skills/frontend-design/SKILL.md` covers visual design for new or reworked UI.
 - `.mcp.json` starts the Playwright MCP server, which is enabled in `.claude/settings.json`. Use it to test the app in a browser.
 - Agent worktrees under `.claude/worktrees/` are gitignored.
