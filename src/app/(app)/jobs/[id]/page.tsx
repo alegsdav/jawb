@@ -206,6 +206,7 @@ export default function JobPage() {
   useEffect(() => {
     docLatest.current = null;
     setResume(null);
+    setLetterError("");
   }, [id]);
 
   useEffect(() => {
@@ -713,11 +714,11 @@ export default function JobPage() {
   }
 
   async function downloadLetter(kind: CoverLetterKind) {
-    if (!resume || !job) return;
+    if (!job) return;
     setLetterBusy(true);
     setLetterError("");
     try {
-      await downloadCoverLetter(kind, { text: job.cover_letter, resume: stripBaseline(resume), job });
+      await downloadCoverLetter(kind, { text: job.cover_letter, resume: resume ? stripBaseline(resume) : null, job });
     } catch {
       setLetterError("Couldn't build the file. Try again.");
     } finally {

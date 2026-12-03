@@ -25,11 +25,11 @@ async function buildBlob(kind: CoverLetterKind, text: string, layout: CoverLette
 
 export async function downloadCoverLetter(
   kind: CoverLetterKind,
-  { text, resume, job }: { text: string; resume: Resume; job: Job },
+  { text, resume, job }: { text: string; resume: Resume | null; job: Job },
 ): Promise<boolean> {
   if (!confirmPlaceholders(countPlaceholders([text]), "This cover letter", "Download")) return false;
   const blob = await buildBlob(kind, text, coverLetterLayout(resume));
-  const base = coverLetterFileBase({ name: resume.header.name, company: job.company, title: job.title, date: new Date() });
+  const base = coverLetterFileBase({ name: resume?.header.name, company: job.company, title: job.title, date: new Date() });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download = `${base}.${kind}`;

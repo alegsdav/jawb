@@ -1,9 +1,8 @@
 import { zipSync, strToU8 } from "fflate";
 import { localToday } from "@/lib/dates";
-import { downloadBaseName } from "@/lib/fileName";
+import { capPart, downloadBaseName } from "@/lib/fileName";
 import { flattenDoc } from "@/lib/doc/model";
-import { headingPredicate } from "@/lib/doc/outline";
-import { DEFAULT_FONT_FAMILY, type DocText } from "@/lib/doc/types";
+import { DEFAULT_FONT_FAMILY, DEFAULT_FONT_SIZE_PT, PAGE_DEFAULTS } from "@/lib/doc/types";
 import { pageOf, styleOf } from "@/lib/docRender";
 import { resumeDoc } from "@/lib/resume";
 import type { Resume } from "@/lib/types";
@@ -44,22 +43,32 @@ export function coverLetterFileBase({ name, company, title, date }: {
   title?: string | null;
   date: Date;
 }): string {
-  return downloadBaseName([name, company?.trim() || title, "Cover letter", localToday(date)]);
+  return downloadBaseName([capPart(name), capPart(company?.trim() || title), "Cover letter", localToday(date)]);
 }
 
-export function coverLetterFont(resume: Resume): { fontFamily: string; sizePt: number } {
-  const doc = resumeDoc(resume);
-  const isHeading = headingPredicate(doc);
-  const body = flattenDoc(doc).find((p) => p.text.trim() !== "" && !isHeading(p));
-  const run = body?.node.content?.find((n): n is DocText => n.type === "text" && n.text.trim() !== "");
-  const style = styleOf(run?.marks);
-  return { fontFamily: style.fontFamily || DEFAULT_FONT_FAMILY, sizePt: style.sizePt };
+export function coverLetterFont(resume: Resume | null): { fontFamily: string; sizePt: number } {
+  const chars = new Map<string, { fontFamily: string; sizePt: number; count: number }>();
+  for (const p of resume ? flattenDoc(resumeDoc(resume)) : []) {
+    for (const n of p.node.content ?? []) {
+      if (n.type !== "text" || !n.text) continue;
+      const style = styleOf(n.marks);
+      const key = JSON.stringify([style.fontFamily, style.sizePt]);
+      const entry = chars.get(key) ?? { fontFamily: style.fontFamily, sizePt: style.sizePt, count: 0 };
+      entry.count += n.text.length;
+      chars.set(key, entry);
+    }
+  }
+  let best: { fontFamily: string; sizePt: number; count: number } | null = null;
+  for (const entry of chars.values()) if (!best || entry.count > best.count) best = entry;
+  return best
+    ? { fontFamily: best.fontFamily || DEFAULT_FONT_FAMILY, sizePt: best.sizePt }
+    : { fontFamily: DEFAULT_FONT_FAMILY, sizePt: DEFAULT_FONT_SIZE_PT };
 }
 
-export function coverLetterLayout(resume: Resume): CoverLetterLayout {
-  const page = pageOf(resume);
+export function coverLetterLayout(resume: Resume | null): CoverLetterLayout {
+  const page = resume ? pageOf(resume) : PAGE_DEFAULTS;
   return {
-    name: resume.header.name,
+    name: resume?.header.name ?? "",
     ...coverLetterFont(resume),
     margins: { top: page.marginTop, right: page.marginRight, bottom: page.marginBottom, left: page.marginLeft },
   };
@@ -69,8 +78,12 @@ function escapeXml(s: string): string {
   return s.replace(XML_ILLEGAL, "").replace(/[&<>"']/g, (c) => XML_ESCAPES[c]);
 }
 
+function lineXml(line: string): string {
+  return line.split("\t").map((piece) => `<w:t xml:space="preserve">${escapeXml(piece)}</w:t>`).join("<w:tab/>");
+}
+
 function paragraphXml(lines: string[], rPr: string): string {
-  const text = lines.map((line) => `<w:t xml:space="preserve">${escapeXml(line)}</w:t>`).join("<w:br/>");
+  const text = lines.map(lineXml).join("<w:br/>");
   return `<w:p><w:pPr><w:spacing w:after="${PARAGRAPH_GAP_TWIPS}"/></w:pPr><w:r><w:rPr>${rPr}</w:rPr>${text}</w:r></w:p>`;
 }
 

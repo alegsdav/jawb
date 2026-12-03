@@ -46,7 +46,7 @@ export function CoverLetterTab({
         {coverPlaceholders > 0 && !quiet && (
           <span className="text-[13px] text-muted">{plural(coverPlaceholders, "placeholder")} left</span>
         )}
-        {job.cover_letter && (
+        {job.cover_letter.trim() && (
           <div className="ml-auto">
             <Menu
               label={downloading ? <LoadingState label="Preparing" /> : "Download"}
