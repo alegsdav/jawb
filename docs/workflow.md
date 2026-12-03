@@ -56,7 +56,7 @@ Two automatic checks run on every PR. Both must be green before it merges.
 - **CI** (`.github/workflows/ci.yml`): tests, lint and type check.
 - **Vercel preview**: builds the PR to its own URL. The URL appears on the PR. Previews are behind Vercel login, and a cloud session's network doesn't allow preview hosts, so agents can't click through a preview in a browser. They can fetch a preview page's HTML with the Vercel MCP tool `web_fetch_vercel_url` for a quick check. The owner clicks through previews; after the merge, agents confirm the production deploy (step 8).
 
-Previews use whatever the Preview environment variables point at. Until Preview has its own Supabase project and Gemini key, a preview runs unmerged code against the production database and AI quota. So test previews only with the test account, and give a PR that writes or deletes data the Owner tier.
+Previews use whatever the Preview environment variables point at. Until Preview has its own Supabase project and Gemini key, a preview runs unmerged code against the production database and AI quota. So the owner checks previews signed in as the test account, not their own, and a PR that writes or deletes data is Owner tier.
 
 A red check is fixed on the same branch, never skipped or disabled.
 
@@ -72,8 +72,8 @@ Merges are **squash merges**, so each PR is one commit on `main`. Who merges dep
 
 | Tier | What it covers | Who merges |
 |---|---|---|
-| **Low** | Bug fixes and refactors with no visible change, tests, docs, tooling | Auto-merge, turned on after the review is clean; it lands once CI and the preview are green |
-| **Owner** | Any visible UI change, copy included, new features or flows, auth and invites, RLS or any migration, AI prompts or budgets and limits, deleting or rewriting student data, new dependencies, security headers | The owner, after clicking through the preview |
+| **Low** | Fixes and refactors whose result doesn't show on screen, tests, docs, tooling | Auto-merge, turned on after the review is clean; it lands once CI and the preview are green |
+| **Owner** | Anything that changes what a student sees, fixes and copy included, new features or flows, auth and invites, RLS or any migration, AI prompts or budgets and limits, deleting or rewriting student data, new dependencies, security headers | The owner, after clicking through the preview |
 
 When unsure, it is an **Owner** PR.
 

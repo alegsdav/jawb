@@ -1,6 +1,6 @@
 ---
 name: jawb-start
-description: Start a jawb working session in orchestrator mode. Use when the user types /jawb-start or asks to start or kick off a jawb session. The main agent writes specs for features and changes, hands the coding to Haiku 5.5 subagents, reviews their work, ships each change as a pull request, and tests it on the live site.
+description: Start a jawb working session in orchestrator mode. Use when the user types /jawb-start or asks to start or kick off a jawb session. The main agent writes specs for features and changes, hands the coding to Haiku 5.5 subagents, reviews their work, ships each change as a pull request, and confirms the production deploy.
 ---
 
 # jawb orchestrator mode

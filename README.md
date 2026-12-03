@@ -210,7 +210,7 @@ These apply to people and AI agents alike.
 
 - Read Quick start, Commands, Project layout and Conventions first.
 - [docs/workflow.md](docs/workflow.md) is how every change ships: ticket, branch, small PR, checks, review, merge by risk tier, verify. `CLAUDE.md` points agents to it.
-- `.claude/skills/jawb-start/SKILL.md` defines the `/jawb-start` orchestrator workflow. The main agent writes a spec for each change, hands the coding to subagents, reviews their diffs, ships each change as a pull request and tests the live site.
+- `.claude/skills/jawb-start/SKILL.md` defines the `/jawb-start` orchestrator workflow. The main agent writes a spec for each change, hands the coding to subagents, reviews their diffs, ships each change as a pull request and confirms the production deploy.
 - `.claude/skills/frontend-design/SKILL.md` covers visual design for new or reworked UI.
 - `.mcp.json` starts the Playwright MCP server, which is enabled in `.claude/settings.json`. Agents use it only to reproduce an issue the owner reports (see `docs/workflow.md`, step 8).
 - Agent worktrees under `.claude/worktrees/` are gitignored.
