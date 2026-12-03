@@ -1,4 +1,4 @@
-Closes JAWB-
+Closes JAW-
 
 ## What
 
@@ -13,7 +13,7 @@ Closes JAWB-
 - [ ] `npm test`
 - [ ] `npm run lint`
 - [ ] `npx tsc --noEmit`
-- <!-- Flows clicked through on the preview, at desktop and phone width -->
+- <!-- Anything else checked. The owner clicks through the preview for Owner-tier PRs -->
 
 ## Screenshots
 

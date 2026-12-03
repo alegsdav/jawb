@@ -1,6 +1,6 @@
 ---
 name: jawb-start
-description: Start a jawb working session in orchestrator mode. Use when the user types /jawb-start or asks to start or kick off a jawb session. The main agent writes specs for features and changes, hands the coding to Haiku 5.5 subagents, reviews their work, ships each change as a pull request, and tests it on the live site.
+description: Start a jawb working session in orchestrator mode. Use when the user types /jawb-start or asks to start or kick off a jawb session. The main agent writes specs for features and changes, hands the coding to Haiku 5.5 subagents, reviews their work, ships each change as a pull request, and confirms the production deploy.
 ---
 
 # jawb orchestrator mode
@@ -11,7 +11,7 @@ Every change ships through the loop in `docs/workflow.md`: ticket, branch, small
 
 ## 1. Spec first
 
-Before anything is delegated, make sure the change has a Linear ticket in the **JAWB** team (workflow step 1), and write a short spec for it:
+Before anything is delegated, make sure the change has a Linear ticket in the **Jawb** team (key `JAW`) (workflow step 1), and write a short spec for it:
 
 - **Goal**: what the user should be able to do afterwards, in one or two sentences.
 - **Scope**: which files and modules to touch (find them first with Grep or Glob) and what to leave alone.
@@ -48,17 +48,19 @@ Follow `docs/workflow.md` steps 4 to 7 for every change: open the PR with the te
 
 A cloud session pushes only its assigned branch, so several reviewed features ship one PR at a time: put the next feature's commits on the session branch, rebased on the latest `main`, only after the previous PR has merged. Re-run the tests after each rebase to catch conflicts between features.
 
-## 5. Verify on the live site
+## 5. Confirm the deploy
 
-After a PR merges, wait for the production deploy (`mcp__Vercel__list_deployments`, project `jawb`) and check the change on **https://jawb.vercel.app** with the Playwright MCP (`mcp__playwright__*`). Previews are out of reach from a cloud session, so the user clicks through Owner-tier previews before merging.
+After a PR merges, confirm the production deploy reached Ready (`mcp__Vercel__list_deployments`, project `jawb`). The user checks how changes look and behave, on the preview before merging an Owner-tier PR. If production broke, revert the PR first (workflow step 8), then fix it with the same spec → delegate → review loop.
+
+## Investigating an issue the user reports
+
+Diagnose from the code first. Open the app in a browser with the Playwright MCP (`mcp__playwright__*`) only when the code doesn't explain the issue, or when it's unclear what the user means. Reproduce it on **https://jawb.vercel.app**, at the width the user saw it (desktop, or about 390px for a phone), check the console, and take screenshots. Then fix it with the spec → delegate → review loop.
 
 Test account (use only this one):
 
 - Email: `testalegs+claudetest@gmail.com`
 - Password: `Helloworld`
 
-Click through the flows the spec named, on desktop width and on a phone width (about 390px). Check the console for errors. Take screenshots when something looks wrong. If production broke, revert the PR first (workflow step 8), then fix it with the same spec → delegate → review loop.
-
 ## 6. Report
 
-At the end of each round, tell the user what shipped (PR links and their Linear tickets), which PRs are waiting for them and what to check, what you tested live and the result, and anything open or deferred.
+At the end of each round, tell the user what shipped (PR links and their Linear tickets), which PRs are waiting for them and what to check, and anything open or deferred.

@@ -73,7 +73,7 @@ Versions come from `package.json`.
 | `docs/features.md` | The full feature list |
 | `docs/workflow.md` | How changes ship: tickets, pull requests, checks, review, merge rules and verification |
 | `.claude/skills/` | Project skills for AI agents: `jawb-start`, `frontend-design` |
-| `.mcp.json` | The Playwright MCP server, for agents that test the app in a browser |
+| `.mcp.json` | The Playwright MCP server, for agents reproducing a reported issue in a browser |
 | `.github/` | CI workflow (`workflows/ci.yml`) and the pull request template |
 | `CLAUDE.md` | Read first by Claude Code sessions. Points to `docs/workflow.md` |
 | `next.config.ts` | Security headers. Keeps `pdfjs-dist` out of the server bundle |
@@ -210,9 +210,9 @@ These apply to people and AI agents alike.
 
 - Read Quick start, Commands, Project layout and Conventions first.
 - [docs/workflow.md](docs/workflow.md) is how every change ships: ticket, branch, small PR, checks, review, merge by risk tier, verify. `CLAUDE.md` points agents to it.
-- `.claude/skills/jawb-start/SKILL.md` defines the `/jawb-start` orchestrator workflow. The main agent writes a spec for each change, hands the coding to subagents, reviews their diffs, ships each change as a pull request and tests the live site.
+- `.claude/skills/jawb-start/SKILL.md` defines the `/jawb-start` orchestrator workflow. The main agent writes a spec for each change, hands the coding to subagents, reviews their diffs, ships each change as a pull request and confirms the production deploy.
 - `.claude/skills/frontend-design/SKILL.md` covers visual design for new or reworked UI.
-- `.mcp.json` starts the Playwright MCP server, which is enabled in `.claude/settings.json`. Use it to test the app in a browser.
+- `.mcp.json` starts the Playwright MCP server, which is enabled in `.claude/settings.json`. Agents use it only to reproduce an issue the owner reports (see `docs/workflow.md`, step 8).
 - Agent worktrees under `.claude/worktrees/` are gitignored.
 
 ## Features

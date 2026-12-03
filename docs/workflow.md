@@ -10,7 +10,7 @@ This file is the single source of truth for how jawb ships. It applies to people
 
 ### 1. Ticket
 
-Tickets live in Linear, in the **JAWB** team. A ticket says what is wrong or missing and what "done" looks like.
+Tickets live in Linear, in the **Jawb** team (key `JAW`). A ticket says what is wrong or missing and what "done" looks like.
 
 - One ticket per change a student would notice. A typo or a one-line fix can skip the ticket.
 - A larger feature also gets a spec in `docs/specs/` (goal, files in scope, behaviour, tests), linked from the ticket.
@@ -18,7 +18,7 @@ Tickets live in Linear, in the **JAWB** team. A ticket says what is wrong or mis
 
 ### 2. Branch
 
-- **Local**: one branch per ticket, off the latest `main`, named `<type>/JAWB-<n>-<slug>`. For example, `fix/JAWB-12-pdf-margins`. Types: `feat`, `fix`, `chore`, `docs`, `refactor`, `test`.
+- **Local**: one branch per ticket, off the latest `main`, named `<type>/JAW-<n>-<slug>`. For example, `fix/JAW-12-pdf-margins`. Types: `feat`, `fix`, `chore`, `docs`, `refactor`, `test`.
 - **Claude Code cloud session**: the session can push only to the one branch it was assigned (`claude/...`). It cannot push to `main` or delete branches. So a cloud session has one open PR at a time. After that PR merges, restart the branch from the latest `main` before the next change:
 
   ```bash
@@ -41,12 +41,12 @@ Tickets live in Linear, in the **JAWB** team. A ticket says what is wrong or mis
 
 ### 4. Open the PR
 
-- **Title**: `JAWB-<n>: <imperative summary>`, for example `JAWB-12: Keep PDF margins when importing Word files`. The title becomes the commit message on `main` (squash merge), and the ticket number links it to Linear.
+- **Title**: `JAW-<n>: <imperative summary>`, for example `JAW-12: Keep PDF margins when importing Word files`. The title becomes the commit message on `main` (squash merge), and the ticket number links it to Linear.
 - **Body**: fill in `.github/pull_request_template.md`: what, why, how it was tested, screenshots for UI changes, and the risk tier.
 - A cloud session opens PRs through the REST API:
 
   ```bash
-  gh api repos/alegsdav/jawb/pulls -f title="JAWB-12: ..." -f head="<branch>" -f base=main -F body=@pr-body.md
+  gh api repos/alegsdav/jawb/pulls -f title="JAW-12: ..." -f head="<branch>" -f base=main -F body=@pr-body.md
   ```
 
 ### 5. Checks
@@ -54,9 +54,9 @@ Tickets live in Linear, in the **JAWB** team. A ticket says what is wrong or mis
 Two automatic checks run on every PR. Both must be green before it merges.
 
 - **CI** (`.github/workflows/ci.yml`): tests, lint and type check.
-- **Vercel preview**: builds the PR to its own URL. The URL appears on the PR. Previews are behind Vercel login, and a cloud session's network doesn't allow preview hosts, so agents can't click through a preview in a browser. They can fetch a preview page's HTML with the Vercel MCP tool `web_fetch_vercel_url` for a quick check. The owner clicks through previews; agents verify on production after the merge (step 8).
+- **Vercel preview**: builds the PR to its own URL. The URL appears on the PR. Previews are behind Vercel login, and a cloud session's network doesn't allow preview hosts, so agents can't click through a preview in a browser. They can fetch a preview page's HTML with the Vercel MCP tool `web_fetch_vercel_url` for a quick check. The owner clicks through previews; after the merge, agents confirm the production deploy (step 8).
 
-Previews use whatever the Preview environment variables point at. Until Preview has its own Supabase project and Gemini key, a preview runs unmerged code against the production database and AI quota. So test previews only with the test account, and give a PR that writes or deletes data the Owner tier.
+Previews use whatever the Preview environment variables point at. Until Preview has its own Supabase project and Gemini key, a preview runs unmerged code against the production database and AI quota. So the owner checks previews signed in as the test account, not their own, and a PR that writes or deletes data is Owner tier.
 
 A red check is fixed on the same branch, never skipped or disabled.
 
@@ -72,8 +72,8 @@ Merges are **squash merges**, so each PR is one commit on `main`. Who merges dep
 
 | Tier | What it covers | Who merges |
 |---|---|---|
-| **Low** | Bug fixes, copy, tests, refactors with no behaviour change, small UI tweaks inside an existing screen, docs, tooling | Auto-merge, turned on after the review is clean; it lands once CI and the preview are green |
-| **Owner** | New features or flows, visible redesigns, auth and invites, RLS or any migration, AI prompts or budgets and limits, deleting or rewriting student data, new dependencies, security headers | The owner, after clicking through the preview |
+| **Low** | Fixes and refactors whose result doesn't show on screen, tests, docs, tooling | Auto-merge, turned on after the review is clean; it lands once CI and the preview are green |
+| **Owner** | Anything that changes what a student sees, fixes and copy included, new features or flows, auth and invites, RLS or any migration, AI prompts or budgets and limits, deleting or rewriting student data, new dependencies, security headers | The owner, after clicking through the preview |
 
 When unsure, it is an **Owner** PR.
 
@@ -90,11 +90,9 @@ When unsure, it is an **Owner** PR.
 
 ### 8. Verify
 
-After the merge, wait for the production deploy of `main` (Vercel project `jawb`) and check the change on https://jawb.vercel.app:
+After the merge, confirm the production deploy of `main` (Vercel project `jawb`) reached Ready. The owner checks how a change looks and behaves, on the preview before merging an Owner-tier PR.
 
-- Click through the flows the ticket or spec names, at desktop width and at phone width (about 390px).
-- Check the browser console for errors.
-- Use the test account in `.claude/skills/jawb-start/SKILL.md`, and only that one.
+Agents don't run routine browser tests. Browser testing (Playwright, with the test account in `.claude/skills/jawb-start/SKILL.md`) is for investigating an issue the owner reports: when the code alone doesn't explain it, or when it's unclear what the owner means. Reproduce it in the browser first, then fix it through this loop.
 
 **If production breaks, revert first and fix after.** The PR page has a **Revert** button, which opens a revert PR that merges like any other.
 
@@ -117,5 +115,5 @@ These live in GitHub, Linear and Vercel settings, which a cloud session cannot c
 
 - [ ] **GitHub → Settings → General → Pull Requests**: allow squash merging only (default commit message: pull request title), turn on *Allow auto-merge*, and turn on *Automatically delete head branches*.
 - [ ] **GitHub → Settings → Rules → Rulesets**: a ruleset for `main` that requires a pull request (0 approvals, since one person cannot approve their own PR), requires the `checks` status check and the Vercel preview check (pick both from the list once they have run on a PR), and blocks force pushes and deletion.
-- [ ] **Linear**: create the **JAWB** team, then add the GitHub integration (Linear → Settings → Integrations → GitHub) so PRs link to tickets and close them on merge.
+- [ ] **Linear**: create the **Jawb** team (key `JAW`), then add the GitHub integration (Linear → Settings → Integrations → GitHub) so PRs link to tickets and close them on merge.
 - [ ] **Vercel**: Project `jawb` → Settings → Environment Variables. Every variable the app needs must also be set for **Preview**, or preview builds fail or cannot sign in. Later, point Preview at a separate Supabase project and Gemini key so previews stop touching production data (see step 5).
