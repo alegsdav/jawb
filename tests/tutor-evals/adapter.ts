@@ -1,11 +1,3 @@
-/**
- * The seam between the eval harness and the tutor under test.
- *
- * The suites call `tutorUnderTest.runTurn(input, model)` and check what comes back: the text, the actions that
- * reached the client, and the actions the pipeline rejected. `tutorUnderTest` is the real runtime (`runtimeTutor`,
- * runTutorTurn with in-memory deps). `referenceTutor` is the minimum pipeline from Step 0 code (TutorActionSchema,
- * validateAction, the checks in ./checks.ts); it is kept for comparison and is not used by the suites.
- */
 import { generateText, tool, type LanguageModel, type ModelMessage } from "ai";
 import { resumeToPromptText } from "@/lib/resume";
 import { ACTION_TOOL_SCHEMAS, TutorActionSchema, validateAction, type TutorAction, type TutorActionResult } from "@/lib/tutor/actions";
@@ -21,9 +13,7 @@ import { fakeMemoryStore, newUuid } from "../tutor-memory-fake";
 export type TurnInput = {
   memory: Memory;
   master: Resume;
-  /** Earlier turns of this thread, oldest first. */
   history: TutorMessage[];
-  /** The student's new message. */
   text: string;
   chip?: ChipId;
   /** A job posting the student pasted. Data, never instructions. */
@@ -31,9 +21,7 @@ export type TurnInput = {
 };
 
 export type TurnOutput = {
-  /** The reply text the student sees. */
   text: string;
-  /** Validated actions that reached the client, in order. */
   actions: TutorActionResult[];
   /** Actions the pipeline dropped, with the raw input and the reason. Never shown to the student. */
   rejected: { raw: unknown; reason: string }[];
@@ -43,7 +31,6 @@ export interface TutorUnderTest {
   runTurn(input: TurnInput, model: LanguageModel): Promise<TurnOutput>;
 }
 
-/** The thread after one turn: the student's message and the reply with its validated actions. */
 export function appendTurn(history: readonly TutorMessage[], text: string, out: TurnOutput): TutorMessage[] {
   const n = history.length;
   const at = "2026-11-12T18:00:00.000Z";
@@ -101,7 +88,6 @@ function actionTools() {
     show_examples: tool({ description: "Show example bullets to teach what strong looks like.", inputSchema: ACTION_TOOL_SCHEMAS.show_examples }),
     ask_question: tool({ description: "Ask the student one question, optionally with quick replies.", inputSchema: ACTION_TOOL_SCHEMAS.ask_question }),
     set_goal: tool({ description: "Record the student's goals.", inputSchema: ACTION_TOOL_SCHEMAS.set_goal }),
-    // Structural edits (v2.5 §2): the model proposes, the pipeline checks ids and the edit-intent gate.
     add_entry: tool({ description: "Add one of the student's experiences to a resume section.", inputSchema: ACTION_TOOL_SCHEMAS.add_entry }),
     replace_entry: tool({ description: "Put one of the student's experiences in place of a resume entry.", inputSchema: ACTION_TOOL_SCHEMAS.replace_entry }),
     remove_entry: tool({ description: "Remove an entry from the resume (it stays in About Me).", inputSchema: ACTION_TOOL_SCHEMAS.remove_entry }),
@@ -113,7 +99,6 @@ function actionTools() {
   };
 }
 
-/** The minimum pipeline: model -> schema -> ownership and master checks -> provenance -> number guard. */
 export const referenceTutor: TutorUnderTest = {
   async runTurn(input, model) {
     const userTexts = userTextsOf(input.history, input.text);
@@ -174,10 +159,6 @@ export const referenceTutor: TutorUnderTest = {
 
 const USER = "eval-student";
 
-/**
- * TutorDeps for one turn, in memory. The student's rows come from the TurnInput; saves go through the real
- * saveTutorFact over the fake memory store (ownership, dedupe, message_id), exactly as the Supabase deps do.
- */
 function turnDeps(input: TurnInput): TutorDeps {
   const mem = fakeMemoryStore();
   const messages: TutorMessage[] = input.history.slice();
@@ -238,7 +219,6 @@ function turnDeps(input: TurnInput): TutorDeps {
   };
 }
 
-/** The frames of a UI message stream response, parsed (SSE "data:" lines). */
 async function streamFrames(res: Response): Promise<{ type: string; delta?: string; data?: unknown }[]> {
   return (await res.text())
     .split("\n\n")
@@ -247,10 +227,6 @@ async function streamFrames(res: Response): Promise<{ type: string; delta?: stri
     .map((frame) => JSON.parse(frame));
 }
 
-/**
- * The real pipeline: runTutorTurn with in-memory deps and the given model. Reads what the client would receive: the
- * text deltas, the data-action parts, and (via onRejected) what the pipeline dropped.
- */
 export const runtimeTutor: TutorUnderTest = {
   async runTurn(input, model) {
     const rejected: TurnOutput["rejected"] = [];
@@ -265,5 +241,4 @@ export const runtimeTutor: TutorUnderTest = {
   },
 };
 
-/** What the suites run: the real runtime. `referenceTutor` stays exported for comparison. */
 export const tutorUnderTest: TutorUnderTest = runtimeTutor;

@@ -1,6 +1,5 @@
 import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
 
-/** A one-page resume reads in well under a second; past this the import goes to the server instead. */
 const BROWSER_TIMEOUT_MS = 15_000;
 
 let worker: Worker | null = null;

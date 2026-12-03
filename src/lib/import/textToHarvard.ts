@@ -19,12 +19,10 @@ type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Obj) : {});
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 
-/** A single-line field: a string, whitespace collapsed, trimmed and capped. Anything else is "". */
 function field(v: unknown, max: number): string {
   return typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "";
 }
 
-/** A bullet's text: a field without a leading bullet glyph the model may have kept. */
 const bulletText = (v: unknown): string => field(v, 400).replace(/^[•●\-*–]\s+/, "").trim();
 
 type Item = { title: string; subtitle: string; location: string; dates: string; bullets: string[] };
@@ -53,11 +51,6 @@ function cleanSections(raw: unknown): Section[] {
     .filter((s) => s.items.length);
 }
 
-/**
- * An item's header lines: the organization and location on one line, the role and dates on the next. A missing part
- * shortens its line rather than leaving a line with only a right-aligned part: with no role and no location the
- * title and dates share one line, and a missing title or role starts its line with the other part.
- */
 function headerLines(x: Item): FlatEntry[] {
   const { title, subtitle, location, dates } = x;
   if (!subtitle && !location) {
@@ -70,17 +63,14 @@ function headerLines(x: Item): FlatEntry[] {
   return out;
 }
 
-/** A paragraph with the space above it, as the items after the first in a section get. */
 const spacedBy = (e: FlatEntry, space: number): FlatEntry =>
   space ? { ...e, node: { ...e.node, attrs: { ...e.node.attrs, spaceBefore: space } } } : e;
 
-/** One section's lines: its heading, then each item (header lines, bullets). Items after the first are spaced. */
 function sectionLines(sec: Section, out: FlatEntry[]): void {
   if (sec.title) out.push(harvardHeading(sec.title));
   sec.items.forEach((x, i) => {
     const space = i ? 4 : 0;
     if (!x.bullets.length && x.title && x.subtitle && !x.location && !x.dates) {
-      // A single labelled line, such as "Languages: Python, SQL".
       out.push(harvardLabelLine(x.title, x.subtitle, { spaceBefore: space }));
       return;
     }
@@ -95,26 +85,16 @@ function sectionLines(sec: Section, out: FlatEntry[]): void {
  */
 const TARGET_RE = /^(?:https?:\/\/|www\.|[\w.+-]+@|[\w-]+(?:\.[\w-]+)+\/)/i;
 
-/** The address for a link target, or null when it is not one (see normalizeHref). Emails become mailto: links. */
 function hrefOf(target: string): string | null {
   if (!TARGET_RE.test(target)) return null;
   return normalizeHref(/^[\w.+-]+@/.test(target) ? `mailto:${target}` : target);
 }
 
-/**
- * Links in text: "Label (address)", a bare http(s):// or www. address, or an email. The pattern for the first is
- * a label of up to 40 characters that stops at a separator, then the address in brackets.
- */
 const LINK_RE =
   /([^()•|,;\n]{1,40}?)\s*\(([^\s()]+)\)|((?:https?:\/\/|www\.)[^\s()<>"']*[^\s()<>"'.,;:!?])|([\w.+-]+@[\w-]+(?:\.[\w-]+)+)/g;
 
-/** A piece of text, with the address it links to when it is a link. */
 type Piece = { text: string; href?: string };
 
-/**
- * The text split at its links. A "Label (address)" pair keeps only the label, linked to the address, as a resume
- * shows a link. Anything that is not a web or mail address is left as text.
- */
 function splitLinks(text: string): Piece[] {
   const out: Piece[] = [];
   let last = 0;
@@ -146,7 +126,6 @@ function splitLinks(text: string): Piece[] {
   return out;
 }
 
-/** The paragraph with each text run split at its links, the link pieces marked with a link mark. */
 function linkParagraph(node: DocParagraph): DocParagraph {
   if (!node.content) return node;
   const content: DocInline[] = [];
@@ -164,14 +143,8 @@ function linkParagraph(node: DocParagraph): DocParagraph {
   return { ...node, content };
 }
 
-/** A line with its links marked (see splitLinks). */
 const linkLine = (e: FlatEntry): FlatEntry => ({ ...e, node: linkParagraph(e.node) });
 
-/**
- * The AI's parsed resume as a Harvard-format resume (version 4, the Harvard page setup). Name and contact
- * come first, then one section per parsed section. Sections and items with nothing in them are dropped. Links in
- * the text (web and mail addresses, and "Label (address)" pairs) become links.
- */
 export function harvardFromParsed(raw: unknown): Resume {
   const header = obj(obj(raw).header);
   const name = field(header.name, 100);

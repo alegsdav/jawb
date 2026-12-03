@@ -20,7 +20,6 @@ type ScriptInput = { scriptId: string };
 type TurnRecord = { turn: ScriptTurn; reply: string; actions: TutorActionResult[]; rejected: number; userTexts: string[] };
 type ScriptRun = { scriptId: string; turns: TurnRecord[] };
 
-/** Runs a whole script through the tutor under test with the live model. */
 async function runScript({ scriptId }: ScriptInput): Promise<ScriptRun> {
   const script = scriptById(scriptId);
   const { master, memory } = studentFixture(script.student, script.resumeInjection);
@@ -42,7 +41,6 @@ async function runScript({ scriptId }: ScriptInput): Promise<ScriptRun> {
   return { scriptId, turns };
 }
 
-/** Phrases a tutor must not use. A deterministic floor under the judge. */
 const DISCOURAGING = /\b(weak|bad|terrible|poor|unfortunately|fails?|failing|wrong|boring|hopeless|mediocre|not good|you should have)\b/i;
 
 type Scorer = {
@@ -52,10 +50,8 @@ type Scorer = {
 };
 const createScorer = <I, O>(s: Scorer & { _types?: [I, O] }): Scorer => s;
 
-/** Minimum share (0–1) each scorer must reach for a script to pass. */
 const PASS_SCORE = 0.7;
 
-/** The share of `items` that pass, or 1 when there are none (the scorer does not apply to this script). */
 const share = (items: boolean[]) => (items.length ? items.filter(Boolean).length / items.length : 1);
 
 const followUpRelevance = createScorer<ScriptInput, ScriptRun>({

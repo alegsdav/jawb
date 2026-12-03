@@ -1,12 +1,3 @@
-/**
- * A .docx (Word, or Google Docs / LibreOffice exports) as the resume document. The file is a zip of XML; this reads
- * the parts that carry the look of the page (document, styles, numbering, theme, links, the header and footer of the
- * section, and text boxes) and maps them to the same DocJSON the PDF importer produces. Runs in the browser and in
- * node: no DOMParser, no network, no AI.
- *
- * Deliberately not read: page numbers (the editor draws its own), comments, footnotes and endnotes, images, shapes
- * without text, deleted tracked changes, and fields other than hyperlinks.
- */
 import { unzipSync, strFromU8 } from "fflate";
 import { newId, normalizeDoc, normalizeHref, buildDoc, type FlatEntry } from "@/lib/doc/model";
 import { clampIndentPt } from "@/lib/doc/types";
@@ -30,8 +21,6 @@ import { wordSingleLineFactor } from "@/lib/doc/fonts";
 /** A file the import cannot read (not a .docx, or damaged). The message is safe to show. */
 export class DocxError extends Error {}
 
-// ---- A small XML reader (elements, attributes, text, CDATA; comments and declarations skipped) ----
-
 export type XNode = { tag: string; attrs: Record<string, string>; kids: XNode[]; text: string };
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
@@ -49,7 +38,6 @@ const TOKEN =
 const ATTR = /([^\s=/>]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
 const localName = (name: string) => (name.includes(":") ? name.slice(name.indexOf(":") + 1) : name);
 
-/** Parses XML text into a synthetic root whose kids are the top-level elements. Tags are compared without prefixes. */
 export function parseXml(src: string): XNode {
   const root: XNode = { tag: "#root", attrs: {}, kids: [], text: "" };
   const stack: XNode[] = [root];
@@ -79,7 +67,6 @@ export function parseXml(src: string): XNode {
   return root;
 }
 
-/** Attribute by local name (w:val and val both match "val"). */
 function attr(n: XNode | undefined, local: string): string | undefined {
   if (!n) return undefined;
   for (const k of Object.keys(n.attrs)) if (localName(k) === local) return n.attrs[k];
@@ -93,20 +80,15 @@ const num = (v: string | undefined): number | undefined => {
   return Number.isFinite(x) ? x : undefined;
 };
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
-/** w:val absent means on; "0", "false" and "off" mean off. */
 function onOff(n: XNode | undefined): boolean | undefined {
   if (!n) return undefined;
   const v = attr(n, "val");
   return v === undefined ? true : !["0", "false", "off"].includes(v.toLowerCase());
 }
 
-// ---- Properties ----
-
 type RProps = { bold?: boolean; italic?: boolean; underline?: boolean; caps?: boolean; size?: number; font?: string };
-/** A tab stop, in twips from the left margin; `clear` removes the stop at that position from the levels above. */
 type TabStop = { pos: number; clear: boolean; align: TabStopAlign };
 
-/** The alignment of a Word tab stop: right and end align the text to the stop, center centers it, the rest start at it. */
 function alignOfTab(val: string | undefined): TabStopAlign {
   return val === "right" || val === "end" ? "right" : val === "center" ? "center" : "left";
 }
@@ -115,7 +97,6 @@ type PProps = {
   align?: "left" | "center" | "right" | "justify";
   before?: number;
   after?: number;
-  /** The spacing's line value in twips and its rule; the CSS line height is worked out once the font is known. */
   line?: number;
   lineRule?: "auto" | "exact" | "atLeast";
   borderBottom?: boolean;
@@ -124,19 +105,15 @@ type PProps = {
   borderBetween?: boolean;
   indentLeft?: number;
   indentRight?: number;
-  /** A right or end tab stop applies, so a tab in the paragraph goes to the margin. */
   rightTab?: boolean;
   tabs?: TabStop[];
-  /** w:contextualSpacing: no space between paragraphs of the same style (see dropContextualSpacing). */
   contextual?: boolean;
-  /** The paragraph style id: its own w:pStyle, else the default paragraph style. */
   style?: string;
   numId?: string;
   ilvl?: number;
 };
 type StyleDef = { basedOn?: string; p: PProps; r: RProps };
 
-/** Later arguments win; undefined values never override. */
 function merged<T extends object>(...parts: (T | undefined)[]): T {
   const out: Record<string, unknown> = {};
   for (const part of parts) {
@@ -181,7 +158,6 @@ const ALIGN: Record<string, PProps["align"]> = {
   justify: "justify",
 };
 
-/** A border Word draws: not nil or none, and not zero width (w:sz="0" draws nothing). */
 function drawnBorder(el: XNode | undefined): boolean {
   if (!el) return false;
   const val = attr(el, "val") ?? "none";
@@ -256,12 +232,8 @@ function readPPr(el: XNode | undefined): PProps {
   return merged(p);
 }
 
-// ---- Package context ----
-
-/** The list format a paragraph's list needs beyond bullet or number: the HTML type ("a", "I", ...) and the start. */
 type ListFormat = { type?: string; start?: number };
 
-/** A numbering level: its number format, its start and the left indent of its text, in twips. */
 type LevelDef = { fmt: string; start?: number; indent?: number };
 
 type Ctx = {
@@ -270,23 +242,15 @@ type Ctx = {
   docP: PProps;
   styles: Map<string, StyleDef>;
   defaultPara?: string;
-  /** numId -> abstractNumId */
   nums: Map<string, string>;
-  /** numId:ilvl -> start, from a num's level override */
   starts: Map<string, number>;
-  /** abstractNumId -> ilvl -> the level's number format, start and text indent (twips, from the margin) */
   levels: Map<string, Map<number, LevelDef>>;
-  /** Relationship id -> external target (hyperlinks). */
   rels: Map<string, string>;
-  /** Relationship id -> package path of a header or footer part of the document. */
   parts: Map<string, string>;
-  /** The default tab stop spacing (twips): where a tab goes past the last custom stop. */
   defaultTab: number;
-  /** The text width of the page (twips): the page width less its margins. */
   contentTwips: number;
 };
 
-/** Word's defaults when a file does not say: a Letter page with 1 in margins, and 0.5 in tab stops. */
 const DEFAULT_PAGE_WIDTH = 12240;
 const DEFAULT_MARGIN = 1440;
 const DEFAULT_TAB_STOP = 720;
@@ -305,20 +269,14 @@ const KEEP = new Set([
   "word/theme/theme1.xml",
   "word/_rels/document.xml.rels",
 ]);
-/** Header and footer parts, and their relationships (hyperlinks in a header). */
 const PART_KEPT = /^word\/(?:_rels\/)?(?:header|footer)\d+\.xml(?:\.rels)?$/;
 
-/** The parsed part at a package path, or undefined when the file is not there. */
 function partOf(files: Record<string, Uint8Array>, name: string): XNode | undefined {
   return files[name] ? parseXml(strFromU8(files[name])).kids[0] : undefined;
 }
 
 type Rels = { links: Map<string, string>; parts: Map<string, string> };
 
-/**
- * The relationships of a part: external links by id, and the header and footer parts by id (as package paths).
- * `base` is the folder the part lives in, which the relative targets of its relationships are read from.
- */
 function readRels(el: XNode | undefined, base: string): Rels {
   const links = new Map<string, string>();
   const parts = new Map<string, string>();
@@ -406,7 +364,6 @@ function readContext(files: Record<string, Uint8Array>): { ctx: Ctx; body: XNode
   return { ctx, body };
 }
 
-/** The text width of the body's last section, in twips: the page width less its left and right margins. */
 function contentWidthOf(body: XNode): number {
   const sect = kid(body, "sectPr");
   const mar = kid(sect, "pgMar");
@@ -424,7 +381,6 @@ function findAll(n: XNode | undefined, tag: string, out: XNode[] = []): XNode[] 
   return out;
 }
 
-/** The style and the styles it is based on, base first. */
 function styleChain(id: string | undefined, ctx: Ctx): StyleDef[] {
   const out: StyleDef[] = [];
   const seen = new Set<string>();
@@ -438,14 +394,11 @@ function styleChain(id: string | undefined, ctx: Ctx): StyleDef[] {
   return out;
 }
 
-// ---- Runs and paragraphs ----
-
 function marksOf(rp: RProps, href: string | undefined): DocMark[] {
   const marks: DocMark[] = [];
   if (rp.bold) marks.push({ type: "bold" });
   if (rp.italic) marks.push({ type: "italic" });
   if (rp.underline) marks.push({ type: "underline" });
-  // Sizes and fonts equal to the document defaults are left out: text without the mark already has them.
   const sizeDiffers = rp.size !== undefined && rp.size !== DEFAULT_FONT_SIZE_PT;
   const fontDiffers = rp.font !== undefined && rp.font !== DEFAULT_FONT_FAMILY;
   if (sizeDiffers || fontDiffers) {
@@ -489,7 +442,6 @@ function runInline(run: XNode, rp: RProps, href: string | undefined): DocInline[
   return out;
 }
 
-/** A complex field (w:fldChar begin ... end) open at some point of a paragraph. */
 type OpenField = { instr: string; sep: boolean; page: boolean };
 const PAGE_FIELD = /^\s*(PAGE|NUMPAGES)\b/i;
 
@@ -513,7 +465,6 @@ function trackFields(run: XNode, fields: OpenField[]): void {
   }
 }
 
-/** Runs of a paragraph (and its hyperlinks, insertions and content controls), in order. */
 function collectRuns(node: XNode, base: RProps, href: string | undefined, ctx: Ctx, out: DocInline[], fields: OpenField[] = []): void {
   for (const k of node.kids) {
     switch (k.tag) {
@@ -535,13 +486,11 @@ function collectRuns(node: XNode, base: RProps, href: string | undefined, ctx: C
         collectRuns(k, base, href, ctx, out, fields);
         break;
       default:
-        // pPr, bookmarks, deleted text, drawings and text boxes (see textBoxesIn), other fields: not the page's text.
         break;
     }
   }
 }
 
-/** The style a run names (w:rStyle), as run properties. */
 function styleRunProps(run: XNode, ctx: Ctx): RProps {
   const id = attr(kid(kid(run, "rPr"), "rStyle"), "val");
   return merged(...styleChain(id, ctx).map((s) => s.r));
@@ -575,20 +524,10 @@ function mergeText(nodes: DocInline[]): DocInline[] {
   return out;
 }
 
-/** A tab stop in effect, in twips from the left margin. */
 type Stop = { pos: number; align: TabStopAlign };
 
-/**
- * ind: the paragraph's own left indent (twips), which overrides the list level's. stops: the tab stops in effect
- * (sorted).
- */
 type Parts = { inline: DocInline[]; pp: PProps; ind?: number; stops: Stop[]; face: Face };
 
-/**
- * The tab stops in effect: each level's stops in turn (document defaults, then the style chain, then the paragraph).
- * A stop with w:val="clear" removes the stop at its position; a stop at the same position as an earlier one takes its
- * alignment from the later level.
- */
 function tabStopsOf(levels: PProps[]): Stop[] {
   const stops = new Map<number, TabStopAlign>();
   for (const level of levels) {
@@ -600,7 +539,6 @@ function tabStopsOf(levels: PProps[]): Stop[] {
   return [...stops].map(([pos, align]) => ({ pos, align })).sort((a, b) => a.pos - b.pos);
 }
 
-/** The inline content of a w:p and its paragraph properties, with the paragraph style applied. */
 function paragraphParts(p: XNode, ctx: Ctx): Parts {
   const pPrEl = kid(p, "pPr");
   const styleId = attr(kid(pPrEl, "pStyle"), "val") ?? ctx.defaultPara;
@@ -617,7 +555,6 @@ function paragraphParts(p: XNode, ctx: Ctx): Parts {
   return { inline: mergeText(inline), pp, ind: own.indentLeft, stops: tabStopsOf(levels), face };
 }
 
-/** The font and size a paragraph's text is set in, used when its text has none to measure (see lineHeightOf). */
 type Face = { font: string; size: number };
 
 /**
@@ -662,7 +599,6 @@ function paragraphAttrs(pp: PProps, lineHeight: number, tabStops?: DocTabStop[])
   return attrs;
 }
 
-/** The HTML list type of a numbered level ("a", "A", "i", "I"; decimal is the default and has none) and its start. */
 const ORDERED_TYPES = new Map([
   ["lowerLetter", "a"],
   ["upperLetter", "A"],
@@ -670,7 +606,6 @@ const ORDERED_TYPES = new Map([
   ["upperRoman", "I"],
 ]);
 
-/** The format of a numbered level, leaving out what the default (decimal, from 1) already says. */
 function orderedFormat(fmt: string, start: number | undefined): ListFormat {
   const format: ListFormat = {};
   const type = ORDERED_TYPES.get(fmt);
@@ -679,7 +614,6 @@ function orderedFormat(fmt: string, start: number | undefined): ListFormat {
   return format;
 }
 
-/** Word measures indents in twips: 20 per point. */
 const TWIPS_PER_PT = 20;
 
 /**
@@ -707,7 +641,6 @@ function listOf(
   };
 }
 
-/** Every paragraph in a table cell, including paragraphs of nested tables and content controls. */
 function cellParagraphs(n: XNode): XNode[] {
   const out: XNode[] = [];
   for (const k of n.kids) {
@@ -718,11 +651,6 @@ function cellParagraphs(n: XNode): XNode[] {
   return out;
 }
 
-/**
- * A table row becomes one paragraph: the non-empty cells in order, the last one after a tab (so "Company | City"
- * reads "Company ⇥ City" with the city on the right margin). Earlier cells are separated by a space. Paragraphs
- * inside a cell are joined with a line break. Its formatting comes from the first cell that has text.
- */
 function rowParts(tr: XNode, ctx: Ctx): { inline: DocInline[]; pp: PProps; face: Face } | null {
   const cells: DocInline[][] = [];
   let pp: PProps | undefined;
@@ -748,34 +676,21 @@ function rowParts(tr: XNode, ctx: Ctx): { inline: DocInline[]; pp: PProps; face:
   return { inline: mergeText(inline), pp, face };
 }
 
-/**
- * The key Word groups paragraphs by: paragraphs with the same rule and the same left and right indent form one
- * bordered group. Undefined when the paragraph has no rule to group (none, or a between border, which stays on each).
- */
 function ruleGroupKey(pp: PProps): string | undefined {
   if (!pp.borderBottom || !pp.border || pp.borderBetween) return undefined;
   return `${pp.border}|${pp.indentLeft ?? 0}|${pp.indentRight ?? 0}`;
 }
 
-/** The page's tab layout for one paragraph: where its text starts, its stops and the right edge (twips from the margin). */
 type TabLayout = { x0: number; stops: Stop[]; defaultTab: number; right: number };
 
-/** One character of a line, or a tab; `end` is where it ends (twips from the left margin) once the line is laid out. */
 type Unit = { ch: string; tab: boolean; marks?: DocMark[]; end: number };
 
-/** A run of whitespace between text: how many of its characters are tabs and how many are spaces. */
 type Gap = { start: number; end: number; tabs: number; spaces: number };
 
-/** A line's units, its gaps between text, and the gap that is set against the right margin, if any (see marginGapOf). */
 type LineTabs = { units: Unit[]; gaps: Gap[]; margin: Gap | undefined };
 
-/** A final segment that ends within this distance (twips, 0.75 in) of the right edge was set against the margin. */
 const MARGIN_REACH = 0.75 * 1440;
 
-/**
- * The tab layout of a paragraph. Its text starts at its list's text indent when it is a list item (the level's indent
- * is not in the paragraph), else at its left indent. Tab stops are measured from the margin, not from the indent.
- */
 function tabLayoutOf(pp: PProps, ind: number | undefined, stops: Stop[], ctx: Ctx): TabLayout {
   const list = listOf(pp, ind, ctx);
   const textStart = list?.indentPt !== undefined ? list.indentPt * TWIPS_PER_PT : (pp.indentLeft ?? 0);
@@ -787,7 +702,6 @@ function tabLayoutOf(pp: PProps, ind: number | undefined, stops: Stop[], ctx: Ct
   };
 }
 
-/** The font a text node is drawn in, from its marks: the importer leaves out marks equal to the editor's defaults. */
 function faceOfMarks(marks: DocMark[] | undefined) {
   const style = marks?.find((m): m is Extract<DocMark, { type: "textStyle" }> => m.type === "textStyle")?.attrs;
   const size = style?.fontSize ? parseFloat(style.fontSize) : NaN;
@@ -807,7 +721,6 @@ function nextStop(x: number, lay: TabLayout): number {
   return lay.stops.find((s) => s.pos > x)?.pos ?? (Math.floor(x / lay.defaultTab) + 1) * lay.defaultTab;
 }
 
-/** The characters and tabs of a line, each with where it ends: a tab ends at the next stop, a character after its width. */
 function unitsOf(line: DocInline[], lay: TabLayout): Unit[] {
   const units: Unit[] = [];
   let x = lay.x0;
@@ -850,24 +763,18 @@ function gapsOf(units: Unit[]): Gap[] {
   return gaps;
 }
 
-/**
- * The gap set against the right margin, if any: the last gap that holds a tab (or four spaces), when the text after it
- * ends within MARGIN_REACH of the right edge. The text was set against the margin, so the gap is one right tab.
- */
 function marginGapOf(units: Unit[], gaps: Gap[], lay: TabLayout): Gap | undefined {
   const gap = gaps.filter((g) => g.tabs > 0 || g.spaces >= 2).pop();
   const finalEnd = units.filter((u) => !isSpaceUnit(u)).pop()?.end ?? 0;
   return gap && (gap.tabs > 0 || gap.spaces >= 4) && finalEnd >= lay.right - MARGIN_REACH ? gap : undefined;
 }
 
-/** The units of one line (no hard break) and its margin gap. */
 function lineTabsOf(line: DocInline[], lay: TabLayout): LineTabs {
   const units = unitsOf(line, lay);
   const gaps = gapsOf(units);
   return { units, gaps, margin: marginGapOf(units, gaps, lay) };
 }
 
-/** A character unit back to inline content, with its marks. */
 function charNode(u: Unit): DocInline {
   return u.marks?.length ? { type: "text", text: u.ch, marks: u.marks } : { type: "text", text: u.ch };
 }
@@ -881,12 +788,10 @@ function alignLine({ units, margin }: LineTabs): DocInline[] {
   return [...toInline(units.slice(0, margin.start)), { type: "tab" }, ...toInline(units.slice(margin.end))];
 }
 
-/** Units back to inline content: a tab becomes four spaces, and characters merge into runs with their marks. */
 function toInline(units: Unit[]): DocInline[] {
   return mergeText(units.map((u): DocInline => (u.tab ? { type: "text", text: "    " } : charNode(u))));
 }
 
-/** The index of the last unit that is not whitespace, or -1 when there is none. */
 function lastTextIndex(units: Unit[]): number {
   for (let i = units.length - 1; i >= 0; i--) if (!isSpaceUnit(units[i])) return i;
   return -1;
@@ -920,7 +825,6 @@ function columnInline({ units, margin }: LineTabs, lay: TabLayout): { inline: Do
   return { inline, stops };
 }
 
-/** The paragraph's lines (split at its hard breaks). */
 function linesOf(inline: DocInline[]): DocInline[][] {
   const lines: DocInline[][] = [[]];
   for (const n of inline) {
@@ -930,7 +834,6 @@ function linesOf(inline: DocInline[]): DocInline[][] {
   return lines;
 }
 
-/** Stops in points from where the text starts, as the document keeps them (see cleanTabStops). */
 function docStopsOf(stops: Stop[], lay: TabLayout): DocTabStop[] {
   return stops
     .map((s): DocTabStop => ({ pos: Math.round(((s.pos - lay.x0) / TWIPS_PER_PT) * 100) / 100, align: s.align }))
@@ -955,7 +858,6 @@ function resolveTabs(inline: DocInline[], pp: PProps, lay: TabLayout): { inline:
   return { inline: joined(columns.map((c) => c.inline)), stops: docStopsOf(stops, lay) };
 }
 
-/** A list entry or a paragraph, with the list format a numbered list needs (see ListFormat) and its text indent (points). */
 type ImportEntry = FlatEntry & { format?: ListFormat; indentPt?: number; style?: string; contextual?: boolean };
 
 function walkBody(nodes: XNode[], ctx: Ctx, out: ImportEntry[]): void {
@@ -970,7 +872,6 @@ function walkBody(nodes: XNode[], ctx: Ctx, out: ImportEntry[]): void {
       if (key !== undefined && group?.key === key) delete group.entry.node.attrs?.borderBottom;
       group = key === undefined ? undefined : { entry, key };
       const boxes = textBoxEntries(n, ctx);
-      // A text box sits at its anchor: its text follows the anchoring paragraph, or comes before it when that is empty.
       if (inline.length) out.push(entry, ...boxes);
       else out.push(...boxes, entry);
     } else if (n.tag === "tbl") {
@@ -987,7 +888,6 @@ function walkBody(nodes: XNode[], ctx: Ctx, out: ImportEntry[]): void {
   }
 }
 
-/** The paragraphs of the text boxes a paragraph anchors, read as body content. */
 function textBoxEntries(p: XNode, ctx: Ctx): ImportEntry[] {
   const out: ImportEntry[] = [];
   for (const box of textBoxesIn(p)) walkBody(box.kids, ctx, out);
@@ -1004,11 +904,6 @@ function entryOf(inline: DocInline[], pp: PProps, ctx: Ctx, face: Face, ownInden
   return { ...entry, style: pp.style, contextual: pp.contextual === true };
 }
 
-/**
- * Word's contextual spacing: between two paragraphs of the same style, the space is dropped at the boundary when
- * either one sets w:contextualSpacing (the space before the later one, and after the earlier one). Two list items of
- * one style get no gap between them. Only paragraphs that are next to each other in the flow are compared.
- */
 function dropContextualSpacing(entries: ImportEntry[]): void {
   for (let i = 1; i < entries.length; i++) {
     const prev = entries[i - 1];
@@ -1039,7 +934,6 @@ function sectionEntries(kind: "header" | "footer", sect: XNode | undefined, ctx:
   return hasText ? out : [];
 }
 
-/** Page margins from the body's last section, in inches (Word stores twips: 1440 per inch). */
 function pageOf(body: XNode): PageSetup {
   const mar = kid(kid(body, "sectPr"), "pgMar");
   const inch = (name: string, fallback: number) => {
@@ -1054,11 +948,6 @@ function pageOf(body: XNode): PageSetup {
   };
 }
 
-/**
- * Sets the type and start of each numbered list, and the indent of each list. buildDoc carries neither, so a numbered
- * list takes the format of the first paragraph it holds at its own level (not one inside a nested list), and every
- * list takes the median indent of its own items.
- */
 function applyListFormats(doc: DocJSON, entries: ImportEntry[]): void {
   const formats = new Map<string, ListFormat>();
   const indents = new Map<string, number>();
@@ -1082,7 +971,6 @@ function applyListFormats(doc: DocJSON, entries: ImportEntry[]): void {
   for (const b of doc.content) if (b.type !== "paragraph") visit(b);
 }
 
-/** The median of a non-empty list of numbers, in points to the half point and within the list indent range. */
 function medianIndentPt(values: number[]): number {
   const sorted = [...values].sort((a, b) => a - b);
   const k = Math.floor(sorted.length / 2);
@@ -1090,12 +978,6 @@ function medianIndentPt(values: number[]): number {
   return clampIndentPt(Math.round(mid * 2) / 2);
 }
 
-/**
- * A .docx as a version 4 document and its page setup. Throws DocxError when the file is not a readable .docx.
- * A tab becomes a tab node where the paragraph has a right-aligned stop, or where its text was set against the right
- * margin with tabs or spaces (see alignLine), and in a column (see resolveTabs), where the paragraph gets tab stops.
- * Table rows keep their tabs. The header comes first, the footer last; text boxes sit at their anchoring paragraph.
- */
 export function docxToDoc(data: Uint8Array): { doc: DocJSON; page: PageSetup } {
   let files: Record<string, Uint8Array>;
   try {
@@ -1119,7 +1001,6 @@ export function docxToDoc(data: Uint8Array): { doc: DocJSON; page: PageSetup } {
   const main: ImportEntry[] = [];
   walkBody(body.kids, ctx, main);
   const footer = sectionEntries("footer", sect, ctx, files);
-  // Each part is its own flow: the last paragraph of the header is never paired with the first of the body.
   for (const part of [header, main, footer]) dropContextualSpacing(part);
   const entries = [...header, ...main, ...footer];
   const doc = normalizeDoc(buildDoc(entries));

@@ -25,7 +25,6 @@ import type {
 export const NO_TEXT_MESSAGE =
   "This PDF has no selectable text (it may be a scan). Export it again as a text PDF, or paste the text.";
 
-/** The PDF has no text to import (a scan or an image-only page). */
 export class NoTextError extends Error {
   constructor(message = NO_TEXT_MESSAGE) {
     super(message);
@@ -33,48 +32,42 @@ export class NoTextError extends Error {
   }
 }
 
-// Layout tolerances, in font sizes (em) or points.
-const LINE_TOLERANCE = 0.3; // items this close vertically (in em) share a baseline
-const SPACE_GAP = 0.15; // a horizontal gap wider than this is a space between words
-const TAB_GAP = 3; // the first gap wider than this on a line is a tab (the "Company ⇥ City" layout)
-const RIGHT_PART_GAP = 1.5; // a gap this wide (em) before a part that ends at the right margin is a right tab too
-const COLUMN_GAP = 1.5; // a gap this wide (em) between two parts of a line is a column: a tab, with a stop at the next part
-const SPACE_EM = 0.28; // a space is about this wide, in em (for turning a left-aligned gap back into spaces)
-const MARGIN_TOLERANCE = 0.05; // a line ends at the right margin when within this share of the content width
-const WRAP_PITCH = 1.6; // a line this close below the previous one continues its paragraph
-const TIGHT_PITCH = 1.25; // a wrapped line sits this close (em) below the one it continues: no space between paragraphs
-const WRAP_FILL = 0.85; // a line this full (share of the content width) is one a paragraph wrapped from
+const LINE_TOLERANCE = 0.3;
+const SPACE_GAP = 0.15;
+const TAB_GAP = 3;
+const RIGHT_PART_GAP = 1.5;
+const COLUMN_GAP = 1.5;
+const SPACE_EM = 0.28;
+const MARGIN_TOLERANCE = 0.05;
+const WRAP_PITCH = 1.6;
+const TIGHT_PITCH = 1.25;
+const WRAP_FILL = 0.85;
 const MAX_SPACE_BEFORE = 24;
-// The document's line ratio: the baseline pitch of its lines over their size, measured from the source (see documentLineRatio).
 const DEFAULT_LINE_RATIO = 1.15; // the editor's own line height: no lineHeight is written for a paragraph at this ratio
-const LINE_RATIO_SLACK = 0.01; // a ratio this close to the default is the default
+const LINE_RATIO_SLACK = 0.01;
 const MIN_LINE_RATIO = 1.0;
 const MAX_LINE_RATIO = 1.6;
-const MIN_WRAPPED_GAPS = 3; // fewer gaps between wrapped lines than this and the ratio comes from packed single lines
-const PACKED_MIN = 1.0; // a gap between single lines of one size, in em, counts as packed when within these bounds
+const MIN_WRAPPED_GAPS = 3;
+const PACKED_MIN = 1.0;
 const PACKED_MAX = 1.45;
-const OWN_RATIO_DIFF = 0.08; // a paragraph whose wrapped lines differ from the document's ratio by this much keeps its own
-/** A wrapped bullet line starts at the bullet's text: within this much (em) of the estimated text start. */
+const OWN_RATIO_DIFF = 0.08;
 const BULLET_TEXT_TOLERANCE = 0.6;
-const RULE_MIN_WIDTH = 0.5; // a rule must span this share of the content width
-const RULE_MAX_HEIGHT = 2.5; // points: a filled rectangle this thin is a rule
-const UNDERLINE_MAX_DROP = 0.25; // a rule within this many em below a baseline underlines the text over it
-const UNDERLINE_SLACK = 0.5; // points: a character this close to an underline's ends is under it
+const RULE_MIN_WIDTH = 0.5;
+const RULE_MAX_HEIGHT = 2.5;
+const UNDERLINE_MAX_DROP = 0.25;
+const UNDERLINE_SLACK = 0.5;
 const PT_PER_INCH = 72;
-const FOOTER_ZONE = 0.12; // the bottom share of a page where a footer sits
-const HEADER_ZONE = 0.08; // the top share of a page where a page-number header sits
-const FOOTER_GAP = 2.5; // a footer is this many line pitches below the body text above it
-const FOOTER_SHORT = 0.6; // a footer is shorter than this share of the content width
+const FOOTER_ZONE = 0.12;
+const HEADER_ZONE = 0.08;
+const FOOTER_GAP = 2.5;
+const FOOTER_SHORT = 0.6;
 
-/** Bullet glyphs (incl. the Symbol-font bullet and a middle dot) followed by a space, at the start of a line. */
 const BULLET_RE = /^\s*[•●▪◦‣⁃·\-–*o§]\s+/;
-/** Font names pdf.js invents for fonts it does not know (g_d0_f1). They say nothing about the family. */
 const GENERATED_NAME = /^g_d\d+_f\d+$/;
 const SUBSET_PREFIX = /^[A-Z]{6}\+/;
 const STYLE_SUFFIX = /(Bold|Italic|Oblique|Regular|Semibold|Black|Heavy|Medium|Light|Demi)+$/;
 const BOLD_NAME = /bold|black|heavy|semibold|demi/i;
 const ITALIC_NAME = /italic|oblique/i;
-/** LaTeX fonts (Latin Modern and Computer Modern) by their name: the bold extended, italic and slanted faces. */
 const TEX_BOLD_NAME = /^CMBX/;
 const TEX_ITALIC_NAME = /^(CMTI|CMSL|LMRomanSlant)/;
 const TEX_ROMAN_NAME = /^(LMRoman|CMR|CMBX|CMTI|CMSL|SFRM)/;
@@ -82,7 +75,6 @@ const TEX_SANS_NAME = /^(LMSans|CMSS)/;
 
 export type FontInfo = { family?: string; bold: boolean; italic: boolean };
 
-/** Names that camel-case splitting would break ("DejaVuSerif" would read "Deja Vu Serif"), and the standard names. */
 const FAMILY_ALIASES: Record<string, string> = {
   times: "Times New Roman",
   "times roman": "Times New Roman",
@@ -90,16 +82,10 @@ const FAMILY_ALIASES: Record<string, string> = {
   "deja vu sans": "DejaVu Sans",
 };
 
-/**
- * The family, bold and italic of a PDF font from its name (e.g. "ABCDEF+Calibri-Bold", "TimesNewRomanPSMT",
- * "Garamond,BoldItalic") and its flags. The family drops the subset prefix, the style and the PostScript suffixes
- * and spaces camel case: "TimesNewRomanPSMT" is "Times New Roman". No family when the name is generated.
- */
 export function fontInfo(rawName: string, flags: { bold?: boolean; italic?: boolean } = {}): FontInfo {
   const name = rawName.replace(SUBSET_PREFIX, "");
   const base = name.split(/[-,]/)[0].replace(/(PSMT|MT|PS)$/, "").replace(STYLE_SUFFIX, "");
   const spaced = base.replace(/([a-z])([A-Z])/g, "$1 $2").trim();
-  // The standard PDF names for the system fonts a resume was typed in.
   const family = texFamily(base) ?? FAMILY_ALIASES[spaced.toLowerCase()] ?? spaced;
   return {
     family: family && !GENERATED_NAME.test(name) ? family : undefined,
@@ -108,58 +94,32 @@ export function fontInfo(rawName: string, flags: { bold?: boolean; italic?: bool
   };
 }
 
-/**
- * The family of a LaTeX font by its base name ("LMRoman12", "CMBX10"): Latin Modern Roman for the roman faces,
- * Latin Modern Sans for the sans ones. Undefined for any other name.
- */
 function texFamily(base: string): string | undefined {
   if (TEX_ROMAN_NAME.test(base)) return "Latin Modern Roman";
   if (TEX_SANS_NAME.test(base)) return "Latin Modern Sans";
   return undefined;
 }
 
-/** The look of a run of text: its font and size in points. */
 type Style = FontInfo & { size: number };
 
-/**
- * A run of text on a line, with where it starts and how wide it is. A tab is the piece "\t". href: a link over it.
- * underline: a rule is drawn under it.
- */
 type Piece = { text: string; style: Style; x: number; w: number; href?: string; underline?: boolean };
 
-/** One text item from pdf.js, in top-down page coordinates. Whitespace-only items are kept for their gaps. */
 type TextItem = { str: string; x: number; y: number; w: number; style: Style; ws: boolean };
 
-/** A tab stop of a column, at an x on the page (top-down coordinates, points from the page's left edge). */
 type ColumnStop = { x: number; align: TabStopAlign };
 
-/**
- * A visual line: its baseline (top-down), its size and extent, and its pieces left to right. stops: the tab stops its
- * columns need (see columnLine), empty when the line has no columns.
- */
 type Line = { y: number; size: number; x0: number; x1: number; pieces: Piece[]; stops?: ColumnStop[] };
 
-/** A link annotation: its web or mail address and its box, in top-down page coordinates. */
 type LinkBox = { href: string; x0: number; x1: number; top: number; bottom: number };
 
-/** A horizontal rule drawn on the page, in top-down coordinates. */
 type Rule = { y: number; x0: number; x1: number };
 
 type PageText = { width: number; height: number; lines: Line[]; rules: Rule[] };
 
-/** A paragraph being assembled from one line (a bullet or plain) and any wrapped lines that continue it. */
 type Para = { bullet: boolean; lines: Line[]; pieces: Piece[]; textX: number; depth: number };
 
-/**
- * Paragraphs and horizontal lines in reading order. A line is an empty paragraph with a bottom border. indent: a
- * bullet's distance (points) from the page's left edge to its text.
- */
 type Item = { y: number; entry: FlatEntry; indent?: number };
 
-/**
- * The document and page setup of a PDF. Throws NoTextError when the PDF has no text.
- * Each page is read in order and the pages are concatenated.
- */
 export async function pdfToDoc(data: Uint8Array): Promise<{ doc: DocJSON; page: PageSetup }> {
   const task = pdfjs.getDocument({
     data,
@@ -184,8 +144,6 @@ export async function pdfToDoc(data: Uint8Array): Promise<{ doc: DocJSON; page: 
   }
 }
 
-// ---- reading the page ----
-
 async function readPage(page: PDFPageProxy): Promise<PageText> {
   const ops = await page.getOperatorList();
   const content = await page.getTextContent();
@@ -207,23 +165,17 @@ async function readPage(page: PDFPageProxy): Promise<PageText> {
       ws: !it.str.trim(),
     });
   }
-  // Rules come out in PDF space (y up), like the text transforms; flip them to top-down like the lines.
   const rules = rulesSafely(ops).map((r) => ({ ...r, y: height - r.y }));
   const links = linksOf((await page.getAnnotations()) as LinkAnnotation[], height);
   return { width, height, lines: linkLines(linesOf(items), links), rules };
 }
 
-// ---- links ----
-
-/** The fields of a pdf.js annotation that a link needs. */
 type LinkAnnotation = { subtype?: string; url?: string; unsafeUrl?: string; rect?: number[] };
 
 const WEB_RE = /^https?:\/\/\S+$/i;
 const MAIL_RE = /^mailto:\S+$/i;
-/** A bare domain, such as linkedin.com/in/jane or www.github.com/x: it becomes an https address. */
 const DOMAIN_RE = /^(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:[/?#]\S*)?$/i;
 
-/** The href of a link target: http(s) and mailto as they are, a bare domain as https. Anything else is no link. */
 export function hrefOf(raw: string | undefined): string | null {
   const s = raw?.trim();
   if (!s) return null;
@@ -232,7 +184,6 @@ export function hrefOf(raw: string | undefined): string | null {
   return null;
 }
 
-/** The link annotations of a page as boxes in top-down coordinates (the rect is in PDF space, y up). */
 function linksOf(annots: LinkAnnotation[], height: number): LinkBox[] {
   const out: LinkBox[] = [];
   for (const a of annots) {
@@ -251,31 +202,22 @@ function linksOf(annots: LinkAnnotation[], height: number): LinkBox[] {
   return out;
 }
 
-/** Whether the box's vertical span holds the line's baseline (a hair of slack; a neighbouring line sits outside it). */
 function onLine(l: LinkBox, line: Line): boolean {
   const slack = 0.1 * line.size;
   return line.y >= l.top - slack && line.y <= l.bottom + slack;
 }
 
-/** The text a link box usually shows: the address without its scheme ("linkedin.com/in/jane", "jane@x.com"). */
 function shownForms(href: string): string[] {
   const bare = href.replace(/^https?:\/\//i, "").replace(/^mailto:/i, "").replace(/\/$/, "");
   return [...new Set([bare, href])];
 }
 
-/** The start and end (exclusive) of each occurrence of `needle` in `text`. */
 function occurrences(text: string, needle: string): [number, number][] {
   const out: [number, number][] = [];
   for (let at = text.indexOf(needle); at >= 0 && needle; at = text.indexOf(needle, at + 1)) out.push([at, at + needle.length]);
   return out;
 }
 
-/**
- * The href of each character of a piece. A link whose shown text is its address is found in the piece's text, so
- * its characters are exact. Otherwise a character takes the link whose box holds its centre (widths inside the piece
- * are proportional, so this is close, not exact, for a label that differs from the address). A zero-width piece (a
- * space) counts only strictly inside a box, so the space after a link is not part of it.
- */
 function hrefsOf(p: Piece, line: Line, links: LinkBox[]): (string | undefined)[] {
   const n = p.text.length;
   const out: (string | undefined)[] = Array.from({ length: n }, () => undefined);
@@ -298,14 +240,8 @@ function hrefsOf(p: Piece, line: Line, links: LinkBox[]): (string | undefined)[]
   return out;
 }
 
-/** Punctuation that separates items ("Email | LinkedIn", "Home · Work"): a link never starts or ends with one. */
 const SEPARATOR_RE = /^[|·•●▪◦‣⁃,;:/\\–—-]$/;
 
-/**
- * Moves the link off the whitespace and the standalone separators at each end of a link. A separator is standalone
- * when it has a space (or the line's edge) on both sides, so "example.com/" keeps its slash. Mutates `hrefs`, which
- * has one entry per character of the line's text.
- */
 function trimLinkEdges(text: string, hrefs: (string | undefined)[]): void {
   const trimmable = (i: number) => {
     const ch = text[i];
@@ -329,7 +265,6 @@ function trimLinkEdges(text: string, hrefs: (string | undefined)[]): void {
   }
 }
 
-/** The pieces split where the href changes; a tab and an unlinked piece keep their shape. */
 function splitByHref(pieces: Piece[], hrefs: (string | undefined)[]): Piece[] {
   const out: Piece[] = [];
   let at = 0;
@@ -358,7 +293,6 @@ function splitByHref(pieces: Piece[], hrefs: (string | undefined)[]): Piece[] {
   return out;
 }
 
-/** The lines with each link on exactly its characters: found by centre, then trimmed of its edge spaces and separators. */
 function linkLines(lines: Line[], links: LinkBox[]): Line[] {
   if (!links.length) return lines;
   return lines.map((line) => {
@@ -385,7 +319,6 @@ function underlineLines(lines: Line[], rules: Rule[]): Line[] {
   });
 }
 
-/** The piece split where its characters' underline changes. A character is under a rule when its centre is in its span. */
 function underlinedPieces(p: Piece, rules: Rule[]): Piece[] {
   if (p.text === "\t" || p.href) return [p];
   const n = p.text.length;
@@ -412,7 +345,6 @@ function underlinedPieces(p: Piece, rules: Rule[]): Piece[] {
   return out;
 }
 
-/** Clears the flags of the whitespace at each end of every flagged run: an underline starts and ends on a word. */
 function trimEdgeSpaces(text: string, flags: boolean[]): void {
   for (let s = 0; s < flags.length; ) {
     if (!flags[s]) {
@@ -430,14 +362,12 @@ function trimEdgeSpaces(text: string, flags: boolean[]): void {
   }
 }
 
-/** The font's family and style. pdf.js knows the name of an embedded font; a standard font has only its loaded name. */
 function fontOf(page: PDFPageProxy, name: string): FontInfo {
   if (!page.commonObjs.has(name)) return { bold: false, italic: false };
   const f = page.commonObjs.get(name) as { name?: string; loadedName?: string; bold?: boolean; italic?: boolean };
   return fontInfo(f.name || f.loadedName || "", { bold: f.bold, italic: f.italic });
 }
 
-/** Groups items into lines by baseline, each line's items left to right. */
 function linesOf(items: TextItem[]): Line[] {
   const groups: TextItem[][] = [];
   for (const it of [...items].sort((a, b) => a.y - b.y || a.x - b.x)) {
@@ -450,10 +380,6 @@ function linesOf(items: TextItem[]): Line[] {
     .map((g) => lineOf(g.sort((a, b) => a.x - b.x)));
 }
 
-/**
- * One line from its items. Between two words: a space when the gap is wide enough or a whitespace item sits
- * between them. The first wide gap is a tab; later wide gaps are spaces.
- */
 function lineOf(items: TextItem[]): Line {
   const real = items.filter((it) => !it.ws);
   const size = Math.max(...real.map((it) => it.style.size));
@@ -490,13 +416,9 @@ function lineOf(items: TextItem[]): Line {
   };
 }
 
-// ---- rules drawn on the page ----
-
-/** A 2D affine matrix [a, b, c, d, e, f] as pdf.js and PDF use it (points map as x' = a x + c y + e). */
 type Matrix = [number, number, number, number, number, number];
 const IDENTITY: Matrix = [1, 0, 0, 1, 0, 0];
 
-/** Matrix product a × b: first a, then b. */
 function mul(a: Matrix, b: Matrix): Matrix {
   return [
     a[0] * b[0] + a[1] * b[2],
@@ -508,13 +430,8 @@ function mul(a: Matrix, b: Matrix): Matrix {
   ];
 }
 
-/** Path segment operators in pdf.js's path data, with how many numbers each takes. */
 const PATH_ARGS: Record<number, number> = { 0: 2, 1: 2, 2: 6, 3: 4, 4: 0 };
 
-/**
- * The points of a path (after the current transform), from pdf.js's flat path data (a typed array). pdf.js can give
- * no data for a path (null or missing), which has no points.
- */
 function pathPoints(data: ArrayLike<number> | null | undefined, ctm: Matrix): [number, number][] {
   const pts: [number, number][] = [];
   if (!data) return pts;
@@ -530,10 +447,6 @@ function pathPoints(data: ArrayLike<number> | null | undefined, ctm: Matrix): [n
   return pts;
 }
 
-/**
- * The rules painted on the page: a stroked horizontal line (its width is the line width) or a filled rectangle
- * under 2.5 pt high. Clip paths and boxes are not rules.
- */
 function rulesOf(ops: { fnArray: number[]; argsArray: unknown[] }): Rule[] {
   const { OPS } = pdfjs;
   const strokes = new Set<number>([OPS.stroke, OPS.closeStroke, OPS.fillStroke, OPS.eoFillStroke, OPS.closeFillStroke]);
@@ -583,8 +496,6 @@ function ruleOf(pts: [number, number][], paint: { stroke: boolean; fill: boolean
   return { y: (Math.max(...ys) + Math.min(...ys)) / 2, x0: Math.min(...xs), x1: Math.max(...xs) };
 }
 
-// ---- lines into paragraphs ----
-
 function hasTab(line: Line): boolean {
   return line.pieces.some((p) => p.text === "\t");
 }
@@ -593,7 +504,6 @@ function lineText(line: Line): string {
   return line.pieces.map((p) => p.text).join("");
 }
 
-/** The left edge of the character at `n` in a line (interpolated inside a piece). */
 function xAtChar(pieces: Piece[], n: number): number {
   let pos = 0;
   for (const p of pieces) {
@@ -604,7 +514,6 @@ function xAtChar(pieces: Piece[], n: number): number {
   return last.x + last.w;
 }
 
-/** The pieces without their first `n` characters. */
 function dropChars(pieces: Piece[], n: number): Piece[] {
   let left = n;
   const out: Piece[] = [];
@@ -631,52 +540,37 @@ function startParagraph(line: Line): Para {
   };
 }
 
-/**
- * Whether the line is the next line of the paragraph: a wrapped bullet starts at the bullet's text; a plain
- * paragraph starts at the same left edge and its previous line runs to the right margin.
- */
 function continues(para: Para, line: Line, right: number, width: number): boolean {
   const last = para.lines[para.lines.length - 1];
   const pitch = line.y - last.y;
   if (!(pitch > 0 && pitch <= WRAP_PITCH * line.size) || Math.abs(line.size - last.size) > 0.5) return false;
-  // A line with a tab is a "Company ⇥ City" row, not wrapped text.
   if (hasTab(last) || hasTab(line)) return false;
-  // The text start is estimated inside a run that also holds the glyph, so it is only about right.
   if (para.bullet) return Math.abs(line.x0 - para.textX) <= BULLET_TEXT_TOLERANCE * line.size;
   if (Math.abs(line.x0 - para.lines[0].x0) > 2) return false;
-  // A new labelled item ("Languages: ...") or a new bold-led item is not wrapped text, even when the line before it is full.
   if (startsLabelled(line) && startsLabelled(para.lines[0])) return false;
   if (line.pieces[0]?.style.bold && !last.pieces[last.pieces.length - 1]?.style.bold) return false;
   if (last.x1 >= right - 0.05 * width) return true;
   return pitch <= TIGHT_PITCH * line.size && !startsNewItem(last, line) && (wouldWrap(last, line, right) || isFull(last, right, width));
 }
 
-/** A label at the start of a line: a lead of up to 33 characters ending in a colon ("Frameworks: ", "Frontend & Backend: "). */
 const LABEL_RE = /^[^\s:][^:]{0,32}:\s/;
 
 function startsLabelled(line: Line): boolean {
   return LABEL_RE.test(lineText(line).trim());
 }
 
-/** Whether the previous line ends a sentence and this one starts with a capital: a new item, not a wrapped line. */
 function startsNewItem(last: Line, line: Line): boolean {
   return /[.!?:]["'”’)\]]?$/.test(lineText(last).trim()) && /^[A-Z]/.test(lineText(line).trim());
 }
 
-/** Whether the previous line is nearly the full content width: a line a paragraph wrapped from. */
 function isFull(last: Line, right: number, width: number): boolean {
   return (last.x1 - (right - width)) / width >= WRAP_FILL;
 }
 
-/**
- * The standard word-wrap test: the next line's first word would not have fitted at the end of the previous line, so
- * the line break was forced by that word.
- */
 function wouldWrap(last: Line, line: Line, right: number): boolean {
   return last.x1 + SPACE_EM * line.size + firstWordWidth(line) > right;
 }
 
-/** The width of the first word of a line, estimated inside its first run (the run's width is exact). */
 function firstWordWidth(line: Line): number {
   let w = 0;
   for (const p of line.pieces) {
@@ -688,10 +582,8 @@ function firstWordWidth(line: Line): number {
   return w;
 }
 
-/** A gap between two text pieces of a line: its whitespace pieces are [from, to), and piece `to` is the text after it. */
 type ColumnGap = { from: number; to: number };
 
-/** The gaps wider than COLUMN_GAP between the text pieces of a line: where its columns are. */
 function columnGaps(pieces: Piece[], size: number): ColumnGap[] {
   const gaps: ColumnGap[] = [];
   let prev = -1;
@@ -703,12 +595,6 @@ function columnGaps(pieces: Piece[], size: number): ColumnGap[] {
   return gaps;
 }
 
-/**
- * The tabs of a line. A line with one part after a wide gap that ends at the right margin is the "Company ⇥ City, ST"
- * and "Role ⇥ May 2025" row: a gap is a tab there only when the text after it really ends at the margin (see
- * rightPartLine). A line with more columns, or a left column ("Skills: ⇥ Python, SQL"), is a column line (see
- * columnLine). A line with no wide gap is text, whose spaces stay.
- */
 function resolveTabs(line: Line, right: number, width: number): Line {
   const endsAtMargin = Math.abs(line.x1 - right) <= MARGIN_TOLERANCE * width;
   const gaps = columnGaps(line.pieces, line.size);
@@ -717,10 +603,6 @@ function resolveTabs(line: Line, right: number, width: number): Line {
   return line;
 }
 
-/**
- * A line with a single right-aligned part: its wide gap becomes the right tab. A gap to text that starts in the left
- * half is left as spaces, as it always was. A tab already in the line is kept.
- */
 function rightPartLine(line: Line, right: number): Line {
   const pieces = line.pieces;
   if (pieces.some((p) => p.text === "\t")) return line;
@@ -736,11 +618,6 @@ function rightPartLine(line: Line, right: number): Line {
   return line;
 }
 
-/**
- * A line of columns: each wide gap is a tab, so the text after it goes to the column's stop. A stop sits where each
- * column starts (a left stop) and, when the last column ends at the right margin, a right stop at that edge, so the
- * last column is right-aligned as in the original. Spaces inside the columns and between words stay as they are.
- */
 function columnLine(line: Line, gaps: ColumnGap[], endsAtMargin: boolean): Line {
   const pieces: Piece[] = [];
   const stops: ColumnStop[] = [];
@@ -757,7 +634,6 @@ function columnLine(line: Line, gaps: ColumnGap[], endsAtMargin: boolean): Line 
   return { ...line, pieces, stops };
 }
 
-/** The page's lines as paragraphs: bullets, wrapped lines joined, one paragraph per other line. */
 function paragraphsOf(lines: Line[], right: number, width: number): Para[] {
   const out: Para[] = [];
   for (const line of lines) {
@@ -767,14 +643,12 @@ function paragraphsOf(lines: Line[], right: number, width: number): Para[] {
       continue;
     }
     cur.lines.push(line);
-    // The first wrapped line starts at the text itself, so it replaces the estimate of where the text starts.
     if (cur.bullet && cur.lines.length === 2) cur.textX = line.x0;
     cur.pieces = [...cur.pieces, { text: " ", style: cur.pieces[cur.pieces.length - 1].style, x: line.x0, w: 0 }, ...line.pieces];
   }
   return out;
 }
 
-/** Bullet depth: the distinct left edges of the page's bullets, in order (1 = the outermost). */
 function assignDepths(paras: Para[]): void {
   const edges: number[] = [];
   for (const p of paras.filter((q) => q.bullet)) {
@@ -788,8 +662,6 @@ function assignDepths(paras: Para[]): void {
   }
 }
 
-// ---- alignment, spacing and rules into document items ----
-
 /**
  * The right edge of the content. Resumes use symmetric margins, so the right edge is at least the mirror of the left
  * one: a page whose widest line is short (a centered name, short lines) must not read as a right-aligned page.
@@ -798,7 +670,6 @@ function contentRight(lines: Line[], left: number, width: number): number {
   return Math.max(Math.max(...lines.map((l) => l.x1)), width - left);
 }
 
-/** Center or right when the line sits there; left (no textAlign) otherwise. Bullets are always left. */
 function alignOf(line: Line, left: number, right: number): ParagraphAttrs["textAlign"] {
   const width = right - left;
   const center = (left + right) / 2;
@@ -807,7 +678,6 @@ function alignOf(line: Line, left: number, right: number): ParagraphAttrs["textA
   return undefined;
 }
 
-/** Extra space above a paragraph, in points, from the gap to the previous line's baseline, to the half point. */
 function spaceBeforeOf(prev: Para | undefined, para: Para, ratio: number): number | undefined {
   if (!prev) return undefined;
   const last = prev.lines[prev.lines.length - 1];
@@ -818,27 +688,18 @@ function spaceBeforeOf(prev: Para | undefined, para: Para, ratio: number): numbe
 
 const round3 = (x: number): number => Math.round(x * 1000) / 1000;
 
-/** A ratio kept within the range a line can have, to three decimals. */
 function clampRatio(r: number): number {
   return round3(Math.min(MAX_LINE_RATIO, Math.max(MIN_LINE_RATIO, r)));
 }
 
-/** The line-height to write for a ratio, or undefined when it is the editor's default (then none is written). */
 function lineHeightOf(ratio: number): number | undefined {
   return Math.abs(ratio - DEFAULT_LINE_RATIO) < LINE_RATIO_SLACK ? undefined : ratio;
 }
 
-/** The gaps between a paragraph's wrapped lines, each over the larger of its two lines' sizes. */
 function wrappedRatios(para: Para): number[] {
   return para.lines.slice(1).map((l, i) => (l.y - para.lines[i].y) / Math.max(l.size, para.lines[i].size));
 }
 
-/**
- * The document's line ratio, from the source's own pitch: the median gap between wrapped lines over all pages. When
- * there are too few of those (a resume of short lines), the median gap between consecutive single-line paragraphs of
- * one size that are tightly packed (bullets). Without either, the editor's default. Each page is read on its own, so
- * the gap across a page break is never counted.
- */
 function documentLineRatio(pages: Laid[]): number {
   const wrapped = pages.flatMap((p) => p.paras.flatMap(wrappedRatios));
   if (wrapped.length >= MIN_WRAPPED_GAPS) return clampRatio(median(wrapped));
@@ -854,12 +715,10 @@ function documentLineRatio(pages: Laid[]): number {
     }
   }
   if (packed.length) return clampRatio(median(packed));
-  // Too few wrapped gaps to trust on their own, but still the only measurement the page has.
   if (wrapped.length) return clampRatio(median(wrapped));
   return DEFAULT_LINE_RATIO;
 }
 
-/** The ratio a paragraph renders with: its own when its wrapped lines clearly differ from the document's, else the document's. */
 function paraRatio(para: Para, documentRatio: number): number {
   const gaps = wrappedRatios(para);
   if (!gaps.length) return documentRatio;
@@ -867,10 +726,8 @@ function paraRatio(para: Para, documentRatio: number): number {
   return Math.abs(own - documentRatio) > OWN_RATIO_DIFF ? own : documentRatio;
 }
 
-/** A page's lines laid into paragraphs, with the margins they are set between and the width of their content. */
 type Laid = { page: PageText; left: number; right: number; width: number; paras: Para[] };
 
-/** The page's lines as paragraphs: tabs resolved, underlines marked, wrapped lines joined (the segmentation). */
 function layOut(page: PageText): Laid {
   const left = Math.min(...page.lines.map((l) => l.x0));
   const right = contentRight(page.lines, left, page.width);
@@ -882,10 +739,6 @@ function layOut(page: PageText): Laid {
   return { page, left, right, width, paras };
 }
 
-/**
- * Items of one page in reading order, each paragraph set at the line ratio it renders with. Each rule either borders
- * the paragraph just above it or is a rule block.
- */
 function pageItems({ page, left, right, width, paras }: Laid, ratio: number): Item[] {
   const textStarts = bulletTextStarts(paras);
   const borders = new Set<Para>();
@@ -917,11 +770,6 @@ function pageItems({ page, left, right, width, paras }: Laid, ratio: number): It
   return [...items, ...lineItems].sort((a, b) => a.y - b.y);
 }
 
-/**
- * Where each bullet's text starts. A bullet with a wrapped line has it exactly (the wrapped line starts at the text).
- * A single-line bullet is estimated from its glyph run, which is a few points off when the glyph and the text share
- * one run, so it takes the page's exact start for its depth when there is one: a list indents its items alike.
- */
 function bulletTextStarts(paras: Para[]): Map<Para, number> {
   const exact = new Map<number, number[]>();
   for (const p of paras) {
@@ -956,10 +804,6 @@ function nodeOf(
   return { type: "paragraph", attrs, content };
 }
 
-/**
- * The tab stops of a paragraph's columns, relative to where its text starts (the margin, or a bullet's text). A column
- * line is a paragraph of its own (see continues), so its stops are the line's.
- */
 function tabStopsOf(para: Para, origin: number): TabStop[] | undefined {
   const stops = para.lines
     .flatMap((l) => l.stops ?? [])
@@ -968,7 +812,6 @@ function tabStopsOf(para: Para, origin: number): TabStop[] | undefined {
   return stops.length ? stops : undefined;
 }
 
-/** The marks of a run: bold, italic, underline, the size and family as textStyle, and a link. Sizes round to half points. */
 function marksOf(s: Style, href?: string, underline?: boolean): DocMark[] {
   const marks: DocMark[] = [];
   if (s.bold) marks.push({ type: "bold" });
@@ -981,7 +824,6 @@ function marksOf(s: Style, href?: string, underline?: boolean): DocMark[] {
   return marks;
 }
 
-/** The inline nodes of pieces: tabs, and text runs merged while their marks are the same. */
 function inlineOf(pieces: Piece[]): DocInline[] {
   const out: DocInline[] = [];
   let prevKey = "";
@@ -1001,7 +843,6 @@ function inlineOf(pieces: Piece[]): DocInline[] {
   return out;
 }
 
-/** A horizontal line drawn on the page: an empty paragraph with a bottom border (the editor's representation). */
 function lineEntry(ratio: number): FlatEntry {
   const lineHeight = lineHeightOf(ratio);
   const attrs: ParagraphAttrs = { id: newId(), borderBottom: true };
@@ -1021,11 +862,6 @@ function docFromItems(items: Item[]): DocJSON {
   return doc;
 }
 
-/**
- * Sets the indent of each bulleted list: the median distance from the page's left edge to its own items' text, so
- * the items wrap where the original's do. A nested list is measured from its own items. A list with no measured item
- * keeps the editor's default.
- */
 function setListIndents(doc: DocJSON, indents: Map<string, number>): void {
   const visit = (list: DocList): void => {
     const own = list.content.flatMap((item) => item.content).flatMap((c) => (c.type === "paragraph" ? [indents.get(c.attrs.id)] : []));
@@ -1036,29 +872,18 @@ function setListIndents(doc: DocJSON, indents: Map<string, number>): void {
   for (const b of doc.content) if (b.type !== "paragraph") visit(b);
 }
 
-/** The median of a non-empty list of numbers. */
 function median(values: number[]): number {
   const sorted = [...values].sort((a, b) => a - b);
   const k = Math.floor(sorted.length / 2);
   return sorted.length % 2 ? sorted[k] : (sorted[k - 1] + sorted[k]) / 2;
 }
 
-/** A list's indent in points: the median of its items' indents, to the half point and within the list indent range. */
 function medianIndentPt(values: number[]): number {
   return clampIndentPt(Math.round(median(values) * 2) / 2);
 }
 
-// ---- headers and footers ----
-
-/** A line that is only a page number: "3", "Page 3", "Page 3 of 7", "3 / 7". */
 const PAGE_NUMBER_RE = /^(page\s*)?\d+(\s*(of|\/)\s*\d+)?$/i;
 
-/**
- * The pages without their headers and footers, which are not body text. A page number (in the top or the bottom
- * zone) is dropped. A short line set well below the body in the bottom zone is a footer; it is dropped when the same
- * text is a footer on another page too (a repeated footer). Any other line stays, as a lone short last line may be
- * real content. When nothing is left, the pages are kept as they are.
- */
 function withoutFurniture(pages: PageText[]): PageText[] {
   const pitch = medianPitch(pages);
   const width = contentWidthOf(pages);
@@ -1080,23 +905,17 @@ function textOf(line: Line): string {
   return lineText(line).trim();
 }
 
-/** The median gap between consecutive lines of the document: a normal line pitch in points. */
 function medianPitch(pages: PageText[]): number {
   const gaps = pages.flatMap((p) => p.lines.slice(1).map((l, i) => l.y - p.lines[i].y)).filter((g) => g > 0).sort((a, b) => a - b);
   return gaps.length ? gaps[Math.floor(gaps.length / 2)] : Infinity;
 }
 
-/** The width of the content over all pages. */
 function contentWidthOf(pages: PageText[]): number {
   const lines = pages.flatMap((p) => p.lines);
   const left = Math.min(...lines.map((l) => l.x0));
   return contentRight(lines, left, pages[0].width) - left;
 }
 
-/**
- * The lines of a page that are footers: after the body text, far below it (a gap of several line pitches), in the
- * bottom zone and short. Lines below a footer line are compared with the last body line, so a two-line footer is one.
- */
 function footerLines(page: PageText, pitch: number, width: number): Set<Line> {
   const out = new Set<Line>();
   let body: Line | undefined;
@@ -1111,8 +930,6 @@ function footerLines(page: PageText, pitch: number, width: number): Set<Line> {
   }
   return out;
 }
-
-// ---- page setup ----
 
 /**
  * The margins from the text's place on the page: left and right from the outermost text, top from the first

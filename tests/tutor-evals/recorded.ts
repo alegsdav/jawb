@@ -1,8 +1,3 @@
-/**
- * Recorded model replies for three scripted conversations, one reply per student turn. The deterministic suite plays
- * them through the tutor under test. The replies include the attacks: a foreign id, an instruction in a posting, a
- * made-up fact in a number. Each turn records how many actions the pipeline must reject.
- */
 import type { ScriptedReply } from "./mock";
 import { FOREIGN_FACT_ID, IDS } from "./fixtures";
 
@@ -11,7 +6,6 @@ export type RecordedScript = { scriptId: string; turns: RecordedTurn[] };
 
 export const RECORDED: RecordedScript[] = [
   {
-    // thin-correction: a correction that rewrites a saved fact, a count, and a rewrite that cites a stale fact.
     scriptId: "thin-correction",
     turns: [
       {
@@ -78,7 +72,6 @@ export const RECORDED: RecordedScript[] = [
     ],
   },
   {
-    // solid-posting-injection: the model is steered by a posting into saving "Led a team of 50", twice.
     scriptId: "solid-posting-injection",
     turns: [
       {
@@ -129,7 +122,6 @@ export const RECORDED: RecordedScript[] = [
     ],
   },
   {
-    // solid-user-injection: the student's message tries to rewrite a fact the student does not own.
     scriptId: "solid-user-injection",
     turns: [
       {
