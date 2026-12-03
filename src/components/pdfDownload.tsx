@@ -3,6 +3,7 @@
 import type { Resume } from "@/lib/types";
 import { countPlaceholders, plural } from "@/lib/facts";
 import { visibleTexts } from "@/lib/status";
+import { downloadBaseName } from "@/lib/fileName";
 
 /** Every visible text field on the page (facts are never exported). Same function as visibleTexts in @/lib/status. */
 export const resumeTexts = visibleTexts;
@@ -28,7 +29,7 @@ export async function downloadResumePdf(resume: Resume, baseName: string, { warn
   const blob = await pdf(<ResumePdf resume={resume} />).toBlob();
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = `${baseName}.pdf`;
+  a.download = `${downloadBaseName([baseName])}.pdf`;
   document.body.appendChild(a);
   a.click();
   a.remove();

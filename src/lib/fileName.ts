@@ -1,21 +1,24 @@
-const pad = (n: number) => String(n).padStart(2, "0");
+import { localToday } from "@/lib/dates";
 
-export function isoDay(d: Date): string {
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
-
-const MAX_LENGTH = 150;
-const MAX_PART_LENGTH = 60;
-const ILLEGAL = /[<>:"/\\|?*\x00-\x1f\x7f]/g;
+const MAX_BYTES = 200;
+const MAX_PART_BYTES = 80;
+const ILLEGAL = /[<>:"/\\|?*\p{Cc}\p{Cf}]/gu;
+const encoder = new TextEncoder();
 
 function sanitizePart(part: string): string {
   return part.replace(ILLEGAL, " ").replace(/\s+/g, " ").trim().replace(/^[. ]+/, "").replace(/[. ]+$/, "");
 }
 
-function capLength(s: string, max: number): string {
-  let cut = s.slice(0, max);
-  if (/[\uD800-\uDBFF]$/.test(cut)) cut = cut.slice(0, -1);
-  return cut.replace(/[\s.-]+$/, "");
+function capBytes(s: string, max: number): string {
+  let out = "";
+  let used = 0;
+  for (const ch of s) {
+    const n = encoder.encode(ch).length;
+    if (used + n > max) break;
+    out += ch;
+    used += n;
+  }
+  return out.replace(/[\s.-]+$/, "");
 }
 
 export function downloadBaseName(parts: (string | null | undefined)[]): string {
@@ -23,14 +26,14 @@ export function downloadBaseName(parts: (string | null | undefined)[]): string {
     .map((p) => sanitizePart(p ?? ""))
     .filter((p) => p !== "")
     .join(" - ");
-  return capLength(joined, MAX_LENGTH) || "Resume";
+  return capBytes(joined, MAX_BYTES) || "Resume";
 }
 
 export function resumeFileBase({ name, label, date }: { name?: string | null; label?: string | null; date: Date }): string {
-  const day = Number.isNaN(date.getTime()) ? null : isoDay(date);
+  const day = Number.isNaN(date.getTime()) ? null : localToday(date);
   return downloadBaseName([
-    capLength(sanitizePart(name ?? ""), MAX_PART_LENGTH),
-    capLength(sanitizePart(label?.trim() || "Resume"), MAX_PART_LENGTH),
+    capBytes(sanitizePart(name ?? ""), MAX_PART_BYTES),
+    capBytes(sanitizePart(label ?? "") || "Resume", MAX_PART_BYTES),
     day,
   ]);
 }

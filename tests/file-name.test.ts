@@ -1,14 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { downloadBaseName, isoDay, resumeFileBase } from "@/lib/fileName";
+import { downloadBaseName, resumeFileBase } from "@/lib/fileName";
 
 const dec3 = new Date(2026, 11, 3, 9, 30);
-
-describe("isoDay", () => {
-  it("zero-pads month and day in local time", () => {
-    expect(isoDay(new Date(2026, 0, 5, 12))).toBe("2026-01-05");
-    expect(isoDay(dec3)).toBe("2026-12-03");
-  });
-});
+const bytes = (s: string) => new TextEncoder().encode(s).length;
 
 describe("resumeFileBase", () => {
   it("names a job copy by name, company and day", () => {
@@ -19,15 +13,21 @@ describe("resumeFileBase", () => {
     expect(resumeFileBase({ name: "Alex Kim", label: "Resume", date: dec3 })).toBe("Alex Kim - Resume - 2026-12-03");
   });
 
+  it("zero-pads the day in local time", () => {
+    expect(resumeFileBase({ name: "Alex Kim", label: "Shopify", date: new Date(2026, 0, 5, 12) })).toBe(
+      "Alex Kim - Shopify - 2026-01-05",
+    );
+  });
+
   it("drops an empty name", () => {
     expect(resumeFileBase({ name: "", label: "Shopify", date: dec3 })).toBe("Shopify - 2026-12-03");
     expect(resumeFileBase({ name: null, label: "Shopify", date: dec3 })).toBe("Shopify - 2026-12-03");
   });
 
-  it("keeps the date when the company name is long", () => {
-    const out = resumeFileBase({ name: "Alex Kim", label: "C".repeat(200), date: dec3 });
+  it("keeps the date when the company name is 200 CJK characters", () => {
+    const out = resumeFileBase({ name: "Alex Kim", label: "株".repeat(200), date: dec3 });
     expect(out.endsWith(" - 2026-12-03")).toBe(true);
-    expect(out.length).toBeLessThanOrEqual(150);
+    expect(bytes(out)).toBeLessThanOrEqual(200);
   });
 
   it("omits the day when the date is invalid", () => {
@@ -39,6 +39,24 @@ describe("resumeFileBase", () => {
     expect(resumeFileBase({ name: "Alex Kim", label: "   ", date: dec3 })).toBe("Alex Kim - Resume - 2026-12-03");
     expect(resumeFileBase({ name: "Alex Kim", label: undefined, date: dec3 })).toBe("Alex Kim - Resume - 2026-12-03");
   });
+
+  it("falls back to Resume when the label sanitizes to nothing", () => {
+    expect(resumeFileBase({ name: "Alex Kim", label: "???", date: dec3 })).toBe("Alex Kim - Resume - 2026-12-03");
+    expect(resumeFileBase({ name: "Alex Kim", label: "...", date: dec3 })).toBe("Alex Kim - Resume - 2026-12-03");
+  });
+
+  it("is unchanged when passed through downloadBaseName again", () => {
+    const examples = [
+      { name: "Alex Kim", label: "Shopify", date: dec3 },
+      { name: "Alex Kim", label: "Resume", date: dec3 },
+      { name: "", label: "Shopify", date: dec3 },
+      { name: "Alex Kim", label: "", date: dec3 },
+    ];
+    for (const e of examples) {
+      const base = resumeFileBase(e);
+      expect(downloadBaseName([base])).toBe(base);
+    }
+  });
 });
 
 describe("downloadBaseName", () => {
@@ -49,6 +67,16 @@ describe("downloadBaseName", () => {
 
   it("replaces control characters", () => {
     expect(downloadBaseName(["Alex\u0000Kim\tX\u001f\u007fY"])).toBe("Alex Kim X Y");
+  });
+
+  it("strips Unicode format characters such as bidi overrides and zero-width spaces", () => {
+    const bidi = downloadBaseName(["Acme‮fdp.exe"]);
+    expect(bidi).not.toContain("‮");
+    expect(bidi).toBe("Acme fdp.exe");
+    const zw = downloadBaseName(["Sho​pify"]);
+    expect(zw).not.toContain("​");
+    expect(zw).toBe("Sho pify");
+    expect(downloadBaseName(["﻿Acme"])).toBe("Acme");
   });
 
   it("keeps accented letters, apostrophes, parentheses and punctuation", () => {
@@ -77,16 +105,18 @@ describe("downloadBaseName", () => {
     expect(downloadBaseName(["  ", "Shopify", null, "2026-12-03"])).toBe("Shopify - 2026-12-03");
   });
 
-  it("caps the length at 150 without a trailing space, hyphen or dot", () => {
-    const out = downloadBaseName(["A".repeat(147) + " - B"]);
-    expect(out.length).toBeLessThanOrEqual(150);
+  it("caps the joined name at 200 UTF-8 bytes without a trailing space, hyphen or dot", () => {
+    const out = downloadBaseName(["A".repeat(198) + " - B"]);
+    expect(bytes(out)).toBeLessThanOrEqual(200);
     expect(out).not.toMatch(/[\s.-]$/);
-    expect(out).toBe("A".repeat(147));
+    expect(out).toBe("A".repeat(198));
   });
 
-  it("does not leave a lone surrogate when cutting", () => {
-    const out = downloadBaseName(["x".repeat(149) + "😀"]);
-    expect(out.length).toBeLessThanOrEqual(150);
-    expect(out).toBe("x".repeat(149));
+  it("never splits an emoji or leaves a replacement character", () => {
+    const out = downloadBaseName(["x".repeat(199) + "😀"]);
+    expect(bytes(out)).toBeLessThanOrEqual(200);
+    expect(out).not.toContain("�");
+    expect(out).toBe("x".repeat(199));
+    expect(downloadBaseName(["😀".repeat(60)])).toBe("😀".repeat(50));
   });
 });
