@@ -102,12 +102,14 @@ function joinSplitComments(file, text) {
   return out + text.slice(at);
 }
 
-function betweenTextLines(node) {
+function sibling(node, offset) {
   const siblings = node.parent.children;
-  const i = siblings.indexOf(node);
-  const prev = siblings[i - 1];
-  const next = siblings[i + 1];
-  return Boolean(prev && next && ts.isJsxText(prev) && ts.isJsxText(next) && renderedJsxText(prev.text) && renderedJsxText(next.text));
+  const other = siblings[siblings.indexOf(node) + offset];
+  return other && ts.isJsxText(other) && renderedJsxText(other.text) ? other : null;
+}
+
+function betweenTextLines(node) {
+  return Boolean(sibling(node, -1) && sibling(node, 1));
 }
 
 function padJsxComments(file, text) {
@@ -122,9 +124,15 @@ function padJsxComments(file, text) {
     let from = c.pos;
     let to = c.end;
     let pad = '{" "}';
-    if (before.trim() && !after.trim() && /[ \t]$/.test(before)) from -= before.length - before.trimEnd().length;
-    else if (!before.trim() && after.trim() && /^[ \t]/.test(after)) to += after.length - after.trimStart().length;
-    else if (!before.trim() && !after.trim() && betweenTextLines(c.node)) pad = '{""}';
+    if (before.trim() && !after.trim()) {
+      if (/[ \t]$/.test(before)) from -= before.length - before.trimEnd().length;
+      else if (sibling(c.node, -1)) pad = '{""}';
+      else continue;
+    } else if (!before.trim() && after.trim()) {
+      if (/^[ \t]/.test(after)) to += after.length - after.trimStart().length;
+      else if (sibling(c.node, 1)) pad = '{""}';
+      else continue;
+    } else if (!before.trim() && !after.trim() && betweenTextLines(c.node)) pad = '{""}';
     else continue;
     out += text.slice(at, from) + pad;
     at = to;
@@ -153,7 +161,7 @@ function strip(file, original) {
         continue;
       }
       if (/\S/.test(line[k])) endsInComment = false;
-      if (k > 0 && inComment[s + k - 1] && /[\w$]$/.test(kept) && /[\w$]/.test(line[k])) kept += " ";
+      if (k > 0 && inComment[s + k - 1] && /[^\s([{]$/.test(kept) && /[^\s)\]},;]/.test(line[k])) kept += " ";
       kept += line[k];
     }
     if (!touched) {

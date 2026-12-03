@@ -7,6 +7,9 @@ A student can have the same job open on two devices, and an analysis or cover le
 
 ## Consequences
 
+- On the job page, every read-merge-write of the job and its tailored copy runs one at a time, in order, through `serial`. `applyServerJob` merges a re-read row into the screen and must only run inside `serial`, or a save can interleave with the merge.
+- Optional job columns that this database doesn't have yet (migrations 0002 and 0003) are collected in `missingCols` when the row loads and are never written, so a database behind on migrations keeps saving.
+- While a conflict is open nothing is saved, so the page asks before the tab closes (`beforeunload`).
 - Picking a side in the conflict banner sets a new object (`{ ...merged }`), not the same value, so the autosave sees a change and writes it on top of the other device's version (job page and `src/app/(app)/resume/page.tsx`).
 - A job renamed from the sidebar is taken in as the server's copy, not as a local edit, so the autosave doesn't write the old row back over it.
 - The page saves the tailored copy before calling `/api/analyze`, because the route analyzes the saved copy. "Reset to master resume" stops if that save fails, so it never analyzes the copy it was replacing.

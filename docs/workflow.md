@@ -37,6 +37,7 @@ Tickets live in Linear, in the **Jawb** team (key `JAWB`). A ticket says what is
   npx tsc --noEmit
   ```
 
+- If the change deletes a grandfathered comment, `npm run lint` fails until `npm run lint:prune` lowers its count. Commit the updated `eslint-suppressions.json` with the change.
 - Follow the conventions and guardrails in `README.md`: server-only code, secrets, RLS, the AI budget, the job-link fetcher, and migrations.
 
 ### 4. Open the PR
