@@ -37,6 +37,7 @@ import { REVIEW_SPLIT_KEY, ReviewPanelToggle, SplitPane } from "@/components/Spl
 import { EMPTY_FORMAT_STATE, type DocCommands, type DocSelection, type FormatState } from "@/components/editorTypes";
 import { FormatMenu } from "@/components/FormatMenus";
 import { useResumeActions } from "@/components/ResumeActions";
+import { resumeFileBase } from "@/lib/fileName";
 import {
   countWords, DocToolbar, EditorToolbar, IconButton, MenuBar, MenuBarMenu, StatusBar, useEditorShortcuts, useZoom,
 } from "@/components/DocToolbar";
@@ -223,7 +224,7 @@ export default function MasterResumePage() {
   const requestSeq = useRef(0);
   const flashTimer = useRef<number>(0);
   useEditorShortcuts({ onPrint: () => window.print(), onSave: () => {} });
-  const actions = useResumeActions(resume ?? emptyResume(), `${resume?.header.name ?? ""} Resume`, { placeholderNotice: true });
+  const actions = useResumeActions(resume ?? emptyResume(), resumeFileBase({ name: resume?.header.name, label: "Resume", date: new Date() }), { placeholderNotice: true });
   const account = useAccount();
   const startingRef = useRef(false);
   const [email, setEmail] = useState("");

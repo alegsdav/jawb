@@ -59,6 +59,7 @@ import { SubmittedView } from "@/components/SubmittedView";
 import { PullBanner, SaveAsMasterDialog, TailoredConflictBanner } from "@/components/PullBanner";
 import { FlashToast } from "@/components/FlashToast";
 import { confirmPlaceholders, downloadResumePdf, resumeTexts } from "@/components/pdfDownload";
+import { resumeFileBase } from "@/lib/fileName";
 import { SaveErrorToast, useAutosaveWithRetry, worstStatus } from "@/lib/useAutosave";
 
 type Tab = "resume" | "overview" | "job" | "cover" | "facts";
@@ -700,7 +701,7 @@ export default function JobPage() {
     if (!resume || !job) return;
     setPdfBusy(true);
     try {
-      if (await downloadResumePdf(stripBaseline(resume), `${resume.header.name} Resume ${job.company}`)) setError("");
+      if (await downloadResumePdf(stripBaseline(resume), resumeFileBase({ name: resume.header.name, label: job.company, date: new Date() }))) setError("");
     } catch (e) {
       fail(e, "Couldn't build the PDF. Try again.");
     } finally {
@@ -1178,7 +1179,7 @@ export default function JobPage() {
         <SubmittedView
           resume={job.submitted_resume}
           submittedAt={job.submitted_at}
-          fileName={`${job.submitted_resume.header.name} Resume ${job.company}`}
+          fileName={resumeFileBase({ name: job.submitted_resume.header.name, label: job.company, date: new Date(job.submitted_at) })}
           onClose={() => setViewingSubmitted(false)}
           onReplace={replaceSnapshot}
         />
