@@ -87,3 +87,61 @@ describe("createSaveQueue saveNow and same-reference push", () => {
     expect(done).toBe(true);
   });
 });
+
+describe("createSaveQueue handoff, seed and retry", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("a failed older save is not re-saved over a newer value handed off meanwhile", async () => {
+    const calls: { v: Doc; resolve: () => void; reject: (e: unknown) => void }[] = [];
+    const save = vi.fn<(v: Doc) => Promise<void>>(
+      (v) =>
+        new Promise<void>((resolve, reject) => {
+          calls.push({ v, resolve, reject });
+        }),
+    );
+    const statuses: string[] = [];
+    const q = createSaveQueue<Doc>({ save, delay: 800, onStatus: (s) => statuses.push(s) });
+    const a = { title: "A" };
+    const b = { title: "B" };
+    q.saveNow(a);
+    await microtasks();
+    q.saveNow(b);
+    calls[0].reject(new Error("network"));
+    await microtasks();
+    expect(calls.length).toBe(2);
+    calls[1].resolve();
+    await q.idle();
+    await vi.advanceTimersByTimeAsync(100000);
+    expect(save.mock.calls.map((c) => c[0])).toEqual([a, b]);
+    expect(statuses.at(-1)).toBe("saved");
+  });
+
+  it("seed(v) then saveNow(v) does not save the seeded value", async () => {
+    const save = vi.fn<(v: Doc) => Promise<void>>(async () => {});
+    const q = createSaveQueue<Doc>({ save, delay: 800 });
+    const loaded = { title: "loaded" };
+    q.seed(loaded);
+    q.saveNow(loaded);
+    await q.idle();
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it("seed(v) then push(v) does not save v, but a later push still saves", async () => {
+    const save = vi.fn<(v: Doc) => Promise<void>>(async () => {});
+    const q = createSaveQueue<Doc>({ save, delay: 800 });
+    const loaded = { title: "loaded" };
+    const edited = { title: "edited" };
+    q.seed(loaded);
+    q.push(loaded);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(save).not.toHaveBeenCalled();
+    q.push(edited);
+    await vi.advanceTimersByTimeAsync(800);
+    expect(save.mock.calls.map((c) => c[0])).toEqual([edited]);
+  });
+});

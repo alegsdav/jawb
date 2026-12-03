@@ -46,7 +46,7 @@ export function useAutosaveWithRetry<T>(
 
   const retry = useCallback(() => queue.current?.flush(), []);
   /**
-   * Saves what is pending now and resolves once the saves in flight have finished (v2.5: the tutor awaits it before it
+   * Saves `value` at once when given (else what is pending now) and resolves once the saves in flight have finished (v2.5: the tutor awaits it before it
    * sends, so it reads the current resume). A failed save still resolves: its value stays pending for the retry.
    */
   const settle = useCallback(async (value?: T) => {
@@ -61,6 +61,7 @@ export function useAutosaveWithRetry<T>(
     if (value === null) return;
     if (first.current) {
       first.current = false;
+      queue.current?.seed(value);
       return;
     }
     queue.current?.push(value, delay);

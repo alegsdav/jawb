@@ -436,7 +436,7 @@ export default function MasterResumePage() {
       }
       return ids;
     },
-    flushSave: () => settle(),
+    flushSave: () => settle(latestDoc.current ?? undefined),
   };
 
   useEffect(() => {

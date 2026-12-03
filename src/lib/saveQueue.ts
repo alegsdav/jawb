@@ -3,7 +3,8 @@
  * reused (e.g. for one-off writes that must retry until they land).
  *
  * - `push(v)` remembers the latest value and saves it after `delay` ms (debounce); a newer push
- *   replaces a value that hasn't been handed to `save` yet.
+ *   replaces a value that hasn't been handed to `save` yet. Pushing the same object as the last value
+ *   pushed or saved is ignored, and `saveNow(v)` saves `v` at once, replacing anything pending.
  * - Saves run one at a time, in order, so an older value never lands after a newer one.
  * - A failed save keeps its value (unless something newer was pushed meanwhile) and retries by itself
  *   after `retryDelays` (3s, 10s, then every 30s by default). `flush()` / `retry()` save right away.
@@ -30,6 +31,7 @@ export type SaveQueue<T> = {
   /** A new value to save after the debounce delay (`delay` overrides the default for this push). */
   push: (v: T, delay?: number) => void;
   saveNow: (v: T) => void;
+  seed: (v: T) => void;
   /** Save whatever is pending now (also used for "Retry now"). */
   flush: () => void;
   /** True while a value is waiting or a save is running (e.g. to warn before closing the tab). */
@@ -87,7 +89,7 @@ export function createSaveQueue<T>(opts: {
           inFlight--;
           opts.onError?.(e);
           // Keep the value so a retry, the next edit, navigation or tab close saves it.
-          if (!pending) pending = p;
+          if (!pending && (!last || last.v === p.v)) pending = p;
           status("error");
           if (retryTimer === null && timer === null) {
             const wait = delays[Math.min(failures, delays.length - 1)];
@@ -114,11 +116,12 @@ export function createSaveQueue<T>(opts: {
       }, delay);
     },
     saveNow(v) {
-      if (!last || last.v !== v) {
-        last = { v };
-        pending = { v };
-      }
+      if (pending || !last || last.v !== v) pending = { v };
+      last = { v };
       flush();
+    },
+    seed(v) {
+      last = { v };
     },
     flush,
     busy: () => !!pending || inFlight > 0,
