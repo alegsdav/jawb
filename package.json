@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "lint:prune": "eslint --prune-suppressions",
     "test": "vitest run",
     "eval:tutor": "vitest run --config vitest.eval.config.ts"
   },

@@ -26,7 +26,7 @@ If the request is ambiguous in a way that changes the spec, ask the user before 
 
 Use the Agent tool with `model: "haiku"` and `subagent_type: "general-purpose"`.
 
-- Every prompt must stand on its own: the full spec, the files involved, the project conventions (Next.js 15 App Router, Supabase, TypeScript, vitest), and what to report back.
+- Every prompt must stand on its own: the full spec, the files involved, the project conventions (Next.js 15 App Router, Supabase, TypeScript, vitest, no code comments), and what to report back.
 - Tell each agent to run `npm test`, `npm run lint` and `npx tsc --noEmit` before it reports, and to say which of them passed.
 - Give each agent one focused task. Split big features into independent pieces.
 - **One task:** let the agent work in the main checkout.

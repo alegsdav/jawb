@@ -1,0 +1,226 @@
+#!/usr/bin/env node
+import { createRequire } from "node:module";
+import { execFileSync } from "node:child_process";
+import { readFileSync, writeFileSync } from "node:fs";
+
+const require = createRequire(`${process.cwd()}/package.json`);
+const ts = require("typescript");
+
+const CODE_EXT = /\.(ts|tsx|js|jsx|mjs|cjs)$/;
+const DIRECTIVE = /^(\/\/\/\s*<reference|\/[/*]\s*(eslint-disable|eslint-enable|@ts-expect-error))/;
+
+function usage() {
+  console.error(`Usage:
+  comments.mjs list   <path...>            one JSON line per comment (file, start, end, text)
+  comments.mjs count  <path...>            comments and the lines stripping would remove
+  comments.mjs strip  <path...>            delete every comment in place (directives kept)
+  comments.mjs verify [--base <ref>] <path...>
+                                           check that files differ from <ref> (default HEAD) only by comments`);
+  process.exit(2);
+}
+
+function trackedFiles(paths) {
+  const out = execFileSync("git", ["ls-files", "--", ...paths], { encoding: "utf8" });
+  return out.split("\n").filter((f) => CODE_EXT.test(f));
+}
+
+function parse(file, text) {
+  const kind = /\.(tsx|jsx)$/.test(file) ? ts.ScriptKind.TSX : /\.(mjs|cjs|js)$/.test(file) ? ts.ScriptKind.JS : ts.ScriptKind.TS;
+  return ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, kind);
+}
+
+function comments(sf) {
+  const text = sf.getFullText();
+  const found = new Map();
+  const add = (ranges) => {
+    for (const r of ranges ?? []) found.set(r.pos, { pos: r.pos, end: r.end, jsx: false });
+  };
+  const visit = (node) => {
+    if (ts.isJsxText(node)) return;
+    if (ts.isJsxExpression(node) && !node.expression) {
+      const inner = [...(ts.getTrailingCommentRanges(text, node.getStart() + 1) ?? []), ...(ts.getLeadingCommentRanges(text, node.getStart() + 1) ?? [])];
+      if (inner.length) found.set(node.getStart(), { pos: node.getStart(), end: node.end, jsx: true, inner });
+      return;
+    }
+    const parentIsJsx = node.parent && (ts.isJsxElement(node.parent) || ts.isJsxFragment(node.parent));
+    if (!parentIsJsx) add(ts.getLeadingCommentRanges(text, node.pos));
+    add(ts.getTrailingCommentRanges(text, node.end));
+    node.getChildren(sf).forEach(visit);
+  };
+  visit(sf);
+  add(ts.getLeadingCommentRanges(text, sf.endOfFileToken.pos));
+  const list = [...found.values()].filter((c) => c.end <= text.length).sort((a, b) => a.pos - b.pos);
+  const merged = [];
+  for (const c of list) {
+    const last = merged[merged.length - 1];
+    if (last && c.pos < last.end) continue;
+    merged.push(c);
+  }
+  return merged.filter((c) => {
+    const body = c.jsx ? text.slice(c.inner[0].pos, c.inner[c.inner.length - 1].end) : text.slice(c.pos, c.end);
+    return !DIRECTIVE.test(body.trim());
+  });
+}
+
+function lineStarts(text) {
+  const starts = [0];
+  for (let i = 0; i < text.length; i++) if (text[i] === "\n") starts.push(i + 1);
+  return starts;
+}
+
+function lineOf(starts, pos) {
+  let lo = 0;
+  let hi = starts.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (starts[mid] <= pos) lo = mid;
+    else hi = mid - 1;
+  }
+  return lo;
+}
+
+function joinSplitComments(file, text) {
+  const starts = lineStarts(text);
+  const lineEnd = (l) => (l + 1 < starts.length ? starts[l + 1] - 1 : text.length);
+  let out = "";
+  let at = 0;
+  for (const c of comments(parse(file, text))) {
+    const sl = lineOf(starts, c.pos);
+    const el = lineOf(starts, c.end - 1);
+    if (sl === el) continue;
+    if (!text.slice(starts[sl], c.pos).trim() || !text.slice(c.end, lineEnd(el)).trim()) continue;
+    out += text.slice(at, c.pos) + " ";
+    at = c.end;
+  }
+  return out + text.slice(at);
+}
+
+function strip(file, original) {
+  const text = joinSplitComments(file, original);
+  const list = comments(parse(file, text));
+  const starts = lineStarts(text);
+  const lines = text.split("\n");
+  const inComment = new Uint8Array(text.length);
+  for (const c of list) inComment.fill(1, c.pos, c.end);
+  const out = [];
+  let dropped = false;
+  lines.forEach((line, i) => {
+    const s = starts[i];
+    let kept = "";
+    let touched = false;
+    for (let k = 0; k < line.length; k++) {
+      if (inComment[s + k]) touched = true;
+      else kept += line[k];
+    }
+    if (!touched) {
+      if (line.trim() === "" && dropped && out.length && out[out.length - 1].trim() === "") return;
+      out.push(line);
+      dropped = false;
+      return;
+    }
+    if (kept.trim() === "") {
+      dropped = true;
+      return;
+    }
+    out.push(kept.replace(/[ \t]+$/, ""));
+    dropped = false;
+  });
+  while (out.length && out[0].trim() === "") out.shift();
+  return out.join("\n");
+}
+
+function tokens(sf) {
+  const seq = [];
+  const visit = (node) => {
+    if (node.kind >= ts.SyntaxKind.FirstJSDocNode && node.kind <= ts.SyntaxKind.LastJSDocNode) return;
+    if (ts.isJsxExpression(node) && !node.expression) return;
+    if (ts.isJsxText(node)) {
+      const t = node.text.split("\n").map((l) => l.trim()).filter(Boolean).join(" ");
+      if (t) seq.push(`JsxText:${t}`);
+      return;
+    }
+    const kids = node.getChildren(sf);
+    if (kids.length === 0) {
+      if (node.kind !== ts.SyntaxKind.EndOfFileToken) seq.push(`${node.kind}:${node.getText(sf)}`);
+      return;
+    }
+    seq.push(`(${node.kind}`);
+    kids.forEach(visit);
+    seq.push(")");
+  };
+  visit(sf);
+  return seq;
+}
+
+const [cmd, ...rest] = process.argv.slice(2);
+if (!cmd) usage();
+
+if (cmd === "list" || cmd === "count") {
+  if (!rest.length) usage();
+  let total = 0;
+  let lines = 0;
+  const perFile = [];
+  for (const file of trackedFiles(rest)) {
+    const text = readFileSync(file, "utf8");
+    const list = comments(parse(file, text));
+    if (!list.length) continue;
+    const starts = lineStarts(text);
+    if (cmd === "list") {
+      for (const c of list) {
+        console.log(JSON.stringify({ file, start: lineOf(starts, c.pos) + 1, end: lineOf(starts, c.end - 1) + 1, text: text.slice(c.pos, c.end) }));
+      }
+      continue;
+    }
+    const removed = text.split("\n").length - strip(file, text).split("\n").length;
+    total += list.length;
+    lines += removed;
+    perFile.push([removed, list.length, file]);
+  }
+  if (cmd === "count") {
+    perFile.sort((a, b) => b[0] - a[0]);
+    console.log(`comments: ${total}\nfiles: ${perFile.length}\nlines removed by strip: ${lines}`);
+  }
+} else if (cmd === "strip") {
+  if (!rest.length) usage();
+  let changed = 0;
+  for (const file of trackedFiles(rest)) {
+    const text = readFileSync(file, "utf8");
+    const list = comments(parse(file, text));
+    if (!list.length) continue;
+    writeFileSync(file, strip(file, text));
+    changed++;
+  }
+  console.log(`stripped comments from ${changed} files`);
+} else if (cmd === "verify") {
+  let base = "HEAD";
+  if (rest[0] === "--base") {
+    base = rest[1];
+    rest.splice(0, 2);
+  }
+  if (!rest.length) usage();
+  const changed = execFileSync("git", ["diff", "--name-only", base, "--", ...rest], { encoding: "utf8" })
+    .split("\n")
+    .filter((f) => CODE_EXT.test(f));
+  const bad = [];
+  for (const file of changed) {
+    let old;
+    try {
+      old = execFileSync("git", ["show", `${base}:${file}`], { encoding: "utf8", maxBuffer: 64 << 20 });
+    } catch {
+      bad.push(`${file}: not in ${base}`);
+      continue;
+    }
+    const now = readFileSync(file, "utf8");
+    const a = tokens(parse(file, old));
+    const b = tokens(parse(file, now));
+    const i = a.findIndex((t, k) => t !== b[k]);
+    if (a.length !== b.length || i !== -1) bad.push(`${file}: code differs near token ${i === -1 ? Math.min(a.length, b.length) : i}: ${JSON.stringify(a[i])} vs ${JSON.stringify(b[i])}`);
+  }
+  if (bad.length) {
+    console.error(`Changes beyond comments in ${bad.length} file(s):\n${bad.join("\n")}`);
+    process.exit(1);
+  }
+  console.log(`verified ${changed.length} changed file(s): only comments differ from ${base}`);
+} else {
+  usage();
+}

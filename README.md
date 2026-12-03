@@ -48,7 +48,8 @@ Versions come from `package.json`.
 | `npm run build` | Production build (`next build`) |
 | `npm start` | Serves the production build (run `npm run build` first) |
 | `npm test` | Vitest, the deterministic suite. Needs no Supabase or Gemini access |
-| `npm run lint` | ESLint (`eslint.config.mjs`) |
+| `npm run lint` | ESLint (`eslint.config.mjs`), with the comment baseline in `eslint-suppressions.json` |
+| `npm run lint:prune` | Lowers the comment baseline after comments are deleted |
 | `npx tsc --noEmit` | Type check |
 | `npm run eval:tutor` | Live tutor evals. Needs `GEMINI_API_KEY`. Without it, every case is skipped |
 | `node --env-file=.env.local scripts/create-invite.ts ...` | Creates an invite code. See Setup, step 7 |
@@ -72,7 +73,9 @@ Versions come from `package.json`.
 | `docs/privacy/` | Draft privacy text, for example for suggestion-choice logging |
 | `docs/features.md` | The full feature list |
 | `docs/workflow.md` | How changes ship: tickets, pull requests, checks, review, merge rules and verification |
-| `.claude/skills/` | Project skills for AI agents: `jawb-start`, `frontend-design` |
+| `docs/adr/` | Architecture decision records: decisions someone could unknowingly undo |
+| `.claude/skills/` | Project skills for AI agents: `jawb-start`, `frontend-design`, `delete-comment` |
+| `eslint-rules/` | The local `jawb/no-comments` rule |
 | `.mcp.json` | The Playwright MCP server, for agents reproducing a reported issue in a browser |
 | `.github/` | CI workflow (`workflows/ci.yml`) and the pull request template |
 | `CLAUDE.md` | Read first by Claude Code sessions. Points to `docs/workflow.md` |
@@ -194,6 +197,7 @@ CI (`.github/workflows/ci.yml`) runs the same three on every pull request and on
 
 These apply to people and AI agents alike.
 
+- **No code comments**: lint fails on any new comment (`jawb/no-comments`, [ADR 0001](docs/adr/0001-no-code-comments.md)). Say it with names, types and tests; record a decision someone could unknowingly undo as an ADR in `docs/adr/`. Older comments are grandfathered in `eslint-suppressions.json`; deleting them with `/delete-comment` runs `npm run lint:prune` to lower that baseline.
 - **Server-only code**: modules that must never reach the browser start with `import "server-only";`. Examples are `src/lib/gemini.ts`, `src/lib/aiBudget.ts`, `src/lib/fetch-job.ts`, `src/lib/supabase/admin.ts` and the tutor runtime. Keep that line on any new server module.
 - **Secrets**: `SUPABASE_SERVICE_ROLE_KEY` and `GEMINI_API_KEY` are server only. Never prefix either with `NEXT_PUBLIC_`, and never log them or send them to the browser. Only `NEXT_PUBLIC_SUPABASE_URL` and the anon key are public. Never commit `.env*` files (only `.env.example` is tracked).
 - **Row-level security**: user tables have RLS policies that match `auth.uid()`, so students can only read and write their own rows. Tables that only the server writes, such as `invite_codes`, `signup_attempts`, `ai_usage` and `suggestion_choices`, have no client write policies. A new table needs RLS enabled and policies in its migration.
@@ -212,6 +216,7 @@ These apply to people and AI agents alike.
 - [docs/workflow.md](docs/workflow.md) is how every change ships: ticket, branch, small PR, checks, review, merge by risk tier, verify. `CLAUDE.md` points agents to it.
 - `.claude/skills/jawb-start/SKILL.md` defines the `/jawb-start` orchestrator workflow. The main agent writes a spec for each change, hands the coding to subagents, reviews their diffs, ships each change as a pull request and confirms the production deploy.
 - `.claude/skills/frontend-design/SKILL.md` covers visual design for new or reworked UI.
+- `.claude/skills/delete-comment/SKILL.md` defines `/delete-comment`: retire the grandfathered comments in part of the code, moving decisions into ADRs and filing issues for the hacks they excused.
 - `.mcp.json` starts the Playwright MCP server, which is enabled in `.claude/settings.json`. Agents use it only to reproduce an issue the owner reports (see `docs/workflow.md`, step 8).
 - Agent worktrees under `.claude/worktrees/` are gitignored.
 

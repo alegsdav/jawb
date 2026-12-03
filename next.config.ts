@@ -19,6 +19,7 @@ const SECURITY_HEADERS = [
 ];
 
 const nextConfig: NextConfig = {
+  eslint: { ignoreDuringBuilds: true },
   // pdf.js reads resume PDFs on the server; it must load from node_modules, not be bundled.
   serverExternalPackages: ["pdfjs-dist"],
   async headers() {

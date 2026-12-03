@@ -1,0 +1,31 @@
+import { RuleTester, type Rule } from "eslint";
+import { describe, it } from "vitest";
+import plugin from "../eslint-rules/no-comments.mjs";
+
+RuleTester.describe = describe;
+RuleTester.it = it;
+
+const tester = new RuleTester({
+  languageOptions: { parserOptions: { ecmaFeatures: { jsx: true } } },
+});
+
+tester.run("jawb/no-comments", plugin.rules["no-comments"] as unknown as Rule.RuleModule, {
+  valid: [
+    "const a = 1;",
+    'const url = "https://example.com";',
+    "const re = /\\/\\//;",
+    "// eslint-disable-next-line no-console\nconsole.log(1);",
+    "/* eslint-disable no-console */\nconsole.log(1);",
+    "// @ts-expect-error the type is wrong on purpose\nconst b = 1;",
+    '/// <reference types="node" />\nconst c = 1;',
+    "const el = <div>// not a comment</div>;",
+  ],
+  invalid: [
+    { code: "// a line comment\nconst a = 1;", errors: [{ messageId: "noComment" }] },
+    { code: "/** jsdoc */\nfunction f() {}", errors: [{ messageId: "noComment" }] },
+    { code: "const a = 1; // trailing", errors: [{ messageId: "noComment" }] },
+    { code: "const el = <div>{/* jsx */}</div>;", errors: [{ messageId: "noComment" }] },
+    { code: "// @ts-expect-error\nconst b = 1;", errors: [{ messageId: "noComment" }] },
+    { code: "// @ts-ignore\nconst b = 1;", errors: [{ messageId: "noComment" }] },
+  ],
+});
