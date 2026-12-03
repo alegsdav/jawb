@@ -4,7 +4,7 @@ const ALLOWED = [
   /^\/\s*<reference\s+(path|types|lib|no-default-lib)=/,
   /^\s*[@#]__(PURE|NO_SIDE_EFFECTS)__\s*$/,
   /^\s*(webpack(ChunkName|Mode|Prefetch|Preload|Include|Exclude|Exports|Ignore|FetchPriority)|turbopack(Ignore|Optional))\s*:/,
-  /^\s*\*?\s*@(vitest-environment|jsxImportSource)\s+\S+\s*$/,
+  /^[\s*]*@(vitest-environment|jsxImportSource)\s+\S+[\s*]*$/,
 ];
 
 export function isAllowedComment(value) {

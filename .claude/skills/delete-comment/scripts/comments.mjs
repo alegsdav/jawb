@@ -112,41 +112,44 @@ function betweenTextLines(node) {
   return Boolean(sibling(node, -1) && sibling(node, 1));
 }
 
-function padJsxComments(file, text) {
+function joinOneJsxComment(file, text) {
   const starts = lineStarts(text);
   const lineEnd = (l) => (l + 1 < starts.length ? starts[l + 1] - 1 : text.length);
-  let out = "";
-  let at = 0;
+  const back = (pos) => {
+    while (pos > 0 && /\s/.test(text[pos - 1])) pos--;
+    return pos;
+  };
+  const forward = (pos) => {
+    while (pos < text.length && /\s/.test(text[pos])) pos++;
+    return pos;
+  };
   for (const c of comments(parse(file, text))) {
     if (!c.jsx) continue;
     const before = text.slice(starts[lineOf(starts, c.pos)], c.pos);
     const after = text.slice(c.end, lineEnd(lineOf(starts, c.end - 1)));
-    let from = c.pos;
-    let to = c.end;
-    let pad = '{" "}';
-    if (before.trim() && !after.trim()) {
-      if (/[ \t]$/.test(before)) from -= before.length - before.trimEnd().length;
-      else if (sibling(c.node, -1)) pad = '{""}';
-      else continue;
-    } else if (!before.trim() && after.trim()) {
-      if (/^[ \t]/.test(after)) to += after.length - after.trimStart().length;
-      else if (sibling(c.node, 1)) pad = '{""}';
-      else continue;
-    } else if (!before.trim() && !after.trim() && betweenTextLines(c.node)) pad = '{""}';
+    let from;
+    let to;
+    if (before.trim() && !after.trim() && (/[ \t]$/.test(before) || sibling(c.node, 1))) [from, to] = [c.pos, forward(c.end)];
+    else if (!before.trim() && after.trim() && (/^[ \t]/.test(after) || sibling(c.node, -1))) [from, to] = [back(c.pos), c.end];
+    else if (!before.trim() && !after.trim() && betweenTextLines(c.node)) [from, to] = [back(c.pos), forward(c.end)];
     else continue;
-    out += text.slice(at, from) + pad;
-    at = to;
+    return text.slice(0, from) + text.slice(to);
   }
-  return out + text.slice(at);
+  return null;
+}
+
+function joinJsxComments(file, text) {
+  for (let next = joinOneJsxComment(file, text); next !== null; next = joinOneJsxComment(file, text)) text = next;
+  return text;
 }
 
 function strip(file, original) {
-  const text = padJsxComments(file, joinSplitComments(file, original));
+  const text = joinJsxComments(file, joinSplitComments(file, original));
   const list = comments(parse(file, text));
   const starts = lineStarts(text);
   const lines = text.split("\n");
   const inComment = new Uint8Array(text.length);
-  for (const c of list) inComment.fill(1, c.pos, c.end);
+  for (const c of list) inComment.fill(c.jsx ? 2 : 1, c.pos, c.end);
   const out = [];
   let dropped = false;
   lines.forEach((line, i) => {
@@ -161,7 +164,7 @@ function strip(file, original) {
         continue;
       }
       if (/\S/.test(line[k])) endsInComment = false;
-      if (k > 0 && inComment[s + k - 1] && /[^\s([{]$/.test(kept) && /[^\s)\]},;]/.test(line[k])) kept += " ";
+      if (k > 0 && inComment[s + k - 1] === 1 && /[^\s([{]$/.test(kept) && /[^\s)\]},;]/.test(line[k])) kept += " ";
       kept += line[k];
     }
     if (!touched) {
@@ -209,11 +212,8 @@ function tokens(sf) {
     if (node.kind >= ts.SyntaxKind.FirstJSDocNode && node.kind <= ts.SyntaxKind.LastJSDocNode) return;
     if (ts.isJsxExpression(node) && !node.expression) return;
     if (ts.isJsxText(node)) return pushText(renderedJsxText(node.text));
-    if (ts.isJsxExpression(node) && node.parent && (ts.isJsxElement(node.parent) || ts.isJsxFragment(node.parent)) && ts.isStringLiteral(node.expression)) {
-      return pushText(node.expression.text);
-    }
     const kids = node.getChildren(sf);
-    if (kids.length === 0) {
+    if (kids.length === 0 && node.kind !== ts.SyntaxKind.SyntaxList) {
       if (node.kind !== ts.SyntaxKind.EndOfFileToken) seq.push(`${node.kind}:${node.getText(sf)}`);
       return;
     }

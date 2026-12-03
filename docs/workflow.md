@@ -28,6 +28,7 @@ Tickets live in Linear, in the **Jawb** team (key `JAWB`). A ticket says what is
 ### 3. Build
 
 - **Small PRs.** One PR is one change. Aim for under about 400 changed lines, not counting tests and lockfiles. Split anything bigger into PRs that each leave `main` working.
+- One exception: a `/delete-comment` PR may remove up to about 1,000 lines, because it only deletes comments and `comments.mjs verify` proves the code is unchanged. Its ADRs count toward the 400.
 - Tests come with the change. Put them in `tests/` (Vitest).
 - Before pushing, run all three and see them pass:
 

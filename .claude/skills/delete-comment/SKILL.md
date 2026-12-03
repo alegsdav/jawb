@@ -8,7 +8,7 @@ disable-model-invocation: true
 
 jawb bans code comments (`jawb/no-comments` in `eslint.config.mjs`). Older files are grandfathered by a **ratchet**: `eslint-suppressions.json` records how many comments each file still has. It is a per-file cap: lint fails when a file goes over its count, and also when it goes under until the baseline is pruned, so the count only goes down. (Swapping an old comment for a new one in the same file stays at the cap, so reviews still watch for added comments.) This skill retires the comments in one **scope** (a set of paths) per pull request.
 
-`$ARGUMENTS` is the scope. With no arguments, pick the next scope: the directory with the most remaining comments, sized so the PR stays reviewable (about 600 comments at most).
+`$ARGUMENTS` is the scope. With no arguments, pick the next scope from `comments.mjs count` (it prints comments and removed lines per directory): the directory with the most remaining comments, sized so `strip` removes at most about 1,000 lines. That is the limit `docs/workflow.md` sets for verified comment-only PRs; split a bigger directory by files.
 
 The script used throughout is `node .claude/skills/delete-comment/scripts/comments.mjs` (call it `comments.mjs` below). It parses the code, so strings, regexes and JSX text are never mistaken for comments, and it keeps the comments lint allows (`isAllowedComment` in `eslint-rules/no-comments.mjs`): ESLint and TypeScript directives (`eslint-disable`, `@ts-expect-error` with a reason, `/// <reference>`) and bundler annotations (`@__PURE__`, `webpackChunkName`).
 
@@ -36,7 +36,7 @@ Done when every line of `comments.jsonl` has a category in the report.
 
 ## 3. Act on the report
 
-- **Decision Records** → `docs/adr/`, in the format of the `domain-modeling` skill's ADR-FORMAT.md, numbered after the highest existing ADR. One ADR per decision; closely related decisions about the same area can share one. Read the existing ADRs first and extend one instead of writing a duplicate. Write the ADR as the decision and its reason, not as a copy of the comment, and name the files it governs.
+- **Decision Records** → `docs/adr/NNNN-slug.md`, numbered after the highest existing ADR. Format: a `# Title` that states the decision, then one to three sentences of context, decision and reason, then an optional `## Consequences` list (see `docs/adr/0020-saves-are-conditional-on-the-row-as-read.md`). One ADR per decision; closely related decisions about the same area can share one. Read the existing ADRs first and extend one instead of writing a duplicate. Write the ADR as the decision and its reason, not as a copy of the comment, and name the files it governs.
 - **Excuses** → one Linear issue per distinct hack in the **Jawb** team, labelled `Improvement`. Quote the deleted comment and give the file and line, since the comment itself is about to disappear. Merge excuses that describe the same hack into one issue.
 - **Tautology** and **Stale** need no record beyond the report's counts.
 

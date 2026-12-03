@@ -29,6 +29,7 @@ tester.run("jawb/no-comments", plugin.rules["no-comments"] as unknown as Rule.Ru
     "// @vitest-environment node\nconst a = 1;",
     "/** @vitest-environment node */\nconst a = 1;",
     "/** @jsxImportSource preact */\nconst a = 1;",
+    "/**\n * @vitest-environment node\n */\nconst a = 1;",
   ],
   invalid: [
     { code: "// a line comment\nconst a = 1;", errors: [{ messageId: "noComment" }] },
