@@ -23,12 +23,10 @@ const EXPERIENCE_COLS = "id, kind, title, org, dates, location, entry_id, create
 const MESSAGE_COLS = "id, role, content, actions, created_at";
 const PROFILE_COLS = "summary, goals, avoid, skills, settings, priorities, data_consent, onboarded_at, day_summary";
 const CONTENT_CAP = 20000;
-/** Recent messages read for the context (the last 20 are used). */
 const HISTORY_FETCH = 20;
 
 type Row = Record<string, unknown>;
 
-/** Throws TutorSchemaMissingError for a missing table/column; any other error is a plain Error. */
 function check(error: { message: string; code?: string } | null, what: string): void {
   if (!error) return;
   if (isMissingRelation(error) || isMissingColumn(error)) throw new TutorSchemaMissingError();
@@ -54,14 +52,12 @@ const asMessage = (r: Row): TutorMessage => ({
   created_at: r.created_at as string,
 });
 
-/** Midnight UTC today, as an ISO string (the day boundary for "today's" turn count and summary). */
 const startOfUtcDay = () => {
   const d = new Date();
   d.setUTCHours(0, 0, 0, 0);
   return d.toISOString();
 };
 
-/** The tutor's dependencies for one signed-in student. */
 export function createSupabaseTutorDeps(supabase: SupabaseClient, userId: string): TutorDeps {
   const profileRow = async () => {
     const { data, error } = await supabase.from("tutor_profile").select(PROFILE_COLS).maybeSingle();
@@ -140,7 +136,6 @@ export function createSupabaseTutorDeps(supabase: SupabaseClient, userId: string
     },
 
     async saveFact(input, embed) {
-      // The memory layer's rule: ownership of experience and message, exact then embedding dedupe, then the insert.
       // embed defaults to Gemini's embedding (embedText); a failed embedding saves the fact without one.
       return saveTutorFact(supabaseMemoryStore(supabase), userId, input, embed ?? ((t) => embedText(t)));
     },
@@ -196,7 +191,6 @@ export function createSupabaseTutorDeps(supabase: SupabaseClient, userId: string
     },
 
     async claimOnboarding() {
-      // The row may not exist yet; create it without touching anything else, then set onboarded_at only where null.
       const { error: rowError } = await supabase
         .from("tutor_profile")
         .upsert({ user_id: userId }, { onConflict: "user_id", ignoreDuplicates: true });
@@ -224,7 +218,6 @@ export function createSupabaseTutorDeps(supabase: SupabaseClient, userId: string
   };
 }
 
-/** GET /api/tutor/thread: up to `limit` messages before `before` (newest page first), returned oldest to newest. */
 export async function listThread(supabase: SupabaseClient, query: ThreadQuery): Promise<ThreadResponse> {
   const limit = Math.min(query.limit ?? 50, 50);
   let q = supabase.from("tutor_messages").select(MESSAGE_COLS).order("created_at", { ascending: false }).limit(limit + 1);

@@ -1,13 +1,3 @@
-/**
- * The server-side checks on what the model asks for (spec §4.3, §9). `fullValidate` is the one entry point: it parses
- * the tool call with TutorActionSchema, runs validateAction, checks that a fact's text comes from the student's own
- * messages, and for propose_edit runs the number guard, so a number that nothing backs becomes a labelled placeholder
- * before it can reach the document. The number and provenance rules themselves live in ./numbers.ts.
- *
- * The structural edits (v2.5 §1) add two more checks, both pure: `structuralGate` (the student asked for an edit in
- * their own message, and at most MAX_STRUCTURAL_PER_TURN are applied in one turn) and `structuralNote` (the one-line
- * chat note the client shows with its Undo).
- */
 import {
   TutorActionSchema,
   validateAction,
@@ -19,7 +9,6 @@ import {
 import { guardEditNumbers as guardWithBacking, traceableToUser } from "./numbers";
 
 export type GuardContext = ValidationContext & {
-  /** The current text of each bullet on the master, by paragraph id (for `before`). */
   bulletTexts: Map<string, string>;
   /**
    * The student's own messages this turn and the last few turns. When set, a fact's text must be traceable to them
@@ -28,26 +17,17 @@ export type GuardContext = ValidationContext & {
   userTexts?: string[];
 };
 
-/**
- * Replaces each number in `after` that nothing backs with a placeholder. The backing is the cited facts' texts and the
- * target bullet's current text. See ./numbers.ts for the rule; this is its entry point for a propose_edit.
- */
 export function guardEditNumbers(after: string, citedFacts: string[], currentText = ""): { text: string; placeholders: string[] } {
   const g = guardWithBacking(after, [...citedFacts, currentText].filter(Boolean));
   return { text: g.text, placeholders: g.placeholders };
 }
 
-/** Whether a fact's text comes from the student's own words (see traceableToUser). */
 export function factProvenance(text: string, userTexts: string[], previousText?: string): boolean {
   return traceableToUser(text, userTexts, previousText).ok;
 }
 
 const uniqueNonEmpty = (xs: string[], max: number) => [...new Set(xs.map((x) => x.trim()).filter(Boolean))].slice(0, max);
 
-/**
- * Trims, drops blanks and duplicates, and caps the list fields (chips, goals) before the schema sees them, so one blank
- * suggestion doesn't cost the whole action. Other fields are left for the schema to judge.
- */
 function tidyLists(toolName: string, input: Record<string, unknown>): Record<string, unknown> {
   if (toolName === "ask_question" && Array.isArray(input.chips)) {
     const chips = uniqueNonEmpty(input.chips.filter((c): c is string => typeof c === "string"), 4);
@@ -89,12 +69,8 @@ export function fullValidate(raw: { toolName: string; input: unknown }, ctx: Gua
   return { ok: true, action };
 }
 
-// ---------- structural edits (v2.5 §1) ----------
-
-/** At most this many structural edits are applied in one turn. The fourth and later are refused. */
 export const MAX_STRUCTURAL_PER_TURN = 3;
 
-/** Why a structural edit the student did not ask for is not applied. The model reads it and proposes instead. */
 export const NOT_ASKED_REASON = "the student didn't ask for an edit — propose it instead (propose_edit) or ask first";
 
 /**
@@ -115,7 +91,6 @@ export function structuralGate(opts: {
   return { ok: true };
 }
 
-/** The ids a structural action refers to (its own targets and its anchors), so a turn can refuse ones already removed. */
 export function structuralTargets(action: StructuralAction): string[] {
   switch (action.type) {
     case "add_entry":
@@ -134,7 +109,6 @@ export function structuralTargets(action: StructuralAction): string[] {
   }
 }
 
-/** The entry or bullet ids a structural action removes from the resume (what a later action in the turn can't name). */
 export function structuralRemovals(action: StructuralAction): string[] {
   switch (action.type) {
     case "replace_entry":
@@ -147,21 +121,15 @@ export function structuralRemovals(action: StructuralAction): string[] {
   }
 }
 
-/** The names the chat note uses, read from the master (and the student's experiences). Undefined when unknown. */
 export type NoteNames = {
   entry(id: string): string | undefined;
   section(id: string): string | undefined;
   experience(id: string): string | undefined;
-  /** The title of the entry a bullet belongs to. */
   bulletEntry(bulletId: string): string | undefined;
 };
 
 const NOTE_MAX = 140;
 
-/**
- * The one-line note the chat shows for an applied structural edit, without the "Edited your resume:" prefix, e.g.
- * "swapped CardSniffer → Parking App". Plain text, short, names what changed.
- */
 export function structuralNote(action: StructuralAction, names: NoteNames): string {
   const entry = (id: string) => names.entry(id) || "an entry";
   const exp = (id: string) => names.experience(id) || "an experience";

@@ -96,12 +96,10 @@ export function tutorStreamErrorText(e: unknown): string {
   if (!(e instanceof AiBudgetError) && isProviderOutOfCredits(e)) return AI_CREDITS_MESSAGE;
   return STREAM_ERROR_MESSAGE;
 }
-/** A rolling day summary is written every this many user messages today. */
 export const SUMMARY_EVERY = 10;
 const MAX_STEPS = 3;
 const MAX_CONTENT = 20000;
 
-/** A request the student got wrong (400). */
 export class TutorInputError extends Error {
   constructor(message: string) {
     super(message);
@@ -109,7 +107,6 @@ export class TutorInputError extends Error {
   }
 }
 
-/** Another first-run request is still writing the opener (409). */
 export class TutorBusyError extends Error {
   constructor(message: string) {
     super(message);
@@ -117,7 +114,6 @@ export class TutorBusyError extends Error {
   }
 }
 
-/** A tutor table or column is missing: migration 0012 hasn't run (503). */
 export class TutorSchemaMissingError extends Error {
   constructor() {
     super(TUTOR_MIGRATION_MESSAGE);
@@ -129,26 +125,19 @@ export type TutorBudgetAction = "tutor_message" | "tutor_onboard";
 
 export type TutorContextData = {
   profile: TutorProfile;
-  /** Today's rolling summary (tutor_profile.day_summary, "" when none). */
   daySummary: string;
-  /** How many user messages the student has sent today, this one included. */
   todayUserTurns: number;
   experiences: Experience[];
-  /** All of the student's facts (active and not). */
   facts: Fact[];
-  /** The master resume. */
   master: Resume;
-  /** Recent messages, oldest first. Only the last 20 are used. */
   history: TutorMessage[];
 };
 
-/** A message to persist. Assistant messages keep their validated actions as TutorActionResult (with id and applied). */
 export type NewMessage = { role: "user" | "assistant"; content: string; actions: TutorStoredAction[] };
 
 export type TutorDeps = {
   loadContext(): Promise<TutorContextData>;
   saveMessage(message: NewMessage): Promise<TutorMessage>;
-  /** The first assistant message of the thread (the opener), or null. */
   findOpener(): Promise<TutorMessage | null>;
   /**
    * Saves a fact the student stated (memory.ts saveTutorFact: ownership checks, dedupe, the message_id). A duplicate
@@ -156,18 +145,11 @@ export type TutorDeps = {
    */
   saveFact(input: SaveTutorFactInput, embed?: (text: string) => Promise<number[]>): Promise<{ fact: Fact; duplicate: boolean }>;
   updateFact(fact_id: string, text: string): Promise<Fact>;
-  /** Attaches a fact to one of the student's experiences; entry_id is that experience's master entry (null if none). */
   linkFact(fact_id: string, experience_id: string, entry_id: string | null): Promise<Fact>;
-  /**
-   * The stored embeddings of the student's facts and experiences (by id). Optional: absent means there are no vectors,
-   * so no auto-link and no similarity retrieval (the turn still works).
-   */
   loadVectors?(): Promise<{ facts: Map<string, number[]>; experiences: Map<string, number[]> }>;
-  /** Stores an experience's embedding, computed lazily before auto-linking. Optional, like loadVectors. */
   saveExperienceVector?(experience_id: string, vector: number[]): Promise<void>;
   createExperience(experience: CreateExperience): Promise<Experience>;
   setGoals(goals: string[]): Promise<void>;
-  /** Merges into tutor_profile.settings. */
   setSettings(settings: TutorSettings): Promise<void>;
   setDaySummary(summary: string): Promise<void>;
   /**
@@ -175,11 +157,8 @@ export type TutorDeps = {
    * first-run claim). Run before the review, so two first runs can't both do the work.
    */
   claimOnboarding(): Promise<boolean>;
-  /** Undoes a claim whose first run failed, so the next attempt can run it again. */
   releaseOnboarding(): Promise<void>;
-  /** Stores the priorities of a finished first run (onboarded_at was set by the claim). */
   completeOnboarding(priorities: TutorPriorities): Promise<void>;
-  /** Runs fn inside the AI budget for `action` (aiBudget.withAiBudget). Resolves when fn does. */
   withBudget<T>(action: TutorBudgetAction, fn: (meter: Meter) => Promise<T>): Promise<T>;
 };
 
@@ -189,9 +168,7 @@ export type TurnOptions = {
    * response is returned, and its task waits for the turn to finish. Default: run it as soon as the turn finishes.
    */
   schedule?: (task: () => Promise<void>) => void;
-  /** Embedding model for new facts (default: Gemini). */
   embedder?: EmbeddingModel;
-  /** Tunables (default: tutorConfig() from the environment). */
   config?: TutorConfig;
   turnId?: string;
   /**
@@ -201,21 +178,17 @@ export type TurnOptions = {
   onRejected?: (r: { raw: unknown; reason: string }) => void;
 };
 
-/** The model the tutor uses: GEMINI_MODEL, like the rest of the app. Created lazily, so importing this is free. */
 export function tutorModel(): LanguageModel {
   const google = createGoogleGenerativeAI({ apiKey: process.env.GEMINI_API_KEY });
   return google(process.env.GEMINI_MODEL || "gemini-4-hydrogen");
 }
 
-/** Actions whose card is the reply: once one is ACCEPTED, the turn ends (see stopWhen in runTutorTurn). */
 export const DISPLAY_ONLY_TOOLS = ["propose_edit", "show_examples", "ask_question"] as const;
 
-/** What the model is told after a rejected call: how to retry, or to skip it. */
 export const isDisplayOnly = (name: string): boolean => (DISPLAY_ONLY_TOOLS as readonly string[]).includes(name);
 
 const RETRY_HINT ="Retry with an id copied exactly from RESUME ([b:ID] or [e:ID]) or MEMORY, or leave this action out and say so.";
 
-/** The thinking budget for chat turns (providerOptions.google.thinkingConfig). Default 512; TUTOR_THINKING_BUDGET overrides. */
 export const DEFAULT_TUTOR_THINKING_BUDGET = 512;
 export function tutorThinkingBudget(env: Record<string, string | undefined> = process.env): number {
   const raw = env.TUTOR_THINKING_BUDGET?.trim();
@@ -224,7 +197,6 @@ export function tutorThinkingBudget(env: Record<string, string | undefined> = pr
   return Number.isInteger(n) && n >= 0 ? n : DEFAULT_TUTOR_THINKING_BUDGET;
 }
 
-/** The provider model object of the v4 spec (LanguageModel is a union over the spec versions). */
 type ObjectModel = Extract<Exclude<LanguageModel, string>, { specificationVersion: "v4" }>;
 type ModelStreamOptions = Parameters<ObjectModel["doStream"]>[0];
 type ModelStreamResult = Awaited<ReturnType<ObjectModel["doStream"]>>;
@@ -232,14 +204,12 @@ type ModelStreamPart = ModelStreamResult["stream"] extends ReadableStream<infer 
 
 let thinkingIgnoredLogged = false;
 
-/** True when an error says the provider rejected the thinking config: its message names thinking, or it is a 400. */
 export function isThinkingRejection(error: unknown): boolean {
   const e = (error ?? {}) as { message?: unknown; statusCode?: unknown };
   const message = typeof e.message === "string" ? e.message : String(error);
   return /thinking/i.test(message) || /INVALID_ARGUMENT/.test(message) || e.statusCode === 400;
 }
 
-/** The call options without thinkingConfig, or null when they carry none (nothing to retry without). */
 function withoutThinkingConfig(options: ModelStreamOptions): ModelStreamOptions | null {
   const po = options.providerOptions;
   if (!po?.google || !("thinkingConfig" in po.google)) return null;
@@ -251,7 +221,6 @@ function withoutThinkingConfig(options: ModelStreamOptions): ModelStreamOptions 
   return { ...options, providerOptions };
 }
 
-/** Reads the stream until the first text, tool call, finish or error. A thinking rejection before any output is a retry. */
 async function peekForRejection(
   stream: ReadableStream<ModelStreamPart>,
 ): Promise<{ retry: true } | { retry: false; stream: ReadableStream<ModelStreamPart> }> {
@@ -352,7 +321,6 @@ const ACTION_DESCRIPTIONS: Record<ActionName, string> = {
     "Change an entry's title, org, dates or location (entry_id, an [e:ID] from RESUME). Give only the fields that change.",
 };
 
-/** The student's experiences and the master's entries, sections and bullets by id, as the chat note names them. */
 function noteNamesFor(master: Resume, experiences: Experience[]): NoteNames {
   const entries = new Map<string, string>();
   const sections = new Map<string, string>();
@@ -398,7 +366,6 @@ function meterUsage(u: LanguageModelUsage): TokenUsage {
   };
 }
 
-/** The validation context: the student's own ids, and the master's paragraph ids and bullet texts. */
 function guardContext(ctx: TutorContextData): GuardContext {
   return {
     ownedFactIds: new Set(ctx.facts.map((f) => f.id)),
@@ -411,7 +378,6 @@ function guardContext(ctx: TutorContextData): GuardContext {
 
 type TurnState = { todayUserTurns: number; recent: { role: "user" | "assistant"; content: string }[] };
 
-/** Background work after a turn: the rolling day summary every SUMMARY_EVERY turns. */
 export async function afterTurn(deps: TutorDeps, model: LanguageModel, s: TurnState, previousSummary: string) {
   // The day summary is a model call, so it is metered like a turn.
   const summaryDue = s.todayUserTurns > 0 && s.todayUserTurns % SUMMARY_EVERY === 0;
@@ -431,7 +397,6 @@ export async function afterTurn(deps: TutorDeps, model: LanguageModel, s: TurnSt
     .catch((e) => console.warn("tutor: day summary skipped:", e));
 }
 
-/** A pass-through that calls `done` once its input has ended (the model's stream, read to the end). */
 export function onFlushed<T>(done: () => void): TransformStream<T, T> {
   return new TransformStream<T, T>({
     transform(chunk, controller) {
@@ -443,7 +408,6 @@ export function onFlushed<T>(done: () => void): TransformStream<T, T> {
   });
 }
 
-/** UI chunks that may reach the client from the model's stream: text and step/finish boundaries, never tool parts. */
 const CLIENT_SAFE_CHUNKS = new Set(["start", "finish", "start-step", "finish-step", "text-start", "text-delta", "text-end", "error", "abort"]);
 
 /**
@@ -459,17 +423,8 @@ export function onlyClientSafeChunks(): TransformStream<ClientChunk, ClientChunk
   });
 }
 
-/** Normalised text of a segment, for comparing segments: case, spacing and ends do not count. */
 const segmentKey = (s: string) => s.replace(/\s+/g, " ").trim().toLowerCase();
 
-/**
- * Drops a text segment that repeats an earlier one in the same turn (B11: the model said the same sentence again after
- * a tool call). Empty segments are dropped too. Returns the segments to keep, in order.
- */
-/**
- * The text saved to tutor_messages for a reply: each step's text with repeats dropped, joined, with pseudo-XML tag
- * tokens removed (the reply is plain text), and capped. The stream is not touched; the render strips them too.
- */
 export function savedReplyText(stepTexts: string[]): string {
   return stripTagTokens(dedupeSegments(stepTexts).join("\n\n")).slice(0, MAX_CONTENT);
 }
@@ -494,19 +449,14 @@ export function dedupeSegments(texts: string[]): string[] {
  * straight through. Each segment's text is recorded when it ends, so a later repeat of it is caught.
  */
 export function dropRepeatedTextSegments(): TransformStream<ClientChunk, ClientChunk> {
-  /** Normalised text of the segments that have ended in this turn. */
   const seen = new Set<string>();
-  /** Segments still held back: their chunks and text so far. */
   const held = new Map<string, { chunks: ClientChunk[]; text: string }>();
-  /** Segments that were released and are streaming: their text so far. */
   const live = new Map<string, string>();
-  /** Could this text still turn out to be a repeat? True while it is a prefix of an earlier segment. */
   const mayRepeat = (text: string) => {
     const k = segmentKey(text);
     for (const s of seen) if (s.startsWith(k)) return true;
     return false;
   };
-  /** Stops holding a segment: its chunks so far go out now, and the rest of it streams live. */
   const release = (id: string, controller: TransformStreamDefaultController<ClientChunk>) => {
     const seg = held.get(id);
     if (!seg) return;
@@ -533,7 +483,6 @@ export function dropRepeatedTextSegments(): TransformStream<ClientChunk, ClientC
       } else if (chunk.type === "text-end") {
         const seg = held.get(chunk.id);
         if (seg) {
-          // Still held: its text never diverged. An exact repeat (or an empty segment) is dropped whole.
           held.delete(chunk.id);
           const k = segmentKey(seg.text);
           if (!k || seen.has(k)) return;
@@ -553,7 +502,6 @@ export function dropRepeatedTextSegments(): TransformStream<ClientChunk, ClientC
       }
     },
     flush(controller) {
-      // A stream that ends mid-segment: whatever is still held and not a repeat goes out, as it was.
       for (const [id, seg] of held) {
         const k = segmentKey(seg.text);
         if (k && !seen.has(k)) for (const c of seg.chunks) controller.enqueue(c);
@@ -563,10 +511,6 @@ export function dropRepeatedTextSegments(): TransformStream<ClientChunk, ClientC
   });
 }
 
-/**
- * The one place a fact is written: the store's saveTutorFact (ownership, dedupe, message_id). A duplicate comes back as
- * the existing fact with duplicate: true, so the student sees "Remembered" and no second row is written.
- */
 export function persistNewFact(
   deps: TutorDeps,
   f: SaveTutorFactInput,
@@ -575,10 +519,8 @@ export function persistNewFact(
   return deps.saveFact(f, embed);
 }
 
-/** The stored vectors of one turn (empty maps when the store has none). */
 type TurnVectors = { facts: Map<string, number[]>; experiences: Map<string, number[]> };
 
-/** The vectors from the store, or empty maps when there is no store support or it fails (the turn carries on). */
 async function loadVectorsOrEmpty(deps: TutorDeps): Promise<TurnVectors> {
   const empty = (): TurnVectors => ({ facts: new Map(), experiences: new Map() });
   if (!deps.loadVectors) return empty();
@@ -590,7 +532,6 @@ async function loadVectorsOrEmpty(deps: TutorDeps): Promise<TurnVectors> {
   }
 }
 
-/** The embedding of the student's message, or null when it fails (retrieval then ranks facts by recency). */
 async function embedQuery(text: string, embedder: EmbeddingModel | undefined): Promise<number[] | null> {
   try {
     return await embedText(text, embedder);
@@ -600,7 +541,6 @@ async function embedQuery(text: string, embedder: EmbeddingModel | undefined): P
   }
 }
 
-/** The question an auto-link "ask" card shows: the candidates' titles as chips, plus "Something else". */
 function askAboutLink(turnId: string, fact: Fact, candidates: LinkCandidate[]): TutorActionResult | undefined {
   const question = candidates.length === 1 ? `Is this from your ${candidates[0].title}?` : "Which experience is this from?";
   const parsed = TutorActionSchema.safeParse({
@@ -612,7 +552,6 @@ function askAboutLink(turnId: string, fact: Fact, candidates: LinkCandidate[]): 
   return { id: `${turnId}:link:${fact.id}`, action: parsed.data, applied: { fact, link_candidates: candidates } };
 }
 
-/** The experience the student's selection belongs to: an entry's own, or a bullet's entry. Null when none. */
 function experienceIdForFocus(
   focus: { entry_id?: string; bullet_id?: string } | undefined,
   entryOfBullet: Map<string, string>,
@@ -667,10 +606,8 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
         ...loaded.history.filter((m) => m.role === "user").slice(-3).map((m) => m.content),
       ];
       const cfg = opts.config ?? tutorConfig();
-      // The stored vectors, loaded at most once per turn (retrieval and auto-link both read them).
       let vectorsLoad: Promise<TurnVectors> | null = null;
       const loadVectorsCached = () => (vectorsLoad ??= loadVectorsOrEmpty(deps));
-      // Over the budget, the memory is retrieved: the message is embedded once and the vectors rank what to keep.
       let retrieval: RetrievalOptions | undefined;
       if (fullMemoryTokens({ profile, daySummary: loaded.daySummary, experiences: loaded.experiences, facts: loaded.facts, master: loaded.master }) > cfg.retrievalTokenBudget) {
         const vectors = await loadVectorsCached();
@@ -683,7 +620,6 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
           focusExperienceId: experienceIdForFocus(focus, entryOfBullet, loaded.experiences),
         };
       }
-      /** The student's experiences as the turn knows them: the loaded ones, plus any created in this turn. */
       const knownExperiences: Experience[] = [...loaded.experiences];
 
       const built = buildTutorContext({
@@ -701,7 +637,6 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
         buildMode,
       });
 
-      /** The factual text for an experience's embedding: its linked, active facts (as this turn sees them). */
       const factTextsFor = (experienceId: string) =>
         [...guard.factsById.values()].filter((f) => f.experience_id === experienceId && f.active).map((f) => f.text);
 
@@ -752,15 +687,12 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
         recent: [...history.filter((m) => m.created_at.slice(0, 10) === today()), { role: "user", content: input.text }],
       };
       const accepted: TutorActionResult[] = [];
-      /** What the message stores, in order: each accepted action and each refused memory write (so a reload shows both). */
       const emitted: TutorStoredAction[] = [];
       const done = deferred<void>();
       // v2.5 §1.5: structural edits apply only when the student's own latest message asks for one (or a chip does).
       const editAsked = asksForEdit(input.text, input.chip);
       // Build mode: the student's answers are the request, so structural edits need no ask (the cap still applies).
-      /** Structural edits applied this turn (at most MAX_STRUCTURAL_PER_TURN). */
       let structuralApplied = 0;
-      /** Entry and bullet ids this turn has removed from the resume: a later action in the turn may not name them. */
       const turnRemoved = new Set<string>();
 
       const stream = createUIMessageStream<TutorUIMessage>({
@@ -801,7 +733,6 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
               }
               const v = fullValidate({ toolName: name, input: raw }, guard);
               if (!v.ok) {
-                // The model reads this result, so it can retry the call with a valid id within the step cap.
                 const verb = isDisplayOnly(name) ? "not shown" : "not applied";
                 return refuse(v.reason, `${verb}: ${v.reason}. ${RETRY_HINT}`);
               }
@@ -832,7 +763,6 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
                   );
                   guard.ownedFactIds.add(saved.fact.id);
                   guard.factsById.set(saved.fact.id, saved.fact);
-                  // A duplicate is an update-style no-op: the existing fact is shown, nothing is written twice.
                   applied = saved.duplicate ? { fact: saved.fact, duplicate: true } : { fact: saved.fact };
                   if (!saved.duplicate && !action.experience_id && embedded.vector) {
                     const auto = await autolinkSaved(saved.fact, embedded.vector);
@@ -855,8 +785,6 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
                   knownExperiences.push(experience);
                   applied = { experience };
                 } else if (action.type === "propose_edit") {
-                  // The cited facts, with the date the edit card shows (B8). Ids were checked by validateAction.
-                  // One row per fact: the model may cite the same fact twice.
                   const sources = uniqueSources(action.sources).flatMap((s) => {
                     const f = s.kind === "fact" ? guard.factsById.get(s.fact_id) : undefined;
                     return f ? [{ fact_id: f.id, text: f.text, created_at: f.created_at }] : [];
@@ -879,7 +807,6 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
               const result: TutorActionResult = { id: `${turnId}:${callId}`, action, applied };
               if (isStructuralAction(action)) {
                 structuralApplied++;
-                // What is removed from the resume is gone for the rest of this turn, bullets of a removed entry included.
                 for (const id of structuralRemovals(action)) {
                   turnRemoved.add(id);
                   for (const b of guard.masterBulletsByEntry.get(id) ?? []) turnRemoved.add(b);
@@ -896,8 +823,6 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
               return { ok: true };
             };
 
-            // Each action is a tool. Its execute runs the action on the server (side effects included) and returns
-            // only ok/not-ok to the model, so the step loop continues and the model can finish its reply.
             const actionTool = <S extends ZodType>(name: ActionName, schema: S) =>
               tool({
                 description: ACTION_DESCRIPTIONS[name],
@@ -932,7 +857,6 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
               providerOptions: { google: { thinkingConfig: { thinkingBudget: tutorThinkingBudget() } } },
               // A display-only action that was ACCEPTED ends the turn: its card is the reply, and a further step would
               // repeat the text before it (B11). A rejected one does not stop the turn: the model sees why and may retry.
-              // The other stop is the step cap.
               stopWhen: [isStepCount(MAX_STEPS), () => accepted.some((a) => isDisplayOnly(a.action.type))],
               // A call the SDK cannot parse against the action's schema (or a tool that does not exist) never reaches
               // execute. It is reported here as a rejection, and not repaired.
@@ -947,7 +871,6 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
                 return null;
               },
             });
-            // Only text and boundary chunks come from the model's stream; tool parts never reach the client.
             const modelStreamed = deferred<void>();
             writer.merge(
               toUIMessageStream({ stream: result.stream, onError: tutorStreamErrorText })
@@ -955,7 +878,6 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
                 .pipeThrough(dropRepeatedTextSegments())
                 .pipeThrough(onFlushed<ClientChunk>(() => modelStreamed.resolve())),
             );
-            // The saved reply is the same text the student saw: each step's text, with repeats dropped (B11).
             const steps = await result.steps;
             let text = savedReplyText(steps.map((s) => s.text));
             meter.add(meterUsage(await result.totalUsage));
@@ -993,7 +915,6 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
   return ready.promise;
 }
 
-/** The focus the student sent, kept only when it names a bullet or entry on the current master. */
 function resolveFocus(focus: MessageRequest["focus"], master: Resume) {
   if (!focus) return undefined;
   const texts = bulletTextMap(master);
@@ -1007,7 +928,6 @@ function resolveFocus(focus: MessageRequest["focus"], master: Resume) {
   return undefined;
 }
 
-/** Tolerant JSON parse for a model's answer, as geminiJSON does: strips code fences and surrounding prose. */
 export function parseJsonLoose(text: string): unknown {
   const cleaned = text.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
   try {
@@ -1019,7 +939,6 @@ export function parseJsonLoose(text: string): unknown {
       try {
         return JSON.parse(cleaned.slice(start, end + 1));
       } catch {
-        /* fall through */
       }
     }
     throw new Error("The AI returned malformed JSON. Try again.");
@@ -1045,11 +964,6 @@ const toPriorities = (a: ReturnType<typeof normalizeMasterAnalysis>): TutorPrior
   };
 };
 
-/**
- * First-run onboarding (spec §2, §5B). The silent master review sets the student's priorities (never shown), then the
- * opener is written: one real strength and a "would you like to ...?" question with chips. Idempotent: once the student
- * is onboarded, the existing opener is returned and nothing is called.
- */
 export async function runOnboarding(
   deps: TutorDeps,
   model: LanguageModel,
@@ -1060,7 +974,6 @@ export async function runOnboarding(
     const existing = await deps.findOpener();
     if (existing) return { message: existing };
   }
-  // Build mode (the clean template): nothing to review yet, so the opener is the build's first question.
   const buildMode = isBuildMode(ctx.profile.settings, ctx.master);
   if (!buildMode && isEmptyResume(ctx.master)) {
     throw new TutorInputError("Add your experience to your master resume first, then come back to the tutor.");
@@ -1079,7 +992,6 @@ export async function runOnboarding(
   }
 }
 
-/** Waits for the claiming request to write the opener. Gives up with TutorBusyError after `attempts` tries. */
 async function waitForOpener(deps: TutorDeps, opts: { waitMs?: number; attempts?: number }): Promise<TutorMessage> {
   const waitMs = opts.waitMs ?? 1000;
   const attempts = opts.attempts ?? 8;
@@ -1091,7 +1003,6 @@ async function waitForOpener(deps: TutorDeps, opts: { waitMs?: number; attempts?
   throw new TutorBusyError("The tutor is still setting up. Try again in a moment.");
 }
 
-/** The build-mode opener (no model call). The claim is already held, so a second request waits for this one. */
 async function runBuildOpener(deps: TutorDeps): Promise<TutorMessage> {
   await deps.completeOnboarding({ strengths: [], gaps: [], weakest_bullet_ids: [] });
   return deps.saveMessage({
@@ -1143,7 +1054,6 @@ async function runFirstRun(deps: TutorDeps, model: LanguageModel, ctx: TutorCont
   });
 }
 
-/** The JSON response for a tutor error: budget (429/503), bad input (400), missing migration (503), or 502. */
 export function tutorErrorResponse(e: unknown): NextResponse {
   const budget = budgetErrorResponse(e);
   if (budget) return budget;

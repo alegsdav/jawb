@@ -1,39 +1,26 @@
-/**
- * Memory retrieval for a turn (spec §1.5). When the memory block is over the token budget, the prompt carries only
- * what is relevant: every experience (the focus first, then by similarity to the message), and the most similar facts
- * plus every fact linked to the focus experience. Deterministic: ties keep the input order, and without a query vector
- * the most recent facts stand in for the similarity ranking.
- */
 import type { Fact } from "../types";
 import { cosine } from "./memory";
 import type { Experience } from "./types";
 
-/** Rough token count of a text: a quarter of its characters (enough to compare against a budget). */
 export const estimateTokens = (text: string): number => Math.ceil(text.length / 4);
 
 export type RetrievalOptions = {
-  /** Token budget for the memory block; above it, the selection below replaces everything. */
   budgetTokens: number;
-  /** How many of the most similar active facts are kept (plus the focus's own facts). */
   topK: number;
-  /** The embedding of the student's message; null when it could not be computed (recency is used instead). */
   queryVector: number[] | null;
   factVectors: Map<string, number[]>;
   experienceVectors: Map<string, number[]>;
-  /** The experience the student has selected (a bullet's or entry's experience), if any. */
   focusExperienceId?: string | null;
 };
 
 export type MemorySelection = {
   experiences: Experience[];
   facts: Fact[];
-  /** Active facts left out of the prompt. */
   omittedFacts: number;
 };
 
 type Ranked<T> = { item: T; index: number; score: number };
 
-/** Sorts best first; equal scores keep the input order. */
 function rank<T>(items: T[], score: (item: T) => number): Ranked<T>[] {
   return items
     .map((item, index) => ({ item, index, score: score(item) }))
@@ -44,11 +31,6 @@ function rank<T>(items: T[], score: (item: T) => number): Ranked<T>[] {
     });
 }
 
-/**
- * The memory the prompt keeps for this message. Experiences: the focus first, then the rest by similarity (all of them
- * are kept). Facts: the `topK` most similar active facts, plus every active fact linked to the focus experience. Without
- * a query vector, facts rank by recency (newest first) instead. Output keeps the input order.
- */
 export function selectMemory(
   input: { experiences: Experience[]; facts: Fact[] },
   opts: Pick<RetrievalOptions, "topK" | "queryVector" | "factVectors" | "experienceVectors" | "focusExperienceId">,

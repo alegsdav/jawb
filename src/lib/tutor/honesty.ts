@@ -19,21 +19,14 @@ export const MEMORY_WRITE: ReadonlySet<string> = new Set<MemoryWriteName>([
 
 export const isMemoryWrite = (name: string): name is MemoryWriteName => MEMORY_WRITE.has(name);
 
-/** A stored item that is a refused memory write (not an accepted action). Accepts any stored value, bare actions included. */
 export function isRejectedSave(a: TutorStoredAction | object): a is RejectedSave {
   return typeof a === "object" && a !== null && "rejected" in a;
 }
 
-/** The line a reply gets when it claims a save that did not happen (appended to the stored reply and streamed). */
 export const SAVE_CLAIM_NOTE = "(Nothing was saved this time — say it again and I'll add it, or add it yourself in About Me.)";
 
-/** The fallback a refused save shows when the reason is not one we recognise. */
 const GENERIC_REASON = "something about it didn't check out — try saying it again or add it in About Me";
 
-/**
- * The validator's reason (or a store error) as one short plain-English phrase for the student. The raw reason names ids
- * and schema paths; the student needs to know only that it was not saved and what to do next.
- */
 export function plainSaveReason(reason: string): string {
   const r = reason.toLowerCase();
   if (r.includes("could not save") || r.includes("save failed")) return "the save failed on our side — try again in a moment";
@@ -52,7 +45,6 @@ export function plainSaveReason(reason: string): string {
  * About Me or the experiences. "I've added a suggested version" is a suggestion, not a save, so it does not count.
  */
 const CLAIMS: RegExp[] = [
-  // "I've added / I added / I just saved / I have remembered", unless the sentence is about a suggestion.
   /\bI(?:'ve|\s+have)?(?:\s+just)?\s+(?:added|saved|remembered|noted|updated|recorded|logged)\b(?![^.!?\n]{0,40}?\b(?:suggest\w*|version|rewrite|example|option|draft|idea)\b)/i,
   /\bI(?:'ll|\s+will)\s+remember\b/i,
   /\bnoted\s+that\b/i,

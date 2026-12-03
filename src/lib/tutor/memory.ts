@@ -22,7 +22,6 @@ export const DUPLICATE_COSINE = 0.92;
 
 export const MIGRATION_0012_MESSAGE = "Run supabase/migrations/0012_tutor.sql first.";
 
-/** An error with the HTTP status the route should send (400 bad input, 404 not the student's, 409 conflict). */
 export class MemoryError extends Error {
   readonly status: 400 | 404 | 409;
   constructor(status: 400 | 404 | 409, message: string) {
@@ -33,16 +32,11 @@ export class MemoryError extends Error {
 }
 
 const notFound = (what: string) => new MemoryError(404, `That ${what} isn't in your memory.`);
-/** Refusal for an experience that mirrors a master entry (see backfill.ts). */
 const onResume = (fix: string) => new MemoryError(409, `It's on your resume, so ${fix}.`);
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const isUuid = (v: unknown): v is string => typeof v === "string" && UUID_RE.test(v);
 
-/**
- * Maps an error to the response a route sends: a MemoryError as is, a missing 0012 table or column as 503 with the
- * migration hint, a unique violation as 409. Anything else is null (the route reports it as a server error).
- */
 export function memoryFailure(e: unknown): { status: number; error: string } | null {
   if (e instanceof MemoryError) return { status: e.status, error: e.message };
   const dbErr = (e ?? {}) as { code?: string; message?: string };
@@ -50,8 +44,6 @@ export function memoryFailure(e: unknown): { status: number; error: string } | n
   if (isUniqueViolation(dbErr)) return { status: 409, error: "That entry already has an experience." };
   return null;
 }
-
-// ---------- profile ----------
 
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
@@ -68,7 +60,6 @@ function toPriorities(v: unknown): TutorPriorities {
   return out;
 }
 
-/** The app's view of a profile row. A missing row reads as the defaults. */
 export function toProfile(row: ProfileRow | null): TutorProfile {
   return {
     summary: row?.summary ?? "",
@@ -82,7 +73,6 @@ export function toProfile(row: ProfileRow | null): TutorProfile {
   };
 }
 
-/** The profile, created with defaults on first read. */
 export async function loadProfile(store: MemoryStore, userId: string): Promise<TutorProfile> {
   return toProfile(await ensureProfileRow(store, userId));
 }
@@ -93,8 +83,6 @@ async function ensureProfileRow(store: MemoryStore, userId: string): Promise<Pro
   await store.ensureProfile(userId);
   return store.getProfile(userId);
 }
-
-// ---------- read ----------
 
 /**
  * The whole memory: profile, experiences, facts (resume and tutor facts), saved bullets. Every fact is returned. Which
@@ -110,12 +98,8 @@ export async function loadMemory(store: MemoryStore, userId: string): Promise<Me
   return { profile: toProfile(row), experiences, facts, saved_bullets, day_summary: row?.day_summary ?? "" };
 }
 
-/** Re-exported for the tests and the server's de-duplication; the definition is in dedupeText.ts. */
 export { normalizeForDedupe };
 
-// ---------- patch ----------
-
-/** What a patch created or changed, so the caller can show it (e.g. the tutor's "Remembered" chip). */
 /**
  * `created_bullet_ids`: the saved bullets this change created (a text that was already saved under the experience is
  * reused, not created). The client records them so the Undo of the change removes only its own copies.
@@ -136,10 +120,6 @@ async function ownedFact(store: MemoryStore, userId: string, id: string): Promis
   return f;
 }
 
-/**
- * Applies one change. `master` is the student's current master resume (null when there is none): an entry id
- * must be on it. Throws MemoryError for a bad or foreign id.
- */
 export async function applyPatch(store: MemoryStore, userId: string, patch: MemoryPatch, master: Resume | null): Promise<PatchResult> {
   switch (patch.op) {
     case "profile": {
@@ -152,7 +132,6 @@ export async function applyPatch(store: MemoryStore, userId: string, patch: Memo
       if (patch.settings !== undefined) update.settings = patch.settings;
       if (patch.data_consent !== undefined) update.data_consent = patch.data_consent;
       if (patch.priorities !== undefined) {
-        // Only the lists sent change; the bullet ids the review kept stay as they are.
         const current = toPriorities(row?.priorities);
         update.priorities = {
           ...current,
@@ -220,7 +199,6 @@ export async function applyPatch(store: MemoryStore, userId: string, patch: Memo
         const current = await ownedFact(store, userId, f.id);
         await setFactText(store, userId, current, text);
         if (f.experience_id !== undefined) {
-          // A fact from the resume keeps its master entry; only its experience changes.
           await store.updateFact(userId, current.id, current.resume_id
             ? { experience_id: experience?.id ?? null }
             : { experience_id: experience?.id ?? null, entry_id: experience?.entry_id ?? null });
@@ -272,7 +250,6 @@ export async function applyPatch(store: MemoryStore, userId: string, patch: Memo
 
     case "experience.offResume": {
       const current = await ownedExperience(store, userId, patch.id);
-      // Kept in About Me: only the link goes. Its removed bullets become saved bullets (once each, by text).
       const experience = current.entry_id ? await store.updateExperience(userId, current.id, { entry_id: null }) : current;
       const { created } = await saveBulletsOnce(store, userId, current.id, patch.bullets ?? []);
       return { experience, created_bullet_ids: created };
@@ -309,7 +286,6 @@ export async function applyPatch(store: MemoryStore, userId: string, patch: Memo
       const experience = await ownedExperience(store, userId, patch.experience_id);
       const key = normalizeForDedupe(patch.text);
       if (!key) return {};
-      // The inverse of bullet.offResume: the copies saved under this text (the same match saveBulletsOnce uses) go.
       const copies = (await store.listBullets(userId)).filter(
         (b) => b.experience_id === experience.id && normalizeForDedupe(b.text) === key,
       );
@@ -326,11 +302,6 @@ function requireOnMaster(entryId: string, master: Resume | null): void {
   }
 }
 
-/**
- * Saves each text as a saved bullet of the experience, unless one with the same text (normalized) is already saved
- * there. Returns the saved bullets for the texts, in order (an existing one when it was a duplicate). Empty texts are
- * skipped, so a retried or undone change never saves a bullet twice.
- */
 async function saveBulletsOnce(
   store: MemoryStore, userId: string, experienceId: string, texts: string[],
 ): Promise<{ saved: SavedBullet[]; created: string[] }> {
@@ -354,10 +325,6 @@ async function saveBulletsOnce(
   return { saved, created };
 }
 
-/**
- * Changes a fact's text. A fact that mirrors a bullet on the resume is changed by editing the resume, not here.
- * Writes the active flag (a [placeholder] makes it a draft).
- */
 async function setFactText(store: MemoryStore, userId: string, current: Fact, text: string): Promise<void> {
   if (text === current.text) return;
   if (current.bullet_id) throw new MemoryError(400, "This fact comes from a bullet on your resume. Edit the bullet there.");
@@ -365,10 +332,6 @@ async function setFactText(store: MemoryStore, userId: string, current: Fact, te
   await store.updateFact(userId, current.id, { text, active: factIsActive(text), embedding: null });
 }
 
-/**
- * Corrects one fact in place (the tutor's update_fact). Returns the fact and the text it had, for the
- * "Updated: 4 → 6 · undo" chip. Any fact of the student's may be corrected; one that mirrors a resume bullet may not.
- */
 export async function updateFactText(
   store: MemoryStore,
   userId: string,
@@ -382,8 +345,6 @@ export async function updateFactText(
   return { fact: await ownedFact(store, userId, factId), previous_text: current.text };
 }
 
-// ---------- delete all ----------
-
 /**
  * Deletes the tutor's memory: experiences (and their saved bullets), tutor facts, the chat, the profile. Keeps the
  * resume and the student's other facts (those lose their experience link, as the database does).
@@ -396,12 +357,6 @@ export async function deleteAllMemory(store: MemoryStore, userId: string): Promi
   await store.deleteProfile(userId);
 }
 
-// ---------- undo ----------
-
-/**
- * Undoes a tutor change to one fact. Without previousText, deletes the fact (a just-saved fact). With it, restores
- * that text (a correction). Only facts the tutor saved can be undone this way; anything else is refused (400).
- */
 /**
  * How long after saving a fact the chat's "Don't save" may delete it. The button shows for 30s (UNDO_LINGER_MS in
  * useTutor.ts); the extra 15s covers a slow network between the click and this check.
@@ -425,8 +380,6 @@ export async function undoFact(store: MemoryStore, userId: string, factId: strin
   await store.updateFact(userId, fact.id, { text, active: factIsActive(text), embedding: null } satisfies FactUpdate);
 }
 
-// ---------- de-duplication ----------
-
 export function cosine(a: number[], b: number[]): number {
   if (a.length === 0 || a.length !== b.length) return 0;
   let dot = 0;
@@ -440,11 +393,6 @@ export function cosine(a: number[], b: number[]): number {
   return na && nb ? dot / Math.sqrt(na * nb) : 0;
 }
 
-/**
- * The id of the existing fact that `text` duplicates, or null. An exact match (normalized) wins; otherwise the most
- * similar candidate with cosine >= DUPLICATE_COSINE, when `embed` and the candidates' vectors are given. The embedding
- * function is injected (no network in tests). A failing embedding is treated as "no vector" (exact match only).
- */
 export async function dedupeFact(
   text: string,
   candidates: Fact[],
@@ -471,20 +419,13 @@ export async function dedupeFact(
   return best?.id ?? null;
 }
 
-// ---------- facts the tutor learns ----------
-
 export type SaveTutorFactInput = {
   text: string;
-  /** The student's experience the fact belongs to (checked against the student's rows). */
   experience_id?: string | null;
   /** The student's user message this fact came from (set by the server, never by the model). */
   message_id: string;
 };
 
-/**
- * Saves a fact the tutor learned from the student's own message. Returns the existing fact when it duplicates one
- * (`duplicate: true`, nothing written). The embedding is stored with a new fact when `embed` is given.
- */
 export async function saveTutorFact(
   store: MemoryStore,
   userId: string,

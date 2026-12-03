@@ -10,25 +10,15 @@
 export type NudgeLevel = "on" | "low" | "off";
 
 export type TutorConfig = {
-  /** Minimum time between two nudges, per nudge level. `off` sends none, so it has no interval. */
   nudgeMinIntervalMs: { on: number; low: number };
-  /** How long an entry must sit idle after an edit before the tutor re-checks its changed bullets. */
   editIdleMs: number;
-  /** A bullet edit is material when at least this many words changed (typos don't count). */
   materialMinChangedWords: number;
-  /** Any added, removed or changed number is material, whatever the word count. Fixed, not configurable. */
   materialAnyNumberChange: true;
-  /** Cosine similarity at or above which a new fact is linked to an experience silently. */
   autolinkHighCosine: number;
-  /** At or above this (and below high) the tutor asks which experience a fact belongs to. Below it: unlinked. */
   autolinkMediumCosine: number;
-  /** Token budget for the memory block; above it, retrieval replaces "everything" (spec §1.5). */
   retrievalTokenBudget: number;
-  /** How many of the most similar facts retrieval keeps. */
   retrievalTopK: number;
-  /** Tutor messages per rolling hour and per rolling 24 hours (per-user overrides live in ai_quotas). */
   tutorLimits: { hour: number; day: number };
-  /** Logging of suggestion choices. Off unless TUTOR_PREF_LOGGING is on (spec §1.7). */
   prefLogging: boolean;
 };
 
@@ -45,7 +35,6 @@ export const TUTOR_CONFIG_DEFAULTS: TutorConfig = {
   prefLogging: false,
 };
 
-/** A whole number >= 1, from a plain decimal string. Anything else is `fallback`. */
 const posInt = (raw: string | undefined, fallback: number): number => {
   const s = raw?.trim() ?? "";
   if (!/^\d+$/.test(s)) return fallback;
@@ -61,7 +50,6 @@ const nonNegInt = (raw: string | undefined, fallback: number): number => {
   return Number.isSafeInteger(n) ? n : fallback;
 };
 
-/** A decimal in [0, 1] (cosine thresholds). */
 const unit = (raw: string | undefined, fallback: number): number => {
   const s = raw?.trim() ?? "";
   if (!/^(0|1)(\.\d+)?$|^\.\d+$/.test(s)) return fallback;
@@ -76,10 +64,6 @@ const flag = (raw: string | undefined, fallback: boolean): boolean => {
   return fallback;
 };
 
-/**
- * The tutor's configuration from the environment (TUTOR_* overrides). Pure: pass an env object in tests.
- * The two cosine thresholds must keep medium < high; if an override breaks that, both return to their defaults.
- */
 export function tutorConfig(env: Record<string, string | undefined> = process.env): TutorConfig {
   const d = TUTOR_CONFIG_DEFAULTS;
   let high = unit(env.TUTOR_AUTOLINK_HIGH_COSINE, d.autolinkHighCosine);

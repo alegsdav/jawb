@@ -15,7 +15,6 @@ import type { Fact } from "../types";
 import type { Experience } from "./types";
 
 const text = (max: number) => z.string().min(1).max(max);
-/** Paragraph ids on the master document (8 characters) and other short ids. */
 const docId = z.string().min(1).max(64);
 
 const ExperienceKindSchema = z.enum(["work", "project", "leadership", "education", "other"]);
@@ -50,10 +49,6 @@ export const SourceSchema = z.discriminatedUnion("kind", [
 
 export type EditSource = z.infer<typeof SourceSchema>;
 
-/**
- * The sources of an edit with repeats removed: one row per fact, and one for the job posting, in their first order.
- * The model can cite the same fact twice; the card shows it once.
- */
 export function uniqueSources(sources: readonly EditSource[]): EditSource[] {
   const seen = new Set<string>();
   return sources.filter((s) => {
@@ -65,9 +60,7 @@ export function uniqueSources(sources: readonly EditSource[]): EditSource[] {
 }
 
 export const ProposeEditInput = z.object({
-  /** Rewrite this bullet. */
   bullet_id: docId.optional(),
-  /** With no bullet_id: a new bullet under this entry. */
   entry_id: docId.optional(),
   before: z.string().max(400).optional(),
   after: text(400),
@@ -84,7 +77,6 @@ export const ShowExamplesInput = z.object({
 
 export const AskQuestionInput = z.object({
   question: text(400),
-  /** Quick-reply suggestions the student can send as their reply. */
   chips: z.array(text(60)).max(4).optional(),
 });
 
@@ -92,16 +84,12 @@ export const SetGoalInput = z.object({
   goals: z.array(text(200)).max(10),
 });
 
-// ---------- structural edits (v2.5 §2) ----------
-
-/** Add an entry (experience `experience_id`, which must be the student's) to a master section, after an entry or first. */
 export const AddEntryInput = z.object({
   section_id: docId,
   experience_id: z.uuid(),
   after_entry_id: docId.optional(),
 });
 
-/** Put the student's experience `experience_id` in the place of a master entry. */
 export const ReplaceEntryInput = z.object({
   entry_id: docId,
   experience_id: z.uuid(),
@@ -116,7 +104,6 @@ export const MoveEntryInput = z.object({
   direction: z.enum(["up", "down"]),
 });
 
-/** A new bullet at the end of an entry, or right after `after_bullet_id` (which must be one of that entry's bullets). */
 export const AddBulletInput = z.object({
   entry_id: docId,
   text: text(400),
@@ -127,13 +114,11 @@ export const RemoveBulletInput = z.object({
   bullet_id: docId,
 });
 
-/** The entry's bullets in a new order: exactly its current bullet ids, each once. */
 export const ReorderBulletsInput = z.object({
   entry_id: docId,
   bullet_ids: z.array(docId).min(1).max(30),
 });
 
-/** Changes some of an entry's title, org, dates or location (at least one must be given; checked in validateAction). */
 export const EditEntryInput = z.object({
   entry_id: docId,
   title: text(120).optional(),
@@ -142,7 +127,6 @@ export const EditEntryInput = z.object({
   location: z.string().max(120).optional(),
 });
 
-/** The input schema of each action, without the `type` field. Used as the AI SDK tool input schemas. */
 export const ACTION_TOOL_SCHEMAS = {
   save_fact: SaveFactInput,
   update_fact: UpdateFactInput,
@@ -162,10 +146,8 @@ export const ACTION_TOOL_SCHEMAS = {
   edit_entry: EditEntryInput,
 } as const;
 
-/** The names of the actions the model is offered (the chat tools), structural ones included (v2.5 §1). */
 export type ActionName = keyof typeof ACTION_TOOL_SCHEMAS;
 
-/** The structural actions, discriminated on `type`: the ones the document applies (DocBridge.applyStructural). */
 export const StructuralActionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("add_entry"), ...AddEntryInput.shape }),
   z.object({ type: z.literal("replace_entry"), ...ReplaceEntryInput.shape }),
@@ -185,12 +167,10 @@ export const STRUCTURAL_TYPES: ReadonlySet<string> = new Set<StructuralActionTyp
   "add_entry", "replace_entry", "remove_entry", "move_entry", "add_bullet", "remove_bullet", "reorder_bullets", "edit_entry",
 ]);
 
-/** True for the structural actions (the ones the document applies). */
 export function isStructuralAction(action: { type: string }): action is StructuralAction {
   return STRUCTURAL_TYPES.has(action.type);
 }
 
-/** Every action, discriminated on `type`. Parse the model's output with this before using it. */
 export const TutorActionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("save_fact"), ...SaveFactInput.shape }),
   z.object({ type: z.literal("update_fact"), ...UpdateFactInput.shape }),
@@ -229,52 +209,30 @@ export type TutorActionResult = {
     fact?: Fact;
     previous_text?: string;
     experience?: Experience;
-    /** save_fact matched a fact the student already had: nothing was written, so there is nothing to undo. */
     duplicate?: true;
-    /** propose_edit: the facts it cites, with the text and date the edit card shows ("From what you said · Nov 12"). */
     sources?: { fact_id: string; text: string; created_at: string }[];
     /**
      * The ask_question that follows an auto-link "ask": the experiences the fact may belong to. Stored with the reply,
      * so the next turn can see the open question (autolink.ts pendingLinkFrom) and link_fact the student's answer.
      */
     link_candidates?: { experience_id: string; title: string }[];
-    /** A structural action the client applied on arrival, without a card (v2.5 §1.1). */
     auto?: true;
-    /** The line the chat shows for an applied structural action, e.g. "Edited your resume: swapped CardSniffer → Parking App". */
     note?: string;
   };
 };
 
-/**
- * What the server knows about the student and the current master, for validateAction. The master parts come from
- * masterIdsOf (./masterIds.ts), which builds them from the master document.
- */
 export type ValidationContext = {
-  /** Ids of the student's own facts. */
   ownedFactIds: Set<string>;
-  /** Ids of the student's own experiences. */
   ownedExperienceIds: Set<string>;
-  /** Paragraph ids of the bullets on the current master (outlineFromDoc). */
   masterBulletIds: Set<string>;
-  /** Paragraph ids of the entries on the current master (outlineFromDoc). */
   masterEntryIds: Set<string>;
-  /** Paragraph ids of the sections on the current master (outlineFromDoc). */
   masterSectionIds: Set<string>;
-  /** For each entry on the current master, its bullets' paragraph ids in document order. */
   masterBulletsByEntry: Map<string, string[]>;
   factsById: Map<string, Fact>;
 };
 
 export type ValidationResult = { ok: true; action: TutorAction } | { ok: false; reason: string };
 
-/**
- * Checks that every id an action names belongs to the student or to the current master, and that every cited
- * fact exists. Schema parsing is the caller's job (TutorActionSchema). The number guard for propose_edit is not
- * here: workstream B adds it in guard.ts.
- *
- * Structural rules: reorder_bullets must name exactly the entry's current bullets, each once, in a different order;
- * edit_entry must change at least one field.
- */
 export function validateAction(action: TutorAction, ctx: ValidationContext): ValidationResult {
   const bad = (reason: string): ValidationResult => ({ ok: false, reason });
   const ownsExperience = (id: string) => ctx.ownedExperienceIds.has(id);

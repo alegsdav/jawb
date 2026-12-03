@@ -551,22 +551,22 @@
   },
   "src/lib/tutor/actions.ts": {
     "jawb/no-comments": {
-      "count": 32
+      "count": 4
     }
   },
   "src/lib/tutor/api-contract.ts": {
     "jawb/no-comments": {
-      "count": 31
+      "count": 6
     }
   },
   "src/lib/tutor/autolink.ts": {
     "jawb/no-comments": {
-      "count": 11
+      "count": 1
     }
   },
   "src/lib/tutor/backfill.ts": {
     "jawb/no-comments": {
-      "count": 29
+      "count": 7
     }
   },
   "src/lib/tutor/chips.ts": {
@@ -576,17 +576,17 @@
   },
   "src/lib/tutor/choices.ts": {
     "jawb/no-comments": {
-      "count": 11
+      "count": 5
     }
   },
   "src/lib/tutor/config.ts": {
     "jawb/no-comments": {
-      "count": 15
+      "count": 2
     }
   },
   "src/lib/tutor/consent.ts": {
     "jawb/no-comments": {
-      "count": 3
+      "count": 1
     }
   },
   "src/lib/tutor/dedupeText.ts": {
@@ -614,11 +614,6 @@
       "count": 15
     }
   },
-  "src/lib/tutor/embed.ts": {
-    "jawb/no-comments": {
-      "count": 2
-    }
-  },
   "src/lib/tutor/factPill.ts": {
     "jawb/no-comments": {
       "count": 4
@@ -631,12 +626,12 @@
   },
   "src/lib/tutor/guard.ts": {
     "jawb/no-comments": {
-      "count": 18
+      "count": 5
     }
   },
   "src/lib/tutor/honesty.ts": {
     "jawb/no-comments": {
-      "count": 8
+      "count": 3
     }
   },
   "src/lib/tutor/libraryHistory.ts": {
@@ -651,12 +646,12 @@
   },
   "src/lib/tutor/memory.ts": {
     "jawb/no-comments": {
-      "count": 45
+      "count": 19
     }
   },
   "src/lib/tutor/memoryStore.ts": {
     "jawb/no-comments": {
-      "count": 16
+      "count": 4
     }
   },
   "src/lib/tutor/nudgeClient.ts": {
@@ -671,7 +666,7 @@
   },
   "src/lib/tutor/numbers.ts": {
     "jawb/no-comments": {
-      "count": 24
+      "count": 3
     }
   },
   "src/lib/tutor/priorities.ts": {
@@ -681,17 +676,17 @@
   },
   "src/lib/tutor/prompt.ts": {
     "jawb/no-comments": {
-      "count": 22
+      "count": 3
     }
   },
   "src/lib/tutor/react.ts": {
     "jawb/no-comments": {
-      "count": 22
+      "count": 1
     }
   },
   "src/lib/tutor/retrieval.ts": {
     "jawb/no-comments": {
-      "count": 10
+      "count": 1
     }
   },
   "src/lib/tutor/richText.ts": {
@@ -701,12 +696,12 @@
   },
   "src/lib/tutor/runtime.ts": {
     "jawb/no-comments": {
-      "count": 116
+      "count": 42
     }
   },
   "src/lib/tutor/runtimeStore.ts": {
     "jawb/no-comments": {
-      "count": 9
+      "count": 2
     }
   },
   "src/lib/tutor/targets.ts": {
@@ -716,7 +711,7 @@
   },
   "src/lib/tutor/types.ts": {
     "jawb/no-comments": {
-      "count": 13
+      "count": 3
     }
   },
   "src/lib/tutor/useTutor.ts": {
