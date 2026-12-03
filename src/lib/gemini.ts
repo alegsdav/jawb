@@ -3,16 +3,8 @@ import { AI_CREDITS_MESSAGE, isProviderOutOfCredits } from "./aiErrors";
 
 const MODEL = process.env.GEMINI_MODEL || "gemini-4-hydrogen";
 
-/**
- * Token counts from a response's `usageMetadata` (0 when the API leaves a field out), and the model that answered.
- * `cachedTokens` is how many of `promptTokens` Gemini served from its context cache (cachedContentTokenCount).
- */
 export type TokenUsage = { promptTokens: number; outputTokens: number; totalTokens: number; cachedTokens: number; model?: string };
 
-/**
- * Read `usageMetadata` (promptTokenCount, candidatesTokenCount, totalTokenCount, cachedContentTokenCount)
- * from a Gemini response body.
- */
 export function readUsage(data: unknown, model = MODEL): TokenUsage {
   const d = (data ?? {}) as { usageMetadata?: Record<string, unknown>; modelVersion?: unknown };
   const u = d.usageMetadata ?? {};
@@ -38,7 +30,6 @@ export { AI_CREDITS_MESSAGE };
  * log (they can be long JSON and mention internals); the browser gets one of these sentences.
  */
 export function friendlyGeminiError(status: number, body = "", model = MODEL): string {
-  // Billing or quota (402, 429, RESOURCE_EXHAUSTED, "credits depleted"): the same wording as the tutor's.
   if (isProviderOutOfCredits({ statusCode: status, message: body })) return AI_CREDITS_MESSAGE;
   if (
     (status === 400 || status === 401 || status === 403) &&
@@ -53,30 +44,26 @@ export function friendlyGeminiError(status: number, body = "", model = MODEL): s
   return `The AI request failed (error ${status}). Try again in a minute.`;
 }
 
-export type GeminiFile = { mimeType: string; data: string /* base64 */ };
+export type GeminiFile = { mimeType: string; data: string  };
 
 export type GeminiOptions = {
   temperature?: number;
   files?: GeminiFile[];
-  /** Called with the response's token counts once it arrives (for AI usage metering, see aiBudget.ts). */
   onUsage?: (usage: TokenUsage) => void;
 };
 
-/** Call Gemini and parse a JSON response. Throws with a readable message on failure. */
 export async function geminiJSON<T>(prompt: string, opts: GeminiOptions = {}): Promise<T> {
   const text = await geminiText(prompt, { ...opts, json: true });
   const cleaned = text.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
   try {
     return JSON.parse(cleaned) as T;
   } catch {
-    // Some models add prose around the JSON; fall back to the outermost {...}.
     const start = cleaned.indexOf("{");
     const end = cleaned.lastIndexOf("}");
     if (start >= 0 && end > start) {
       try {
         return JSON.parse(cleaned.slice(start, end + 1)) as T;
       } catch {
-        /* fall through */
       }
     }
     console.error("Gemini returned non-JSON:", cleaned.slice(0, 500));
@@ -118,7 +105,7 @@ export async function geminiText(prompt: string, opts: GeminiOptions & { json?: 
   const data = await res.json();
   opts.onUsage?.(readUsage(data));
   const out = data?.candidates?.[0]?.content?.parts
-    ?.filter((p: { thought?: boolean }) => !p.thought) // skip thinking-model thought summaries
+    ?.filter((p: { thought?: boolean }) => !p.thought)
     .map((p: { text?: string }) => p.text ?? "")
     .join("");
   if (!out) {

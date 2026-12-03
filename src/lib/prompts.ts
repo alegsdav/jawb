@@ -12,10 +12,6 @@ Hard rules:
 - Be honest and specific. A weak bullet should be called weak.
 - Tailoring means rewording, reordering and emphasizing what is already there. Never suggest adding content or sections the resume doesn't have.`;
 
-/**
- * Applied on top of the job match in analyzePrompt. Sales-document advice for student resumes.
- * Its first line makes the number-honesty rules win any conflict.
- */
 const REVIEW_RUBRIC = `
 Resume review rubric (apply it on top of the job match; the number-honesty rules above win any conflict with it):
 1. Section order sends signals (student resumes):
@@ -38,14 +34,12 @@ Resume review rubric (apply it on top of the job match; the number-honesty rules
 5. Questions help the student find what matters for this role: how success was measured, what changed because of their work,
    and scale (users, revenue, time saved). They are still subject to the never-invent rules.`;
 
-/** Shared by the coaching prompts: what a strong bullet is made of. */
 const BULLET_CRAFT = `BULLET CRAFT:
 - Outcomes over duties: say what changed because of the student's work, not just what they were responsible for.
 - XYZ shape: "Accomplished X as measured by Y, by doing Z". Lead with the result, then the measure, then how.
 - Specific over vague: name what was measured and what changed. Any number the student didn't give is left as the blank
   this prompt specifies, never estimated.`;
 
-/** Master-resume facts as a bulleted list for prompts ("" when there are none). */
 export function formatFacts(facts: string[] | undefined): string {
   return (facts ?? [])
     .map((f) => f.trim())
@@ -57,7 +51,6 @@ export function formatFacts(facts: string[] | undefined): string {
 export function analyzePrompt(args: {
   resume: string;
   job: string;
-  /** Output of formatFacts(master.facts). */
   facts: string;
   answers: string;
 }) {
@@ -107,10 +100,6 @@ ${args.answers || "(none)"}
 """`;
 }
 
-/**
- * The master-resume rubric: substance for any recruiter, no job. Same ideas as REVIEW_RUBRIC, without the job match.
- * The number-honesty rules above it still win any conflict.
- */
 const MASTER_RUBRIC = `
 Master resume review rubric (judge SUBSTANCE for any recruiter, not a match to one job; the number-honesty rules above win any conflict with it):
 1. Section order sends signals (student resumes):
@@ -148,11 +137,8 @@ Master resume review rubric (judge SUBSTANCE for any recruiter, not a match to o
  * interpolation, so the model can cache them across calls (see analyzePrompt).
  */
 export function masterReviewPrompt(args: {
-  /** resumeToPromptText(master): bullets tagged [b:ID]. */
   resume: string;
-  /** Output of formatFacts(...) for the master's active facts. */
   facts: string;
-  /** The student's earlier answers as "Q: … / A: …" blocks (formatted by the caller). */
   answers: string;
 }) {
   return `You are a blunt, expert tech recruiter and resume coach reviewing a college student's MASTER resume: the full resume they keep, not a tailored copy for any one job. Judge it for a recruiter in general.
@@ -223,10 +209,6 @@ ${args.answers || "(none)"}
 """`;
 }
 
-/**
- * One light read of a fetched job link: is the page one open posting, closed, or something else (a list of
- * openings, a careers home page)? Also returns the company, title and location as written in the posting.
- */
 export function checkJobPagePrompt(pageText: string, pageTitle: string) {
   return `You are checking a web page that a student gave as a link to a job posting.
 Decide whether the page is ONE specific job posting that is still open for applications.
@@ -301,21 +283,14 @@ ${args.answer.slice(0, 4000)}
 """`;
 }
 
-/** What the coaching prompts know about the entry being coached (the student's own resume text). */
 export type CoachContext = {
-  /** "Acme Corp | Data Analyst Intern | Boston, MA | Jun 2025 – Aug 2025". */
   entry: string;
-  /** The entry's bullets, as written. */
   bullets: string[];
-  /** The selected bullet, when a bullet (not the whole entry) is selected. */
   bullet: string;
-  /** Output of formatFacts(...) for the relevant active facts. */
   facts: string;
-  /** The job posting on a job tab; "" on the master resume. */
   job: string;
 };
 
-/** Fixed coaching instructions: the role, the rules every coaching prompt shares, then the task's own rules. */
 function coachInstructions(task: string, taskRules: string) {
   return `You are a warm, honest resume coach for college students who don't yet know what recruiters value. ${task}
 Check the JOB POSTING section below. If it holds a posting, they are tailoring this entry to that job: use the posting's language and priorities (what this employer will look for). If it says (none), this is their master resume (no specific job): aim for what makes a bullet strong to any recruiter for this kind of role.
@@ -386,7 +361,6 @@ ${coachData(c)}
 ROUND: ${c.round}`;
 }
 
-/** 3 to 5 questions that help the student find the real details and numbers for an entry. */
 export function coachQuestionsPrompt(c: CoachContext) {
   return `${coachInstructions("Ask the student 3 to 5 short questions that would let them write a strong bullet for the SELECTED BULLET below (or for the whole entry when it says (none)): real numbers, scope, tools, and results they may not realize count.", `- Ask about what they actually did; never assume results.
 - Don't ask anything the STUDENT'S FACTS already answer.
@@ -401,10 +375,6 @@ The student's details follow.
 ${coachData(c)}`;
 }
 
-/**
- * Pasted resume text (or a .txt/.md upload) as JSON. The text has no formatting, so the model works out the
- * structure. It copies the wording exactly and never invents anything.
- */
 export function parseResumePrompt(text: string) {
   return `Convert this resume text into JSON. The text is unformatted: work out the structure yourself, meaning the name,
 the contact line, the section headings (Education, Experience, Projects, Skills...), and within each section each entry

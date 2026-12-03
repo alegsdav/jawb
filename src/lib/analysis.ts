@@ -16,13 +16,8 @@ function fitOfRaw(r: Record<string, unknown>): Fit {
   return Number.isFinite(score) ? fitFromScore(score) : "possible";
 }
 
-/**
- * Bullet ids are internal. A `[b:ID]` or `b:ID` token (ID = [A-Za-z0-9_-]+) that leaks into user-facing
- * text is removed, along with a directly preceding "bullet " / "in bullet " / "for bullet ".
- */
 const BULLET_REF = /(?:\b(?:[Ff]or |[Ii]n )?[Bb]ullet\s+)?(?:\[b:[A-Za-z0-9_-]+\]|(?<![A-Za-z0-9_-])b:[A-Za-z0-9_-]+)/g;
 
-/** Strips leaked bullet-id references from user-facing text. Text without one is returned unchanged. */
 export function stripBulletIds(text: string): string {
   if (!text.includes("b:")) return text;
   const out = text.replace(BULLET_REF, "");
@@ -30,9 +25,8 @@ export function stripBulletIds(text: string): string {
   const tidy = out
     .replace(/ {2,}/g, " ")
     .replace(/\s+([.,;:!?])/g, "$1")
-    .replace(/^[\s,;:]+/, "") // "In bullet b:x, what…" would leave ", what…"
+    .replace(/^[\s,;:]+/, "")
     .trim();
-  // When the sentence started with the id, it starts with the next word now: capitalize it.
   const ledWithId = /^\s*(?:(?:[Ff]or |[Ii]n )?[Bb]ullet\s+)?\[?b:/.test(text);
   return ledWithId && tidy ? tidy[0].toUpperCase() + tidy.slice(1) : tidy;
 }
@@ -68,13 +62,11 @@ const normQuestions = (r: Record<string, unknown>): Analysis["questions"] =>
         id: str(q?.id) || `q${i}`,
         question: clean(q?.question),
         why: clean(q?.why),
-        // Only meaningful together: "fill this placeholder in this bullet".
         ...(bid && ph ? { bullet_id: bid, placeholder: ph.startsWith("[") ? ph : `[${ph}]` } : {}),
       };
     })
     .filter((q) => q.question);
 
-/** Stored analyses carry user state; keep it when re-normalizing a saved row. */
 function keepUserState(r: Record<string, unknown>, out: ReviewCore & { analyzed_at?: string }): void {
   if (r.answers && typeof r.answers === "object" && !Array.isArray(r.answers)) {
     out.answers = Object.fromEntries(Object.entries(r.answers as Record<string, unknown>).map(([k, v]) => [k, str(v)]));
@@ -86,7 +78,6 @@ function keepUserState(r: Record<string, unknown>, out: ReviewCore & { analyzed_
 const asRecord = (raw: unknown): Record<string, unknown> =>
   (raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {}) as Record<string, unknown>;
 
-/** Coerce whatever the model (or an old stored row) returned into a complete Analysis so the UI never crashes on a missing field. */
 export function normalizeAnalysis(raw: unknown): Analysis {
   const r = asRecord(raw);
   const kw = (r.keywords && typeof r.keywords === "object" ? r.keywords : {}) as Record<string, unknown>;
@@ -103,11 +94,6 @@ export function normalizeAnalysis(raw: unknown): Analysis {
   return out;
 }
 
-/**
- * The master review's `weakest`: ids of bullets that exist in `bullets` and are rated weak or ok, in the
- * given order, no repeats, at most 5. When that leaves none, derived from the ratings: weak bullets first,
- * then ok ones, each in the order of `bullets`.
- */
 function weakestIds(raw: unknown, bullets: Analysis["bullets"]): string[] {
   const ok = new Map(bullets.filter((b) => b.rating !== "strong").map((b) => [b.bullet_id, true]));
   const given = [...new Set(arr<unknown>(raw).map(bulletId).filter((id) => ok.has(id)))].slice(0, 5);
@@ -117,12 +103,6 @@ function weakestIds(raw: unknown, bullets: Analysis["bullets"]): string[] {
   return [...new Set([...weak, ...mid])].slice(0, 5);
 }
 
-/**
- * Coerce a master review (model output or a stored row) into a complete MasterAnalysis, defensively like
- * normalizeAnalysis. `weakest` keeps only bullets in this result that are rated weak or ok, in the given
- * order, at most 5; when the model gave none, it is derived from the ratings (weak, then ok, in the
- * order the bullets come in, which follows the resume).
- */
 export function normalizeMasterAnalysis(raw: unknown): MasterAnalysis {
   const r = asRecord(raw);
   const bullets = normBullets(r);
@@ -163,7 +143,6 @@ export function mergeAnalysis<T extends ReviewCore & { analyzed_at?: string }>(p
   };
 }
 
-/** Record the text each bullet had when it was rated, so the UI can tell when feedback no longer applies. */
 export function attachOriginals<T extends ReviewCore>(a: T, resume: Resume): T {
   const texts = bulletTextMap(resume);
   return {
@@ -174,26 +153,17 @@ export function attachOriginals<T extends ReviewCore>(a: T, resume: Resume): T {
 
 export type Rating = Analysis["bullets"][number]["rating"];
 
-/**
- * What the UI shows for one bullet's AI feedback, given the bullet's current text:
- * - "current": the bullet still reads as it did when rated: show the rating, note and suggestion.
- * - "updated": the user accepted the suggested rewrite, so the old rating no longer applies.
- * - "stale": the bullet was edited since it was rated: hide the rating and suggestion.
- */
 export type BulletFeedback = {
   state: "current" | "updated" | "stale";
   rating: Rating;
   note: string;
-  /** Suggested rewrite still waiting for accept/reject ("" if none). */
   suggestion: string;
-  /** Why the suggested rewrite is stronger ("" if none, or in analyses from before `why`). */
   why: string;
 };
 
 const same = (a: string, b: string) => a.trim() === b.trim();
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-/** True when `text` is `rewrite` as written, or with its [placeholders] filled in. */
 export function matchesRewrite(text: string, rewrite: string): boolean {
   const t = text.trim();
   const r = rewrite.trim();
@@ -222,7 +192,6 @@ export function bulletFeedback(
     const fb = byId.get(id);
     if (!fb) continue;
     const rewrite = fb.rewrite.trim();
-    // Accepted (possibly with its placeholders filled in since): the old rating was for the old wording.
     const accepted = matchesRewrite(text, rewrite) && (fb.original === undefined || !matchesRewrite(fb.original, rewrite));
     const state: BulletFeedback["state"] = accepted
       ? "updated"
@@ -241,7 +210,6 @@ export function bulletFeedback(
 
 const normPh = (t: string) => t.replace(/^\[|\]$/g, "").toLowerCase().replace(/\s+/g, " ").trim();
 
-/** Where `placeholder` (e.g. "[N users]") appears in `text`, matched loosely on case and spacing. */
 export function findPlaceholder(text: string, placeholder: string): { start: number; end: number } | null {
   const want = normPh(placeholder);
   if (!want) return null;
@@ -251,7 +219,6 @@ export function findPlaceholder(text: string, placeholder: string): { start: num
   return null;
 }
 
-/** Replace the placeholder in `text` with `value`; null when the placeholder isn't there or the value is blank. */
 export function fillPlaceholder(text: string, placeholder: string, value: string): string | null {
   const at = findPlaceholder(text, placeholder);
   const v = value.trim().replace(/\.$/, "");
@@ -259,19 +226,11 @@ export function fillPlaceholder(text: string, placeholder: string, value: string
   return text.slice(0, at.start) + v + text.slice(at.end);
 }
 
-/**
- * The bullet text after filling a placeholder: in the current wording if it has the placeholder,
- * otherwise in the pending suggested rewrite (filling it accepts that rewrite). Null if neither has it.
- */
 export function planFill(current: string, suggestion: string, placeholder: string, value: string): string | null {
   if (findPlaceholder(current, placeholder)) return fillPlaceholder(current, placeholder, value);
   return suggestion ? fillPlaceholder(suggestion, placeholder, value) : null;
 }
 
-/**
- * A starting value for the fill box from the user's answer: a bare number keeps the placeholder's
- * unit ("[N users]" + "300" -> "300 users"); anything else is used as written.
- */
 export function suggestFill(placeholder: string, answer: string): string {
   const a = answer.trim().replace(/\.$/, "");
   const unit = /^[A-Z#$%]{1,2}\+?\s+(.+)$/.exec(placeholder.replace(/^\[|\]$/g, "").trim())?.[1];
@@ -297,12 +256,6 @@ const PRONOUNS: [RegExp, string][] = [
   [/\byou\b/gi, "I"],
 ];
 
-/**
- * A question condensed to the topic it asks about, so "Q: … A: …" reads as "<topic>: <answer>":
- * "By roughly what percent did the automation cut prep time?" -> "Automation cut prep time";
- * "Have you used SQL in any class?" -> "Used SQL in any class"; "How many researchers used it?" ->
- * "Researchers used it". Deterministic (no AI call). Falls back to the question itself.
- */
 export function questionTopic(question: string): string {
   const q = question.trim().replace(/[?？]+$/, "").trim();
   let s = q
@@ -320,20 +273,11 @@ export function questionTopic(question: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
-/** The fact for an answer to a general question: "<topic>: <answer>" (see questionTopic). */
 export const answerFact = (question: string, answer: string) => `${questionTopic(question)}: ${answer.trim()}`;
 
 type Question = Analysis["questions"][number];
 type AnalysisBullets = Analysis["bullets"];
 
-/**
- * The self-contained fact recorded on the master for each answered question (question id -> fact).
- * - A question about a [placeholder] in a bullet's suggestion: the bullet sentence with the answer
- *   filled in ("Automated survey cleaning in Python, cutting prep time by about 30%"). Questions about
- *   the same bullet share one sentence once all its placeholders are answered; until then (or when the
- *   bullet can't be found) each uses the general form.
- * - Any other question: "<topic>: <answer>" (answerFact).
- */
 export function answerFacts(
   questions: Analysis["questions"],
   answers: Record<string, string> | undefined,
@@ -363,7 +307,6 @@ export function answerFacts(
   return out;
 }
 
-/** Drop facts (case/whitespace-insensitive) from a list. */
 export function removeFacts(facts: string[] | undefined, remove: string[]): string[] {
   const gone = new Set(remove.map(normText));
   return (facts ?? []).filter((f) => !gone.has(normText(f)));
@@ -407,11 +350,6 @@ export function answerFactPlan(
   return { add, remove };
 }
 
-/**
- * Question ids whose (stored or drafted) answer has no matching fact on the master yet (either format).
- * Pass the analysis' `bullets` to check placeholder answers exactly; without them, a placeholder answer
- * counts as saved when some fact contains the filled-in value.
- */
 export function missingAnswerFacts(
   questions: Analysis["questions"],
   answers: Record<string, string> | undefined,
@@ -434,7 +372,6 @@ export function missingAnswerFacts(
     .map((q) => q.id);
 }
 
-/** The master with its answer facts brought in line with `next` (the same object when nothing changes). */
 export function applyAnswerFacts(
   master: Resume,
   questions: Analysis["questions"],
@@ -529,8 +466,6 @@ export function carryClientState<T extends ReviewCore>(
 }
 
 
-// ---------- honesty guard: numbers the candidate never gave ----------
-//
 // A number in AI text is kept only when the candidate stated the same quantity, with the same unit,
 // in the sources allowed for that text. Everything else becomes a [placeholder] the user fills in.
 // - Sources are bullet bodies, facts and answers. Names, contact lines, dates, GPAs, course codes,
@@ -539,10 +474,8 @@ export function carryClientState<T extends ReviewCore>(
 //   10,000 source. A plain count never comes from a percentage, a price or a multiplier.
 // - Number words ("five", "a dozen", "twice", "doubled", "half") are checked the same way.
 
-/** Kinds of quantity. "count" is a plain number ("300 users", "1,200+"). */
 type Unit = "pct" | "money" | "mult" | "count";
 
-/** What some source texts state: quantities ("pct:40", "count:300"), number-word families and GPAs. */
 export type KnownNumbers = { keys: Set<string>; words: Set<string>; gpas: Set<string> };
 
 const MAGNITUDE: Record<string, number> = { k: 1e3, thousand: 1e3, m: 1e6, mm: 1e6, million: 1e6, b: 1e9, bn: 1e9, billion: 1e9 };
@@ -551,28 +484,20 @@ const keyOf = (unit: Unit, value: number) => `${unit}:${round6(value)}`;
 
 const MONTH = "(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\.?";
 const YEAR = "(?:19|20)\\d\\d";
-/** Spans that contain digits but aren't quantities. Never a source; left as written in AI text. */
 const NOT_QUANTITY: RegExp[] = [
-  // Dates and date ranges: "Jan 2026", "May 5, 2025", "Fall 2024", "2023 – Present", "since 2021", "05/2024", "2025-11-13".
   new RegExp(`\\b${MONTH}\\s+(?:\\d{1,2}(?:st|nd|rd|th)?,?\\s+)?(?:${YEAR}\\b|'\\d\\d\\b)`, "gi"),
   new RegExp(`\\b(?:spring|summer|fall|autumn|winter)\\s+(?:${YEAR}\\b|'\\d\\d\\b)`, "gi"),
   new RegExp(`\\b${YEAR}\\s*(?:-|–|—|to)\\s*(?:${YEAR}|\\d\\d|present|current|now|today)\\b`, "gi"),
   new RegExp(`\\b(?:in|since|during|until|circa|class of)\\s+${YEAR}\\b`, "gi"),
   /\b\d{1,2}\/\d{1,2}\/\d{2,4}\b|\b(?:0?[1-9]|1[0-2])\/(?:19|20)\d\d\b|\b\d{4}-\d\d-\d\d\b/g,
-  // Phone numbers: "(555) 010-2000", "555-010-2000", "+1 555 010 2000".
   /(?:\+?1[\s.-]?)?\(?\b\d{3}\)?[\s.-]?\d{3}[\s.-]\d{4}\b/g,
-  // Course codes: "DS 3000", "CS2500", "MATH 1341".
   /\b[A-Z]{2,5}[ -]?\d{3,4}[A-Z]?\b/g,
-  // Links and emails.
   /\bhttps?:\/\/\S+|\b[\w.+-]+@[\w-]+\.[\w.]+|\b[\w-]+\.(?:com|edu|org|io|net|dev|ai|app|co)(?:\/\S*)?/gi,
-  // Versions: "Python 3.11", "iOS 17", "Web 2.0", "v2".
   /\b(?:python|java|ruby|php|perl|swift|kotlin|scala|es|html|css|ios|ipados|android|windows|macos|ubuntu|node(?:\.js)?|react|vue|angular|next\.js|rails|django|postgres(?:ql)?|mysql|excel|office|unity|web|version)\s?v?\d+(?:\.\d+)*\b|\bv\d+(?:\.\d+)*\b/gi,
 ];
-/** GPAs: "GPA: 3.7/4.0", "3.85 GPA", "3.9/4.0". In AI text, kept only when the sources give the same GPA. */
 const GPA_RE =
   /\bGPA\b\s*(?:of\s*)?[:-]?\s*(\d\.\d{1,3})(?:\s*\/\s*[45](?:\.0{1,2})?)?|\b(\d\.\d{1,3})\s*\/\s*[45](?:\.0{1,2})?\b(?:\s*GPA\b)?|\b(\d\.\d{1,3})\s+(?:cumulative\s+|overall\s+|major\s+)?GPA\b/gi;
 
-/** A number with its unit: "$5,000", "40%", "40 percent", "10K", "2.5 million", "3x", "3 times", "1,200+". */
 const QUANTITY_RE =
   /(\$\s?)?(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)(\s?%|\s?percent\b|\s?(?:k|mm|m|bn|b)(?![a-z0-9])|\s(?:thousand|million|billion)\b|\s?[x×](?![a-z0-9])|\s(?:times)\b|\s(?:dollars|usd)\b|\+)?/gi;
 
@@ -583,7 +508,6 @@ const COUNT_WORDS: Record<string, number> = {
   million: 1e6, dozen: 12,
 };
 type WordKind = "count" | "mult" | "multVerb" | "half" | "halfVerb";
-/** Number words with what they claim. Vague plurals ("hundreds of") are only OK when the sources use them too. */
 const WORD_FAMILY: Record<string, { family: string; key?: string; kind: WordKind }> = {
   ...Object.fromEntries(
     Object.entries(COUNT_WORDS).map(([w, n]) => [w, { family: w, key: keyOf("count", n), kind: "count" as WordKind }]),
@@ -610,12 +534,10 @@ const WORD_ALT = Object.keys(WORD_FAMILY)
   .sort((a, b) => b.length - a.length)
   .join("|");
 const ONE_WORD_RE = new RegExp(`\\b(?:${WORD_ALT})\\b`, "gi");
-/** A run of number words ("a dozen", "five hundred", "dozens of", "twenty-five"). */
 const NUMBER_WORDS_RE = new RegExp(
   `\\b(?:an?\\s+)?(?:${WORD_ALT})(?:(?:\\s+(?:and\\s+)?|-)(?:${WORD_ALT}))*\\b(?:\\s+of\\b)?`,
   "gi",
 );
-/** Number words inside fixed terms that aren't claims ("two-factor", "double-check", "first half of"). */
 const WORD_TERM_AFTER =
   /^[\s-]?(?:factor|way|pointer|sided|tier|dimensional|step|phase|check|checked|checking|major|click|clicked|degree|count|space|spaced|digit)\b/i;
 const WORD_TERM_BEFORE = /\b(?:first|second|other|back|front|top|bottom|latter|former|no)[\s-]+$/i;
@@ -629,7 +551,6 @@ function protectedRanges(s: string): Range[] {
   return out;
 }
 
-/** True when the number at [start, end) is glued to letters/digits (EC2, B2B, 1st, 24/7, 3:30, v1.2, #1). */
 function glued(s: string, start: number, end: number): boolean {
   const before = s[start - 1] ?? "";
   const after = s[end] ?? "";
@@ -675,7 +596,6 @@ function numberWords(s: string, skip: Range[]): WordHit[] {
     if (WORD_TERM_AFTER.test(s.slice(end)) || WORD_TERM_BEFORE.test(s.slice(0, start))) continue;
     const words = (m[0].match(ONE_WORD_RE) ?? []).map((w) => w.toLowerCase());
     if (!words.length) continue;
-    // "a dozen", "a hundred" include the article; "a five-person team" keeps it.
     const article = /^an?\s+/i.exec(m[0]);
     if (article && !/^(?:dozen|hundred|thousand|million|half)$/.test(words[0])) {
       out.push({ start: start + article[0].length, end, words, text: m[0].slice(article[0].length) });
@@ -686,7 +606,6 @@ function numberWords(s: string, skip: Range[]): WordHit[] {
 
 const emptyKnown = (): KnownNumbers => ({ keys: new Set(), words: new Set(), gpas: new Set() });
 
-/** Merge several KnownNumbers into one. */
 export function mergeKnown(...all: KnownNumbers[]): KnownNumbers {
   const out = emptyKnown();
   for (const k of all) {
@@ -711,10 +630,6 @@ function wordsValue(words: string[]): number {
   return total + cur;
 }
 
-/**
- * What a list of source texts (bullet bodies, facts, answers) states. Dates, phone numbers, course
- * codes, links and versions are skipped, and an old answer fact's "(re: question)" tail is ignored.
- */
 export function knownNumbers(sources: string[]): KnownNumbers {
   const out = emptyKnown();
   for (const raw of sources) {
@@ -736,7 +651,6 @@ export function knownNumbers(sources: string[]): KnownNumbers {
       }
       if (w.words.length > 1) {
         out.words.add(w.words.join(" "));
-        // "five hundred" / "twenty-five" also count as their value.
         if (w.words.every((x) => x in COUNT_WORDS)) out.keys.add(keyOf("count", wordsValue(w.words)));
       }
     }
@@ -744,7 +658,6 @@ export function knownNumbers(sources: string[]): KnownNumbers {
   return out;
 }
 
-/** The next free placeholder name in a text: [N], [N2], [X%], [X2%], [$X], [$X2], [NK]... */
 function uniqueName(used: Set<string>, pre: string, post: string): string {
   for (let i = 1; ; i++) {
     const name = `[${pre}${i > 1 ? i : ""}${post}]`;
@@ -755,7 +668,6 @@ function uniqueName(used: Set<string>, pre: string, post: string): string {
   }
 }
 
-/** Placeholder for an unsupported number: name parts, and text that stays outside the brackets. */
 function quantityPlaceholder(q: Quantity): { pre: string; post: string; outside: string } {
   const s = q.suffix.trim().toLowerCase();
   if (q.unit === "pct") return { pre: "X", post: "%", outside: "" };
@@ -767,17 +679,14 @@ function quantityPlaceholder(q: Quantity): { pre: string; post: string; outside:
 }
 
 const capitalizeLike = (s: string, like: string) => (/^[A-Z]/.test(like) ? s.charAt(0).toUpperCase() + s.slice(1) : s);
-/** Where a verb's object stops ("Doubled weekly sign-ups | through campus outreach"). */
 const OBJECT_RE =
   /^(.*?)(?=\s+(?:by|in|from|for|while|through|and|to|with|via|across|within|after|over|during|using|at|on)\b|[,;.!?)]|$)/i;
 
 type Replacement = { start: number; end: number; text: string; placeholder: string };
 
-/** The replacement for an unsupported run of number words. */
 function wordReplacement(s: string, w: WordHit, used: Set<string>): Replacement {
   const kinds = w.words.map((x) => WORD_FAMILY[x].kind);
   if (kinds.length === 1 && (kinds[0] === "multVerb" || kinds[0] === "halfVerb")) {
-    // "Doubled sign-ups" -> "Grew sign-ups [N]x"; "Halved prep time" -> "Cut prep time by [X%]".
     const half = kinds[0] === "halfVerb";
     const ph = half ? uniqueName(used, "X", "%") : uniqueName(used, "N", "");
     const ing = /ing$/.test(w.words[0]);
@@ -792,17 +701,13 @@ function wordReplacement(s: string, w: WordHit, used: Set<string>): Replacement 
     return { start: w.start, end: useObj ? w.end + gap + obj.length : w.end, text: capitalizeLike(body, w.text), placeholder: ph };
   }
   if (kinds.length === 1 && kinds[0] === "half") {
-    // "cut prep time in half" -> "cut prep time by [X%]"; "half of the reports" / "half the time" -> "[X%] of ...".
     const ph = uniqueName(used, "X", "%");
     const before = /\b(?:in|by)\s+$/i.exec(s.slice(0, w.start));
     if (before) return { start: w.start - before[0].length, end: w.end, text: `by ${ph}`, placeholder: ph };
     return { start: w.start, end: w.end, text: `${ph} of`, placeholder: ph };
   }
   const ph = uniqueName(used, "N", "");
-  // "twice as fast" / "double the output" -> "[N]x ...".
   if (kinds.every((k) => k === "mult")) return { start: w.start, end: w.end, text: `${ph}x`, placeholder: ph };
-  // Counts: "five", "a dozen", "dozens of", "five hundred" -> [N]. "of" goes only after a vague plural
-  // ("hundreds of users" -> "[N] users"; "five of the teams" -> "[N] of the teams").
   const of = /\s+of$/i.exec(w.text);
   const vague = w.words.some((x) => /s$/.test(x));
   return { start: w.start, end: of && !vague ? w.end - of[0].length : w.end, text: ph, placeholder: ph };
@@ -838,7 +743,6 @@ function guardWith(text: string, known: KnownNumbers, used: Set<string>): { text
   const qs = quantities(text, skip);
   const hits: Hit[] = [
     ...qs.map((q) => ({ start: q.start, q })),
-    // "2 million" is one quantity, not a number plus the word "million".
     ...numberWords(text, [...skip, ...qs.map((q): Range => [q.start, q.end])]).map((w) => ({ start: w.start, w })),
   ].sort((a, b) => a.start - b.start);
   for (const h of hits) {
@@ -857,7 +761,7 @@ function guardWith(text: string, known: KnownNumbers, used: Set<string>): { text
   let at = 0;
   const placeholders: string[] = [];
   for (const r of reps) {
-    if (r.start < at) continue; // overlaps an earlier replacement
+    if (r.start < at) continue;
     out += text.slice(at, r.start) + r.text;
     at = r.end;
     placeholders.push(r.placeholder);
@@ -867,15 +771,6 @@ function guardWith(text: string, known: KnownNumbers, used: Set<string>): { text
 
 const usedPlaceholders = (text: string) => new Set((text.match(PLACEHOLDER_RE) ?? []).map((p) => p.toLowerCase()));
 
-/**
- * Replace every quantity in `text` that the sources don't state (same value, same unit) with a
- * [placeholder]: "40%" -> "[X%]", "$5,000" -> "[$X]", "10K" -> "[NK]", "3x" -> "[N]x", "300" -> "[N]",
- * "a dozen" -> "[N]", "Doubled sign-ups" -> "Grew sign-ups [N]x", "in half" -> "by [X%]". Existing
- * [placeholders], dates, course codes, versions and tokens glued to letters or digits (EC2, B2B, 1st,
- * 24/7) are left alone. Placeholders are unique within the text ([N], [N2]...) so each can be filled
- * on its own. `placeholders` lists the bracketed names added, in order ("[N]" for "[N]x").
- * `sources` are texts (see knownNumbers) or their already-computed KnownNumbers.
- */
 export function guardNumbers(text: string, sources: string[] | KnownNumbers): { text: string; placeholders: string[] } {
   const known = Array.isArray(sources) ? knownNumbers(sources) : sources;
   return guardWith(text, known, usedPlaceholders(text));
@@ -910,7 +805,6 @@ export function guardAnalysisNumbers<T extends ReviewCore>(a: T, shared: string[
   return { ...a, bullets, questions } as T;
 }
 
-/** A sentence with one of these is a claim about the candidate. */
 const FIRST_PERSON = /\bI(?:['’](?:m|ve|d|ll))?\b|\b(?:me|my|mine|myself|we|our|ours|us)\b/i;
 
 /**
@@ -923,7 +817,6 @@ export function guardCoverLetter(letter: string, sources: { candidate: string[];
   const candidate = knownNumbers(sources.candidate);
   const withPosting = mergeKnown(candidate, knownNumbers([sources.posting]));
   const used = usedPlaceholders(letter);
-  // Sentences (and line breaks) with their separators kept, so the layout survives.
   const parts = letter.split(/((?<=[.!?])[ \t]+|\n+)/);
   return parts
     .map((part, i) => {

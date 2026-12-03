@@ -20,35 +20,27 @@ export type { UsageBucket, UsageSummary } from "./tutor/api-contract";
  */
 
 export type AiWeight = "heavy" | "light" | "tutor";
-/** The weights that have a quota row (ai_quotas heavy_* / light_*). */
 type QuotaWeight = Exclude<AiWeight, "tutor">;
 
-/**
- * What each AI action costs. The ONE table of weights: change a weight here and nowhere else.
- * - reanalyze: not decided by the product owner yet; heavy because it costs the same as the first run.
- * - cover_letter: not decided by the product owner yet; light by default.
- */
 export const AI_WEIGHTS = {
-  analyze: "heavy", // first analysis of a job
-  reanalyze: "heavy", // any later analysis of the same job
-  parse_resume: "heavy", // resume import (PDF or pasted text)
-  intake_meta: "light", // company/title/location from a pasted posting
+  analyze: "heavy",
+  reanalyze: "heavy",
+  parse_resume: "heavy",
+  intake_meta: "light",
   cover_letter: "light",
   coach_examples: "light",
   coach_questions: "light",
   extract_facts: "light",
-  tutor_message: "tutor", // one turn of the Resume Tutor chat
-  tutor_react: "tutor", // the silent re-check of an edited entry (spec v2 §1.1)
-  tutor_onboard: "heavy", // the Resume Tutor's first-run review (silent) and opener
+  tutor_message: "tutor",
+  tutor_react: "tutor",
+  tutor_onboard: "heavy",
 } as const satisfies Record<string, AiWeight>;
 
 export type AiAction = keyof typeof AI_WEIGHTS;
 
 export type AiLimit = {
-  /** Calls allowed in the window. 0 = this user's AI is turned off. */
   limit: number;
   windowMs: number;
-  /** The same window as a Postgres interval, for reserve_ai_call. */
   interval: string;
 };
 
@@ -96,7 +88,7 @@ export async function readQuota(supabase: SupabaseClient, now = new Date()): Pro
     } | null;
     if (!row) return null;
     const counts = [row.heavy_limit, row.heavy_remaining, row.light_limit, row.light_remaining];
-    if (!counts.every((n) => typeof n === "number" && Number.isFinite(n))) return null; // not a quota row
+    if (!counts.every((n) => typeof n === "number" && Number.isFinite(n))) return null;
     const bucket = (limit: number, remaining: number, resetAt: string | null): QuotaBucket =>
       resetAt && Date.parse(resetAt) <= now.getTime()
         ? { limit, remaining: limit, resetAt: null }
@@ -111,7 +103,6 @@ export async function readQuota(supabase: SupabaseClient, now = new Date()): Pro
   }
 }
 
-/** Thrown by withAiBudget when the student is at their limit (429) or usage can't be checked (503). */
 export class AiBudgetError extends Error {
   constructor(
     message: string,
@@ -126,7 +117,6 @@ export class AiBudgetError extends Error {
 
 export const USAGE_CHECK_MESSAGE = "Couldn't check your AI usage. Check your connection and try again.";
 
-/** "about 3 hours", "about 25 minutes", "a minute or so". */
 export function roughlyIn(ms: number): string {
   const min = Math.max(1, Math.ceil(ms / 60000));
   if (min < 2) return "in a minute or so";
@@ -139,7 +129,6 @@ export function roughlyIn(ms: number): string {
  * The 429 message: which limit, and when it frees up. Worded differently from the AI provider's own
  * quota message (AI_LIMIT_MESSAGE), so a student can tell "my limit" from "the AI is down".
  */
-/** The 429 message for the tutor's hour or day bucket (the one that is full). */
 export function tutorLimitMessage(window: "hour" | "day", limit: number, resetAt: string | null, now = new Date()): string {
   if (limit === 0) return "Tutor messages are turned off for your account.";
   const when = resetAt ? roughlyIn(Date.parse(resetAt) - now.getTime()) : "later";
@@ -160,10 +149,6 @@ export function limitMessage(weight: QuotaWeight, lim: AiLimit, resetAt: string 
     : `You've reached your limit of ${lim.limit} quick AI actions per hour (coaching, cover letters and job details). More open up ${when}.`;
 }
 
-/**
- * When the next call of this weight frees up: rows are the student's counted calls in the window
- * (oldest first). Once `rows - limit + 1` of them age out there's room again.
- */
 export function resetTime(createdAts: string[], lim: AiLimit): string | null {
   const sorted = [...createdAts].sort();
   const at = sorted.length - lim.limit;
@@ -178,7 +163,6 @@ async function countedSince(supabase: SupabaseClient, since: Date, weight?: AiWe
   return { rows: (data ?? []) as { weight: AiWeight; created_at: string }[], error };
 }
 
-/** Collects token counts from every model call made inside one budgeted call. */
 export type Meter = { add: (u: TokenUsage) => void; readonly usage: Required<TokenUsage> };
 
 const newMeter = (): Meter => {
@@ -208,12 +192,6 @@ type FinishArgs = {
   p_model: string;
 };
 
-/**
- * Record how a call ended, with its cached prompt tokens (p_cached, migration 0010). Until 0010 is run the
- * database still has the 0008 signature, which PostgREST reports as a missing function; then retry once
- * without p_cached so the usage (and the quota refund on failure) is still recorded, and say once that
- * cached tokens aren't stored. Never throws: a failed record is only logged.
- */
 async function recordFinish(supabase: SupabaseClient, args: FinishArgs, cached: number): Promise<void> {
   const missingFunction = (e: { code?: string; message?: string } | null | undefined) =>
     !!e && (e.code === "PGRST202" || e.code === "42883" || /could not find the function|function .* does not exist/i.test(e.message ?? ""));
@@ -238,10 +216,8 @@ async function recordFinish(supabase: SupabaseClient, args: FinishArgs, cached: 
  * then never made. If fn throws, the reservation is marked failed (not counted) and the error rethrown.
  * Without migration 0004 the call runs unmetered (with a server warning) rather than breaking the app.
  */
-/** A reserved call (its ai_usage id), or "unmetered" when migration 0004 isn't run yet. */
 type Reservation = { id: string } | "unmetered";
 
-/** Reserves one heavy or light call with reserve_ai_call; throws AiBudgetError when there's no room. */
 async function reserveQuota(
   supabase: SupabaseClient,
   action: AiAction,
@@ -280,7 +256,6 @@ async function reserveQuota(
   return { id };
 }
 
-/** One rolling window of the tutor bucket: how many tutor calls it holds, and when a slot frees (or null). */
 type TutorWindow = { used: number; limit: number; remaining: number; resetAt: string | null };
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -297,10 +272,6 @@ function tutorWindow(createdAts: string[], limit: number, windowMs: number, now:
   };
 }
 
-/**
- * The tutor's per-user limits: the ai_quotas overrides (migration 0013), or null when they can't be read
- * (0013 not run yet, or the read failed). Null means the tutor bucket isn't available.
- */
 async function readTutorOverrides(supabase: SupabaseClient): Promise<{ hour: number | null; day: number | null } | null> {
   try {
     const { data, error } = await supabase.from("ai_quotas").select("tutor_hour_limit, tutor_day_limit").maybeSingle();
@@ -316,7 +287,6 @@ async function readTutorOverrides(supabase: SupabaseClient): Promise<{ hour: num
   }
 }
 
-/** The tutor's hour and day windows for this user, or null when the bucket can't be read. */
 async function tutorState(
   supabase: SupabaseClient,
   now: Date,
@@ -343,7 +313,6 @@ async function tutorState(
   }
 }
 
-/** Reserves one tutor message with reserve_tutor_call. Before migration 0013 it falls back to the light bucket. */
 async function reserveTutor(
   supabase: SupabaseClient,
   action: AiAction,
@@ -405,7 +374,6 @@ export async function withAiBudget<T>(
   }
 }
 
-/** The JSON response for an AiBudgetError (null for any other error, which the route handles itself). */
 export function budgetErrorResponse(e: unknown): NextResponse | null {
   if (!(e instanceof AiBudgetError)) return null;
   return NextResponse.json(
@@ -414,7 +382,6 @@ export function budgetErrorResponse(e: unknown): NextResponse | null {
   );
 }
 
-/** The tutor's buckets in the same shape as the heavy and light buckets (null when they can't be read). */
 function tutorBuckets(
   state: { hour: TutorWindow; day: TutorWindow } | null,
 ): { hour: UsageBucket; day: UsageBucket } | null {
@@ -423,10 +390,6 @@ function tutorBuckets(
   return { hour: out(state.hour), day: out(state.day) };
 }
 
-/**
- * What GET /api/usage returns: calls used, limit and left per bucket, plus when a full bucket frees up.
- * `tutor` is null until migration 0013 is run (the other buckets still show).
- */
 export async function usageSummary(
   supabase: SupabaseClient,
   now = new Date(),
@@ -443,7 +406,6 @@ export async function usageSummary(
     });
     return { available: true, heavy: bucket(quota.heavy), light: bucket(quota.light), ...(tutor ? { tutor } : {}) };
   }
-  // Before migration 0008: count the rolling windows in ai_usage.
   const limits = aiLimits(env);
   const longest = Math.max(limits.heavy.windowMs, limits.light.windowMs);
   const { rows, error } = await countedSince(supabase, new Date(now.getTime() - longest));

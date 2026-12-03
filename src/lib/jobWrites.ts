@@ -22,47 +22,31 @@ import { RETRY_DELAYS, type Timers } from "./saveQueue";
 
 export type DbError = { code?: string; message?: string };
 
-/** "error": a write failed and waits for a retry. "retrying": that retry is running. */
 export type RowSaveState = "error" | "retrying";
 
-/** A job row as re-read after a conflict: the columns the page shows, plus `updated_at`. */
 export type JobRowValues = Partial<Job> & { updated_at?: string };
 
 export type JobWriteBackend = {
-  /**
-   * Write `body` to the job, only if its `updated_at` is still `ifUpdatedAt` (null: unconditionally).
-   * `matched: false` means no row matched (changed elsewhere, or deleted); `updatedAt` is the new value.
-   */
   update(id: string, body: Partial<Job>, ifUpdatedAt: string | null): Promise<{ error: DbError | null; matched: boolean; updatedAt: string | null }>;
-  /** Read the job as it is now; `row: null` when it no longer exists. */
   read(id: string): Promise<{ error: DbError | null; row: JobRowValues | null }>;
 };
 
 export type JobWritesOptions = {
   backend: JobWriteBackend;
-  /** Remove columns the database doesn't have (missing migration). */
   strip?: (p: Partial<Job>) => Partial<Job>;
-  /** A write hit a missing column: return true if something new is now stripped (retry at once). */
   onMissingColumn?: (e: DbError, sent: Partial<Job>) => boolean;
-  /** Show these values on a row: the saved values (Discard), or another device's changes after a conflict. */
   onRowValues: (id: string, values: JobRowValues) => void;
-  /** The job was deleted elsewhere; its unsaved changes are dropped. */
   onGone?: (id: string) => void;
-  /** Rows whose write is failing, whenever that changes. */
   onStates?: (states: ReadonlyMap<string, RowSaveState>) => void;
   onError?: (e: unknown) => void;
   timers?: Timers;
   retryDelays?: number[];
-  /** Conflicts in a row before backing off like a failure (another device writing constantly). */
   maxConflicts?: number;
 };
 
 type Row = {
-  /** Fields not yet sent (merged while a write is in flight or failing). */
   pending: Partial<Job> | null;
-  /** A write (or the re-read after a conflict) is running. */
   inFlight: boolean;
-  /** Last known saved values of every field this row has changed (what Discard rolls back to). */
   server: Record<string, unknown>;
   failures: number;
   conflicts: number;
@@ -70,20 +54,13 @@ type Row = {
 };
 
 export type JobWrites = {
-  /** Queue `patch` for `job` (the row as it was before the change, i.e. the saved values and `updated_at`). */
   queue: (job: Pick<Job, "id"> & Partial<Job>, patch: Partial<Job>) => void;
-  /** Send everything that's waiting now (Retry now, back online, page hidden). */
   flushAll: () => void;
-  /** Abandon a failing row's unsaved change and show the saved values again. False while it's being written. */
   discard: (id: string) => boolean;
-  /** True while anything is waiting or being written. */
   busy: () => boolean;
   states: () => ReadonlyMap<string, RowSaveState>;
-  /** The last `updated_at` this tab knows for a job. */
   version: (id: string) => string | undefined;
-  /** Resolves once nothing is in flight (for tests). */
   idle: () => Promise<void>;
-  /** Stop scheduling retries and clear timers (unmount). `start()` resumes. */
   stop: () => void;
   start: () => void;
 };
@@ -134,7 +111,6 @@ export function createJobWrites(opts: JobWritesOptions): JobWrites {
     emit();
   }
 
-  /** 0 rows matched: re-read, show the other device's values, then write this tab's fields again. */
   function conflict(id: string, r: Row, sent: Partial<Job>) {
     r.pending = { ...sent, ...(r.pending ?? {}) };
     const p = opts.backend.read(id).then(
@@ -149,9 +125,7 @@ export function createJobWrites(opts: JobWritesOptions): JobWrites {
           return emit();
         }
         if (row.updated_at) versions.set(id, row.updated_at);
-        // Their values are now the saved ones (what Discard goes back to)...
         for (const k of Object.keys(r.server)) if (k in row) r.server[k] = (row as Record<string, unknown>)[k] ?? null;
-        // ...and they show on screen, except for the fields this tab is about to write.
         const theirs: Record<string, unknown> = { ...row };
         for (const k of Object.keys(r.pending ?? {})) delete theirs[k];
         opts.onRowValues(id, theirs as JobRowValues);
@@ -237,7 +211,6 @@ export function createJobWrites(opts: JobWritesOptions): JobWrites {
     },
     start() {
       active = true;
-      // Rows that failed while stopped retry on the normal schedule.
       for (const [id, r] of rows) {
         if (r.pending && !r.inFlight && r.timer === null && r.failures > 0) {
           r.timer = timers.set(() => {
@@ -252,11 +225,6 @@ export function createJobWrites(opts: JobWritesOptions): JobWrites {
 
 type Listenable = Pick<EventTarget, "addEventListener" | "removeEventListener">;
 
-/**
- * Never lose a row's change: send pending writes when the page is hidden (iOS app switch, tab close),
- * on `pagehide`, and when the browser comes back online; ask before the tab closes while anything is
- * unsaved. Returns the cleanup, which also sends whatever is still pending (leaving the page).
- */
 export function bindPageLifecycle(
   w: Pick<JobWrites, "flushAll" | "busy">,
   env: { window: Listenable; document: Listenable & { visibilityState: string } },
@@ -278,11 +246,10 @@ export function bindPageLifecycle(
     env.window.removeEventListener("pagehide", flushAll);
     env.window.removeEventListener("beforeunload", onBeforeUnload);
     env.document.removeEventListener("visibilitychange", onVisibility);
-    flushAll(); // leaving the page (e.g. opening a job): send what's pending, fire-and-forget
+    flushAll();
   };
 }
 
-/** The Supabase side of createJobWrites: conditional updates of `jobs`, and re-reads with `columns`. */
 export function supabaseJobBackend(supabase: SupabaseClient, columns: () => string): JobWriteBackend {
   return {
     async update(id, body, ifUpdatedAt) {
@@ -300,11 +267,9 @@ export function supabaseJobBackend(supabase: SupabaseClient, columns: () => stri
   };
 }
 
-/** The tracker's hook around createJobWrites: Supabase backend, page lifecycle, and row states for the UI. */
 export function useJobWrites(
   supabase: SupabaseClient,
   opts: Omit<JobWritesOptions, "backend" | "onStates" | "timers"> & {
-    /** Columns to re-read after a conflict (what the list shows, plus updated_at). */
     columns: () => string;
   },
 ) {
