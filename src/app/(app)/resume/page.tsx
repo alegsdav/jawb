@@ -242,6 +242,7 @@ export default function MasterResumePage() {
   }
 
   function onEditorChange(next: Resume, origin: "history" | "edit") {
+    latestDoc.current = next;
     setResume(next);
     if (!structHistory.current.length) return;
     const r = reduceHistory(structHistory.current, origin === "history" ? { kind: "history", doc: resumeKey(next) } : { kind: "edit" });
@@ -278,16 +279,15 @@ export default function MasterResumePage() {
   async function syncLibrary(updates: LibraryUpdate[], opts: { undo?: boolean } = {}): Promise<LibraryUpdate[]> {
     const list = opts.undo ? inverseLibraryUpdates(updates) : updates;
     if (!list.length) return updates;
-    await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
     let wrote = false;
     const out: LibraryUpdate[] = [];
     for (const u of list) {
       const created: string[] = [];
       for (const op of libraryPatchOps([u])) {
-        await settle();
+        await settle(latestDoc.current ?? undefined);
         let res = await patchApi<MemoryReply>("/api/tutor/memory", op);
         if (!res.data) {
-          await settle();
+          await settle(latestDoc.current ?? undefined);
           res = await patchApi<MemoryReply>("/api/tutor/memory", op);
         }
         if (res.data) {
