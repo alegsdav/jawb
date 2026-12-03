@@ -11,12 +11,17 @@ const { isAllowedComment } = await import(pathToFileURL(`${process.cwd()}/eslint
 
 const CODE_EXT = /\.(ts|tsx|js|jsx|mjs|cjs)$/;
 const commentValue = (raw) => (raw.startsWith("//") ? raw.slice(2) : raw.slice(2, -2));
+let kept = new Set();
 
 function usage() {
   console.error(`Usage:
   comments.mjs list   <path...>            one JSON line per comment (file, start, end, text)
   comments.mjs count  <path...>            comments and the lines stripping would remove, per directory
-  comments.mjs strip  <path...>            delete every comment in place (comments lint allows are kept)
+  comments.mjs strip  [--keep <jsonl>] <path...>
+                                           delete every comment in place (comments lint allows are kept);
+                                           --keep reads a report and skips each comment listed by file and
+                                           start line whose category is "Decision Record" (or has none);
+                                           it aborts before writing if any entry matches no comment
   comments.mjs verify [--base <ref>] <path...>
                                            check that files differ from <ref> (default HEAD) only by comments`);
   process.exit(2);
@@ -61,7 +66,7 @@ function comments(sf) {
     merged.push(c);
   }
   const allowed = (r) => isAllowedComment(commentValue(text.slice(r.pos, r.end)));
-  return merged.flatMap((c) => {
+  return merged.filter((c) => !kept.has(text.slice(c.pos, c.end))).flatMap((c) => {
     if (!c.jsx) return allowed(c) ? [] : [c];
     const removable = c.inner.filter((r) => !allowed(r));
     if (removable.length === c.inner.length) return [c];
@@ -262,16 +267,52 @@ if (cmd === "list" || cmd === "count") {
     }
   }
 } else if (cmd === "strip") {
+  const keepLines = new Map();
+  if (rest[0] === "--keep") {
+    if (!rest[1]) usage();
+    for (const line of readFileSync(rest[1], "utf8").split("\n")) {
+      if (!line.trim()) continue;
+      const { file, start, category } = JSON.parse(line);
+      if (category !== undefined && category !== "Decision Record") continue;
+      if (!keepLines.has(file)) keepLines.set(file, new Set());
+      keepLines.get(file).add(start);
+    }
+    rest.splice(0, 2);
+  }
   if (!rest.length) usage();
-  let changed = 0;
-  for (const file of trackedFiles(rest)) {
+  const files = trackedFiles(rest);
+  const unmatched = [];
+  for (const file of files) {
+    const wanted = keepLines.get(file);
+    if (!wanted) continue;
     const text = readFileSync(file, "utf8");
+    const starts = lineStarts(text);
+    kept = new Set();
+    const found = new Set(comments(parse(file, text)).map((c) => lineOf(starts, c.pos) + 1));
+    for (const line of wanted) if (!found.has(line)) unmatched.push(`${file}:${line}`);
+  }
+  if (unmatched.length) {
+    console.error(`No comment starts at ${unmatched.length} kept line(s); the files changed since the report. Re-run list and categorize them again:\n${unmatched.join("\n")}`);
+    process.exit(1);
+  }
+  let changed = 0;
+  let keptCount = 0;
+  for (const file of files) {
+    const text = readFileSync(file, "utf8");
+    const starts = lineStarts(text);
+    const keepHere = keepLines.get(file);
+    kept = new Set();
     const list = comments(parse(file, text));
-    if (!list.length) continue;
+    if (keepHere) {
+      for (const c of list) if (keepHere.has(lineOf(starts, c.pos) + 1)) kept.add(text.slice(c.pos, c.end));
+      keptCount += kept.size;
+    }
+    if (list.length === kept.size) continue;
     writeFileSync(file, strip(file, text));
     changed++;
   }
-  console.log(`stripped comments from ${changed} files`);
+  kept = new Set();
+  console.log(`stripped comments from ${changed} files${keepLines.size ? `, kept ${keptCount} listed comments` : ""}`);
 } else if (cmd === "verify") {
   let base = "HEAD";
   if (rest[0] === "--base") {
