@@ -19,7 +19,11 @@ Tickets live in Linear, in the **JAWB** team. A ticket says what is wrong or mis
 ### 2. Branch
 
 - **Local**: one branch per ticket, off the latest `main`, named `<type>/JAWB-<n>-<slug>`. For example, `fix/JAWB-12-pdf-margins`. Types: `feat`, `fix`, `chore`, `docs`, `refactor`, `test`.
-- **Claude Code cloud session**: the session can push only to the one branch it was assigned (`claude/...`). It cannot push to `main` or delete branches. So a cloud session has one open PR at a time. After that PR merges, restart the branch from the latest `main` before the next change: `git fetch origin main && git checkout -B <branch> origin/main && git push --force-with-lease`.
+- **Claude Code cloud session**: the session can push only to the one branch it was assigned (`claude/...`). It cannot push to `main` or delete branches. So a cloud session has one open PR at a time. After that PR merges, restart the branch from the latest `main` before the next change:
+
+  ```bash
+  git fetch --prune origin && git checkout -B <branch> --no-track origin/main && git push --force-with-lease -u origin <branch>
+  ```
 
 ### 3. Build
 
@@ -52,6 +56,8 @@ Two automatic checks run on every PR. Both must be green before it merges.
 - **CI** (`.github/workflows/ci.yml`): tests, lint and type check.
 - **Vercel preview**: builds the PR to its own URL. The URL appears on the PR. Previews are behind Vercel login. An agent testing a preview gets a shareable link from the Vercel MCP tool `get_access_to_vercel_url`.
 
+Previews use whatever the Preview environment variables point at. Until Preview has its own Supabase project and Gemini key, a preview runs unmerged code against the production database and AI quota. So test previews only with the test account, and give a PR that writes or deletes data the Owner tier.
+
 A red check is fixed on the same branch, never skipped or disabled.
 
 ### 6. Review
@@ -66,16 +72,18 @@ Merges are **squash merges**, so each PR is one commit on `main`. Who merges dep
 
 | Tier | What it covers | Who merges |
 |---|---|---|
-| **Low** | Bug fixes, copy, tests, refactors with no behaviour change, small UI tweaks inside an existing screen, docs, tooling | Auto-merge once CI and the preview are green and the review is clean |
+| **Low** | Bug fixes, copy, tests, refactors with no behaviour change, small UI tweaks inside an existing screen, docs, tooling | Auto-merge, turned on after the review is clean; it lands once CI and the preview are green |
 | **Owner** | New features or flows, visible redesigns, auth and invites, RLS or any migration, AI prompts or budgets and limits, deleting or rewriting student data, new dependencies, security headers | The owner, after clicking through the preview |
 
 When unsure, it is an **Owner** PR.
 
-- **Low**: turn on auto-merge, which lands the PR as soon as the required checks pass:
+- **Low**: once the review is clean, turn on auto-merge. It lands the PR as soon as the required checks (`checks` and the Vercel preview) pass. A person uses **Enable auto-merge** on the PR page. A cloud session uses its proxy endpoint, which is not part of GitHub's API:
 
   ```bash
   gh api -X PUT repos/alegsdav/jawb/pulls/<n>/ccr/auto_merge -f merge_method=squash
   ```
+
+  If the checks have already passed, GitHub refuses auto-merge because there is nothing to wait for. Squash-merge directly instead: **Squash and merge** on the PR page, or `gh api -X PUT repos/alegsdav/jawb/pulls/<n>/merge -f merge_method=squash`.
 
 - **Owner**: add a short "Owner check" section to the PR body with the preview link and the two or three things to click. Then tell the owner the PR is waiting. The owner merges with **Squash and merge**.
 - A PR with a migration: the owner runs the new file from `supabase/migrations/` in the Supabase SQL editor before merging. Vercel does not run migrations.
@@ -108,6 +116,6 @@ git config user.name "Alexander Davis" && git config user.email "121138684+alegs
 These live in GitHub, Linear and Vercel settings, which a cloud session cannot change.
 
 - [ ] **GitHub → Settings → General → Pull Requests**: allow squash merging only (default commit message: pull request title), turn on *Allow auto-merge*, and turn on *Automatically delete head branches*.
-- [ ] **GitHub → Settings → Rules → Rulesets**: a ruleset for `main` that requires a pull request (0 approvals, since one person cannot approve their own PR), requires the `checks` status check, and blocks force pushes and deletion.
+- [ ] **GitHub → Settings → Rules → Rulesets**: a ruleset for `main` that requires a pull request (0 approvals, since one person cannot approve their own PR), requires the `checks` status check and the Vercel preview check (pick both from the list once they have run on a PR), and blocks force pushes and deletion.
 - [ ] **Linear**: create the **JAWB** team, then add the GitHub integration (Linear → Settings → Integrations → GitHub) so PRs link to tickets and close them on merge.
-- [ ] **Vercel**: Project `jawb` → Settings → Environment Variables. Every variable the app needs must also be set for **Preview**, or preview builds fail or cannot sign in.
+- [ ] **Vercel**: Project `jawb` → Settings → Environment Variables. Every variable the app needs must also be set for **Preview**, or preview builds fail or cannot sign in. Later, point Preview at a separate Supabase project and Gemini key so previews stop touching production data (see step 5).
