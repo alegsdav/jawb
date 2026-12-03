@@ -11,11 +11,12 @@ const CloseCtx = createContext<() => void>(() => {});
  * focus/blur, which iOS Safari doesn't give buttons) and flips to stay on screen at phone widths.
  */
 export function Menu({
-  label, children, buttonClassName = "btn btn-sm", title, portal = false,
+  label, children, buttonClassName = "btn btn-sm", title, portal = false, disabled = false,
 }: {
   label: React.ReactNode;
   children: React.ReactNode;
   buttonClassName?: string;
+  disabled?: boolean;
   /** Accessible name when `label` isn't text (e.g. "⋯"). */
   title?: string;
   /**
@@ -136,6 +137,7 @@ export function Menu({
         aria-controls={open ? id : undefined}
         aria-label={title}
         title={title}
+        disabled={disabled}
         onClick={toggle}
       >
         {label}

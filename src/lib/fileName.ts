@@ -43,11 +43,11 @@ export function downloadBaseName(parts: (string | null | undefined)[]): string {
   return capBytes(joined, MAX_BYTES) || "Resume";
 }
 
+export function capPart(s: string | null | undefined): string {
+  return capBytes(sanitizePart(s ?? ""), MAX_PART_BYTES);
+}
+
 export function resumeFileBase({ name, label, date }: { name?: string | null; label?: string | null; date: Date }): string {
   const day = Number.isNaN(date.getTime()) ? null : localToday(date);
-  return downloadBaseName([
-    capBytes(sanitizePart(name ?? ""), MAX_PART_BYTES),
-    capBytes(sanitizePart(label ?? ""), MAX_PART_BYTES) || "Resume",
-    day,
-  ]);
+  return downloadBaseName([capPart(name), capPart(label) || "Resume", day]);
 }

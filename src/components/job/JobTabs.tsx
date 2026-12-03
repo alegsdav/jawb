@@ -4,6 +4,8 @@ import type { Job } from "@/lib/types";
 import { countPlaceholders, plural } from "@/lib/facts";
 import { PlaceholderTextarea } from "../PlaceholderTextarea";
 import { LoadingState } from "@/components/ui/loading-state";
+import { Menu, MenuItem } from "@/components/Menu";
+import type { CoverLetterKind } from "@/components/coverLetterDownload";
 import { PostingView } from "./PostingView";
 
 export function PostingTab({ job, onPatch }: { job: Job; onPatch: (p: Partial<Job>) => void }) {
@@ -11,7 +13,7 @@ export function PostingTab({ job, onPatch }: { job: Job; onPatch: (p: Partial<Jo
 }
 
 export function CoverLetterTab({
-  job, quiet, writing, error, canWrite, onWrite, onCopy, onPatch,
+  job, quiet, writing, error, canWrite, onWrite, onCopy, onPatch, onDownload, downloading, downloadError,
 }: {
   job: Job;
   quiet: boolean;
@@ -21,6 +23,9 @@ export function CoverLetterTab({
   onWrite: () => void;
   onCopy: () => void;
   onPatch: (p: Partial<Job>) => void;
+  onDownload: (kind: CoverLetterKind) => void;
+  downloading: boolean;
+  downloadError: string;
 }) {
   const coverPlaceholders = countPlaceholders([job.cover_letter]);
   const textButton = "inline-flex min-h-10 items-center text-[13px] underline-offset-2 hover:underline disabled:no-underline disabled:opacity-50 sm:min-h-0";
@@ -41,7 +46,23 @@ export function CoverLetterTab({
         {coverPlaceholders > 0 && !quiet && (
           <span className="text-[13px] text-muted">{plural(coverPlaceholders, "placeholder")} left</span>
         )}
+        {job.cover_letter.trim() && (
+          <div className="ml-auto">
+            <Menu
+              label={downloading ? <LoadingState label="Preparing" /> : "Download"}
+              buttonClassName={`${textButton} font-medium text-fg`}
+              disabled={downloading}
+            >
+              <MenuItem onSelect={() => onDownload("docx")}>Word (.docx)</MenuItem>
+              <MenuItem onSelect={() => onDownload("pdf")}>PDF</MenuItem>
+              <MenuItem onSelect={() => onDownload("txt")}>Plain text (.txt)</MenuItem>
+            </Menu>
+          </div>
+        )}
       </div>
+      {downloadError && (
+        <p role="alert" className="mt-3 text-[13px] text-bad">{downloadError}</p>
+      )}
       {error && !writing && !quiet && (
         <div role="alert" className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px]">
           <span className="text-bad">{error}</span>
