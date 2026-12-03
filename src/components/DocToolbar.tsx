@@ -5,6 +5,7 @@ import type { Resume } from "@/lib/types";
 import { Menu } from "./Menu";
 import { RedoIcon, UndoIcon } from "./icons";
 import { useSidebar } from "./sidebarState";
+import { useTooltip } from "./ui/tooltip";
 
 /**
  * Editable document targets: the legacy field inputs, and the resume editor's contentEditable root
@@ -266,21 +267,26 @@ export function DocToolbar({
 
 /** Ghost icon button (`.icon-btn`, 28px) with an accessible name and a tooltip. */
 export function IconButton({
-  label, onClick, disabled, children,
+  label, onClick, disabled, tooltip, children,
 }: {
   label: string;
   onClick: () => void;
   disabled?: boolean;
+  tooltip?: boolean;
   children: React.ReactNode;
 }) {
+  const tip = useTooltip(label);
   return (
     // Pressing the button doesn't take focus from the document, so typing right after Undo goes on in the text.
-    <button
-      type="button" className="icon-btn" aria-label={label} title={label} onClick={onClick} disabled={disabled}
-      onMouseDown={(e) => e.preventDefault()}
-    >
-      {children}
-    </button>
+    <>
+      <button
+        type="button" className="icon-btn" aria-label={label} title={tooltip ? undefined : label} onClick={onClick}
+        disabled={disabled} onMouseDown={(e) => e.preventDefault()} {...(tooltip ? tip.anchorProps : {})}
+      >
+        {children}
+      </button>
+      {tooltip ? tip.tooltip : null}
+    </>
   );
 }
 
@@ -288,10 +294,10 @@ export function IconButton({
 export function UndoRedo({ undo, redo }: { undo: () => void; redo: () => void }) {
   return (
     <div className="flex items-center gap-0.5">
-      <IconButton label="Undo (Ctrl/⌘+Z)" onClick={undo}>
+      <IconButton label="Undo (Ctrl/⌘+Z)" onClick={undo} tooltip>
         <UndoIcon />
       </IconButton>
-      <IconButton label="Redo (Ctrl/⌘+Shift+Z)" onClick={redo}>
+      <IconButton label="Redo (Ctrl/⌘+Shift+Z)" onClick={redo} tooltip>
         <RedoIcon />
       </IconButton>
     </div>

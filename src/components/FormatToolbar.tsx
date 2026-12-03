@@ -1,10 +1,11 @@
 "use client";
 
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { FONT_CHOICES } from "@/lib/doc/fonts";
 import { ToolbarSep, UndoRedo } from "./DocToolbar";
 import { LinkIcon, ListIcon, NumberedListIcon } from "./icons";
 import { FONT_SIZES, type DocCommands, type FormatState, type MarkName } from "./editorTypes";
+import { useTooltip } from "./ui/tooltip";
 
 const MARKS: { name: MarkName; title: string; glyph: string; glyphClass: string }[] = [
   { name: "bold", title: "Bold (Ctrl+B)", glyph: "B", glyphClass: "text-[14px] font-bold" },
@@ -41,6 +42,24 @@ function SelectChip({ label, textClass, children }: { label: string; textClass?:
  * selection, and `aria-pressed` shows the marks at that selection.
  */
 const btnClass = "icon-btn shrink-0 aria-pressed:bg-surface-2 aria-pressed:text-fg";
+
+type ToolbarButtonProps = Omit<
+  ComponentProps<"button">,
+  "ref" | "onFocus" | "onBlur" | "onPointerEnter" | "onPointerLeave" | "onPointerDown" | "aria-describedby"
+> & { tip: string };
+
+function ToolbarButton({ tip, children, ...props }: ToolbarButtonProps) {
+  const { anchorProps, description, tooltip } = useTooltip(tip, { describe: tip !== props["aria-label"] });
+  return (
+    <>
+      <button type="button" className={btnClass} {...props} {...anchorProps}>
+        {children}
+      </button>
+      {description}
+      {tooltip}
+    </>
+  );
+}
 
 /**
  * The formatting toolbar: undo/redo, font, size, bold/italic/underline/link, lists. Alignment, indent, spacing,
@@ -95,53 +114,45 @@ export function FormatToolbar({ fmt, commands }: { fmt: FormatState; commands: D
       </SelectChip>
       <Sep />
       {MARKS.map((b) => (
-        <button
+        <ToolbarButton
           key={b.name}
-          type="button"
-          className={btnClass}
-          title={b.title}
+          tip={b.title}
           aria-label={b.title}
           aria-pressed={fmt[b.name]}
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => commands.toggleMark(b.name)}
         >
           <span className={`leading-none ${b.glyphClass}`}>{b.glyph}</span>
-        </button>
+        </ToolbarButton>
       ))}
-      <button
-        type="button"
-        className={btnClass}
-        title="Insert link (Ctrl+K)"
+      <ToolbarButton
+        tip="Insert link (Ctrl+K)"
         aria-label="Insert link"
         aria-pressed={fmt.link !== null}
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => commands.openLink()}
       >
         <LinkIcon className="h-4 w-4" />
-      </button>
+      </ToolbarButton>
       <Sep />
-      <button
-        type="button"
-        className={btnClass}
-        title="Bulleted list"
+      <ToolbarButton
+        tip="Bulleted list"
         aria-label="Bulleted list"
         aria-pressed={fmt.list === "bullet"}
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => commands.toggleList("bullet")}
       >
         <ListIcon className="h-4 w-4" />
-      </button>
-      <button
-        type="button"
-        className={btnClass}
-        title="Numbered list"
+      </ToolbarButton>
+      <ToolbarButton
+        tip="Numbered list"
         aria-label="Numbered list"
         aria-pressed={fmt.list === "ordered"}
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => commands.toggleList("ordered")}
       >
         <NumberedListIcon className="h-4 w-4" />
-      </button>
+      </ToolbarButton>
     </div>
   );
 }
