@@ -174,7 +174,7 @@ function strip(file, original) {
       dropped = true;
       return;
     }
-    out.push(endsInComment ? kept.trimEnd() : kept);
+    out.push(endsInComment ? kept.trimEnd() + (line.endsWith("\r") ? "\r" : "") : kept);
     dropped = false;
   });
   while (out.length && out[0].trim() === "") out.shift();

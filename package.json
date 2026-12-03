@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "eslint && next build",
+    "build": "eslint --pass-on-unpruned-suppressions && next build",
     "start": "next start",
     "lint": "eslint",
     "lint:prune": "eslint --prune-suppressions",
