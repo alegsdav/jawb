@@ -10,7 +10,7 @@ jawb bans code comments (`jawb/no-comments` in `eslint.config.mjs`). Older files
 
 `$ARGUMENTS` is the scope. With no arguments, pick the next scope: the directory with the most remaining comments, sized so the PR stays reviewable (about 600 comments at most).
 
-The script used throughout is `node .claude/skills/delete-comment/scripts/comments.mjs` (call it `comments.mjs` below). It parses the code, so strings, regexes and JSX text are never mistaken for comments, and it keeps ESLint and TypeScript directives (`eslint-disable`, `@ts-expect-error`, `/// <reference>`).
+The script used throughout is `node .claude/skills/delete-comment/scripts/comments.mjs` (call it `comments.mjs` below). It parses the code, so strings, regexes and JSX text are never mistaken for comments, and it keeps the comments lint allows (`isAllowedComment` in `eslint-rules/no-comments.mjs`): ESLint and TypeScript directives (`eslint-disable`, `@ts-expect-error` with a reason, `/// <reference>`) and bundler annotations (`@__PURE__`, `webpackChunkName`).
 
 ## 1. Ticket and scope
 

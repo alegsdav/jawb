@@ -19,6 +19,12 @@ tester.run("jawb/no-comments", plugin.rules["no-comments"] as unknown as Rule.Ru
     "// @ts-expect-error the type is wrong on purpose\nconst b = 1;",
     '/// <reference types="node" />\nconst c = 1;',
     "const el = <div>// not a comment</div>;",
+    "#!/usr/bin/env node\nconst a = 1;",
+    "// @ts-expect-error: the type is wrong on purpose\nconst b = 1;",
+    "// @ts-expect-error - the type is wrong on purpose\nconst b = 1;",
+    "const a = /* @__PURE__ */ f();",
+    "const a = /* #__NO_SIDE_EFFECTS__ */ f();",
+    'import(/* webpackChunkName: "x" */ "./x");',
   ],
   invalid: [
     { code: "// a line comment\nconst a = 1;", errors: [{ messageId: "noComment" }] },
@@ -27,5 +33,6 @@ tester.run("jawb/no-comments", plugin.rules["no-comments"] as unknown as Rule.Ru
     { code: "const el = <div>{/* jsx */}</div>;", errors: [{ messageId: "noComment" }] },
     { code: "// @ts-expect-error\nconst b = 1;", errors: [{ messageId: "noComment" }] },
     { code: "// @ts-ignore\nconst b = 1;", errors: [{ messageId: "noComment" }] },
+    { code: "/* @__PURE__ because it is pure */\nconst a = f();", errors: [{ messageId: "noComment" }] },
   ],
 });

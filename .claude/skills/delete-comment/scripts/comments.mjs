@@ -2,18 +2,21 @@
 import { createRequire } from "node:module";
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
+import { pathToFileURL } from "node:url";
 
 const require = createRequire(`${process.cwd()}/package.json`);
 const ts = require("typescript");
+const { isAllowedComment } = await import(pathToFileURL(`${process.cwd()}/eslint-rules/no-comments.mjs`).href);
 
 const CODE_EXT = /\.(ts|tsx|js|jsx|mjs|cjs)$/;
-const DIRECTIVE = /^(\/\/\/\s*<reference|\/[/*]\s*(eslint-disable|eslint-enable|@ts-expect-error))/;
+const commentValue = (raw) => (raw.startsWith("//") ? raw.slice(2) : raw.slice(2, -2));
 
 function usage() {
   console.error(`Usage:
   comments.mjs list   <path...>            one JSON line per comment (file, start, end, text)
-  comments.mjs count  <path...>            comments and the lines stripping would remove
-  comments.mjs strip  <path...>            delete every comment in place (directives kept)
+  comments.mjs count  <path...>            comments and the lines stripping would remove, per directory
+  comments.mjs strip  <path...>            delete every comment in place (comments lint allows are kept)
   comments.mjs verify [--base <ref>] <path...>
                                            check that files differ from <ref> (default HEAD) only by comments`);
   process.exit(2);
@@ -35,7 +38,7 @@ function comments(sf) {
   const add = (ranges) => {
     for (const r of ranges ?? []) found.set(r.pos, { pos: r.pos, end: r.end, jsx: false });
   };
-  const visit = (node) => {
+  const visit = (node, jsxTail = -1) => {
     if (ts.isJsxText(node)) return;
     if (ts.isJsxExpression(node) && !node.expression) {
       const inner = [...(ts.getTrailingCommentRanges(text, node.getStart() + 1) ?? []), ...(ts.getLeadingCommentRanges(text, node.getStart() + 1) ?? [])];
@@ -43,9 +46,10 @@ function comments(sf) {
       return;
     }
     const parentIsJsx = node.parent && (ts.isJsxElement(node.parent) || ts.isJsxFragment(node.parent));
-    if (!parentIsJsx) add(ts.getLeadingCommentRanges(text, node.pos));
-    add(ts.getTrailingCommentRanges(text, node.end));
-    node.getChildren(sf).forEach(visit);
+    if (parentIsJsx) jsxTail = node.end;
+    else add(ts.getLeadingCommentRanges(text, node.pos));
+    if (node.end !== jsxTail) add(ts.getTrailingCommentRanges(text, node.end));
+    node.getChildren(sf).forEach((child) => visit(child, jsxTail));
   };
   visit(sf);
   add(ts.getLeadingCommentRanges(text, sf.endOfFileToken.pos));
@@ -57,8 +61,8 @@ function comments(sf) {
     merged.push(c);
   }
   return merged.filter((c) => {
-    const body = c.jsx ? text.slice(c.inner[0].pos, c.inner[c.inner.length - 1].end) : text.slice(c.pos, c.end);
-    return !DIRECTIVE.test(body.trim());
+    const parts = c.jsx ? c.inner : [c];
+    return !parts.every((r) => isAllowedComment(commentValue(text.slice(r.pos, r.end))));
   });
 }
 
@@ -177,8 +181,16 @@ if (cmd === "list" || cmd === "count") {
     perFile.push([removed, list.length, file]);
   }
   if (cmd === "count") {
-    perFile.sort((a, b) => b[0] - a[0]);
-    console.log(`comments: ${total}\nfiles: ${perFile.length}\nlines removed by strip: ${lines}`);
+    const dirs = new Map();
+    for (const [removed, n, file] of perFile) {
+      const d = dirs.get(dirname(file)) ?? [0, 0, 0];
+      dirs.set(dirname(file), [d[0] + n, d[1] + removed, d[2] + 1]);
+    }
+    console.log(`comments: ${total}\nfiles: ${perFile.length}\nlines removed by strip: ${lines}\n`);
+    console.log("comments\tlines\tfiles\tdirectory");
+    for (const [dir, [n, removed, files]] of [...dirs].sort((a, b) => b[1][0] - a[1][0])) {
+      console.log(`${n}\t${removed}\t${files}\t${dir}`);
+    }
   }
 } else if (cmd === "strip") {
   if (!rest.length) usage();
@@ -198,14 +210,14 @@ if (cmd === "list" || cmd === "count") {
     rest.splice(0, 2);
   }
   if (!rest.length) usage();
-  const changed = execFileSync("git", ["diff", "--name-only", base, "--", ...rest], { encoding: "utf8" })
+  const changed = execFileSync("git", ["diff", "--name-only", "--diff-filter=d", base, "--", ...rest], { encoding: "utf8" })
     .split("\n")
     .filter((f) => CODE_EXT.test(f));
   const bad = [];
   for (const file of changed) {
     let old;
     try {
-      old = execFileSync("git", ["show", `${base}:${file}`], { encoding: "utf8", maxBuffer: 64 << 20 });
+      old = execFileSync("git", ["show", `${base}:${file}`], { encoding: "utf8", maxBuffer: 64 << 20, stdio: ["ignore", "pipe", "ignore"] });
     } catch {
       bad.push(`${file}: not in ${base}`);
       continue;

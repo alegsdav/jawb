@@ -1,4 +1,14 @@
-const ALLOWED = [/^\s*eslint-(disable|enable)/, /^\s*@ts-expect-error\s+\S/, /^\/\s*<reference\s/];
+const ALLOWED = [
+  /^\s*eslint-(disable|enable)/,
+  /^\s*@ts-expect-error[\s:-]+\S/,
+  /^\/\s*<reference\s/,
+  /^\s*[@#]__(PURE|NO_SIDE_EFFECTS)__\s*$/,
+  /^\s*(webpack|turbopack)[A-Z]\w*\s*:/,
+];
+
+export function isAllowedComment(value) {
+  return ALLOWED.some((re) => re.test(value));
+}
 
 const noComments = {
   meta: {
@@ -14,7 +24,7 @@ const noComments = {
     return {
       Program() {
         for (const comment of context.sourceCode.getAllComments()) {
-          if (ALLOWED.some((re) => re.test(comment.value))) continue;
+          if (comment.type === "Shebang" || isAllowedComment(comment.value)) continue;
           context.report({ loc: comment.loc, messageId: "noComment" });
         }
       },
