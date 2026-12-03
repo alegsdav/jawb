@@ -3,10 +3,11 @@ import { localToday } from "@/lib/dates";
 const MAX_BYTES = 200;
 const MAX_PART_BYTES = 80;
 const ILLEGAL = /[<>:"/\\|?*\p{Cc}\p{Cf}]/gu;
+const JOINERS = /[\u200C\u200D]/;
 const encoder = new TextEncoder();
 
 function sanitizePart(part: string): string {
-  return part.replace(ILLEGAL, " ").replace(/\s+/g, " ").trim().replace(/^[. ]+/, "").replace(/[. ]+$/, "");
+  return part.normalize("NFC").replace(ILLEGAL, (ch) => (JOINERS.test(ch) ? ch : " ")).replace(/\s+/g, " ").trim().replace(/^[. ]+/, "").replace(/[. ]+$/, "");
 }
 
 function capBytes(s: string, max: number): string {

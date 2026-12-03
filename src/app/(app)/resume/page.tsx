@@ -224,7 +224,9 @@ export default function MasterResumePage() {
   const requestSeq = useRef(0);
   const flashTimer = useRef<number>(0);
   useEditorShortcuts({ onPrint: () => window.print(), onSave: () => {} });
-  const actions = useResumeActions(resume ?? emptyResume(), () => resumeFileBase({ name: resume?.header.name, label: "Resume", date: new Date() }), { placeholderNotice: true });
+  const headerName = resume?.header.name;
+  const masterFileName = useCallback(() => resumeFileBase({ name: headerName, label: "Resume", date: new Date() }), [headerName]);
+  const actions = useResumeActions(resume ?? emptyResume(), masterFileName, { placeholderNotice: true });
   const account = useAccount();
   const startingRef = useRef(false);
   const [email, setEmail] = useState("");

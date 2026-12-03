@@ -70,13 +70,13 @@ describe("downloadBaseName", () => {
   });
 
   it("strips Unicode format characters such as bidi overrides and zero-width spaces", () => {
-    const bidi = downloadBaseName(["Acme‮fdp.exe"]);
-    expect(bidi).not.toContain("‮");
+    const bidi = downloadBaseName(["Acme\u202Efdp.exe"]);
+    expect(bidi).not.toContain("\u202E");
     expect(bidi).toBe("Acme fdp.exe");
-    const zw = downloadBaseName(["Sho​pify"]);
-    expect(zw).not.toContain("​");
+    const zw = downloadBaseName(["Sho\u200Bpify"]);
+    expect(zw).not.toContain("\u200B");
     expect(zw).toBe("Sho pify");
-    expect(downloadBaseName(["﻿Acme"])).toBe("Acme");
+    expect(downloadBaseName(["\uFEFFAcme"])).toBe("Acme");
   });
 
   it("keeps accented letters, apostrophes, parentheses and punctuation", () => {
@@ -118,5 +118,15 @@ describe("downloadBaseName", () => {
     expect(out).not.toContain("�");
     expect(out).toBe("x".repeat(199));
     expect(downloadBaseName(["😀".repeat(60)])).toBe("😀".repeat(50));
+  });
+
+  it("keeps the joiners that Persian, Hindi and emoji sequences need", () => {
+    expect(downloadBaseName(["\u062F\u06CC\u062C\u06CC\u200C\u06A9\u0627\u0644\u0627"])).toBe("\u062F\u06CC\u062C\u06CC\u200C\u06A9\u0627\u0644\u0627");
+    expect(downloadBaseName(["\u{1F468}\u200D\u{1F469}\u200D\u{1F467}"])).toBe("\u{1F468}\u200D\u{1F469}\u200D\u{1F467}");
+  });
+
+  it("composes accents before cutting, so a cut never drops a mark", () => {
+    const out = resumeFileBase({ name: "e".repeat(78) + "e\u0301", label: "Shopify", date: new Date(2026, 11, 3) });
+    expect(out).toBe("e".repeat(78) + "\u00E9 - Shopify - 2026-12-03");
   });
 });
