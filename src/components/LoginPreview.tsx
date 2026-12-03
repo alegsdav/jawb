@@ -1,11 +1,5 @@
 import { RevertIcon } from "@/components/icons";
 
-/*
- * The decorative right column of the sign-in page (lg and up): a mock resume in the editor's grey, with a tailoring
- * card overlapping its corner. It is purely visual and has no state, so it is a server component. The whole column is
- * aria-hidden: the form carries everything a screen reader needs.
- */
-
 const GREEN = "bg-[#e3f4ea]";
 const RED = "bg-[#fbe5e5]";
 const AMBER = "bg-[#fbefe0]";

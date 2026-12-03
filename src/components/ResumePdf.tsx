@@ -15,18 +15,12 @@ const RULE = { borderBottomWidth: 0.75, borderBottomColor: "#000" };
 const SHAPE_MARKERS = new Set(["◦", "▪"]);
 const inlineGlyph = (text: string): string => (SHAPE_MARKERS.has(text) ? "–" : text);
 
-/** The font props of a run style (family, weight, italic), its size and line spacing (react-pdf: a multiplier). */
 function fontProps(s: RunStyle, lineHeight: number) {
   return { ...pdfFontFor(s.fontFamily, s.bold, s.italic), fontSize: s.sizePt, lineHeight };
 }
 
-/** Links are blue and underlined, as in the editor and the read-only page. */
 const LINK_COLOR = "#1155cc";
 
-/**
- * Runs as nested Text, each with its own font, size and underline. A run with a link is a PDF Link around its text, so
- * the link is clickable in the downloaded file.
- */
 function runNodes(runs: Run[], lineHeight: number): ReactElement[] {
   return runs.map((run, i) => {
     const underline = run.href || run.style.underline;
@@ -40,15 +34,10 @@ function runNodes(runs: Run[], lineHeight: number): ReactElement[] {
   });
 }
 
-/** The width of a run of text in points, from the PDF face's metrics (see pdfTextWidths). */
 function runsWidthPt(runs: Run[]): number {
   return runs.reduce((sum, r) => sum + textWidthPt(r.text, r.style.fontFamily, r.style.bold, r.style.italic, r.style.sizePt), 0);
 }
 
-/**
- * The width of each part of a line and the width after it, in points: the paragraph's tab stops when it has them
- * (tabStopLayout), else the editor's 0.5in stops (tabGapsPx, which works in px).
- */
 function partsAndGapsPt(parts: Run[][], p: RenderParagraph): { widths: number[]; gaps: number[] } {
   const widths = parts.map(runsWidthPt);
   if (p.tabStops) return { widths, gaps: tabStopLayout(widths, p.tabStops) };
@@ -68,7 +57,6 @@ function leftNode(runs: Run[], p: RenderParagraph): ReactElement {
   return p.tabStops ? partsAtStops(runs, parts, widths, gaps, p) : partsInRow(parts, gaps, p);
 }
 
-/** Parts in a row, each followed by its gap (the paragraphs without tab stops). */
 function partsInRow(parts: Run[][], gaps: number[], p: RenderParagraph): ReactElement {
   const children: ReactElement[] = [];
   parts.forEach((part, i) => {
@@ -78,12 +66,10 @@ function partsInRow(parts: Run[][], gaps: number[], p: RenderParagraph): ReactEl
   return h(View, { style: { flexDirection: "row", flexShrink: 1 } }, ...children);
 }
 
-/** Parts placed at their stops: each one absolutely at its x, in a box as tall as the line's text. */
 function partsAtStops(runs: Run[], parts: Run[][], widths: number[], gaps: number[], p: RenderParagraph): ReactElement {
   const children: ReactElement[] = [];
   let x = 0;
   parts.forEach((part, i) => {
-    // A little slack on the box's width, so that rounding never wraps a part's last character.
     if (part.length) {
       children.push(
         h(
@@ -99,7 +85,6 @@ function partsAtStops(runs: Run[], parts: Run[][], widths: number[], gaps: numbe
   return h(View, { style: { height: heightPt } }, ...children);
 }
 
-/** A line: its text, or the text before a tab at the left and after it at the right margin. */
 function lineNode(line: RenderLine, p: RenderParagraph, key: number): ReactElement {
   if (!line.right) return h(View, { key }, leftNode(line.left, p));
   return h(
@@ -110,10 +95,6 @@ function lineNode(line: RenderLine, p: RenderParagraph, key: number): ReactEleme
   );
 }
 
-/**
- * A hanging bullet or number, as wide as the indent before the text. Markers are right-aligned, `gapPt` before the text. "◦" and "▪" are drawn as shapes (a hollow and a solid
- * dot), centred on the x-height of the first line, at the same side of the box.
- */
 function markerNode(marker: RenderMarker, width: number, lineHeight: number): ReactElement {
   const sizePt = marker.style.sizePt;
   const lineHeightPt = sizePt * lineHeight;

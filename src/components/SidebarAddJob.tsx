@@ -9,33 +9,23 @@ import { LoadingState } from "@/components/ui/loading-state";
 import { ICON, ROW, ROW_IDLE } from "./sidebarRows";
 import { PlusIcon } from "./icons";
 
-/** The field grows to this many lines (20px each) and scrolls past it. */
 const MAX_FIELD_PX = 8 * 20;
 
-/**
- * "Add job" in the sidebar: the nav row itself becomes the paste box. At rest it is the plain row; a click turns
- * that row, in place, into an editable field with the same icon and text column (`useAddJob` does the adding).
- * Paste a link or a description; Enter adds it, Shift+Enter starts a new line, Escape or leaving an empty field
- * puts the plain row back.
- */
 export function SidebarAddJob() {
   const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
   const [open, setOpen] = useState(false);
-  // The job list for the duplicate check, read again each time the box opens (the server checks too).
   const [existing, setExisting] = useState<ExistingJob[]>([]);
   const panelId = useId();
   const rowRef = useRef<HTMLButtonElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const column = useRef<HTMLDivElement>(null);
   const sizer = useRef<HTMLDivElement>(null);
-  // Set when the field closes from the keyboard, so focus goes back to the row once it is shown again.
   const returnFocus = useRef(false);
 
   const add = useAddJob({
     existing,
     draftKey: "jawb:addjob:sidebar",
-    // Added: the job page opens (the router), the box empties and closes, and the lists are told to reload.
     onAdded: () => {
       add.clear();
       setOpen(false);
@@ -58,7 +48,6 @@ export function SidebarAddJob() {
     };
   }, [open, supabase]);
 
-  // Autofocus when the row turns into the field; back on the row when the field closes from the keyboard.
   useEffect(() => {
     if (open) {
       box.current?.focus();
@@ -72,8 +61,6 @@ export function SidebarAddJob() {
   const paste = add.mode === "paste";
   const placeholder = paste ? "Paste the description" : "Paste link or JD";
 
-  // Height follows the text. A hidden sizer with the same text and wrapping gives the height without touching the
-  // field, so the column's height can be animated from its last value to the new one.
   useLayoutEffect(() => {
     if (!open) return;
     const col = column.current;
@@ -118,11 +105,9 @@ export function SidebarAddJob() {
 
         {open && (
           <div className="w-full space-y-1.5">
-            {/* The row, turned editable: same padding, icon and background; the text column starts where the label did. */}
             <div className="flex w-full items-start gap-2.5 rounded-lg bg-fg/[0.04] px-2 py-1.5 focus-within:bg-fg/[0.06]">
               <PlusIcon className={`${ICON} mt-[1.5px]`} />
               <div ref={column} className="relative min-w-0 flex-1 overflow-hidden transition-[height] duration-150 ease-out motion-reduce:transition-none">
-                {/* Invisible copy of the text, for the height only. */}
                 <div
                   ref={sizer}
                   aria-hidden="true"
@@ -156,7 +141,6 @@ export function SidebarAddJob() {
                     }
                   }}
                   onBlur={() => {
-                    // An empty field that loses focus goes back to the row (a paste step or a notice stays open).
                     if (!paste && !add.input.trim() && !add.busy && !add.dup) setOpen(false);
                   }}
                   className="sidebar-add-box absolute inset-0 block h-full w-full resize-none overflow-y-auto bg-transparent p-0 text-[14px] leading-5 text-fg outline-none placeholder:text-muted disabled:opacity-60 [overflow-wrap:break-word]"

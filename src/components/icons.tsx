@@ -1,4 +1,3 @@
-/** Small stroke icons (24px grid), used by the shell and dashboard. They take their colour from the text. */
 type P = { className?: string };
 
 const base = {
@@ -59,7 +58,6 @@ export const TrashIcon = ({ className }: P) => (
 export const ListIcon = ({ className }: P) => (
   <svg {...base} className={className}><path d="M9.5 6.5h10M9.5 12h10M9.5 17.5h10" /><circle cx="5" cy="6.5" r=".9" fill="currentColor" /><circle cx="5" cy="12" r=".9" fill="currentColor" /><circle cx="5" cy="17.5" r=".9" fill="currentColor" /></svg>
 );
-/** Like ListIcon, with a small "1 2 3" mark on each line instead of a dot. */
 export const NumberedListIcon = ({ className }: P) => (
   <svg {...base} className={className}>
     <path d="M9.5 6.5h10M9.5 12h10M9.5 17.5h10" />
@@ -72,31 +70,26 @@ export const BriefcaseIcon = ({ className }: P) => (
   <svg {...base} className={className}><rect x="3.5" y="7" width="17" height="12" rx="2.5" /><path d="M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7" /></svg>
 );
 
-/** A close X, 18px with a slightly lighter 1.6 stroke (the search dialog's close button). */
 export const CloseIcon = ({ className }: P) => (
   <svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden>
     <path d="M6 6l12 12M18 6 6 18" />
   </svg>
 );
 
-/** A panel with a column line on the left: toggles the desktop sidebar. */
 export const SidebarIcon = ({ className }: P) => (
   <svg {...base} className={className}><rect x="3.5" y="4.5" width="17" height="15" rx="3" /><path d="M9.5 4.5v15" /></svg>
 );
 
-/** A panel with a column line on the right: toggles the review panel (the mirror of SidebarIcon). */
 export const PanelRightIcon = ({ className }: P) => (
   <svg {...base} className={className}><rect x="3.5" y="4.5" width="17" height="15" rx="3" /><path d="M14.5 4.5v15" /></svg>
 );
 
-/** A filled curved back arrow (a rounded head pointing left, the tail sweeping down to the right): revert to the master's wording. */
 export const RevertIcon = ({ className }: P) => (
   <svg width={14} height={14} viewBox="0 0 512 512" fill="currentColor" className={className} aria-hidden>
     <path d="M248 48v82c152 10 252 130 252 330 0 15-15 18-22 6-38-106-118-176-230-176v82c0 13-13 20-23 13L12 220c-10-8-10-22 0-30L225 35c10-7 23 0 23 13z" />
   </svg>
 );
 
-/** The app's wordmark: "Jawb" set in Young Serif (no glyph). `className` sets its size. */
 export function Wordmark({ className = "text-[24px]" }: { className?: string }) {
   return <span className={`font-brand leading-none tracking-[-0.01em] text-fg ${className}`}>Jawb</span>;
 }

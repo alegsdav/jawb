@@ -4,11 +4,6 @@ import type React from "react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { PAGE_W, pageScale, reflowsAt } from "@/lib/pageZoom";
 
-/**
- * Lays out the page at its own width (PAGE_W) and scales it visually from its top-left corner when `scale` is not 1.
- * The outer box takes the scaled size and centres itself, so a page wider than the column scrolls horizontally instead
- * of being clipped or re-wrapped. A `reflow` page (phones) takes the column's width instead and is never scaled.
- */
 export function ZoomFrame({ scale, reflow = false, children }: { scale: number; reflow?: boolean; children: React.ReactNode }) {
   const scaled = !reflow && scale !== 1;
   const innerRef = useRef<HTMLDivElement>(null);
@@ -43,25 +38,14 @@ export function ZoomFrame({ scale, reflow = false, children }: { scale: number; 
   );
 }
 
-/**
- * The Docs-style grey canvas the page sits on. It is the document's scroll area (it scrolls sideways when the page is
- * wider than the window), works out the "Fit" zoom (0) from its own width, and reflows on phone widths instead.
- * `plain` drops the grey for a page shown inside a card or dialog, where the surrounding surface is the backdrop.
- */
 export function EditorCanvas({
   zoom, children, className = "", footer, plain = false, onBackgroundPress,
 }: {
   zoom: number;
   children: React.ReactNode;
   className?: string;
-  /** Rendered after the page, outside the zoom (e.g. nothing, or notes). */
   footer?: React.ReactNode;
-  /** No grey backdrop. Default false (the editor's grey). */
   plain?: boolean;
-  /**
-   * A click (pointer up) on the grey around the page. Presses inside `.doc-canvas` are left to the document (it reports
-   * its own empty-canvas presses), and so are buttons, links and fields.
-   */
   onBackgroundPress?: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);

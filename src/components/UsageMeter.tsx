@@ -7,10 +7,8 @@ import type { UsageSummary } from "@/lib/tutor/api-contract";
 
 export type Usage = UsageSummary;
 
-/** Time of day a limit frees up, in the viewer's time zone ("3:40 PM"). */
 export const clock = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 
-/** The student's AI usage, refreshed on focus and after every API call. Null until the first load. */
 export function useUsage(): Usage | null {
   const [usage, setUsage] = useState<Usage | null>(null);
   useEffect(() => {
@@ -18,7 +16,6 @@ export function useUsage(): Usage | null {
     let timer: ReturnType<typeof setTimeout> | null = null;
     const load = () => {
       if (timer) clearTimeout(timer);
-      // A moment after the call, so the finished row is counted.
       timer = setTimeout(async () => {
         const { data } = await getApi<Usage>("/api/usage");
         if (alive && data) setUsage(data);
@@ -37,7 +34,6 @@ export function useUsage(): Usage | null {
   return usage;
 }
 
-/** One line of the breakdown: "Analyses 7 of 10 today", and when a full bucket frees up (or null). */
 export type UsageLine = { key: string; text: string; resetsAt: string | null };
 
 /**
@@ -89,7 +85,6 @@ export function UsageBreakdown({ usage }: { usage: Usage | null }) {
   );
 }
 
-/** The Account page's card: every bucket, in the same words as the profile popup. */
 export function UsageCard() {
   const usage = useUsage();
   return (

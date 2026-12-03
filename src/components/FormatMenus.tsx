@@ -15,7 +15,6 @@ const ALIGN_CHOICES: { align: Align; label: string; shortcut: string }[] = [
 ];
 const LINE_SPACINGS = [1, 1.15, 1.5, 2];
 
-/** A menu row with a check mark when `on`. */
 function Tick({ on, children }: { on: boolean; children: React.ReactNode }) {
   return (
     <span className="inline-flex items-center gap-2 whitespace-nowrap">
@@ -50,7 +49,6 @@ export function FormatMenu({ commandsRef, fmt }: MenuProps) {
         <MenuItem onSelect={run((c) => c.outdent())}><Tick on={false}>Decrease indent</Tick></MenuItem>
         <MenuItem onSelect={run((c) => c.indent())}><Tick on={false}>Increase indent</Tick></MenuItem>
         <MenuSeparator />
-        {/* pl-7: the item's px-2 plus the Tick column (w-3) and gap (gap-2), so the caption lines up with the labels. */}
         <div className="float-muted pl-7 pr-2 pt-1 text-[11px]">Line spacing</div>
         {LINE_SPACINGS.map((n) => (
           <MenuItem key={n} onSelect={run((c) => c.setLineHeight(n))}>

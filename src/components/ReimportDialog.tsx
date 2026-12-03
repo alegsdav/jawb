@@ -5,11 +5,6 @@ import type { Resume } from "@/lib/types";
 import { ResumeImport, type ImportSource } from "@/components/ResumeImport";
 import { useFocusTrap } from "@/lib/useFocusTrap";
 
-/**
- * Re-import the master resume in a centered dialog, so the page behind keeps its place. A successful import hands
- * the resume to the caller, which closes this and shows the review banner. Escape, Cancel and a click outside close
- * it without changes.
- */
 export function ReimportDialog({
   onImported, onClose,
 }: {

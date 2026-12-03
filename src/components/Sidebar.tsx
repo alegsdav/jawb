@@ -28,19 +28,13 @@ import { DocIcon, HomeIcon, MoreIcon, SearchIcon, SidebarIcon, Wordmark } from "
  *  reload can start a second load meanwhile; that one skips the upload). */
 let uploadingLocalNav = false;
 
-/** This device's memory of whether the recent jobs list is collapsed ("1" or "0"). */
 const JOBS_COLLAPSED_KEY = "jawb:sidebar-jobs-collapsed";
 
 const STATUS_LABEL = Object.fromEntries(STATUSES.map((s) => [s.value, s.label])) as Record<JobStatus, string>;
 
-/**
- * The row's ⋯ button (26px). Hidden until the row is hovered or focused, or its menu is open; always
- * shown on touch screens, which have no hover.
- */
 const MORE_BTN =
   "flex h-[26px] w-[26px] cursor-pointer items-center justify-center rounded-md text-muted opacity-0 transition-opacity duration-150 hover:bg-fg/[0.06] hover:text-fg focus-visible:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100 aria-expanded:opacity-100 [@media(hover:none)]:opacity-100 motion-reduce:transition-none";
 
-/** What a job row can ask the sidebar to do. */
 type RowActions = {
   open: (id: string) => void;
   pin: (id: string) => void;
@@ -49,11 +43,6 @@ type RowActions = {
   remove: (j: NavJob) => void;
 };
 
-/**
- * A label on one line that fades out at its right edge when it is wider than its box (no ellipsis). The fade is a
- * mask, so it works on any background. `data-overflows` is set only while the text really overflows: each label
- * measures itself (scrollWidth against clientWidth) and again whenever its box is resized.
- */
 function FadeText({ text, className = "" }: { text: string; className?: string }) {
   const ref = useRef<HTMLSpanElement>(null);
   const [overflows, setOverflows] = useState(false);
@@ -106,7 +95,6 @@ function JobRow({
           className={`${JOB_ROW} overflow-hidden ${active ? ROW_ACTIVE : ROW_IDLE}`}
         >
           <FadeText text={label} className="flex-1" />
-          {/* The label already says the company, so this only adds the status and pin. */}
           <span className="sr-only">
             , {STATUS_LABEL[j.status]}
             {pinned ? ", pinned" : ""}
@@ -115,7 +103,6 @@ function JobRow({
       )}
       {!renaming && (
         // The popup is portalled (fixed, in document.body): the sidebar's nav and scrolling job list would clip it.
-        // z-10: the ⋯ button sits over the label's faded right edge, on its own layer.
         <div className={`absolute ${JOB_MORE_RIGHT} top-1/2 z-10 -translate-y-1/2`}>
           <Menu label={<MoreIcon className="h-4 w-4" />} title={`More options for ${label}`} buttonClassName={MORE_BTN} portal>
             <MenuItem onSelect={() => a.pin(j.id)}>{pinned ? "Unpin" : "Pin"}</MenuItem>
@@ -131,19 +118,9 @@ function JobRow({
   );
 }
 
-/** The sidebar's toggle (32px, 18px glyph): collapses the rail, or expands from the peek (same spot, same look). */
 const TOGGLE =
   "flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted hover:bg-fg/[0.06] hover:text-fg";
 
-/**
- * Desktop (lg and up) navigation: Dashboard, the master resume, Search (a dialog over the page) and Add job; then the
- * jobs (pinned ones first, then recent, which can be collapsed); then the usage meter (only when running low) and the profile button
- * (Account and Sign out). Drawn two ways, by AppShell: the rail on the grey window chrome, or, while collapsed, the
- * same menu in the full-height panel that hovering the expand button opens (the "peek"). The menu sits at the same
- * window coordinates in both; the peek has no Wordmark, and its toggle floats over the expand button. `peek` changes
- * the header (the rail's Wordmark and collapse toggle, or the peek's spacer and expand toggle). It stays mounted
- * either way and keeps recording visits. Phones and tablets keep the header and bottom tab bar instead.
- */
 export function Sidebar({ peek = false, onExpand }: { peek?: boolean; onExpand?: () => void }) {
   const account = useAccount();
   const usage = useUsage();
@@ -157,31 +134,25 @@ export function Sidebar({ peek = false, onExpand }: { peek?: boolean; onExpand?:
   // first client render agree.
   const [jobsCollapsed, setJobsCollapsed] = useState(false);
   const jobsListId = useId();
-  // Per-device memory (localStorage): when each job was last opened, and the pinned job ids, newest pin first.
   // Visits are recorded (here and on the account) but no longer order the list: jobs stay in creation order.
   const [, setVisits] = useState<Visits>({});
   const [pins, setPins] = useState<string[]>([]);
   const [renamingId, setRenamingId] = useState<string | null>(null);
-  // False until the first read: the Jobs section stays out of the sidebar until the list is known.
   const [loaded, setLoaded] = useState(false);
   // Mirrors renamingId for handlers: Enter unmounts the input, and that blur must not save a second time.
   const renamingRef = useRef<string | null>(null);
   // Which store holds pins and visits: true once the account's job_nav has been read, false when migration
   // 0009 is missing (this device keeps them, as before), null until the first read.
   const navMode = useRef<boolean | null>(null);
-  // Visits opened before navMode was known. They go to the account with the first read, or to this device's log.
   const pendingOpens = useRef<Visits>({});
   // Bumped by every write to job_nav, and counted while in flight: a read that overlaps a write can't put back older state.
   const navWrites = useRef(0);
   const navInFlight = useRef(0);
-  // The job a click just recorded, so the path change that click causes doesn't record it again.
   const clickedId = useRef<string | null>(null);
-  // The Jobs list's collapse, from this device's storage (read after mount; storage can be blocked, then it stays open).
   useEffect(() => {
     try {
       setJobsCollapsed(localStorage.getItem(JOBS_COLLAPSED_KEY) === "1");
     } catch {
-      // Storage is unavailable: the list stays open.
     }
   }, []);
 
@@ -191,7 +162,6 @@ export function Sidebar({ peek = false, onExpand }: { peek?: boolean; onExpand?:
     try {
       localStorage.setItem(JOBS_COLLAPSED_KEY, next ? "1" : "0");
     } catch {
-      // Storage is unavailable: the choice lasts until the page is left.
     }
   }
 
@@ -201,7 +171,6 @@ export function Sidebar({ peek = false, onExpand }: { peek?: boolean; onExpand?:
     setPins(readPins());
   }, []);
 
-  /** Records a job opened: on the account when it is in use (the server's clock), else on this device. */
   const recordOpen = useCallback(
     (id: string) => {
       const now = new Date().toISOString();
@@ -220,7 +189,6 @@ export function Sidebar({ peek = false, onExpand }: { peek?: boolean; onExpand?:
         try {
           const { data, error } = await supabase.rpc("record_job_visit", { p_job: id });
           if (error) return console.warn("Sidebar: recording the visit failed:", error.message);
-          // The server's time replaces ours, so every device sorts the job the same way.
           if (typeof data === "string") setVisits((cur) => ({ ...cur, [id]: data }));
         } finally {
           navInFlight.current--;
@@ -241,8 +209,6 @@ export function Sidebar({ peek = false, onExpand }: { peek?: boolean; onExpand?:
     if (skip !== id) recordOpen(id);
   }, [path, recordOpen]);
 
-  // Re-read on navigation and when the window comes back, so new, renamed, pinned and visited jobs show up on
-  // every device. The jobs and the account's visits and pins are read together.
   useEffect(() => {
     let alive = true;
     const load = async () => {
@@ -264,7 +230,6 @@ export function Sidebar({ peek = false, onExpand }: { peek?: boolean; onExpand?:
 
       if (navRes.error) {
         if (!isMissingRelation(navRes.error)) return console.warn("Sidebar: loading the job order failed:", navRes.error.message);
-        // Migration 0009 isn't run yet: visits and pins stay on this device, as before.
         if (navMode.current !== false) console.info("Sidebar: pins and visit order stay on this device until migration 0009 is run.");
         navMode.current = false;
         showJobs();
@@ -280,7 +245,6 @@ export function Sidebar({ peek = false, onExpand }: { peek?: boolean; onExpand?:
 
       navMode.current = true;
       let rows = (navRes.data ?? []) as NavRow[];
-      // This device's own data (from before the account kept it) goes up once, then its keys are removed.
       const pending = { ...pendingOpens.current };
       if (!uploadingLocalNav && (localNavPresent() || Object.keys(pending).length)) {
         uploadingLocalNav = true;
@@ -334,13 +298,11 @@ export function Sidebar({ peek = false, onExpand }: { peek?: boolean; onExpand?:
     };
   }, [supabase, path]);
 
-  /** Opening a job records the visit; the list order does not change. */
   function openJob(id: string) {
     clickedId.current = id;
     recordOpen(id);
   }
 
-  /** Pin or unpin: the list changes at once, and the account is told in the background. */
   function togglePin(id: string) {
     const pin = !pins.includes(id);
     const next = pin ? withPin(pins, id) : withoutPin(pins, id);
@@ -356,7 +318,6 @@ export function Sidebar({ peek = false, onExpand }: { peek?: boolean; onExpand?:
         const { error } = await supabase.rpc("set_job_pinned", { p_job: id, p_pinned: pin });
         if (!error) return;
         console.warn("Sidebar: saving the pin failed:", error.message);
-        // Put the list back the way it was (an unpin that failed goes back to the top of the pins).
         setPins((cur) => (pin ? withoutPin(cur, id) : withPin(cur, id)));
       } finally {
         navInFlight.current--;
@@ -370,7 +331,6 @@ export function Sidebar({ peek = false, onExpand }: { peek?: boolean; onExpand?:
     setRenamingId(id);
   }
 
-  /** Enter or blur saves (value given), Escape cancels (null). Empty titles cancel too. */
   function endRename(id: string, value: string | null) {
     if (renamingRef.current !== id) return;
     renamingRef.current = null;
@@ -418,7 +378,6 @@ export function Sidebar({ peek = false, onExpand }: { peek?: boolean; onExpand?:
   const { pinned, recent } = sidebarJobs(jobs, pins);
   const pinnedIds = new Set(pins);
 
-  /** A nav row: icon, then its label. */
   const link = (href: string, text: string, active: boolean, icon: React.ReactNode) => (
     <Link href={href} aria-current={active ? "page" : undefined} className={`${ROW} overflow-hidden ${active ? ROW_ACTIVE : ROW_IDLE}`}>
       {icon}
@@ -448,7 +407,6 @@ export function Sidebar({ peek = false, onExpand }: { peek?: boolean; onExpand?:
       >
         {peek ? (
           <>
-            {/* The peek's toggle sits exactly over the collapsed expand button (window --toggle-left, --toggle-top), which the pointer is on. */}
             <button
               type="button"
               onClick={onExpand}
@@ -545,10 +503,7 @@ export function Sidebar({ peek = false, onExpand }: { peek?: boolean; onExpand?:
 
         {/* The profile sits below the scrolling list (never under it) and is never faded: the list itself fades out
             above it (a mask on the list, so it works on the rail's grey and the peek's glass alike). */}
-        {/* -mr-3 as the list above has: the profile row takes the same 6px inset from the canvas as every other row. */}
         <div className="relative -mr-3">
-          {/* The profile: a picture (or initial) inside a usage ring, and the name. The row and the ring open the popup:
-              Account and Sign out above, the AI usage breakdown below (spec §1.6). */}
           <Menu
             portal
             buttonClassName={`${ROW} ${ROW_IDLE} cursor-pointer overflow-hidden aria-expanded:bg-fg/[0.06] ${
@@ -577,7 +532,6 @@ export function Sidebar({ peek = false, onExpand }: { peek?: boolean; onExpand?:
   );
 }
 
-/** The profile picture: the account's own when it has one, otherwise a circle with the name's first letter. */
 function Avatar({ name, url }: { name: string; url: string | null }) {
   if (url) {
     // eslint-disable-next-line @next/next/no-img-element -- a small remote avatar; no image optimisation needed

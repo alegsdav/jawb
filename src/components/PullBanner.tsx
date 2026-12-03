@@ -200,10 +200,6 @@ export function TailoredConflictBanner({
 
 const REMOVAL_KIND: Record<MasterRemoval["kind"], string> = { bullet: "Bullet", item: "Entry", section: "Section" };
 
-/**
- * Confirmation for "Save this tailored copy as my master resume": what goes in, what stays, and an
- * opt-in list of things this copy left out that could also be removed from the master (all unticked).
- */
 export function SaveAsMasterDialog({
   plan, busy, onCancel, onConfirm,
 }: {

@@ -41,7 +41,6 @@ export function useResumeActions(full: Resume, fileName: string | (() => string)
     }
   }, [resume, fileName, placeholderNotice]);
 
-  /** Download: with `placeholderNotice`, a resume with placeholders waits for "Download anyway" (see `unconfirmed`). */
   const download = useCallback(async () => {
     if (placeholderNotice) {
       const n = countPlaceholders(resumeTexts(resume));
@@ -71,13 +70,11 @@ export function useResumeActions(full: Resume, fileName: string | (() => string)
 
   return {
     download, downloadAnyway, copy, busy, copied, error,
-    /** Placeholders still in the resume while a download waits for "Download anyway"; 0 otherwise. */
     unconfirmed,
     dismissUnconfirmed: () => setUnconfirmed(0),
   };
 }
 
-/** "Copy as text" and "Download PDF" as icon buttons, with the error message next to them. */
 export function ResumeActions({ resume, fileName }: { resume: Resume; fileName: string }) {
   const { download, copy, busy, copied, error } = useResumeActions(resume, fileName);
   return (

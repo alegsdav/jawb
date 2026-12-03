@@ -30,7 +30,6 @@ type Stage =
   | { kind: "questions" };
 
 
-/** The entry (and bullet) the panel is about, from the current resume. */
 function describe(resume: Resume, target: CoachTarget) {
   const item = resume.sections.flatMap((s) => s.items).find((it) => it.id === target.entryId);
   const bullet = item?.bullets.find((b) => b.id === target.bulletId);
@@ -38,7 +37,6 @@ function describe(resume: Resume, target: CoachTarget) {
   return { item, bullet: bullet?.text.trim() ? bullet : undefined, name: name || "This entry" };
 }
 
-/** An example with its blanks shown as labeled chips. */
 function ExampleText({ example }: { example: CoachExample }) {
   const labels = new Map(example.blanks.map((b) => [b.key, b.label]));
   return (
@@ -173,13 +171,10 @@ export function CoachPanel({
   resume, resumeId, jobId, target, facts, onInsert, disabledReason,
 }: {
   resume: Resume;
-  /** The resume being coached (the master, or this job's tailored copy): new facts link to it. */
   resumeId: string | null;
-  /** Set on a job tab: coaching is angled to that posting. */
   jobId?: string | null;
   target: CoachTarget;
   facts: FactsApi;
-  /** Put the bullet on the resume; returns its id (null if the entry is gone). */
   onInsert: (target: CoachTarget, text: string, mode: "add" | "replace") => string | null;
   disabledReason?: string;
 }) {
@@ -198,8 +193,6 @@ export function CoachPanel({
 
   const effectiveTarget = useMemo(() => ({ ...target, bulletId: bullet ? target.bulletId : null }), [target, bullet]);
 
-  // Picking a choice zooms it in at once; if the request fails the zoom goes back to the stage's own choice
-  // (or to the two side by side, before anything loaded), so the error sits where the user can retry.
   async function loadExamples(next: number, replace: boolean) {
     const body = coachRequest(resume, effectiveTarget, { jobId, resumeId, round: next });
     if (!body) return setError("This entry no longer exists.");
@@ -237,7 +230,6 @@ export function CoachPanel({
     setStage({ kind: "questions" });
   }
 
-  /** Save the answers as facts (each answer, then the AI's atomic facts from them), with Undo. */
   async function saveAnswers() {
     const list = questions.filter((q) => answers[q.id]?.trim());
     if (!list.length) return setAnswered(true);
@@ -318,7 +310,6 @@ export function CoachPanel({
           )}
 
           {stage.kind !== "choose" && (
-          // Results fade in under the heading; keyed by stage so each new stage plays once.
           <div key={stage.kind} className="ai-fade">
             {stage.kind === "examples" && (
               <div className="space-y-3">

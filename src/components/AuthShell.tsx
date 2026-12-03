@@ -2,7 +2,6 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { Wordmark } from "@/components/icons";
 
-// Shared layout for the sign-in and sign-up pages. Phone sizes by default; the lg: (1024px+) overrides are the desktop
 // artboard. Field focus rings live in globals.css (.login-field), because the global :focus-visible rule would
 // otherwise win over a utility class.
 export const FIELD =
@@ -11,7 +10,6 @@ export const SUBMIT =
   "flex h-12 w-full items-center justify-center rounded-full bg-accent text-base font-medium text-[#f4f4f5] transition-colors hover:bg-accent-hover disabled:cursor-progress lg:h-11 lg:text-[15px]";
 export const LABEL = "flex flex-col gap-1.5 text-[13px] font-medium text-[#525252]";
 
-/** The one-line link under the wordmark (lg) or at the bottom (phones): "Have an invite code? Create your account". */
 export function AuthTopLink({ lead, href, children }: { lead: string; href: string; children: ReactNode }) {
   return (
     <p className="text-[13px] text-muted">

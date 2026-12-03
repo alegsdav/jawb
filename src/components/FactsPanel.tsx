@@ -19,7 +19,6 @@ export function FactsPanel({
   facts: Fact[];
   status: FactsStatus;
   error?: string;
-  /** Add new facts, one per line (the store de-duplicates). */
   onAdd: (lines: string[]) => Promise<unknown> | void;
   onEdit: (id: string, text: string) => Promise<unknown> | void;
   onDelete: (fact: Fact) => void;
@@ -27,7 +26,7 @@ export function FactsPanel({
   const [draft, setDraft] = useState("");
   const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const shown = [...facts].reverse(); // newest first
+  const shown = [...facts].reverse();
 
   const add = async () => {
     const lines = draft.split("\n").map((l) => l.replace(/^\s*[-•*]\s*/, "").trim()).filter(Boolean);
@@ -49,7 +48,6 @@ export function FactsPanel({
     <section id="facts" className="space-y-3 scroll-mt-16" aria-label="Facts">
       <p className="text-[13px] text-muted">True things about you the AI uses. Never printed.</p>
 
-      {/* Above the list: a new fact lands at the top of the list, right under this box. */}
       {status !== "missing" && (
         <div className="space-y-2">
           <textarea

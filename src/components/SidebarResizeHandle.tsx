@@ -18,7 +18,6 @@ export function SidebarResizeHandle() {
   // The highlight while dragging: set once at the start and once at the end, not per move.
   const [dragging, setDragging] = useState(false);
 
-  /** Ends a drag: drop the live override so the committed value (from the context) takes over again. */
   const finish = (handle: HTMLElement, commit: boolean) => {
     const d = drag.current;
     if (!d) return;
@@ -28,7 +27,6 @@ export function SidebarResizeHandle() {
     try {
       handle.releasePointerCapture(d.id);
     } catch {
-      /* capture already gone */
     }
     setDragging(false);
     d.aside.style.removeProperty("--sidebar-w");
@@ -41,7 +39,7 @@ export function SidebarResizeHandle() {
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     const aside = e.currentTarget.parentElement;
     if (e.button !== 0 || !aside) return;
-    e.preventDefault(); // no text selection while dragging
+    e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
     drag.current = { id: e.pointerId, startX: e.clientX, startW: width, last: width, aside };
     document.body.style.userSelect = "none";

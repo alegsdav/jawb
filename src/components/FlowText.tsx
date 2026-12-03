@@ -2,10 +2,8 @@
 
 import { Fragment } from "react";
 
-/** Milliseconds between two words of a FlowText. */
 export const WORD_MS = 28;
 
-/** When a FlowText that starts at `start` ms has shown its last word. */
 export function flowEndMs(text: string, start: number): number {
   return start + text.split(" ").length * WORD_MS;
 }

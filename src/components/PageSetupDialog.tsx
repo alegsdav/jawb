@@ -20,14 +20,9 @@ const SIDE_LABELS: Record<MarginSide, string> = {
   marginRight: "Right",
 };
 
-/**
- * Page setup: the four margins of the resume page, in inches. Apply hands the new page to the caller, which
- * stores it like any other edit (it autosaves). Escape, Cancel and a click outside close it without changes.
- */
 export function PageSetupDialog({
   page, onApply, onClose,
 }: {
-  /** The page as it is now (the imported or default margins). */
   page: PageSetup;
   onApply: (page: PageSetup) => void;
   onClose: () => void;
@@ -91,7 +86,6 @@ export function PageSetupDialog({
                 setInvalid(false);
               }}
             >
-              {/* The preset's values are in its title; the pill shows the name only. */}
               {preset.label.split(" (")[0]}
             </button>
           ))}

@@ -7,7 +7,6 @@ import { DocIcon, HomeIcon, UserIcon } from "./icons";
 const LINKS = [
   { href: "/", label: "Dashboard", short: "Dashboard", desktop: true, Icon: HomeIcon },
   { href: "/resume", label: "Master resume", short: "Master", desktop: true, Icon: DocIcon },
-  // On desktop (lg and up) the sidebar has all three; this is the tab bar below lg.
   { href: "/account", label: "Account", short: "Account", desktop: false, Icon: UserIcon },
 ];
 
