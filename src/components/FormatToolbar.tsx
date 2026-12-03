@@ -43,13 +43,19 @@ function SelectChip({ label, textClass, children }: { label: string; textClass?:
  */
 const btnClass = "icon-btn shrink-0 aria-pressed:bg-surface-2 aria-pressed:text-fg";
 
-function ToolbarButton({ tip, children, ...props }: ComponentProps<"button"> & { tip: string }) {
-  const { anchorProps, tooltip } = useTooltip(tip, { describe: tip !== props["aria-label"] });
+type ToolbarButtonProps = Omit<
+  ComponentProps<"button">,
+  "ref" | "onFocus" | "onBlur" | "onPointerEnter" | "onPointerLeave" | "onPointerDown" | "aria-describedby"
+> & { tip: string };
+
+function ToolbarButton({ tip, children, ...props }: ToolbarButtonProps) {
+  const { anchorProps, description, tooltip } = useTooltip(tip, { describe: tip !== props["aria-label"] });
   return (
     <>
       <button type="button" className={btnClass} {...props} {...anchorProps}>
         {children}
       </button>
+      {description}
       {tooltip}
     </>
   );
