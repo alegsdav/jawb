@@ -11,7 +11,7 @@ Every change ships through the loop in `docs/workflow.md`: ticket, branch, small
 
 ## 1. Spec first
 
-Before anything is delegated, make sure the change has a Linear ticket in the **Jawb** team (key `JAW`) (workflow step 1), and write a short spec for it:
+Before anything is delegated, make sure the change has a Linear ticket in the **Jawb** team (key `JAWB`) (workflow step 1), and write a short spec for it:
 
 - **Goal**: what the user should be able to do afterwards, in one or two sentences.
 - **Scope**: which files and modules to touch (find them first with Grep or Glob) and what to leave alone.

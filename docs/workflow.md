@@ -10,7 +10,7 @@ This file is the single source of truth for how jawb ships. It applies to people
 
 ### 1. Ticket
 
-Tickets live in Linear, in the **Jawb** team (key `JAW`). A ticket says what is wrong or missing and what "done" looks like.
+Tickets live in Linear, in the **Jawb** team (key `JAWB`). A ticket says what is wrong or missing and what "done" looks like.
 
 - One ticket per change a student would notice. A typo or a one-line fix can skip the ticket.
 - A larger feature also gets a spec in `docs/specs/` (goal, files in scope, behaviour, tests), linked from the ticket.
@@ -18,7 +18,7 @@ Tickets live in Linear, in the **Jawb** team (key `JAW`). A ticket says what is 
 
 ### 2. Branch
 
-- **Local**: one branch per ticket, off the latest `main`, named `<type>/JAW-<n>-<slug>`. For example, `fix/JAW-12-pdf-margins`. Types: `feat`, `fix`, `chore`, `docs`, `refactor`, `test`.
+- **Local**: one branch per ticket, off the latest `main`, named `<type>/JAWB-<n>-<slug>`. For example, `fix/JAWB-12-pdf-margins`. Types: `feat`, `fix`, `chore`, `docs`, `refactor`, `test`.
 - **Claude Code cloud session**: the session can push only to the one branch it was assigned (`claude/...`). It cannot push to `main` or delete branches. So a cloud session has one open PR at a time. After that PR merges, restart the branch from the latest `main` before the next change:
 
   ```bash
@@ -41,12 +41,12 @@ Tickets live in Linear, in the **Jawb** team (key `JAW`). A ticket says what is 
 
 ### 4. Open the PR
 
-- **Title**: `JAW-<n>: <imperative summary>`, for example `JAW-12: Keep PDF margins when importing Word files`. The title becomes the commit message on `main` (squash merge), and the ticket number links it to Linear.
+- **Title**: `JAWB-<n>: <imperative summary>`, for example `JAWB-12: Keep PDF margins when importing Word files`. The title becomes the commit message on `main` (squash merge), and the ticket number links it to Linear.
 - **Body**: fill in `.github/pull_request_template.md`: what, why, how it was tested, screenshots for UI changes, and the risk tier.
 - A cloud session opens PRs through the REST API:
 
   ```bash
-  gh api repos/alegsdav/jawb/pulls -f title="JAW-12: ..." -f head="<branch>" -f base=main -F body=@pr-body.md
+  gh api repos/alegsdav/jawb/pulls -f title="JAWB-12: ..." -f head="<branch>" -f base=main -F body=@pr-body.md
   ```
 
 ### 5. Checks
@@ -115,5 +115,5 @@ These live in GitHub, Linear and Vercel settings, which a cloud session cannot c
 
 - [ ] **GitHub → Settings → General → Pull Requests**: allow squash merging only (default commit message: pull request title), turn on *Allow auto-merge*, and turn on *Automatically delete head branches*.
 - [ ] **GitHub → Settings → Rules → Rulesets**: a ruleset for `main` that requires a pull request (0 approvals, since one person cannot approve their own PR), requires the `checks` status check and the Vercel preview check (pick both from the list once they have run on a PR), and blocks force pushes and deletion.
-- [ ] **Linear**: create the **Jawb** team (key `JAW`), then add the GitHub integration (Linear → Settings → Integrations → GitHub) so PRs link to tickets and close them on merge.
+- [ ] **Linear**: create the **Jawb** team (key `JAWB`), then add the GitHub integration (Linear → Settings → Integrations → GitHub) so PRs link to tickets and close them on merge.
 - [ ] **Vercel**: Project `jawb` → Settings → Environment Variables. Every variable the app needs must also be set for **Preview**, or preview builds fail or cannot sign in. Later, point Preview at a separate Supabase project and Gemini key so previews stop touching production data (see step 5).
