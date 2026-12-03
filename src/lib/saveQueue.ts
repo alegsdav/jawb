@@ -29,6 +29,8 @@ const realTimers: Timers = {
 export type SaveQueue<T> = {
   /** A new value to save after the debounce delay (`delay` overrides the default for this push). */
   push: (v: T, delay?: number) => void;
+  saveNow: (v: T) => void;
+  seed: (v: T) => void;
   /** Save whatever is pending now (also used for "Retry now"). */
   flush: () => void;
   /** True while a value is waiting or a save is running (e.g. to warn before closing the tab). */
@@ -53,6 +55,7 @@ export function createSaveQueue<T>(opts: {
   const delays = opts.retryDelays?.length ? opts.retryDelays : RETRY_DELAYS;
   const status = (s: SaveState) => opts.onStatus?.(s);
   let pending: { v: T } | null = null;
+  let last: { v: T } | null = null;
   let inFlight = 0;
   let chain: Promise<unknown> = Promise.resolve();
   let timer: unknown = null;
@@ -85,7 +88,7 @@ export function createSaveQueue<T>(opts: {
           inFlight--;
           opts.onError?.(e);
           // Keep the value so a retry, the next edit, navigation or tab close saves it.
-          if (!pending) pending = p;
+          if (!pending && (!last || last.v === p.v)) pending = p;
           status("error");
           if (retryTimer === null && timer === null) {
             const wait = delays[Math.min(failures, delays.length - 1)];
@@ -101,6 +104,8 @@ export function createSaveQueue<T>(opts: {
 
   return {
     push(v, delay = opts.delay ?? 800) {
+      if (last && last.v === v) return;
+      last = { v };
       pending = { v };
       if (!failures) status("unsaved");
       if (timer !== null) timers.clear(timer);
@@ -108,6 +113,14 @@ export function createSaveQueue<T>(opts: {
         timer = null;
         flush();
       }, delay);
+    },
+    saveNow(v) {
+      if (pending || !last || last.v !== v) pending = { v };
+      last = { v };
+      flush();
+    },
+    seed(v) {
+      last = { v };
     },
     flush,
     busy: () => !!pending || inFlight > 0,
