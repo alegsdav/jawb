@@ -50,7 +50,7 @@ A cloud session pushes only its assigned branch, so several reviewed features sh
 
 ## 5. Verify on the live site
 
-After a PR merges, wait for the production deploy (`mcp__Vercel__list_deployments`, project `jawb`) and check the change on **https://jawb.vercel.app** with the Playwright MCP (`mcp__playwright__*`). For an Owner-tier PR, check the preview first, so the user gets a PR you have already clicked through.
+After a PR merges, wait for the production deploy (`mcp__Vercel__list_deployments`, project `jawb`) and check the change on **https://jawb.vercel.app** with the Playwright MCP (`mcp__playwright__*`). Previews are out of reach from a cloud session, so the user clicks through Owner-tier previews before merging.
 
 Test account (use only this one):
 

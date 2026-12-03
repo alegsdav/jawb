@@ -54,7 +54,7 @@ Tickets live in Linear, in the **JAWB** team. A ticket says what is wrong or mis
 Two automatic checks run on every PR. Both must be green before it merges.
 
 - **CI** (`.github/workflows/ci.yml`): tests, lint and type check.
-- **Vercel preview**: builds the PR to its own URL. The URL appears on the PR. Previews are behind Vercel login. An agent testing a preview gets a shareable link from the Vercel MCP tool `get_access_to_vercel_url`.
+- **Vercel preview**: builds the PR to its own URL. The URL appears on the PR. Previews are behind Vercel login, and a cloud session's network reaches only `jawb.vercel.app`, so agents can't open previews. The owner clicks through previews; agents verify on production after the merge (step 8).
 
 Previews use whatever the Preview environment variables point at. Until Preview has its own Supabase project and Gemini key, a preview runs unmerged code against the production database and AI quota. So test previews only with the test account, and give a PR that writes or deletes data the Owner tier.
 
@@ -118,5 +118,4 @@ These live in GitHub, Linear and Vercel settings, which a cloud session cannot c
 - [ ] **GitHub → Settings → General → Pull Requests**: allow squash merging only (default commit message: pull request title), turn on *Allow auto-merge*, and turn on *Automatically delete head branches*.
 - [ ] **GitHub → Settings → Rules → Rulesets**: a ruleset for `main` that requires a pull request (0 approvals, since one person cannot approve their own PR), requires the `checks` status check and the Vercel preview check (pick both from the list once they have run on a PR), and blocks force pushes and deletion.
 - [ ] **Linear**: create the **JAWB** team, then add the GitHub integration (Linear → Settings → Integrations → GitHub) so PRs link to tickets and close them on merge.
-- [ ] **Claude Code cloud environment `jawb`**: under Network access → Allowed domains, allow the preview hosts (`*-alexs-projects-19bc48a8.vercel.app`) so agents can click through previews. Each preview has its own hostname, so this needs the wildcard, which only the settings page can add.
 - [ ] **Vercel**: Project `jawb` → Settings → Environment Variables. Every variable the app needs must also be set for **Preview**, or preview builds fail or cannot sign in. Later, point Preview at a separate Supabase project and Gemini key so previews stop touching production data (see step 5).
