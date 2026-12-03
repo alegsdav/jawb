@@ -8,14 +8,11 @@ import type { DocParagraph } from "@/lib/doc/types";
 import { reconcileIds, resumeDoc, withDoc } from "@/lib/resume";
 import type { Resume } from "@/lib/types";
 
-// ---------- fake Supabase client: one `resumes` row, conditional updates like PostgREST ----------
-
 type Call = { op: "select" | "update"; values?: { content: Resume }; filters: Record<string, unknown> };
 
 function fakeDb(initial: { content: Resume; updated_at: string } | null, opts: { failWith?: { code?: string; message: string } } = {}) {
   const row = initial ? { id: "m1", ...initial } : null;
   let version = 0;
-  /** Runs before an update is checked, to simulate another tab saving in between. */
   const hooks: (() => void)[] = [];
   const calls: Call[] = [];
   const handle = (c: Call) => {
@@ -42,7 +39,6 @@ function fakeDb(initial: { content: Resume; updated_at: string } | null, opts: {
       return b;
     },
   } as unknown as SupabaseClient;
-  /** Another device saves `content` now. */
   const otherSaves = (content: Resume) => {
     row!.content = content;
     row!.updated_at = `t-other-${++version}`;
@@ -50,11 +46,7 @@ function fakeDb(initial: { content: Resume; updated_at: string } | null, opts: {
   return { client, row, calls, hooks, otherSaves };
 }
 
-// ---------- document fixtures ----------
-
-/** A plain paragraph (a line, or a heading when its text is all caps). */
 const L = (id: string, text: string): FlatEntry => ({ node: paragraph(text, { attrs: { id } }), listType: null, depth: 0, bullet: false });
-/** A bullet: the first line of a list item. */
 const B = (id: string, text: string): FlatEntry => ({
   node: paragraph(text, { attrs: { id } }),
   listType: "bulletList",
@@ -62,7 +54,6 @@ const B = (id: string, text: string): FlatEntry => ({
   bullet: true,
 });
 
-/** Name, contact, Experience (Acme: b1-b3, Beta: b4), Education (State U: g1). */
 const baseEntries = (): FlatEntry[] => [
   L("name", "Ada Lovelace"),
   L("contact", "ada@example.com"),
@@ -82,7 +73,6 @@ const baseEntries = (): FlatEntry[] => [
 const resumeOf = (entries: FlatEntry[]): Resume => withDoc({ header: { name: "", contact: "" }, sections: [] }, buildDoc(entries));
 const baseResume = (): Resume => resumeOf(baseEntries());
 
-/** The Acme bullets, in the fixture's order. */
 const BULLETS = ["b1", "b2", "b3"];
 
 const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x));
@@ -90,15 +80,12 @@ const lines = (r: Resume) => flattenDoc(resumeDoc(r)).map((p) => p.text);
 const ids = (r: Resume) => flattenDoc(resumeDoc(r)).map((p) => p.id);
 const textOf = (r: Resume, id: string) => flattenDoc(resumeDoc(r)).find((p) => p.id === id)?.text;
 
-/** Paragraph `id` with new text (its formatting kept). */
 const withText = (r: Resume, id: string, text: string): Resume => withDoc(r, setParagraphText(resumeDoc(r), id, text));
-/** Paragraph `id` replaced by `fn(node)` (same list placement). */
 const mapPara = (r: Resume, id: string, fn: (node: DocParagraph) => DocParagraph): Resume =>
   withDoc(r, buildDoc(flattenDoc(resumeDoc(r)).map((p) => (p.id === id ? { ...p, node: fn(p.node) } : p))));
 const withoutIds = (r: Resume, drop: string[]): Resume => withDoc(r, removeParagraphs(resumeDoc(r), drop));
 const insertAfter = (r: Resume, afterId: string, entries: FlatEntry[]): Resume =>
   withDoc(r, insertParagraphsAfter(resumeDoc(r), afterId, entries));
-/** The entries with the paragraphs `ids` put in the reverse of their current order (their slots stay). */
 const reverseIn = (entries: FlatEntry[], wanted: string[]): FlatEntry[] => {
   const byId = new Map(entries.map((e) => [e.node.attrs.id, e] as const));
   const slots = entries.flatMap((e, i) => (wanted.includes(e.node.attrs.id) ? [i] : []));
@@ -107,8 +94,6 @@ const reverseIn = (entries: FlatEntry[], wanted: string[]): FlatEntry[] => {
   slots.forEach((slot, k) => (out[slot] = byId.get(rev[k])!));
   return out;
 };
-
-// ---------- mergeResumes ----------
 
 describe("mergeResumes", () => {
   const base = baseResume();
@@ -294,8 +279,6 @@ describe("sameJson", () => {
   });
 });
 
-// ---------- updateMaster (job page: facts, "Save as master") ----------
-
 describe("updateMaster", () => {
   const doc = (facts: string[]): Resume => ({ ...baseResume(), facts });
 
@@ -335,8 +318,6 @@ describe("updateMaster", () => {
     expect(res).toEqual({ ok: false, error: "Couldn't load your data. Check your connection and reload the page." });
   });
 });
-
-// ---------- saveMasterDocument (master page autosave) ----------
 
 describe("saveMasterDocument", () => {
   const base = baseResume();
@@ -425,8 +406,7 @@ describe("saveMasterDocument", () => {
     const db = fakeDb({ content: base, updated_at: "t0" });
     const s1 = withText(base, "b3", "Phone 1");
     db.otherSaves(s1);
-    // Right before our merged write, the phone saves again.
-    db.hooks.push(() => {}); // first update (stale) fails on its own
+    db.hooks.push(() => {});
     db.hooks.push(() => db.otherSaves(withText(s1, "b4", "Phone 2")));
     const local = withText(base, "b1", "Laptop");
     const out = await saveMasterDocument(db.client, "m1", local, { content: base, updatedAt: "t0" });
@@ -449,8 +429,6 @@ describe("saveMasterDocument", () => {
     await expect(saveMasterDocument(db.client, "m1", base, { content: base, updatedAt: "t0" })).rejects.toThrow("deleted elsewhere");
   });
 });
-
-// ---------- formatting travels with its text ----------
 
 describe("mergeResumes: formatting", () => {
   const base = baseResume();
@@ -499,9 +477,6 @@ describe("mergeResumes: formatting", () => {
   });
 });
 
-// ---------- replacement (another tab re-imported or rebuilt the resume) ----------
-
-/** A different resume: new names and lines, but the same "Fixed bugs" bullet and EXPERIENCE heading as the base. */
 const otherResumeEntries = (): FlatEntry[] => [
   L("x-name", "Grace Hopper"),
   L("x-contact", "grace@example.org"),
@@ -520,7 +495,6 @@ describe("isReplacement", () => {
   it("a server copy that is the same document edited is not a replacement", () => {
     expect(isReplacement(baseResume(), baseResume())).toBe(false);
     expect(isReplacement(baseResume(), withText(baseResume(), "b2", "Wrote more tests"))).toBe(false);
-    // Three of thirteen paragraphs edited by the other side: still the same document.
     const edited = ["b1", "b2", "b4"].reduce((r, id) => withText(r, id, `${id} edited`), baseResume());
     expect(isReplacement(baseResume(), edited)).toBe(false);
   });
@@ -532,7 +506,6 @@ describe("isReplacement", () => {
 
   it("a re-import is a replacement, even when reconcileIds reused a few ids", () => {
     const reimported = reconcileIds(baseResume(), resumeOf(otherResumeEntries()));
-    // The matching bullet and heading keep their ids, so this is not caught by ids alone.
     expect(ids(reimported)).toEqual(expect.arrayContaining(["h-exp", "b3"]));
     expect(isReplacement(baseResume(), reimported)).toBe(true);
   });
@@ -543,10 +516,8 @@ describe("isReplacement", () => {
 
   it("threshold: below half of the base's paragraphs unchanged is a replacement, exactly half is not", () => {
     const four = resumeOf([L("a", "A"), L("b", "B"), L("c", "C"), L("d", "D")]);
-    // Two of four kept (a, b with the same text): exactly half, not a replacement.
     const half = resumeOf([L("a", "A"), L("b", "B"), L("c", "changed"), L("d", "changed")]);
     expect(isReplacement(four, half)).toBe(false);
-    // One of four kept: below half.
     const quarter = resumeOf([L("a", "A"), L("c", "changed"), L("d", "changed"), L("z", "new")]);
     expect(isReplacement(four, quarter)).toBe(true);
   });
@@ -555,9 +526,7 @@ describe("isReplacement", () => {
     const four = resumeOf([L("a", "A"), L("b", "B"), L("c", "C"), L("d", "D")]);
     const restyled = mapPara(four, "a", (n) => paragraph(paragraphText(n), { attrs: { id: "a" }, marks: [{ type: "bold" }] }));
     const asBullet = resumeOf([B("a", "A"), L("b", "B"), L("c", "C"), L("d", "D")]);
-    // Three of four still match (b, c, d): not a replacement.
     expect(isReplacement(four, restyled)).toBe(false);
-    // a is a bullet now: 3 of 4 still kept.
     expect(isReplacement(four, asBullet)).toBe(false);
     const twoOfFourKept = resumeOf([L("a", "A"), L("b", "B"), B("c", "C"), B("d", "D")]);
     expect(isReplacement(four, twoOfFourKept)).toBe(false);

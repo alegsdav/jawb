@@ -9,7 +9,6 @@ const row = (id: string, title: string, company: string, created_at: string, ext
 
 describe("sidebar jobs", () => {
   const day = (i: number) => `2026-11-${String(i).padStart(2, "0")}T09:00:00.000Z`;
-  // j0 is the oldest and j9 the newest created. updated_at runs the other way, so any sort by it would fail.
   const jobs = Array.from({ length: 10 }, (_, i) =>
     row(`j${i}`, `Role ${i}`, i % 2 ? "Acme" : "Globex", day(i + 1), { updated_at: `2026-12-${String(10 - i).padStart(2, "0")}T09:00:00.000Z` }),
   );

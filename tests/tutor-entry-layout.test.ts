@@ -7,12 +7,6 @@ import type { StructuralAction } from "@/lib/tutor/actions";
 import { applyDocOp, cloneEntryTemplate, UNKNOWN_DATES, type DocOpContext } from "@/lib/tutor/docOps";
 import type { Experience } from "@/lib/tutor/types";
 
-// The layout of the real test resume (see the QA excerpt): tab-separated lines with a right tab stop.
-//   PROJECTS
-//     CardSniffer<TAB>Aug. 2026 - Present            (bold, tab stop)  + bullet
-//   EXPERIENCE
-//     Ellis Chi, CPA<TAB>June 2026 - Present          (bold, tab stop)
-//     AI Operations Intern<TAB>Saratoga, CA           (italic, tab stop) + bullets
 const TAB_STOPS = [{ pos: 540, align: "right" as const }];
 const BOLD: DocMark[] = [{ type: "bold" }];
 const ITALIC: DocMark[] = [{ type: "italic" }];
@@ -58,7 +52,6 @@ const ctx: DocOpContext = {
   savedBullets: [],
 };
 
-/** The text of a paragraph, and the marks of each of its text runs (in order), for comparing with a template. */
 function linesOf(r: Resume, id: string) {
   const found = findParagraph(resumeDoc(r), id);
   if (!found) throw new Error(`no paragraph ${id}`);
@@ -73,10 +66,8 @@ describe("a swapped-in entry keeps the template's two-part title line", () => {
     const res = applyDocOp(r, action, ctx);
     const title = linesOf(res.resume, res.inserted[0]);
     expect(title.text).toBe(`QA-Volunteer math tutor\t${UNKNOWN_DATES}`);
-    // Same look as the template: bold title, the same run after the tab (bold), and the tab stop.
     expect(title.runs).toEqual([BOLD, BOLD]);
     expect(title.tabStops).toEqual(TAB_STOPS);
-    // A project has no subtitle line: the entry is the title line and its two placeholder bullets.
     expect(res.inserted).toHaveLength(3);
     expect(res.library).toEqual([
       { op: "experience.offResume", experience_id: "exp-card", bullets: ["Built a sniffer for parking data"], entry_id: "e-proj" },
@@ -87,7 +78,6 @@ describe("a swapped-in entry keeps the template's two-part title line", () => {
   it("the dates of a known experience go after the tab, and the location goes on a subtitle line", () => {
     const res = applyDocOp(excerptResume(), { type: "add_entry", section_id: "h-proj", experience_id: "exp-dated" }, ctx);
     expect(linesOf(res.resume, res.inserted[0]).text).toBe("Parking App\t2025");
-    // No org on this experience: the subtitle carries only the location, after the tab.
     expect(linesOf(res.resume, res.inserted[1]).text).toBe("\tOakland, CA");
   });
 
@@ -101,7 +91,6 @@ describe("a swapped-in entry keeps the template's two-part title line", () => {
   });
 
   it("the new title line keeps the template's mark on the part after the tab, not the title's", () => {
-    // A template whose dates are italic and whose title is bold: the placeholder dates must come out italic.
     const doc: DocJSON = {
       type: "doc",
       content: [heading("h-proj", "PROJECTS"), { type: "paragraph", attrs: { id: "t1", tabStops: TAB_STOPS }, content: [

@@ -75,7 +75,6 @@ describe("tutorConfig env overrides", () => {
       autolinkHighCosine: d.autolinkHighCosine,
       autolinkMediumCosine: d.autolinkMediumCosine,
     });
-    // A valid high alone, but at or below the default medium: the pair is rejected together.
     expect(tutorConfig({ TUTOR_AUTOLINK_HIGH_COSINE: "0.6" })).toMatchObject({
       autolinkHighCosine: d.autolinkHighCosine,
       autolinkMediumCosine: d.autolinkMediumCosine,

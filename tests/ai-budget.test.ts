@@ -17,26 +17,17 @@ const intervalMs = (i: string) => {
   return Number(n) * (unit.startsWith("hour") ? 3600000 : 60000);
 };
 
-/**
- * Fake Supabase with reserve_ai_call / finish_ai_call implemented like the SQL: the count and the
- * insert happen under a per-weight lock (the advisory lock), with an await in between that would let
- * parallel requests overshoot without it.
- */
 type FakeOpts = {
   missing?: boolean;
   lock?: boolean;
   oldFinish?: boolean;
-  /** reserve_tutor_call doesn't exist yet (migration 0013 not run). */
   noTutor?: boolean;
-  /** ai_quotas has no tutor_* columns yet (migration 0013 not run). */
   noTutorColumns?: boolean;
-  /** This user's ai_quotas tutor overrides. */
   tutorQuota?: { tutor_hour_limit?: number | null; tutor_day_limit?: number | null };
 };
 
 function fakeDb(clock: { now: number }, opts: FakeOpts = {}) {
   const rows: Row[] = [];
-  /** Every finish_ai_call argument list, in order (for the p_cached checks). */
   const finishCalls: Record<string, unknown>[] = [];
   const locks: Record<string, Promise<unknown>> = {};
   let n = 0;
@@ -45,7 +36,7 @@ function fakeDb(clock: { now: number }, opts: FakeOpts = {}) {
     const used = rows.filter(
       (r) => r.weight === a.p_weight && (r.status === "pending" || r.status === "ok") && Date.parse(r.created_at) > since,
     ).length;
-    await new Promise((r) => setTimeout(r, 1)); // between the count and the insert
+    await new Promise((r) => setTimeout(r, 1));
     if (used >= Number(a.p_limit)) return { data: null, error: null };
     const id = `r${++n}`;
     rows.push({
@@ -54,7 +45,6 @@ function fakeDb(clock: { now: number }, opts: FakeOpts = {}) {
     });
     return { data: id, error: null };
   };
-  /** reserve_tutor_call, as in 0013: the user's override wins; a row counts while pending or ok. */
   const tutorReserve = async (a: Record<string, unknown>) => {
     const hourLim = opts.tutorQuota?.tutor_hour_limit ?? Number(a.p_hour_limit);
     const dayLim = opts.tutorQuota?.tutor_day_limit ?? Number(a.p_day_limit);
@@ -113,7 +103,6 @@ function fakeDb(clock: { now: number }, opts: FakeOpts = {}) {
         eq: (_k: string, v: string) => ((f.weight = v), q),
         order: () => q,
         maybeSingle: () => {
-          // ai_quotas: the tutor overrides (migration 0013), or no per-user row for the heavy/light read.
           if (f.table === "ai_quotas" && f.cols?.includes("tutor_")) {
             if (opts.noTutorColumns) {
               return Promise.resolve({ data: null, error: { code: "42703", message: 'column "tutor_hour_limit" does not exist' } });
@@ -163,7 +152,7 @@ describe("withAiBudget", () => {
     const db = fakeDb(clock);
     const run = vi.fn(async () => "ok");
     for (let i = 0; i < 3; i++) {
-      clock.now = T0 + i * 3600000; // one an hour
+      clock.now = T0 + i * 3600000;
       await expect(withAiBudget(asClient(db), { action: "analyze", env, now: () => new Date(clock.now) }, run)).resolves.toBe("ok");
     }
     clock.now = T0 + 3 * 3600000;
@@ -171,13 +160,11 @@ describe("withAiBudget", () => {
     expect(err).toBeInstanceOf(AiBudgetError);
     expect(err.status).toBe(429);
     expect(err.weight).toBe("heavy");
-    // The oldest counted call (T0) ages out 24h later: 21 hours from now.
     expect(err.resetAt).toBe(new Date(T0 + 86400000).toISOString());
     expect(err.message).toMatch(/all 3 of your analyses/);
     expect(err.message).toMatch(/in about 21 hours/);
     expect(err.message).not.toBe(AI_LIMIT_MESSAGE);
     expect(run).toHaveBeenCalledTimes(3);
-    // A full day after the first call there's room again.
     clock.now = T0 + 86400000 + 1000;
     await expect(withAiBudget(asClient(db), { action: "analyze", env }, run)).resolves.toBe("ok");
   });
@@ -198,7 +185,6 @@ describe("withAiBudget", () => {
     const db = fakeDb({ now: T0 }, { lock: false });
     const results = await Promise.allSettled(Array.from({ length: 8 }, () => withAiBudget(asClient(db), { action: "analyze", env }, async () => 1)));
     expect(results.filter((r) => r.status === "fulfilled").length).toBeGreaterThan(3);
-    // The SQL function takes a per-user, per-weight advisory lock around the count and insert.
     const sql = readFileSync("supabase/migrations/0004_invites_usage.sql", "utf8");
     expect(sql).toMatch(/pg_advisory_xact_lock\(hashtextextended\('ai_usage:' \|\| v_uid::text \|\| ':' \|\| p_weight/);
   });
@@ -251,10 +237,8 @@ describe("withAiBudget", () => {
       meter.add({ promptTokens: 8, outputTokens: 2, totalTokens: 10, cachedTokens: 0 });
       return "ok";
     });
-    // Each call: one attempt with p_cached (refused), then one retry without it.
     expect(db.finishCalls.map((a) => "p_cached" in a)).toEqual([true, false, true, false]);
     expect(db.rows.map((r) => [r.status, r.total_tokens, r.cached_tokens])).toEqual([["ok", 44, 0], ["ok", 10, 0]]);
-    // The missing-migration note is logged once, not per call, and is not a warning.
     expect(info.mock.calls.filter((c) => /0010_cached_tokens\.sql/.test(String(c[0]))).length).toBeLessThanOrEqual(1);
     expect(warn).not.toHaveBeenCalled();
   });
@@ -265,9 +249,7 @@ describe("withAiBudget", () => {
     const ok = async () => "ok";
     for (let i = 0; i < 5; i++) await withAiBudget(asClient(db), { action: "extract_facts", env }, ok);
     await expect(withAiBudget(asClient(db), { action: "cover_letter", env }, ok)).rejects.toMatchObject({ status: 429, weight: "light" });
-    // Light is full; heavy is untouched.
     await expect(withAiBudget(asClient(db), { action: "parse_resume", env }, ok)).resolves.toBe("ok");
-    // An hour later the light window has rolled over; the heavy call from an hour ago still counts.
     clock.now = T0 + 3600000 + 1000;
     await expect(withAiBudget(asClient(db), { action: "coach_questions", env }, ok)).resolves.toBe("ok");
     const sum = await usageSummary(asClient(db), new Date(clock.now), env);
@@ -289,7 +271,6 @@ describe("withAiBudget", () => {
     expect(err.message).toBe(
       "You've reached your limit of 5 quick AI actions per hour (coaching, cover letters and job details). More open up in about 10 minutes.",
     );
-    // Our API client keeps it as written (it's a plain sentence).
     expect(friendlyError(err.message)).toBe(err.message);
     const res = budgetErrorResponse(err)!;
     expect(res.status).toBe(429);
@@ -321,7 +302,7 @@ describe("tutor bucket (migration 0013)", () => {
     const clock = { now: T0 };
     const db = fakeDb(clock);
     for (let i = 0; i < 3; i++) {
-      clock.now = T0 + i * 1000; // three within seconds: all in the hour window
+      clock.now = T0 + i * 1000;
       await expect(withAiBudget(asClient(db), { action: "tutor_message", env: tenv, now: () => new Date(clock.now) }, ok)).resolves.toBe("ok");
     }
     clock.now = T0 + 3000;
@@ -331,7 +312,6 @@ describe("tutor bucket (migration 0013)", () => {
     expect(err.message).toBe("You've reached your limit of 3 tutor messages per hour. More open up in about an hour.");
     expect(err.resetAt).toBe(new Date(T0 + 3600000).toISOString());
     expect(db.rows.every((r) => r.weight === "tutor")).toBe(true);
-    // An hour after the first call the window has moved past them, and the day cap (5) still has room.
     clock.now = T0 + 3600000 + 1000;
     await expect(withAiBudget(asClient(db), { action: "tutor_message", env: tenv, now: () => new Date(clock.now) }, ok)).resolves.toBe("ok");
   });
@@ -373,7 +353,6 @@ describe("tutor bucket (migration 0013)", () => {
       light: { used: 0 },
       tutor: { hour: { used: 1, limit: 3, remaining: 2, resetAt: null }, day: { used: 1, limit: 5, remaining: 4, resetAt: null } },
     });
-    // The tutor buckets have the same camelCase shape as heavy and light (no snake_case keys).
     const tut = sum.available ? sum.tutor : undefined;
     expect(Object.keys(tut!.hour).sort()).toEqual(["limit", "remaining", "resetAt", "used"]);
     expect(Object.keys(tut!.day).sort()).toEqual(["limit", "remaining", "resetAt", "used"]);
@@ -404,7 +383,6 @@ describe("tutor bucket (migration 0013)", () => {
     const db = fakeDb({ now: T0 }, { noTutor: true });
     for (let i = 0; i < 3; i++) await withAiBudget(asClient(db), { action: "tutor_message", env: tenv }, ok);
     expect(db.rows.map((r) => r.weight)).toEqual(["light", "light", "light"]);
-    // The light cap is 5 (tenv), so a fourth and fifth still go through and a sixth is refused as a light limit.
     await withAiBudget(asClient(db), { action: "tutor_message", env: tenv }, ok);
     await withAiBudget(asClient(db), { action: "tutor_message", env: tenv }, ok);
     await expect(withAiBudget(asClient(db), { action: "tutor_message", env: tenv }, ok)).rejects.toMatchObject({ status: 429, weight: "light" });
@@ -477,7 +455,7 @@ describe("geminiText reports usage without changing what it returns", () => {
     const { geminiJSON } = await import("@/lib/gemini");
     const seen: unknown[] = [];
     await expect(geminiJSON("p", { onUsage: (u) => seen.push(u) })).resolves.toEqual({ a: 1 });
-    await expect(geminiJSON("p")).resolves.toEqual({ a: 1 }); // old call shape still works
+    await expect(geminiJSON("p")).resolves.toEqual({ a: 1 });
     expect(seen).toEqual([expect.objectContaining({ promptTokens: 7, outputTokens: 2, totalTokens: 9, cachedTokens: 4 })]);
     vi.unstubAllGlobals();
   });

@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MASTER_PANEL_TAB_KEY, readMasterPanelTab, writeMasterPanelTab } from "@/lib/masterPanelTab";
 
-/** A minimal localStorage: the tests run in node, which has no window. */
 function stubStorage(store: Map<string, string>) {
   const storage = {
     getItem: (k: string) => store.get(k) ?? null,

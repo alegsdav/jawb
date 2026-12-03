@@ -8,7 +8,6 @@ import {
   TYPE_IN_FADE_MS, TYPE_IN_WORD_MS, buildTypeIn, typeInDurationMs,
 } from "../src/components/aiHighlights";
 
-/** A document of paragraphs with the given ids and texts. */
 function docOf(...paras: [string, string][]): PMNode {
   const json: DocJSON = { type: "doc", content: paras.map(([id, text]) => paragraph(text, { attrs: { id } })) };
   return docFromJSON(json);
@@ -17,7 +16,6 @@ function docOf(...paras: [string, string][]): PMNode {
 /** A decoration's attributes (class, style): PM keeps them on its type. */
 const attrsOf = (d: unknown) => (d as { type: { attrs: Record<string, string> } }).type.attrs;
 
-/** The inline word decorations, in order: their text and their inline style. */
 function words(set: DecorationSet, doc: PMNode) {
   return set
     .find()

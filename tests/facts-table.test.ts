@@ -30,7 +30,6 @@ const resume = (bullets: Record<string, string[]>): Resume => ({
   ],
 });
 
-/** Fake Supabase `facts` table (select/insert/update/delete with eq/in), like the real RLS-scoped one. */
 function factsDb(initial: Fact[] = [], opts: { missing?: boolean; failUpdate?: boolean } = {}) {
   const rows = initial.map((f) => ({ ...f }));
   const calls: { op: string; patch?: unknown; filter?: unknown }[] = [];
@@ -128,7 +127,7 @@ describe("saving with mirroring", () => {
     const next = await mirrorFacts(db.client, [f], "R", r);
     expect(next[0].text).toBe("New wording");
     expect(db.rows[0].text).toBe("New wording");
-    expect(await mirrorFacts(db.client, next, "R", r)).toBe(next); // nothing to do: no write
+    expect(await mirrorFacts(db.client, next, "R", r)).toBe(next);
     const failing = factsDb([f], { failUpdate: true });
     await expect(mirrorFacts(failing.client, [f], "R", r)).rejects.toThrow("Couldn't save. Check your connection; we'll keep retrying.");
   });
@@ -248,7 +247,6 @@ describe("answers as facts (saveAnswersInOrder over the facts table)", () => {
     const prevAnalysis = { ...analysis, answers: { q1: "Yes, in DS 3000" } };
     const second = await saveAnswersInOrder({ analysis: prevAnalysis, answers: { q1: "Yes" }, writeMaster: write, persist: () => {} });
     expect(second.ok).toBe(true);
-    // The old answer's fact is gone; "Yes" already exists as a (linked) fact, so it isn't added twice.
     expect(db.rows.map((f) => f.text)).toEqual(["Used SQL in any class: Yes"]);
     expect(db.rows[0].id).toBe(linked.id);
   });
@@ -276,12 +274,12 @@ describe("extracted facts", () => {
         facts: [
           "Tutored about 20 students a week in calculus",
           "Tutored calculus for two semesters",
-          "Raised average exam scores by 15%", // invented
-          "Tutored 25 students", // changed number
-          "Tutored dozens of students", // invented number word
+          "Raised average exam scores by 15%",
+          "Tutored 25 students",
+          "Tutored dozens of students",
           "Used Desmos to teach graphing",
-          "Tutored about 20 students a week in calculus", // duplicate
-          "Helped [N] students", // placeholder
+          "Tutored about 20 students a week in calculus",
+          "Helped [N] students",
           42,
         ],
       },

@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { countRevealWords, isRevealed, nextRevealCount, parseTutorText, revealStep } from "@/lib/tutor/richText";
 
-// The reply's word reveal (item 2): the cursor's pace, and that it counts the words the renderer shows.
-
 describe("revealStep", () => {
   it("adds exactly one word a tick, whatever the backlog, up to the safety valve", () => {
     expect(revealStep(0)).toBe(1);
@@ -80,7 +78,6 @@ describe("nextRevealCount", () => {
       shown = nextRevealCount(shown, 1000);
       ticks++;
     }
-    // Without the valve this is 1000 ticks; with it, about 90 ticks to get under 400 behind, then one a tick (~490).
     expect(ticks).toBeLessThan(600);
   });
 });
@@ -88,7 +85,6 @@ describe("nextRevealCount", () => {
 describe("countRevealWords", () => {
   it("counts the words the rendered reply shows, not the markup", () => {
     const blocks = parseTutorText("**Lead** with the result.\n\n- first point here\n- second point");
-    // Lead / with / the / result. / first / point / here / second / point
     expect(countRevealWords(blocks)).toBe(9);
   });
 

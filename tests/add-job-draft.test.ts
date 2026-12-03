@@ -3,7 +3,6 @@ import {
   EMPTY_DRAFT, clearDraft, isEmptyDraft, readDraft, writeDraft, type AddJobDraft, type DraftStorage,
 } from "@/lib/addJobDraft";
 
-/** A fake Storage: a plain map, with optional throwing behaviour. */
 function fakeStorage(opts: { throwOn?: "get" | "set" | "remove" | "all" } = {}): DraftStorage & { map: Map<string, string> } {
   const map = new Map<string, string>();
   const boom = (op: string) => {

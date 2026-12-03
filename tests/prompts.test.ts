@@ -3,7 +3,6 @@ import { analyzePrompt, coachExamplesPrompt, coachQuestionsPrompt, coverLetterPr
 
 const TRANSITION = "The job posting, the candidate's resume, their facts and their answers follow.";
 
-/** Everything before the variable sections: the fixed text that implicit caching can share. */
 function fixedPrefix(prompt: string) {
   const at = prompt.indexOf(TRANSITION);
   expect(at).toBeGreaterThan(-1);
@@ -171,7 +170,6 @@ describe("coaching prompts: BULLET_CRAFT", () => {
 
 });
 
-/** Everything before the transition line is the fixed prefix; everything after it is student data. */
 function splitAtTransition(p: string) {
   const i = p.indexOf("The student's details follow.");
   expect(i).toBeGreaterThan(0);

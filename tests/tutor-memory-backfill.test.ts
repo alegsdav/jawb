@@ -11,7 +11,6 @@ import { fakeMemoryStore, seedExperience, seedFact } from "./tutor-memory-fake";
 const ME = "11111111-1111-4111-8111-111111111111";
 const ENTRY_IDS = ["entlumen", "entcampu", "enttrail", "entrobo1", "entuwedu"];
 
-/** Experiences as the database would hold them after a backfill (one per master entry). */
 const asExperiences = (ids: string[]): Experience[] =>
   ids.map((entry_id, i) => ({
     id: `00000000-0000-4000-8000-${String(i + 1).padStart(12, "0")}`, kind: "other", title: entry_id, org: null, dates: null,
@@ -151,7 +150,6 @@ describe("looksLikeDates", () => {
   );
 });
 
-/** One work entry under an Experience heading, its two lines laid out as given (the entry's id is "e1"). */
 function layoutMaster(first: string, second: string): Resume {
   return withDoc({ header: { name: "", contact: "" }, sections: [] }, {
     type: "doc",
@@ -189,7 +187,6 @@ describe("runBackfill corrects swapped dates and location", () => {
     });
     // Dates that look right (a year) are a user's edit: not touched, whatever the location holds.
     const edited = seedExperience(state, ME, { kind: "work", title: "Campus IT", dates: "Summer 2025", location: "Seattle, WA", entry_id: "entcampu" });
-    // Not mirrored from the resume: never changed by the backfill.
     const loose = seedExperience(state, ME, { kind: "other", title: "Not on resume", dates: "Seattle, WA", location: "2024", entry_id: null });
 
     await runBackfill(store, ME, FIXTURE_MASTER);

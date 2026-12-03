@@ -80,7 +80,6 @@ describe("POST /api/extract-facts", () => {
     expect(h.inserted).toEqual([
       expect.objectContaining({ text: "Tutored about 20 students a week in calculus", source: "extracted", active: true, resume_id: "M", entry_id: "i1", bullet_id: null }),
     ]);
-    // The question and context are labeled as not being sources.
     expect(h.prompt).toMatch(/QUESTION THEY WERE ASKED \(for context only; it is NOT a source of facts\)/);
   });
 

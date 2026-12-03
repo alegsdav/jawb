@@ -13,8 +13,6 @@ import { FIXTURE_MASTER } from "@/lib/tutor/fixtures";
 import type { TutorMessage } from "@/lib/tutor/types";
 import type { Fact } from "@/lib/types";
 
-// Vectors are chosen so cosine against [1, 0] is a known ratio: x / sqrt(x^2 + y^2).
-// [24, 7] -> 0.96, [4, 3] -> 0.8, [7, 24] -> 0.28. Exact in floating point, so the threshold tests are not flaky.
 const exp = (id: string, title: string, vec: number[]): ExperienceVector => ({ id, title, vec });
 const FACT = [1, 0];
 const CFG = { autolinkHighCosine: 0.85, autolinkMediumCosine: 0.7 };
@@ -69,10 +67,10 @@ describe("linkDecision", () => {
 
   it("offers the best candidates first and at most ASK_MAX_CANDIDATES of them", () => {
     const many = [
-      exp("e1", "One", [4, 3]), // 0.80
-      exp("e2", "Two", [3, 2.5]), // ~0.77
-      exp("e3", "Three", [5, 4.2]), // ~0.76
-      exp("e4", "Four", [2, 1.8]), // ~0.74
+      exp("e1", "One", [4, 3]),
+      exp("e2", "Two", [3, 2.5]),
+      exp("e3", "Three", [5, 4.2]),
+      exp("e4", "Four", [2, 1.8]),
     ];
     const d = linkDecision(FACT, many, CFG);
     expect(d.kind).toBe("ask");

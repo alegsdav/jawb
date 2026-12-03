@@ -20,7 +20,6 @@ const bullets = (...items: [string, string][]): DocBlock => ({
   content: items.map(([id, text]) => ({ type: "listItem", content: [paragraph(text, { attrs: { id } })] })),
 });
 
-/** The excerpt's structure: name, contact, Education, Experience, Projects, Publications. */
 function excerptResume(): Resume {
   const doc: DocJSON = {
     type: "doc",
@@ -57,7 +56,6 @@ function excerptResume(): Resume {
 
 const PUB = "A. Davis, A. Chen, M. Chen and J. Davis, \"Viability of Mobile Forms for Population Health Surveys,\" IEEE GHTC, 2023";
 
-/** The outline item whose first or second line starts with `text`. */
 function itemStarting(master: Resume, text: string): Item {
   const item = master.sections.flatMap((s) => s.items).find((i) => i.title.startsWith(text) || i.subtitle.startsWith(text));
   if (!item) throw new Error(`no item starts with ${text}`);
@@ -138,8 +136,6 @@ describe("B1/B2: experiences created by the old bug are cleaned up", () => {
 });
 
 describe("the real excerpt's two layouts: dates and place are read by content", () => {
-  // Title line "Org<TAB>Dates" over "Role<TAB>Location" (the jobs, the research role), and "Org<TAB>Location" over
-  // "Role<TAB>Dates" (the degree). The projects have one line: its dates, and no place.
   const rows = new Map(backfillExperiences(excerptResume(), [], []).toCreate.map((e) => [e.entry_id, e] as const));
 
   it.each([

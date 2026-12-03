@@ -1,14 +1,9 @@
-/**
- * The undo history of the tutor's structural edits (libraryHistory): the editor's Ctrl+Z / Ctrl+Shift+Z move the About Me
- * library with the document, the toast's and the chat's Undo go through the same bookkeeping, and nothing is sent twice.
- */
 import { describe, expect, it } from "vitest";
 import { hashText, reduceHistory, resumeKey, type HistoryEntry, type HistoryEvent } from "@/lib/tutor/libraryHistory";
 import { paragraph } from "@/lib/doc/model";
 import { withDoc } from "@/lib/resume";
 import type { Resume } from "@/lib/types";
 
-/** Runs events through the reducer, keeping the stack and collecting the sends, as the page does. */
 function run<T>(events: HistoryEvent<T>[], start: HistoryEntry<T>[] = []) {
   let stack = start;
   const sends: { id: number; direction: string }[][] = [];
@@ -103,7 +98,6 @@ describe("reduceHistory", () => {
 
   it("after the editor undoes the toast's edit, the Ctrl+Z of that step (a redo of the edit) is matched by its after", () => {
     // The toast's Undo puts the previous document back as an external step; the editor's Ctrl+Z then reverts that step,
-    // which is the document after the edit: the entry is redone.
     const { stack, sends } = run([apply(1, "D0", "D1"), toastUndo(1), editorHistory("D1")]);
     expect(sends[2]).toEqual([{ id: 1, direction: "forward" }]);
     expect(stack[0].undone).toBe(false);

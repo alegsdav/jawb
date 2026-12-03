@@ -15,7 +15,6 @@ const BULLET = "bulletl1";
 const T0 = Date.parse("2026-11-30T10:00:00.000Z");
 const MIN = 60 * 1000;
 
-/** The model says: this bullet is weak, show two examples (no numbers, so the guard accepts them). */
 function modelSaysWeakWithExamples() {
   generateObjectMock.mockResolvedValue({
     object: {
@@ -31,7 +30,6 @@ function modelSaysWeakWithExamples() {
   });
 }
 
-/** An in-memory stand-in for the Supabase side: nudge_state and the messages the thread receives. */
 function fakeDeps(initialState: NudgeState = {}) {
   const state = { nudgeState: initialState as NudgeState, priorities: FIXTURE_PRIORITIES };
   const posted: TutorMessage[] = [];
@@ -58,7 +56,6 @@ function fakeDeps(initialState: NudgeState = {}) {
   return { deps, state, posted };
 }
 
-/** A re-check of the one entry's bullet with this text (a new text each time, so it counts as changed). */
 const recheck = (text: string) => ({ entry_id: ENTRY, bullets: [{ bullet_id: BULLET, text }] });
 const MODEL = {} as LanguageModel;
 
@@ -74,7 +71,6 @@ describe("nudge cooldown (runReact)", () => {
     expect(posted).toHaveLength(1);
     expect(state.nudgeState.last_nudge_at).toBe(new Date(T0).toISOString());
 
-    // A second, different edit a minute later: it is re-checked (its text changed) but the cooldown holds.
     const second = await runReact(deps, MODEL, recheck("Built a data-quality checker in Python that flags bad batches"), {
       now: () => T0 + MIN,
       nonce: "n",
@@ -84,7 +80,6 @@ describe("nudge cooldown (runReact)", () => {
     expect(state.nudgeState.last_nudge_at).toBe(new Date(T0).toISOString());
     // The re-check still recorded the new text as checked, so the bullet isn't re-checked for nothing.
     expect(state.nudgeState.checked?.[BULLET]).toBe(textHash("Built a data-quality checker in Python that flags bad batches"));
-    // The second call was told no nudge is allowed.
     expect(String(generateObjectMock.mock.calls[1][0].prompt)).toContain("A nudge is NOT allowed now");
   });
 

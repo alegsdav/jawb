@@ -120,7 +120,6 @@ describe("harvardFromParsed", () => {
   });
 });
 
-/** The header lines of one item (between its section heading and its bullet "b"), for each combination of parts. */
 const headerOf = (x: Partial<Item>) =>
   texts({
     sections: [{ title: "Sec", items: [{ title: "", subtitle: "", location: "", dates: "", bullets: ["b"], ...x }] }],
@@ -129,7 +128,6 @@ const headerOf = (x: Partial<Item>) =>
 type Item = { title: string; subtitle: string; location: string; dates: string };
 
 describe("item header lines", () => {
-  // Title (T), subtitle/role (S), location (L), dates (D). A line is never only a right-aligned part.
   it.each<[string, Partial<Item>, string[]]>([
     ["nothing", {}, []],
     ["title only", { title: "T" }, ["T\t"]],
@@ -182,7 +180,6 @@ describe("item header lines", () => {
 
 type Link = { text: string; href: string };
 
-/** Every link in the document, in order: its visible text and its address. */
 function linksOf(raw: unknown): Link[] {
   const out: Link[] = [];
   for (const p of flattenDoc(docOf(raw))) {

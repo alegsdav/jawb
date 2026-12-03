@@ -13,7 +13,6 @@ const experience = (n: number, title: string, entry_id: string | null): Experien
   created_at: "2026-01-01T00:00:00.000Z", updated_at: "2026-01-01T00:00:00.000Z",
 });
 
-/** A fact with a long text, so that a few dozen of them are well over a small budget. */
 const fact = (n: number, over: Partial<Fact> = {}): Fact => ({
   id: id(0x1000 + n), text: `Fact number ${n}: ${"detail ".repeat(30)}`, source: "tutor", active: true, resume_id: null,
   bullet_id: null, entry_id: null, experience_id: null, message_id: null,
@@ -41,7 +40,6 @@ describe("estimateTokens", () => {
 });
 
 describe("selectMemory", () => {
-  // Facts 0..29: fact n has vector [n, 1], so its cosine with the query [1, 0] grows with n.
   const facts = Array.from({ length: 30 }, (_, n) => fact(n));
   const factVectors = new Map(facts.map((f, n) => [f.id, [n, 1]]));
   const opts = (over: Partial<Pick<RetrievalOptions, "topK" | "queryVector" | "focusExperienceId" | "experienceVectors">> = {}) => ({
@@ -123,7 +121,6 @@ describe("buildTutorContext retrieval", () => {
     expect(ctx.system).toContain(`fact ${focusFact.id}`);
     expect(ctx.system).not.toContain(`fact ${id(0x1000 + 10)}`);
     expect(ctx.system).toContain("Older facts not shown: 26.");
-    // The focus experience is listed before the other one.
     expect(ctx.system.indexOf(focusExp.id)).toBeLessThan(ctx.system.indexOf(otherExp.id));
   });
 
@@ -150,7 +147,6 @@ describe("buildTutorContext pending link", () => {
     expect(ctx.prompt).toContain(`fact ${f.id}`);
     expect(ctx.prompt).toContain(`experience ${id(5)}: Robotics lead`);
     expect(ctx.prompt).toContain(`<link_data nonce="${NONCE}">`);
-    // It comes before the student's new message.
     expect(ctx.prompt.indexOf("Open question")).toBeLessThan(ctx.prompt.indexOf("The student's new message"));
   });
 

@@ -14,7 +14,6 @@ import {
 const bytes = (b: Buffer) => new Uint8Array(b);
 const PT = 72;
 
-/** The first paragraph whose text starts with `prefix`. */
 function paraNamed(doc: DocJSON, prefix: string): DocParagraph {
   const found = flattenDoc(doc).find((p) => p.text.startsWith(prefix));
   if (!found) throw new Error(`no paragraph starts with ${prefix}`);
@@ -95,7 +94,6 @@ describe("pdfToDoc: a Harvard-style resume keeps its layout", () => {
   let doc: DocJSON;
   let page: Awaited<ReturnType<typeof pdfToDoc>>["page"];
 
-  // Imported once: the fixture is rendered and read in one go.
   const ready = (async () => {
     ({ doc, page } = await pdfToDoc(bytes(await harvardPdf())));
   })();
@@ -357,7 +355,6 @@ describe("pdfToDoc: labelled lines stay separate items", () => {
 });
 
 describe("pdfToDoc: the indent of a bulleted list is where its text starts", () => {
-  /** The top-level lists of a document. */
   const listsOf = (doc: DocJSON): DocList[] => doc.content.filter((b): b is DocList => b.type !== "paragraph");
   const within = (value: number | null | undefined, expected: number) => Math.abs((value ?? NaN) - expected) <= 1.5;
 
@@ -391,7 +388,6 @@ describe("pdfToDoc: the indent of a bulleted list is where its text starts", () 
 describe("pdfToDoc: columns keep their tabs, with a stop where each column starts", () => {
   let doc: DocJSON;
 
-  // Imported once: the fixture is rendered and read in one go.
   const ready = (async () => {
     ({ doc } = await pdfToDoc(bytes(await columnsPdf())));
   })();
@@ -414,7 +410,6 @@ describe("pdfToDoc: columns keep their tabs, with a stop where each column start
     expect(row.content?.map((n) => n.type)).toEqual(["text", "tab", "text", "tab", "text", "tab", "text"]);
     const stops = stopsOf(row) ?? [];
     expect(stops.map((s) => s.align)).toEqual(["left", "left", "right"]);
-    // The columns start 90 and 180 points from the margin; the last part ends at the content's right edge (526 points).
     expect(Math.abs(stops[0].pos - 90)).toBeLessThanOrEqual(1);
     expect(Math.abs(stops[1].pos - 180)).toBeLessThanOrEqual(1);
     expect(Math.abs(stops[2].pos - (612 - 2 * PAD_SIDES))).toBeLessThanOrEqual(1);
@@ -453,7 +448,6 @@ describe("pdfToDoc: the line pitch is measured from the source", () => {
     );
   }
 
-  /** A wrapped paragraph at a pitch of `ratio`, then a second paragraph `gap` points lower. */
   const pitchPdf = (ratio: number, gap = 0) =>
     blocksPdf([
       { ratio, text: LONG },

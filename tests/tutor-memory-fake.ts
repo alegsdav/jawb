@@ -1,8 +1,3 @@
-/**
- * An in-memory MemoryStore for the tutor-memory tests. Every row is scoped to a user like the real RLS-protected
- * tables. It emulates the foreign keys (cascade and set-null on delete) and the unique (user, entry_id) index, so
- * tests see what the database would do. No network, no Supabase.
- */
 import type { Fact, FactSource } from "@/lib/types";
 import type { Experience, ExperienceKind, SavedBullet } from "@/lib/tutor/types";
 import type { FactUpdate, MemoryStore, NewExperience, NewMemoryFact, ProfileRow, ProfileUpdate } from "@/lib/tutor/memoryStore";
@@ -14,14 +9,12 @@ export type FakeState = {
   bullets: Owned<SavedBullet>[];
   facts: Owned<Fact>[];
   embeddings: Map<string, number[]>;
-  /** Experience vectors by experience id (experiences.embedding). */
   experienceEmbeddings: Map<string, number[]>;
   messages: { id: string; user_id: string }[];
   profiles: Owned<ProfileRow>[];
 };
 
 let seq = 0;
-/** A version-4 shaped uuid, unique per call. */
 export const newUuid = () => `00000000-0000-4000-8000-${(++seq).toString(16).padStart(12, "0")}`;
 
 export const CREATED = "2026-11-12T17:40:00.000Z";
@@ -173,12 +166,10 @@ export function fakeMemoryStore() {
   return { store, state };
 }
 
-/** A row without the owner column, as the store returns it. */
 function strip<T extends { user_id: string }>(row: T): Omit<T, "user_id"> {
   return Object.fromEntries(Object.entries(row).filter(([k]) => k !== "user_id")) as Omit<T, "user_id">;
 }
 
-/** Adds a fact straight to the fake (for arranging a test). */
 export function seedFact(
   state: FakeState,
   userId: string,

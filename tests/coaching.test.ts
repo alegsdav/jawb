@@ -10,7 +10,6 @@ import {
 import { factRow } from "@/lib/facts";
 import { coachExamplesPrompt, coachQuestionsPrompt } from "@/lib/prompts";
 
-// The resume as a document: a section, two entries with bullets (b3 empty) and one entry without bullets.
 const line = (id: string, text: string): FlatEntry => ({ node: paragraph(text, { attrs: { id } }), listType: null, depth: 0, bullet: false });
 const bullet = (id: string, text: string, marks?: DocMark[]): FlatEntry => ({
   node: paragraph(text, { attrs: { id }, marks }), listType: "bulletList", depth: 1, bullet: true,
@@ -45,10 +44,10 @@ describe("validateExamples: no stray numbers outside a blank", () => {
         examples: [
           { text: "Tutored {{b1}} students a week in calculus", blanks: [blank("b1")], why: "Shows reliability.", anatomy: [{ part: "verb", span: "Tutored" }] },
           { text: "Tutored 30 students and ran 4 review sessions, raising scores {{b1}}", blanks: [blank("b1")] },
-          { text: "Tutored {{b1}} students, raising grades by 20%", blanks: [blank("b1")] }, // stray 20%
-          { text: "Tutored a dozen students weekly", blanks: [] }, // stray number word
-          { text: "Tutored {{b1}} students across {{b2}} courses", blanks: [blank("b1")] }, // b2 has no blank
-          { text: "Tutored [N] students", blanks: [] }, // brackets instead of a blank
+          { text: "Tutored {{b1}} students, raising grades by 20%", blanks: [blank("b1")] },
+          { text: "Tutored a dozen students weekly", blanks: [] },
+          { text: "Tutored {{b1}} students across {{b2}} courses", blanks: [blank("b1")] },
+          { text: "Tutored [N] students", blanks: [] },
         ],
       },
       { sources, facts },
@@ -161,7 +160,7 @@ describe("resolveBlanks", () => {
     expect(resolveBlanks(one, { b1: { kind: "example" } }).text).toBe("Led 12 sessions");
     expect(resolveBlanks(one, { b1: { kind: "own", value: "9" } }).text).toBe("Led 9 sessions");
     expect(resolveBlanks(one, { b1: { kind: "placeholder" } }).text).toBe("Led [sessions] sessions");
-    expect(resolveBlanks(one, { b1: { kind: "fact" } })).toMatchObject({ complete: false }); // no fact value for this blank
+    expect(resolveBlanks(one, { b1: { kind: "fact" } })).toMatchObject({ complete: false });
     expect(resolveBlanks({ ...one, blanks: [{ ...one.blanks[0], example_value: "" }] }, { b1: { kind: "example" } })).toMatchObject({ complete: false });
   });
 
@@ -183,7 +182,7 @@ describe("putting the bullet on the resume, and its fact", () => {
       { type: "text", text: "Tutored 15 students a week", marks: [{ type: "bold" }] },
     ]);
     expect(flattenDoc(resumeDoc(added.resume)).map((p) => p.id).slice(3)).toEqual(["b1", "b2", "new1", "e2", "e2r", "b3", "e3"]);
-    expect(r.sections[0].items[0].bullets).toHaveLength(2); // input untouched
+    expect(r.sections[0].items[0].bullets).toHaveLength(2);
   });
 
   it("add to an entry without bullets puts the first bullet after its entry line", () => {

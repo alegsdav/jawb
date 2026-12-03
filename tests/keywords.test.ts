@@ -118,10 +118,8 @@ describe("liveKeywords", () => {
 
   it("works from an alwaysMatched set built at analysis time", () => {
     const analysisMatched = ["Data analysis", "Python"];
-    // At analysis time the resume says "Python" literally but only "analyzed datasets" for data analysis.
     const always = meaningMatches(analysisMatched, "Python. Analyzed datasets.");
     expect([...always]).toEqual(["Data analysis"]);
-    // Later the user removes "Python": it follows the scan and turns red; "Data analysis" stays green.
     const later = liveKeywords({ missing: [], matched: analysisMatched }, "Analyzed datasets.", always);
     expect(later.map((k) => k.found)).toEqual([true, false]);
   });

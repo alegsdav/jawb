@@ -13,8 +13,6 @@ import {
 import type { TutorActionResult } from "@/lib/tutor/actions";
 import type { Fact } from "@/lib/types";
 
-// The first open (B4), the undo window after a reload (B6), the question replies (B9) and the sources (B8).
-
 const OPENER: StoredMessage = {
   id: "op-1",
   role: "assistant",
@@ -74,7 +72,6 @@ describe("loadThread: a first open another request is writing (B4)", () => {
     vi.unstubAllGlobals();
   });
 
-  /** A fake server: the thread is empty until the other request's opener lands; onboard answers 409 at first. */
   function fakeServer(opts: { onboardStatus: number; openerAfterPolls: number }) {
     let polls = 0;
     let opener: StoredMessage | null = null;

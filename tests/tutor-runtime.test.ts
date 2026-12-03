@@ -25,12 +25,9 @@ import { SAVE_CLAIM_NOTE } from "@/lib/tutor/honesty";
 import type { RejectedSave } from "@/lib/tutor/types";
 import { fakeMemoryStore } from "./tutor-memory-fake";
 
-// ---------------------------------------------------------------------------------------------------------------
-// Fakes. The model is AI SDK's MockLanguageModelV4 (no network); the store is an in-memory TutorDeps.
-
 const uid = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
 const FACT_A = uid(0x901);
-const FACT_OTHER_USER = uid(0x902); // a fact id that is not in the student's rows
+const FACT_OTHER_USER = uid(0x902);
 const EXP_A = uid(0x903);
 const EXP_OTHER_USER = uid(0x904);
 
@@ -58,7 +55,6 @@ function fakeStore(over: Partial<TutorContextData> & { profile?: Partial<TutorPr
   };
   const budgetCalls: string[] = [];
   const meter = { add: vi.fn(), usage: {} as never };
-  // Facts are saved through the real saveTutorFact (dedupe, ownership) over the memory fake, mirrored into state.facts.
   const USER = "student";
   const mem = fakeMemoryStore();
   mem.state.facts.push(...state.facts.map((f) => ({ ...f, user_id: USER })));
@@ -112,7 +108,6 @@ function fakeStore(over: Partial<TutorContextData> & { profile?: Partial<TutorPr
   return { deps: deps as unknown as TutorDeps, raw: deps, messages, state, budgetCalls, meter };
 }
 
-// Stream parts the AI SDK expects from a provider (v4 shape).
 const usage = {
   inputTokens: { total: 20, noCache: 20, cacheRead: undefined, cacheWrite: undefined },
   outputTokens: { total: 10, text: 10, reasoning: undefined },
@@ -127,7 +122,6 @@ const textStream = (text: string) => ({
     ] as never[],
   }),
 });
-/** One step that says some text and then calls a tool, as the model often does (the card follows the sentence). */
 const textThenCallStream = (text: string, toolName: string, input: unknown, toolCallId = "call-1") => ({
   stream: simulateReadableStream({
     chunks: [
@@ -148,10 +142,8 @@ const callStream = (toolName: string, input: unknown, toolCallId = "call-1") => 
   }),
 });
 
-/** A model whose steps are these streams, in order. */
 const modelFor = (...steps: ReturnType<typeof textStream>[]) => new MockLanguageModelV4({ doStream: steps as never });
 
-/** Every UI chunk in the response, parsed. */
 async function readFrames(res: Response): Promise<Array<{ type: string; data?: unknown }>> {
   const body = await res.text();
   return body
@@ -182,8 +174,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks();
 });
-
-// ---------------------------------------------------------------------------------------------------------------
 
 describe("runTutorTurn: actions", () => {
   it("a valid tool call becomes one data-action, and the reply is saved with its actions", async () => {
@@ -415,7 +405,6 @@ describe("buildTutorContext", () => {
     expect(at("Campus IT Help Desk")).toBeGreaterThan(memory);
     expect(summary).toBeGreaterThan(memory);
     expect(resume).toBeGreaterThan(summary);
-    // The system part ends after the resume; the prompt part holds history, focus, chip, then the new message.
     expect(earlierUser).toBeGreaterThan(ctx.system.length - 1);
     expect(earlierTutor).toBeGreaterThan(earlierUser);
     expect(focus).toBeGreaterThan(earlierTutor);
@@ -483,7 +472,7 @@ describe("client stream and background work", () => {
     await readFrames(res);
     await Promise.all(tasks.map((t) => t()));
     expect(doEmbed).toHaveBeenCalledTimes(1);
-    expect(store.budgetCalls).toEqual(["tutor_message"]); // the turn's own call only
+    expect(store.budgetCalls).toEqual(["tutor_message"]);
   });
 
   it("the day summary is written through the budget when one is due, and not otherwise", async () => {
@@ -569,7 +558,7 @@ describe("runOnboarding", () => {
 
   it("a request that loses the claim waits for the winner's opener and never runs the review", async () => {
     const store = fakeStore();
-    store.raw.claimOnboarding.mockResolvedValueOnce(false); // another request claimed it first
+    store.raw.claimOnboarding.mockResolvedValueOnce(false);
     const winner = await store.raw.saveMessage({
       role: "assistant",
       content: "Your ETL bullet is strong. Would you like to start with internships?",
@@ -611,10 +600,7 @@ describe("runOnboarding", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------------------------
-// Targets, focus and repeated text (B1, B3, B8, B11).
-
-const BULLET_L2 = "bulletl2"; // "Sped up the nightly ETL job by rewriting a pandas join", in entlumen
+const BULLET_L2 = "bulletl2";
 const ENTRY_LUMEN = "entlumen";
 
 describe("the resume the tutor sees (B3)", () => {
@@ -716,7 +702,7 @@ describe("repeated text (B11)", () => {
     const sentence = "Here is a stronger version of that bullet.";
     const model = modelFor(
       textThenCallStream(sentence, "propose_edit", { bullet_id: BULLET_L2, after: "Rewrote the nightly ETL join for speed", why: "Leads with the verb.", sources: [] }),
-      textStream(sentence), // what the old loop did: a second step that repeats the sentence
+      textStream(sentence),
     );
     const res = await runTutorTurn(store.deps, { text: "Make it stronger" }, model as never, { schedule: () => {} });
     const frames = await readFrames(res);
@@ -770,7 +756,7 @@ describe("repeated text (B11)", () => {
     await writer.write({ type: "text-start", id: "t1" } as never);
     await writer.write({ type: "text-delta", id: "t1", delta: "Here " } as never);
     await tick();
-    expect(got).toContain("text-delta"); // the first token is out while the step is still running
+    expect(got).toContain("text-delta");
     await writer.write({ type: "text-delta", id: "t1", delta: "is it." } as never);
     await writer.write({ type: "text-end", id: "t1" } as never);
     await writer.write({ type: "finish-step" } as never);
@@ -802,12 +788,12 @@ describe("repeated text (B11)", () => {
     await writer.write({ type: "text-start", id: "b" } as never);
     await writer.write({ type: "text-delta", id: "b", delta: "Noted." } as never);
     await tick();
-    expect(deltas()).toEqual(["Noted."]); // step 2's text is still held
+    expect(deltas()).toEqual(["Noted."]);
     await writer.write({ type: "text-end", id: "b" } as never);
     await writer.write({ type: "finish-step" } as never);
     await writer.close();
     await pump;
-    expect(deltas()).toEqual(["Noted."]); // the repeat was dropped
+    expect(deltas()).toEqual(["Noted."]);
   });
 
   it("dedupeSegments keeps the first of each sentence, ignoring case, spacing and empty segments", () => {
@@ -815,9 +801,6 @@ describe("repeated text (B11)", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------------------------
-
-/** A guard-stream harness: write chunks in, read what reaches the client. */
 function guardHarness() {
   const guard = dropRepeatedTextSegments();
   const reader = guard.readable.getReader();
@@ -853,13 +836,13 @@ describe("repeated text: held only while it can still repeat (B11, streaming)", 
     await g.write({ type: "text-start", id: "b" });
     await g.write({ type: "text-delta", id: "b", delta: "Noted: " });
     await g.tick();
-    expect(g.deltas()).toEqual(["Noted: data engineering is the target."]); // a prefix of step 1: still held
+    expect(g.deltas()).toEqual(["Noted: data engineering is the target."]);
     await g.write({ type: "text-delta", id: "b", delta: "what city?" });
     await g.tick();
-    expect(g.deltas()).toEqual(["Noted: data engineering is the target.", "Noted: ", "what city?"]); // diverged: out now
+    expect(g.deltas()).toEqual(["Noted: data engineering is the target.", "Noted: ", "what city?"]);
     await g.write({ type: "text-delta", id: "b", delta: " Any" });
     await g.tick();
-    expect(g.deltas().at(-1)).toBe(" Any"); // the rest of the step streams token by token
+    expect(g.deltas().at(-1)).toBe(" Any");
     await g.write({ type: "text-end", id: "b" });
     await g.write({ type: "finish-step" });
     await g.close();
@@ -897,8 +880,6 @@ describe("repeated text: held only while it can still repeat (B11, streaming)", 
     expect(g.deltas()).toEqual(["Noted."]);
   });
 });
-
-// ---------------------------------------------------------------------------------------------------------------
 
 describe("a fact the student already had (B10)", () => {
   it("the first-person restatement of a resume fact is 'known': applied.duplicate, no second row, and the chip is 'known'", async () => {
@@ -941,7 +922,7 @@ describe("a rejected display-only action is reported to the model, which may ret
     const model = modelFor(
       callStream("propose_edit", { bullet_id: "nope0000", after: "Did a thing", why: "Clearer", sources: [] }, "call-bad"),
       callStream("propose_edit", good, "call-good"),
-      textStream("Here's a version you can apply."), // must never be asked for: the accepted edit ends the turn
+      textStream("Here's a version you can apply."),
     );
     const onRejected = vi.fn();
     const res = await runTutorTurn(store.deps, { text: "Rewrite my ETL bullet" }, model as never, { schedule: () => {}, onRejected });
@@ -950,7 +931,6 @@ describe("a rejected display-only action is reported to the model, which may ret
     expect(actions[0].action).toMatchObject({ type: "propose_edit", bullet_id: BULLET_L2 });
     expect(model.doStreamCalls).toHaveLength(2);
     expect(onRejected).toHaveBeenCalledWith(expect.objectContaining({ reason: "bullet_id is not on the master" }));
-    // The model's second step was told why the first call was not shown.
     expect(JSON.stringify(model.doStreamCalls[1].prompt)).toContain("not shown: bullet_id is not on the master");
   });
 
@@ -1078,16 +1058,12 @@ describe("thinking budget for chat turns (B-latency)", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------------------------
-// Structural edits (v2.5 §1): the gate, the limit, the ids, the chat notes.
-
 const EXP_PARK = uid(0x906);
 const PARKING: Experience = {
   id: EXP_PARK, kind: "project", title: "Parking App", org: "Personal", dates: "2026", location: null,
   entry_id: null, created_at: "2026-01-02T00:00:00.000Z", updated_at: "2026-01-02T00:00:00.000Z",
 };
 
-/** One step that makes several tool calls at once (the model may). Each call gets its own id. */
 const callsStream = (calls: Array<[string, unknown]>) => ({
   stream: simulateReadableStream({
     chunks: [
@@ -1097,7 +1073,6 @@ const callsStream = (calls: Array<[string, unknown]>) => ({
   }),
 });
 
-/** A turn with the rejections collected: the model's calls, the actions the client gets, and what was refused. */
 async function turnWith(store: Store, text: string, model: MockLanguageModelV4) {
   const rejected: Array<{ raw: unknown; reason: string }> = [];
   const res = await runTutorTurn(store.deps, { text }, model as never, {
@@ -1139,7 +1114,6 @@ describe("structural edits: the gate (v2.5 §1.5)", () => {
     expect(actions).toEqual([]);
     expect(rejected).toHaveLength(1);
     expect(rejected[0].reason).toMatch(/didn't ask for an edit — propose it instead \(propose_edit\) or ask first/);
-    // The second step's prompt carries the tool result the model reads.
     expect(JSON.stringify((model.doStreamCalls[1] as unknown as { prompt: unknown }).prompt)).toContain("not applied: the student didn't ask");
   });
 
@@ -1270,9 +1244,6 @@ describe("runOnboarding in build mode (the clean template)", () => {
     expect(model.doGenerateCalls).toHaveLength(1);
   });
 });
-
-// ---------------------------------------------------------------------------------------------------------------
-// Honest saves (honesty.ts): a refused memory write is shown and stored; a reply that claims a save needs one.
 
 describe("honest saves", () => {
   it("a refused save is shown as 'Couldn't save' and stored with the reply, and no fact is written", async () => {

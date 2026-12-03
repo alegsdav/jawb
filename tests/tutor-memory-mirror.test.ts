@@ -9,7 +9,6 @@ const ME = "11111111-1111-4111-8111-111111111111";
 
 const item = (id: string, title = id): Item => ({ id, title, subtitle: "", location: "", dates: "", bullets: [] });
 
-/** A master with the given sections, each as [heading, entry ids]. */
 const masterWith = (sections: [string, string[]][]): Resume => ({
   header: { name: "Maya", contact: "" },
   sections: sections.map(([title, ids], i): Section => ({ id: `sec${i}`, title, items: ids.map((id) => item(id)) })),
@@ -163,7 +162,6 @@ describe("delete all memory and the resume", () => {
     const result = await runBackfill(store, ME, FIXTURE_MASTER);
     expect(result.created).toBe(5);
     expect(state.experiences.map((e) => e.entry_id).filter(Boolean)).toHaveLength(5);
-    // The not-on-resume experience is gone for good.
     expect(state.experiences.some((e) => e.title === "Volunteer tutor")).toBe(false);
   });
 });

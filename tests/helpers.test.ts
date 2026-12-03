@@ -90,7 +90,7 @@ describe("outcomes", () => {
     expect(p.submitted_resume.sections).toEqual(sent.sections);
     expect(p.submitted_tailored).toBe(true);
     expect(Number.isNaN(Date.parse(p.submitted_at))).toBe(false);
-    expect(sent.facts).toEqual(["Never send this"]); // input untouched
+    expect(sent.facts).toEqual(["Never send this"]);
   });
 
   it("tailoringStats counts interview rate by tailored vs untailored, only for submitted jobs", () => {

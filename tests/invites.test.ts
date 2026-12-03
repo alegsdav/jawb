@@ -8,7 +8,6 @@ import { newInviteCode, parseInviteArgs } from "../scripts/create-invite";
 
 type Code = { code: string; kind: "single" | "reusable"; max_uses: number; uses: number; expires_at: string | null };
 
-/** Fake service-role client: redeem_invite/release_invite behave like the SQL (one conditional update). */
 function fakeAdmin(clock: { now: number }, codes: Code[]) {
   const attempts: { ip_hash: string; created_at: string }[] = [];
   const users: { email: string; app_metadata: Record<string, unknown>; email_confirm: boolean }[] = [];
@@ -186,7 +185,6 @@ describe("signupWithInvite", () => {
     expect(attempts).toHaveLength(5);
     expect(attempts[0].ip_hash).toMatch(/^[0-9a-f]{64}$/); // hashed, never the raw IP
     expect(await signupWithInvite(deps(admin), input())).toMatchObject({ ok: false, message: SIGNUP_MESSAGES.throttled });
-    // Another connection isn't affected.
     expect(await signupWithInvite(deps(admin), input({ ip: "5.6.7.8", email: "x@y.edu", code: "NOPENOPENOPENOPE" }))).toMatchObject({
       message: SIGNUP_MESSAGES.code,
     });

@@ -13,8 +13,6 @@ import { buildDoc, flattenDoc, insertParagraphsAfter, paragraph, removeParagraph
 import { bulletTextMap, emptyResume, resumeDoc, withDoc } from "@/lib/resume";
 import type { Analysis, Resume } from "@/lib/types";
 
-// ---------- fixtures: v4 resumes (paragraphs, as the editor stores them) ----------
-
 const line = (id: string, text: string, attrs: Record<string, unknown> = {}): FlatEntry => ({
   node: paragraph(text, { attrs: { id, ...attrs } }),
   listType: null,
@@ -27,10 +25,8 @@ const bulletLine = (id: string, text: string): FlatEntry => ({
   depth: 1,
   bullet: true,
 });
-/** A section heading: a line with a bottom border (see doc/outline.ts). */
 const heading = (id: string, text: string): FlatEntry => line(id, text, { borderBottom: true, spaceBefore: 6 });
 
-/** Name, contact, then Experience (Acme with two bullets, Beta with one) and Education (State U with a bullet). */
 const master1 = (): Resume =>
   withDoc({ ...emptyResume(), facts: ["secret"] }, buildDoc([
     line("name", "Ann", { textAlign: "center" }),
@@ -46,14 +42,11 @@ const master1 = (): Resume =>
     bulletLine("g", "GPA 3.9"),
   ]));
 
-/** The paragraph ids in document order: the shape of a resume in one string. */
 const ids = (r: Resume) => flattenDoc(resumeDoc(r)).map((p) => p.id).join(" ");
 const withInserted = (r: Resume, afterId: string, entries: FlatEntry[]): Resume =>
   withDoc(r, insertParagraphsAfter(resumeDoc(r), afterId, entries));
 const without = (r: Resume, drop: string[]): Resume => withDoc(r, removeParagraphs(resumeDoc(r), drop));
 const retext = (r: Resume, id: string, text: string): Resume => withDoc(r, setParagraphText(resumeDoc(r), id, text));
-
-// ---------- pull from master: new content ----------
 
 describe("pull from master: new content", () => {
   it("offers new lines, entries and sections the copy lacks, and adds them in the master's position", () => {
@@ -79,7 +72,7 @@ describe("pull from master: new content", () => {
     const all = addAllFromMaster(copy, m2);
     expect(ids(all)).toBe("name contact exp acme a a2 b gamma x beta c awards prize edu uni g");
     expect(planPull(all, m2).additions).toEqual([]);
-    expect(all.facts).toBeUndefined(); // facts never come along
+    expect(all.facts).toBeUndefined();
   });
 
   it("doesn't offer what the user deleted in this copy", () => {
@@ -106,16 +99,14 @@ describe("pull from master: new content", () => {
 
     const pulled = applyPull(legacy, m2).resume;
     expect(pulled.header.name).toBe("Ann Lee");
-    expect(pulled.baseline?.delta).toBeUndefined(); // still to be offered
+    expect(pulled.baseline?.delta).toBeUndefined();
     expect(planPull(pulled, m2).additions.map((a) => a.id)).toEqual(["delta"]);
   });
 });
 
-// ---------- pull from master: name and contact lines are ordinary paragraphs ----------
-
 describe("pull from master: name and contact lines", () => {
   it("takes the master's change only where the copy still matches the baseline", () => {
-    const copy = retext(cloneForJob(master1()), "contact", "ann@x.com • for Acme"); // edited only in the copy
+    const copy = retext(cloneForJob(master1()), "contact", "ann@x.com • for Acme");
     const m2 = retext(retext(master1(), "name", "Ann Lee"), "contact", "ann@new.com");
     expect(planPull(copy, m2)).toMatchObject({ total: 1, skipped: 1 });
     const r = applyPull(copy, m2).resume;
@@ -132,8 +123,6 @@ describe("pull from master: name and contact lines", () => {
   });
 });
 
-// ---------- pull from master: removed content ----------
-
 describe("pull from master: removed content", () => {
   // A bullet, an entry and a section are removed, each separated from the next by lines that stay, so each is one offer.
   const removedMaster = () => without(master1(), ["a", "beta", "edu", "uni", "g"]);
@@ -148,7 +137,6 @@ describe("pull from master: removed content", () => {
     ]);
     const pulled = applyPull(copy, m2).resume;
     expect(ids(pulled)).toBe(ids(copy));
-    // Still listed after an automatic pull: the baseline keeps their old text.
     expect(planPull(pulled, m2).removals.map((r) => r.id)).toEqual(["a", "beta", "edu"]);
   });
 
@@ -161,11 +149,9 @@ describe("pull from master: removed content", () => {
     expect(ids(r)).toBe("name contact exp acme b beta c");
     expect(planPull(r, removedMaster()).removals).toEqual([]);
     expect(r.baseline?.a).toBeUndefined();
-    expect(r.baseline?.beta).toBeUndefined(); // now counts as "added in this tailored copy"
+    expect(r.baseline?.beta).toBeUndefined();
   });
 });
-
-// ---------- answers reach the master's facts ----------
 
 describe("saveAnswersInOrder", () => {
   const analysis = (answers: Record<string, string> = {}): Analysis => ({
@@ -177,7 +163,6 @@ describe("saveAnswersInOrder", () => {
     answers,
   });
 
-  /** In-memory master behind an updateMaster-like writer that can be told to fail. */
   function fakeMaster(facts: string[]) {
     const state = { content: { ...master1(), facts } as Resume, fail: false, calls: [] as string[] };
     const writeMaster = async (mutate: (m: Resume) => Resume) => {
@@ -240,8 +225,6 @@ describe("saveAnswersInOrder", () => {
   });
 });
 
-// ---------- re-analyze keeps drafts ----------
-
 describe("carryClientState", () => {
   const prev: Analysis = {
     ...normalizeAnalysis({}),
@@ -265,8 +248,8 @@ describe("carryClientState", () => {
     const out = carryClientState(prev, fresh, { q1: "300", q2: "Figma (draft)", q3: "4 people" });
     expect(out.drafts).toEqual({ q1: "300", n1: "Figma (draft)", q3: "4 people" });
     expect(out.analysis.questions.map((q) => q.id)).toEqual(["q1", "n1", "q3"]);
-    expect(out.analysis.answers).toEqual({ q1: "300" }); // drafts stay drafts
-    expect(out.changed).toBe(true); // q3 was appended, so the page must save
+    expect(out.analysis.answers).toEqual({ q1: "300" });
+    expect(out.changed).toBe(true);
   });
 
   it("nothing changes when the server already has everything", () => {
@@ -283,8 +266,6 @@ describe("carryClientState", () => {
     expect(out.changed).toBe(true);
   });
 });
-
-// ---------- honesty: invented numbers become placeholders ----------
 
 describe("guardNumbers", () => {
   const resume = "Built a dashboard used by 300 students. Cut costs by 15 percent. Managed a $2,500 budget.";
@@ -328,9 +309,6 @@ describe("guardNumbers", () => {
   });
 });
 
-// ---------- the autosave scheduler ----------
-
-/** Manual clock: timers run only when the test advances time. */
 function fakeTimers() {
   let now = 0;
   let seq = 0;
@@ -398,7 +376,7 @@ describe("createSaveQueue (useAutosaveWithRetry's scheduler)", () => {
     q.push("1");
     q.flush();
     q.push("2");
-    q.flush(); // while "1" is still in flight
+    q.flush();
     await flushPromises();
     expect(log).toEqual(["start 1"]);
     first.resolve();
@@ -433,7 +411,7 @@ describe("createSaveQueue (useAutosaveWithRetry's scheduler)", () => {
     expect(q.hasPending()).toBe(true);
     await clock.advance(30000);
     expect(saved).toEqual(["x"]);
-    expect(statuses.filter((s) => s === "saving")).toHaveLength(1); // no flicker back to "saving"
+    expect(statuses.filter((s) => s === "saving")).toHaveLength(1);
     expect(statuses.at(-1)).toBe("saved");
   });
 
@@ -461,8 +439,6 @@ describe("createSaveQueue (useAutosaveWithRetry's scheduler)", () => {
   });
 });
 
-// ---------- plain-language errors ----------
-
 describe("friendlyError / postApi", () => {
   afterEach(() => vi.unstubAllGlobals());
 
@@ -471,7 +447,7 @@ describe("friendlyError / postApi", () => {
       NETWORK_MESSAGE,
     );
     expect(friendlyError(new TypeError("Failed to fetch"))).toBe(NETWORK_MESSAGE);
-    expect(friendlyError(new TypeError("Load failed"))).toBe(NETWORK_MESSAGE); // Safari
+    expect(friendlyError(new TypeError("Load failed"))).toBe(NETWORK_MESSAGE);
     expect(friendlyError({ message: "JWT expired", code: "PGRST301" })).toBe(SIGNED_OUT_MESSAGE);
     expect(friendlyError({ code: "42703", message: 'column jobs.reached_interview does not exist' })).toBe(MIGRATION_HINT);
     expect(friendlyError("<html><body>502 Bad Gateway</body></html>")).toBe(SERVER_DOWN_MESSAGE);
@@ -510,8 +486,6 @@ describe("missingOptionalColumns", () => {
   });
 });
 
-// ---------- reset to master resume (the job page's "Reset to master resume") ----------
-
 describe("reset to master resume", () => {
   it("copies the master's paragraphs, ids, formatting and page setup, without facts", () => {
     const m: Resume = { ...master1(), page: { marginTop: 0.75, marginBottom: 0.75, marginLeft: 1, marginRight: 1 } };
@@ -519,7 +493,6 @@ describe("reset to master resume", () => {
     expect(ids(copy)).toBe(ids(m));
     expect(copy.page).toEqual(m.page);
     expect(copy.facts).toBeUndefined();
-    // Formatting travels with the copy: the centred name line keeps its alignment.
     const name = flattenDoc(resumeDoc(copy)).find((p) => p.id === "name");
     expect(name?.node.attrs?.textAlign).toBe("center");
   });
@@ -528,7 +501,7 @@ describe("reset to master resume", () => {
     const m = master1();
     const edited = retext(cloneForJob(m), "a", "Edited for this job only");
     expect(flattenDoc(resumeDoc(edited)).find((p) => p.id === "a")?.text).toBe("Edited for this job only");
-    const reset = cloneForJob(m); // what the page does after the edit
+    const reset = cloneForJob(m);
     expect(flattenDoc(resumeDoc(reset)).find((p) => p.id === "a")?.text).toBe("A1");
     expect(reset.baseline).toEqual(makeBaseline(m));
     expect(planPull(reset, m)).toMatchObject({ total: 0, additions: [], removals: [] });
@@ -545,7 +518,6 @@ describe("reset to master resume", () => {
   });
 });
 
-// keep the fixture helper honest
 describe("fixtures", () => {
   it("master1 has the expected bullets", () => {
     expect([...bulletTextMap(master1()).keys()]).toEqual(["a", "b", "c", "g"]);

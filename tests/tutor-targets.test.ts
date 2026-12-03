@@ -16,7 +16,7 @@ import { CHIP_IDS, type ChipId } from "@/lib/tutor/api-contract";
 import { CHIP_INTENTS } from "@/lib/tutor/prompt";
 import { parseTutorText, inlineSpans } from "@/lib/tutor/richText";
 
-const BULLET = "bulletl2"; // in entlumen
+const BULLET = "bulletl2";
 const ENTRY = "entlumen";
 
 describe("pickSendFocus (B1): what a send carries", () => {

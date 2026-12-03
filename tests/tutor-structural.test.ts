@@ -134,7 +134,6 @@ describe("the client applies each live auto action once (v2.5 §1.4)", () => {
   it("a remount that re-reads history does not re-apply: history is seen before it is drawn", () => {
     const seen = new Set<string>();
     const history = [uiMessage("h", [result("hist:1", removeEntry, { auto: true, note: "removed" })])];
-    // Loading marks history seen first, as useTutor does.
     takeNewActions(history, seen);
     expect(autoArrivals(takeNewActions(history, seen))).toEqual([]);
   });

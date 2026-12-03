@@ -12,7 +12,6 @@ import {
   LISTING_MESSAGE,
 } from "@/lib/fetch-job";
 
-// Every hostname resolves to a public address here (the SSRF guard looks hosts up before fetching).
 vi.mock("node:dns", () => {
   const promises = { lookup: vi.fn(async () => [{ address: "93.184.216.34", family: 4 }]) };
   return { promises, default: { promises } };
@@ -33,7 +32,6 @@ const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { 
 const html = (body: string) => new Response(body, { headers: { "Content-Type": "text/html" } });
 const redirect = (location: string) => new Response(null, { status: 302, headers: { Location: location } });
 const requested = () => fetchMock.mock.calls.map(([i]) => (typeof i === "string" ? i : i instanceof URL ? i.href : i.url));
-/** Serve `res` for exactly one URL. */
 const on = (url: string, res: () => Response) => routes.push((u) => (u === url ? res() : undefined));
 
 beforeEach(() => {
@@ -45,7 +43,6 @@ afterEach(() => vi.unstubAllGlobals());
 
 const LONG = "You will build data pipelines in Python and SQL with our analytics team. ".repeat(8);
 
-/** Rejects with a JobClosedError carrying `message`; fails the test if the fetch succeeds. */
 async function closedError(url: string) {
   const err = await fetchJobFromUrl(url).catch((e: unknown) => e);
   expect(err).toBeInstanceOf(JobClosedError);
@@ -98,7 +95,6 @@ describe("fetchJobFromUrl", () => {
         : undefined,
     );
     const job = await fetchJobFromUrl("https://jobs.lever.co/acme/abc-123");
-    // The Lever page isn't routed here, so the company falls back to the prettified slug.
     expect(job).toMatchObject({ title: "Backend Intern", company: "Acme", location: "Remote" });
     expect(job.description).toContain("Join our backend team.");
     expect(job.description).toContain("Requirements");

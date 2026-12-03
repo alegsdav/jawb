@@ -1,15 +1,9 @@
-/**
- * PDF fixtures for the import tests, drawn with @react-pdf/renderer. The Harvard-style resume has a centered name
- * and contact line, a bold heading with a rule under it, a "Company ⇥ City" row, an italic "Degree ⇥ Date" row,
- * bullets (one wraps), a section heading and a "Skills:" line with a bold label. Its footer sits at the bottom
- * margin, so the page margins are the fixture's padding.
- */
 import { createElement as h } from "react";
 import { join } from "node:path";
 import { Document, Font, Image, Link, Page, StyleSheet, Text, View, renderToBuffer } from "@react-pdf/renderer";
 
-export const PAD_TOP_BOTTOM = 36; // points (0.5 in)
-export const PAD_SIDES = 43; // points (about 0.6 in)
+export const PAD_TOP_BOTTOM = 36;
+export const PAD_SIDES = 43;
 
 const s = StyleSheet.create({
   page: { paddingTop: PAD_TOP_BOTTOM, paddingBottom: PAD_TOP_BOTTOM, paddingLeft: PAD_SIDES, paddingRight: PAD_SIDES, fontFamily: "Times-Roman", fontSize: 10 },
@@ -29,7 +23,6 @@ const LONG_BULLET =
   "Built a forecasting model for regional housing prices using twelve years of county records, cutting the mean " +
   "error of the quarterly estimates by a third and presenting the method to the planning committee each spring.";
 
-/** The Harvard-style resume (Times, one page). */
 export function harvardPdf(): Promise<Buffer> {
   return renderToBuffer(
     h(
@@ -72,11 +65,6 @@ function bullet(text: string) {
   );
 }
 
-/**
- * Bullets whose first line is one text run with its glyph ("• Built ..."), as some exporters write them: the glyph is
- * not a text item of its own. Each wrapped line hangs at the text's left edge (a negative text indent on the first
- * line), so the text starts about a glyph and a space in from the bullet.
- */
 export function hangingBulletPdf(): Promise<Buffer> {
   const hang = { marginLeft: 12, textIndent: -12 };
   const second =
@@ -98,10 +86,6 @@ export function hangingBulletPdf(): Promise<Buffer> {
   );
 }
 
-/**
- * Bullets whose text starts `indent` points from the margin, the glyph in its own column (as a Word export with a
- * hanging indent writes them). One bullet wraps, so its wrapped line shows where the text starts.
- */
 export function indentedBulletPdf(indent = 14): Promise<Buffer> {
   const item = (text: string) =>
     h(
@@ -126,7 +110,6 @@ export function indentedBulletPdf(indent = 14): Promise<Buffer> {
   );
 }
 
-/** A second document in Helvetica: a bold left-aligned name and a plain line. */
 export function helveticaPdf(): Promise<Buffer> {
   return renderToBuffer(
     h(
@@ -142,7 +125,6 @@ export function helveticaPdf(): Promise<Buffer> {
   );
 }
 
-/** A rule drawn far below the text above it: it is a rule block, not a paragraph border. */
 export function ruledPdf(): Promise<Buffer> {
   return renderToBuffer(
     h(
@@ -159,10 +141,6 @@ export function ruledPdf(): Promise<Buffer> {
   );
 }
 
-/**
- * A centered contact line with two links among plain text: a web link (LinkedIn) and a mailto link. Each link is a
- * PDF Link annotation around exactly its own text.
- */
 export function linkedPdf(): Promise<Buffer> {
   return renderToBuffer(
     h(
@@ -186,10 +164,6 @@ export function linkedPdf(): Promise<Buffer> {
   );
 }
 
-/**
- * A centered contact line of four links separated by " | " in one text run, as a resume's header writes them. The
- * separators and the spaces around each label are not part of its link.
- */
 export function linkSeparatorsPdf(): Promise<Buffer> {
   const link = (label: string, src: string) => h(Link, { src }, label);
   return renderToBuffer(
@@ -215,10 +189,6 @@ export function linkSeparatorsPdf(): Promise<Buffer> {
   );
 }
 
-/**
- * A line with an underlined phrase, a plain phrase, and an underlined link; then a heading with a full-width rule.
- * The underlines are drawn by the viewer's text decoration, so they are thin rules under the text.
- */
 export function underlinePdf(): Promise<Buffer> {
   return renderToBuffer(
     h(
@@ -242,10 +212,6 @@ export function underlinePdf(): Promise<Buffer> {
   );
 }
 
-/**
- * Two pages with a page number at the top, and at the bottom a page number ("Page 1 of 2") above a repeated line
- * ("Jane Doe resume"). The body is three lines a page; the furniture is drawn in the header and footer zones.
- */
 export function pagedPdf(): Promise<Buffer> {
   const pageNumber = ({ pageNumber: n }: { pageNumber: number }) => String(n);
   const pageOf = ({ pageNumber: n, totalPages: t }: { pageNumber: number; totalPages: number }) => `Page ${n} of ${t}`;
@@ -263,10 +229,6 @@ export function pagedPdf(): Promise<Buffer> {
   return renderToBuffer(h(Document, null, page(1), page(2)));
 }
 
-/**
- * A paragraph in a box narrower than the page's content, which ends at a right-aligned date: its lines wrap inside
- * the box, so each line ends short of the date's edge. A new sentence after it starts a new paragraph.
- */
 export function wrappedPdf(): Promise<Buffer> {
   const body =
     "Relevant coursework includes compilers, distributed systems, databases, operating systems, machine learning, " +
@@ -286,10 +248,6 @@ export function wrappedPdf(): Promise<Buffer> {
   );
 }
 
-/**
- * Two full-width "Label: list" lines at normal pitch, under a right-aligned date: each is a separate item, not one
- * wrapped paragraph, though the line above each one runs nearly to the edge.
- */
 export function labelledLinesPdf(): Promise<Buffer> {
   return renderToBuffer(
     h(
@@ -308,7 +266,6 @@ export function labelledLinesPdf(): Promise<Buffer> {
 
 let carlitoRegistered = false;
 
-/** Carlito (regular, bold, italic) from public/fonts, so the PDF embeds a real subset font, as Word and Docs do. */
 function registerCarlito(): void {
   if (carlitoRegistered) return;
   const dir = join(process.cwd(), "public", "fonts");
@@ -323,7 +280,6 @@ function registerCarlito(): void {
   carlitoRegistered = true;
 }
 
-/** Three lines in an embedded font: bold, italic and plain. */
 export function embeddedFontPdf(): Promise<Buffer> {
   registerCarlito();
   return renderToBuffer(
@@ -341,7 +297,6 @@ export function embeddedFontPdf(): Promise<Buffer> {
   );
 }
 
-/** A resume whose lines are all short: a centered name and short left-aligned lines, no full-width line. */
 export function shortLinesPdf(): Promise<Buffer> {
   return renderToBuffer(
     h(
@@ -358,7 +313,6 @@ export function shortLinesPdf(): Promise<Buffer> {
   );
 }
 
-/** A page with a picture and no text (a scan, or an image-only export). */
 export function imageOnlyPdf(): Promise<Buffer> {
   const png = Buffer.from(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==",
@@ -369,11 +323,6 @@ export function imageOnlyPdf(): Promise<Buffer> {
   );
 }
 
-/**
- * Lines of columns: a "Languages:" label with its value at 110 points (a left column), a four-part row whose last
- * part is set against the right margin (English, a column of stars, Chinese, stars), and a "Company ⇥ City" row whose
- * one gap goes to text at the margin.
- */
 export function columnsPdf(): Promise<Buffer> {
   const row = { flexDirection: "row" } as const;
   return renderToBuffer(

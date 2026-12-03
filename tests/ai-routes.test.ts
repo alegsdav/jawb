@@ -5,13 +5,9 @@ const h = vi.hoisted(() => ({
   updateError: null as null | { message: string },
   updates: [] as { table: string; values: Record<string, unknown>; ifUpdatedAt: unknown; matched: boolean }[],
   gemini: { json: null as unknown, text: "", prompt: "" },
-  /** Rows of the facts table (migration 0005). */
   facts: [] as Record<string, unknown>[],
-  /** The job row; updates only land when `updated_at` still matches (like the real conditional write). */
   job: {} as Record<string, unknown>,
-  /** Runs before the next update lands (another device writing while the AI ran). */
   before: null as null | (() => void),
-  /** AI usage reservations (migration 0004): null = the student is at their limit. */
   reservation: "res1" as string | null,
   rpcs: [] as { name: string; args: Record<string, unknown> }[],
 }));
@@ -32,7 +28,6 @@ const tailored: Resume = {
   ],
 };
 
-/** Fake Supabase: one job, its tailored copy and a master with one fact; updates can be made to fail. */
 function fakeSupabase() {
   return {
     rpc: async (name: string, args: Record<string, unknown>) => {

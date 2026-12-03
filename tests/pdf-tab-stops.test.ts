@@ -26,7 +26,6 @@ describe("textWidthPt", () => {
   });
 });
 
-/** A line with two earlier tabs and a right-aligned end, in Calibri 11pt (the default). */
 const columns: DocJSON = { type: "doc", content: [paragraph("Name\tRole\tDate")] };
 
 describe("PDF tab stops", () => {
@@ -37,7 +36,6 @@ describe("PDF tab stops", () => {
     const items = (await page.getTextContent()).items.filter((it) => "str" in it) as { str: string; transform: number[] }[];
     const x = (text: string) => items.find((it) => it.str === text)!.transform[4];
 
-    // Name's width in px sets its stop: the editor's rule, from the text's width and the left margin.
     const left = PAGE_DEFAULTS.marginLeft * 72;
     const nameWidthPx = (textWidthPt("Name", "Calibri", false, false, 11) * PX_PER_IN) / 72;
     const roleX = left + ((nameWidthPx + tabGapPx(nameWidthPx)) * 72) / PX_PER_IN;
@@ -87,7 +85,6 @@ describe("DejaVu widths", () => {
 
 describe("CMU Serif widths", () => {
   it("measures Latin Modern Roman with the CMU Serif table, not Times", () => {
-    // CMU Serif's "a" is 500/1000 em and its space 333/1000 em; Times' "a" is 444.
     expect(textWidthPt("a", "Latin Modern Roman", false, false, 10)).toBeCloseTo(5);
     expect(textWidthPt(" ", "CMU Serif", false, false, 10)).toBeCloseTo(3.33);
     expect(textWidthPt("a", "Times New Roman", false, false, 10)).toBeCloseTo(4.44);

@@ -29,7 +29,6 @@ const bullet = (id: string, text: string, depth = 1, listType: FlatEntry["listTy
 });
 const plain = (id: string, text: string): FlatEntry => ({ node: paragraph(text, { attrs: { id } }), listType: null, depth: 0, bullet: false });
 
-/** A doc with a plain paragraph, a bullet list with two items (the second with a nested list), and a plain line. */
 function sample(): DocJSON {
   return {
     type: "doc",
@@ -167,7 +166,7 @@ describe("findParagraph and setParagraphText", () => {
     };
     const out = setParagraphText(d, "t", "Yale");
     expect(out.content[0]).toEqual({ type: "paragraph", attrs: { id: "t", textAlign: "center" }, content: [{ type: "text", text: "Yale", marks: [{ type: "bold" }] }] });
-    expect(d.content[0]).toHaveProperty("content.0.text", "Harvard"); // input untouched
+    expect(d.content[0]).toHaveProperty("content.0.text", "Harvard");
   });
 
   it("gives the part after a tab the marks of the first run after the old tab", () => {

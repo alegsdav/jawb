@@ -46,7 +46,6 @@ describe("ensureOpenEntry (first open kept outside React)", () => {
 describe("loading timer counts from the original start (item 1)", () => {
   it("counts whole seconds from startedAt, not from the remount", () => {
     const startedAt = 1_000_000;
-    // Remounted 65.4s after the load started: the label reads 1m 5s, not 0s.
     expect(elapsedSeconds(startedAt, startedAt + 65_400)).toBe(65);
     expect(formatElapsed(elapsedSeconds(startedAt, startedAt + 65_400))).toBe("1m 5s");
   });

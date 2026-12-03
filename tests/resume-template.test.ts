@@ -42,7 +42,6 @@ describe("the clean template", () => {
     expect(lines).toContain("[Your degree]");
     expect(lines).toContain("[What you did — the result]");
     expect(lines).toContain("[Languages, tools, frameworks]");
-    // No heading is a placeholder.
     expect(lines.some((l) => (TEMPLATE_HEADINGS as readonly string[]).includes(l))).toBe(false);
   });
 

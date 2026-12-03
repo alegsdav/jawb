@@ -140,7 +140,6 @@ describe("registerPdfFonts", () => {
   });
 });
 
-/** Every module the browser path loads for the .docx importer: its own imports, read as text, recursively. */
 function importGraph(entries: string[]): Set<string> {
   const seen = new Set<string>();
   const queue = entries.map((file) => resolve(process.cwd(), file));

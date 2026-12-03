@@ -7,10 +7,8 @@ const h = vi.hoisted(() => ({
   fetched: [] as string[],
 }));
 
-/** Fake Supabase: `jobs` rows for the duplicate check, inserts recorded; selects can be made to fail. */
 function fakeSupabase() {
   return {
-    // AI usage reservation (migration 0004): always under the limit here.
     rpc: async (name: string) => ({ data: name === "reserve_ai_call" ? "reservation" : null, error: null }),
     from() {
       let insert: Record<string, unknown> | null = null;
@@ -88,7 +86,7 @@ describe("POST /api/intake duplicates", () => {
 
   it("force: true adds it anyway; a different job is added", async () => {
     expect((await intake(req({ url: "https://boards.greenhouse.io/acme/jobs/1", force: true }))).status).toBe(200);
-    expect((await intake(req({ url: "https://boards.greenhouse.io/acme/jobs/2" }))).status).toBe(409); // same company + title
+    expect((await intake(req({ url: "https://boards.greenhouse.io/acme/jobs/2" }))).status).toBe(409);
     h.jobs = [];
     expect((await intake(req({ url: "https://boards.greenhouse.io/acme/jobs/2" }))).status).toBe(200);
     expect(h.inserted).toHaveLength(2);

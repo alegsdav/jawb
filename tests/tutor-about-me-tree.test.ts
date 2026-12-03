@@ -41,7 +41,6 @@ const memory = (over: Partial<Memory> = {}): Memory => ({
   ...over,
 });
 
-/** The folder with this id among the top-level nodes (or a sub-folder, by searching children). */
 function find(nodes: TreeNode[], id: string): FolderNode | undefined {
   for (const n of nodes) {
     if (n.type === "folder") {
@@ -68,7 +67,6 @@ describe("buildTree: grouping", () => {
       }),
       NOW,
     );
-    // Leadership and Education are empty here, so they are hidden; Projects and Work always show.
     expect(folderIds(tree)).toEqual(["summary", "focus", "goals", "project", "work", "other", "skills", "avoid"]);
     const all = buildTree(
       memory({

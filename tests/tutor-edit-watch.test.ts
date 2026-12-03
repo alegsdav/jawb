@@ -10,7 +10,6 @@ describe("wordsChanged", () => {
   it("counts the words removed plus the words added", () => {
     expect(wordsChanged("Built the data pipeline", "Built the data pipeline")).toBe(0);
     expect(wordsChanged("Built the data pipeline", "Built the pipeline")).toBe(1);
-    // "a" is shared: 2 words out ("led", "team"), 4 in ("built", "dashboard", "for", "finance").
     expect(wordsChanged("led a team", "built a dashboard for finance")).toBe(2 + 4);
   });
 
@@ -78,7 +77,6 @@ describe("snapshotEntries", () => {
   });
 });
 
-/** One entry with one bullet, texts as given. */
 const snap = (text: string, entry = "E1", bullet = "B1"): EntrySnapshot[] => [
   { entry_id: entry, bullets: [{ bullet_id: bullet, text }] },
 ];
