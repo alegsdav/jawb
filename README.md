@@ -45,7 +45,7 @@ Versions come from `package.json`.
 | Command | What it does |
 |---|---|
 | `npm run dev` | Next.js dev server on http://localhost:3000 |
-| `npm run build` | Production build (`next build`) |
+| `npm run build` | ESLint with the comment baseline, then `next build` ([ADR 0002](docs/adr/0002-lint-in-ci-not-next-build.md)) |
 | `npm start` | Serves the production build (run `npm run build` first) |
 | `npm test` | Vitest, the deterministic suite. Needs no Supabase or Gemini access |
 | `npm run lint` | ESLint (`eslint.config.mjs`), with the comment baseline in `eslint-suppressions.json` |

@@ -15,7 +15,7 @@ const eslintConfig = [
   {
     files: ["**/*.{ts,tsx,js,jsx,mjs,cjs}"],
     plugins: { jawb },
-    rules: { "jawb/no-comments": "error" },
+    rules: { "jawb/no-comments": "error", "jawb/no-comments-disable": "error" },
   },
   {
     ignores: [
