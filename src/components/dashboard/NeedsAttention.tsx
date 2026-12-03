@@ -4,10 +4,6 @@ import Link from "next/link";
 import type { Job } from "@/lib/types";
 import { daysUntil, shortDate } from "@/lib/dates";
 
-/**
- * The strip at the top of the dashboard: follow-ups that are due (with Followed up) and deadlines in
- * the next 7 days. Nothing when there's nothing to do.
- */
 export function NeedsAttention({
   followUps, closing, today, onFollowedUp,
 }: {

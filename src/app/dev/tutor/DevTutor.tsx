@@ -11,13 +11,8 @@ const BULLETS = new Map(
   FIXTURE_MASTER.sections.flatMap((s) => s.items).flatMap((item) => item.bullets).map((b) => [b.id, b.text] as const),
 );
 const BULLET_COUNT = BULLETS.size;
-/**
- * The fixture thread as the server stores it: the fact actions carry `applied`, so their chips offer undo for the
- * first 20 seconds, as a live save would. Everything else is a bare action.
- */
 const MESSAGES: StoredMessage[] = [FIXTURE_OPENER, ...FIXTURE_THREAD];
 
-/** The tutor pane with fixtures and a fake document, offline. The bridge logs what it is asked to do. */
 export function DevTutor() {
   const [tab, setTab] = useState<TutorTab>("tutor");
   const [focus, setFocus] = useState<string>("none");

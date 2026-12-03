@@ -1,179 +1,4 @@
 {
-  "next.config.ts": {
-    "jawb/no-comments": {
-      "count": 2
-    }
-  },
-  "scripts/copy-fonts.mjs": {
-    "jawb/no-comments": {
-      "count": 8
-    }
-  },
-  "scripts/create-invite.ts": {
-    "jawb/no-comments": {
-      "count": 3
-    }
-  },
-  "src/app/(app)/jobs/[id]/layout.tsx": {
-    "jawb/no-comments": {
-      "count": 2
-    }
-  },
-  "src/app/(app)/jobs/[id]/loading.tsx": {
-    "jawb/no-comments": {
-      "count": 1
-    }
-  },
-  "src/app/(app)/jobs/[id]/page.tsx": {
-    "jawb/no-comments": {
-      "count": 106
-    }
-  },
-  "src/app/(app)/layout.tsx": {
-    "jawb/no-comments": {
-      "count": 2
-    }
-  },
-  "src/app/(app)/loading.tsx": {
-    "jawb/no-comments": {
-      "count": 1
-    }
-  },
-  "src/app/(app)/page.tsx": {
-    "jawb/no-comments": {
-      "count": 34
-    }
-  },
-  "src/app/(app)/resume/loading.tsx": {
-    "jawb/no-comments": {
-      "count": 1
-    }
-  },
-  "src/app/(app)/resume/page.tsx": {
-    "jawb/no-comments": {
-      "count": 98
-    }
-  },
-  "src/app/api/analyze/route.ts": {
-    "jawb/no-comments": {
-      "count": 11
-    }
-  },
-  "src/app/api/coach/examples/route.ts": {
-    "jawb/no-comments": {
-      "count": 1
-    }
-  },
-  "src/app/api/coach/questions/route.ts": {
-    "jawb/no-comments": {
-      "count": 1
-    }
-  },
-  "src/app/api/cover-letter/route.ts": {
-    "jawb/no-comments": {
-      "count": 7
-    }
-  },
-  "src/app/api/export/route.ts": {
-    "jawb/no-comments": {
-      "count": 4
-    }
-  },
-  "src/app/api/extract-facts/route.ts": {
-    "jawb/no-comments": {
-      "count": 3
-    }
-  },
-  "src/app/api/intake/route.ts": {
-    "jawb/no-comments": {
-      "count": 11
-    }
-  },
-  "src/app/api/parse-resume/route.ts": {
-    "jawb/no-comments": {
-      "count": 3
-    }
-  },
-  "src/app/api/tutor/choice/route.ts": {
-    "jawb/no-comments": {
-      "count": 3
-    }
-  },
-  "src/app/api/tutor/facts/[id]/undo/route.ts": {
-    "jawb/no-comments": {
-      "count": 1
-    }
-  },
-  "src/app/api/tutor/memory/route.ts": {
-    "jawb/no-comments": {
-      "count": 4
-    }
-  },
-  "src/app/api/tutor/message/route.ts": {
-    "jawb/no-comments": {
-      "count": 3
-    }
-  },
-  "src/app/api/tutor/onboard/route.ts": {
-    "jawb/no-comments": {
-      "count": 1
-    }
-  },
-  "src/app/api/tutor/react/route.ts": {
-    "jawb/no-comments": {
-      "count": 1
-    }
-  },
-  "src/app/api/tutor/thread/route.ts": {
-    "jawb/no-comments": {
-      "count": 1
-    }
-  },
-  "src/app/api/usage/route.ts": {
-    "jawb/no-comments": {
-      "count": 1
-    }
-  },
-  "src/app/dev/about-me/page.tsx": {
-    "jawb/no-comments": {
-      "count": 1
-    }
-  },
-  "src/app/dev/tutor/DevTutor.tsx": {
-    "jawb/no-comments": {
-      "count": 2
-    }
-  },
-  "src/app/dev/tutor/page.tsx": {
-    "jawb/no-comments": {
-      "count": 1
-    }
-  },
-  "src/app/layout.tsx": {
-    "jawb/no-comments": {
-      "count": 1
-    }
-  },
-  "src/app/login/LoginForm.tsx": {
-    "jawb/no-comments": {
-      "count": 1
-    }
-  },
-  "src/app/login/actions.ts": {
-    "jawb/no-comments": {
-      "count": 2
-    }
-  },
-  "src/app/signup/SignupForm.tsx": {
-    "jawb/no-comments": {
-      "count": 1
-    }
-  },
-  "src/app/signup/actions.ts": {
-    "jawb/no-comments": {
-      "count": 3
-    }
-  },
   "src/components/AccountNameForm.tsx": {
     "jawb/no-comments": {
       "count": 1
@@ -389,21 +214,6 @@
       "count": 39
     }
   },
-  "src/components/dashboard/InProgress.tsx": {
-    "jawb/no-comments": {
-      "count": 1
-    }
-  },
-  "src/components/dashboard/NeedsAttention.tsx": {
-    "jawb/no-comments": {
-      "count": 1
-    }
-  },
-  "src/components/dashboard/Overview.tsx": {
-    "jawb/no-comments": {
-      "count": 3
-    }
-  },
   "src/components/docDecorations.ts": {
     "jawb/no-comments": {
       "count": 13
@@ -422,31 +232,6 @@
   "src/components/icons.tsx": {
     "jawb/no-comments": {
       "count": 7
-    }
-  },
-  "src/components/job/AppliedNotice.tsx": {
-    "jawb/no-comments": {
-      "count": 1
-    }
-  },
-  "src/components/job/BulletQuestions.tsx": {
-    "jawb/no-comments": {
-      "count": 12
-    }
-  },
-  "src/components/job/JobOverview.tsx": {
-    "jawb/no-comments": {
-      "count": 33
-    }
-  },
-  "src/components/job/JobTabs.tsx": {
-    "jawb/no-comments": {
-      "count": 5
-    }
-  },
-  "src/components/job/PostingView.tsx": {
-    "jawb/no-comments": {
-      "count": 3
     }
   },
   "src/components/pdfDownload.tsx": {
@@ -542,11 +327,6 @@
   "src/components/tutor/sheetMath.ts": {
     "jawb/no-comments": {
       "count": 13
-    }
-  },
-  "src/components/ui/loading-state.tsx": {
-    "jawb/no-comments": {
-      "count": 5
     }
   },
   "src/lib/account.ts": {
@@ -849,21 +629,6 @@
       "count": 9
     }
   },
-  "src/lib/supabase/admin.ts": {
-    "jawb/no-comments": {
-      "count": 1
-    }
-  },
-  "src/lib/supabase/allowlist.ts": {
-    "jawb/no-comments": {
-      "count": 5
-    }
-  },
-  "src/lib/supabase/server.ts": {
-    "jawb/no-comments": {
-      "count": 2
-    }
-  },
   "src/lib/tabStopsUi.ts": {
     "jawb/no-comments": {
       "count": 9
@@ -1102,11 +867,6 @@
   "src/lib/useVisualViewport.ts": {
     "jawb/no-comments": {
       "count": 4
-    }
-  },
-  "src/middleware.ts": {
-    "jawb/no-comments": {
-      "count": 3
     }
   },
   "tests/add-job-draft.test.ts": {
@@ -1655,16 +1415,6 @@
     }
   },
   "tests/tutor-ui-opener.test.ts": {
-    "jawb/no-comments": {
-      "count": 2
-    }
-  },
-  "vitest.config.ts": {
-    "jawb/no-comments": {
-      "count": 1
-    }
-  },
-  "vitest.eval.config.ts": {
     "jawb/no-comments": {
       "count": 2
     }

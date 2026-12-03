@@ -61,26 +61,17 @@ import { FlashToast } from "@/components/FlashToast";
 import { confirmPlaceholders, downloadResumePdf, resumeTexts } from "@/components/pdfDownload";
 import { SaveErrorToast, useAutosaveWithRetry, worstStatus } from "@/lib/useAutosave";
 
-/** The phone row (Resume first) and the panel tabs; on desktop "resume" shows as Overview in the panel. */
 type Tab = "resume" | "overview" | "job" | "cover" | "facts";
 type Question = Analysis["questions"][number];
 type Flash = { message: string; action?: { label: string; onClick: () => void } | null };
 type Conflict = { server: Resume; serverUpdatedAt: string; conflicts: MergeConflict[] };
 
-/** Don't re-read the rows again when `focus` and `visibilitychange` fire together. */
 const REFRESH_GAP_MS = 1500;
 
-/**
- * An analysis this device started for a job (localStorage, per job). The server keeps running it when the page is
- * reloaded or left, so a page opened meanwhile waits for that run instead of paying for a second one.
- */
 const analyzingKey = (jobId: string) => `jawb:analyzing:${jobId}`;
-/** Longer than an analysis takes (20-90s); an older mark is from a run that never finished. */
 const ANALYZING_MAX_MS = 3 * 60_000;
-/** How often a waiting page looks for the other run's result. */
 const ANALYZING_POLL_MS = 4000;
 
-/** When this device started an analysis of the job that may still be running, or null. */
 function analyzingSince(jobId: string): number | null {
   try {
     const at = Number(localStorage.getItem(analyzingKey(jobId)));
@@ -95,7 +86,6 @@ function markAnalyzing(jobId: string, running: boolean): void {
     if (running) localStorage.setItem(analyzingKey(jobId), String(Date.now()));
     else localStorage.removeItem(analyzingKey(jobId));
   } catch {
-    // Storage blocked (private mode): a reopened page may start a second run, as before.
   }
 }
 
@@ -105,12 +95,9 @@ export default function JobPage() {
   const supabase = useMemo(() => createClient(), []);
 
   const [job, setJobState] = useState<Job | null>(null);
-  /** The tailored copy. Undo lives in the editor (its own history), so the page keeps plain state. */
   const [resume, setResume] = useState<Resume | null>(null);
   const [master, setMaster] = useState<Resume | null>(null);
-  /** Bullet texts when the page loaded: stand-in for `original` on analyses saved before it existed. */
   const [loadedTexts, setLoadedTexts] = useState<Map<string, string> | null>(null);
-  /** The master is empty, so there's nothing to tailor yet. */
   const [needsMaster, setNeedsMaster] = useState(false);
   const [tab, setTab] = useState<Tab>("resume");
   const [analyzing, setAnalyzing] = useState(false);
@@ -120,12 +107,9 @@ export default function JobPage() {
   const [showFeedback, setShowFeedback] = useState(true);
   const [measure, setMeasure] = useState({ pages: 1, overflowLines: 0 });
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
-  /** Side-panel slot for the selected bullet's comment card (like a Docs comment). */
   const [commentEl, setCommentEl] = useState<HTMLDivElement | null>(null);
-  /** Document zoom (0 = Fit), remembered per document. */
   const [zoom, setZoom] = useZoom("doc");
   useEditorShortcuts({ onPrint: () => window.print(), onSave: () => {} });
-  /** Page-level problem, always plain language. Cleared by the next successful action or a tab change. */
   const [error, setError] = useState("");
   const [loadFailed, setLoadFailed] = useState(false);
   const [migrationHint, setMigrationHint] = useState(false);
@@ -134,54 +118,36 @@ export default function JobPage() {
   const [viewingSubmitted, setViewingSubmitted] = useState(false);
   const [pdfBusy, setPdfBusy] = useState(false);
   const [pageSetupOpen, setPageSetupOpen] = useState(false);
-  /** What's typed in each answer box (by question id). Lives here so a re-analysis or a merge can carry it over. */
   const [drafts, setDraftsState] = useState<Record<string, string>>({});
-  /** Both devices changed the same line of the tailored copy: its autosave is paused until the user picks a side. */
   const [conflict, setConflictState] = useState<Conflict | null>(null);
   const [resolving, setResolving] = useState(false);
   const [statusBusy, setStatusBusy] = useState(false);
-  /** "Save this tailored copy as my master resume" confirmation. */
   const [saveMaster, setSaveMaster] = useState<{ plan: SaveAsMasterPlan; copy: Resume } | null>(null);
   const [saveMasterBusy, setSaveMasterBusy] = useState(false);
-  /** After applying: the tailoring tools are folded away unless this is on ("Keep editing (for a re-apply)"). */
   const [reapply, setReapply] = useState(false);
-  /** The student's facts (migration 0005): answers are saved here; facts coached on this page follow its bullets. */
   const facts = useFacts(supabase);
   const mirrorRef = useRef(facts.mirror);
   mirrorRef.current = facts.mirror;
-  /** The entry or bullet the coaching panel is about (follows the document's selection; "Back" clears it). */
   const [coachTarget, setCoachTarget] = useState<CoachTarget | null>(null);
-  /** This job's tailored copy's row id (facts coached here link to it). */
   const [tailoredId, setTailoredId] = useState<string | null>(null);
   const [factUndo, setFactUndo] = useState<Fact | null>(null);
-  /** Imperative document commands (formatting, undo and redo) for the toolbar and menus. */
   const commandsRef = useRef<DocCommands | null>(null);
-  /** Formatting state of the caret's line (drives the Format menu's check marks and enabled states). */
   const [formatState, setFormatState] = useState<FormatState>(EMPTY_FORMAT_STATE);
 
   const autoRan = useRef(false);
   const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  /** The job as on screen, always current (async saves and merges read it, so they never act on an old render). */
   const jobRef = useRef<Job | null>(null);
-  /**
-   * The job row as this tab last loaded or saved it: the base for "which fields did this tab change"
-   * and for merging the analysis. Every job write is conditional on `jobVersion` (its updated_at).
-   */
   const lastSaved = useRef<Job | null>(null);
   const jobVersion = useRef("");
-  /** The tailored copy as last loaded or saved here, with its updated_at (merge base; saves are conditional on it). */
   const resumeBase = useRef<{ content: Resume; updatedAt: string } | null>(null);
-  /** The tailored copy as on screen, always current (see jobRef). */
   const docLatest = useRef<Resume | null>(null);
   docLatest.current = resume;
   const resumeIdRef = useRef<string | null>(null);
   const draftsRef = useRef(drafts);
   draftsRef.current = drafts;
   const conflictRef = useRef<Conflict | null>(null);
-  /** Optional columns (migrations 0002/0003) this database doesn't have: never write them. */
   const missingCols = useRef<Set<string>>(new Set());
   const hintShown = useRef(false);
-  /** Every read-merge-write of this page's rows runs one at a time, in order. */
   const chain = useRef<Promise<unknown>>(Promise.resolve());
   const lastRefresh = useRef(0);
 
@@ -191,7 +157,6 @@ export default function JobPage() {
     return run;
   }, []);
 
-  /** Every change to the job goes through here, so jobRef is never behind the screen. */
   const updateJob = useCallback((fn: (j: Job) => Job) => {
     const cur = jobRef.current;
     if (!cur) return;
@@ -204,7 +169,6 @@ export default function JobPage() {
     draftsRef.current = d;
     setDraftsState(d);
   }, []);
-  /** Show a new tailored copy (from a merge or another device) and keep docLatest in step. */
   const showDoc = useCallback(
     (r: Resume) => {
       docLatest.current = r;
@@ -222,7 +186,6 @@ export default function JobPage() {
     setError(friendlyError(e, fallback));
   }, []);
 
-  /** A successful action: say so briefly (as a toast) and clear any earlier error. */
   const showFlash = useCallback((message: string, ms = 3500, action?: Flash["action"]) => {
     setError("");
     setFlash({ message, action });
@@ -236,13 +199,10 @@ export default function JobPage() {
     setMigrationHint(true);
   }, []);
 
-  // A different job under the same page: drop the old tailored copy before the new one loads.
   useEffect(() => {
     docLatest.current = null;
     setResume(null);
   }, [id]);
-
-  // ---------- load ----------
 
   useEffect(() => {
     (async () => {
@@ -276,18 +236,15 @@ export default function JobPage() {
         let start: Resume;
         let selfHeal = false;
         if (!isEmptyResume(stored)) {
-          // Copies made before baselines existed start tracking master changes from now.
           start = masterEmpty ? stored : ensureBaseline(stored, masterResume).resume;
         } else {
           if (masterEmpty) return setNeedsMaster(true);
-          // Self-heal: this copy was made before the master had content. Start it over from the master.
           start = cloneForJob(masterResume);
           selfHeal = true;
         }
         setLoadedTexts(bulletTextMap(start));
         showDoc(start);
         if (start !== stored) {
-          // Saved like any other edit: only if nobody changed the row since we read it (else merged).
           persistResume().catch((e) =>
             selfHeal ? loadFail(e, "Couldn't set up this job's tailored copy.") : console.warn("Couldn't store the baseline:", e),
           );
@@ -295,9 +252,7 @@ export default function JobPage() {
       };
 
       if (r) return open(r);
-      // Never create a tailored copy from an empty master; that copy would be a dead end.
       if (masterEmpty) return setNeedsMaster(true);
-      // First visit: this job's tailored copy starts as a clone of the master (same bullet ids, so changes can be tracked).
       const { data: created, error: e2 } = await supabase
         .from("resumes")
         .insert({ job_id: id, name: `${j.company} ${j.title}`.trim(), content: cloneForJob(masterResume) })
@@ -305,7 +260,6 @@ export default function JobPage() {
         .single();
       if (created && !e2) return open(created);
       if (!isUniqueViolation(e2)) return loadFail(e2, "Couldn't create this job's tailored copy.");
-      // Another tab (or a double render) created it first: use that one.
       const { data: again, error: e4 } = await supabase.from("resumes").select("id, content, updated_at").eq("job_id", id).single();
       if (e4 || !again) return loadFail(e4, "Couldn't load this job's tailored copy.");
       return open(again);
@@ -316,14 +270,6 @@ export default function JobPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
-  // ---------- conflict-safe saves ----------
-
-  /**
-   * Bring a re-read job row onto the screen: fields this tab changed and hasn't saved yet stay (they're
-   * saved on top next), everything else shows the row as it is now, and the analysis is merged (answers
-   * saved on another device are never dropped). Unsaved answer drafts stay in their boxes.
-   * Must run inside `serial`. Returns true when anything visible changed.
-   */
   const applyServerJob = useCallback(
     (server: Job): boolean => {
       const base = lastSaved.current;
@@ -344,10 +290,6 @@ export default function JobPage() {
     [updateJob, setDrafts],
   );
 
-  /**
-   * Save the job's changed fields (and analysis), conditional on its updated_at. If another device saved
-   * in between: re-read, merge (applyServerJob) and write this tab's changes again on top.
-   */
   const persistJob = useCallback(
     () =>
       serial(async () => {
@@ -375,11 +317,6 @@ export default function JobPage() {
   const saveJob = useCallback(() => persistJob(), [persistJob]);
   const jobSave = useAutosaveWithRetry(job, saveJob, 500);
 
-  /**
-   * Save the tailored copy, conditional on its updated_at. If another device saved in between,
-   * three-way merge and save the merge ("Merged changes from another device."); if both changed the
-   * same line, stop and ask (the conflict banner).
-   */
   const persistResume = useCallback(
     () =>
       serial(async () => {
@@ -395,14 +332,11 @@ export default function JobPage() {
           }
           resumeBase.current = { content: out.content, updatedAt: out.updatedAt };
           if (out.merged) {
-            // Edits typed while the save was in flight are merged on top (base = what was sent).
             const cur = docLatest.current ?? local;
             showDoc(cur === local ? out.content : mergeTailored(local, cur, out.content).merged);
             showFlash("Merged changes from another device.", 5000);
           }
         }
-        // Same save: facts coached on this copy's bullets follow their text (standalone once a bullet is
-        // emptied or deleted). Throws on failure, so the autosave retries this step too.
         await mirrorRef.current(rid, (resumeBase.current ?? base).content);
       }),
     [serial, supabase, setConflict, showDoc, showFlash],
@@ -410,7 +344,6 @@ export default function JobPage() {
   const saveResume = useCallback(() => persistResume(), [persistResume]);
   const resumeSave = useAutosaveWithRetry(resume, saveResume);
 
-  // While a conflict is open nothing is saved, so ask before the tab closes.
   useEffect(() => {
     if (!conflict) return;
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
@@ -421,7 +354,6 @@ export default function JobPage() {
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
   }, [conflict]);
 
-  /** Conflict choice: drop this tab's unsaved edits to the copy and show the version saved on the other device. */
   async function reloadTheirs() {
     const c = conflictRef.current;
     const rid = resumeIdRef.current;
@@ -442,7 +374,6 @@ export default function JobPage() {
     }
   }
 
-  /** Conflict choice: keep this tab's version of the conflicting lines (their other changes are kept too) and save it. */
   function keepMine() {
     const c = conflictRef.current;
     const base = resumeBase.current;
@@ -451,7 +382,7 @@ export default function JobPage() {
     const { merged } = mergeTailored(base.content, local, c.server);
     resumeBase.current = { content: c.server, updatedAt: c.serverUpdatedAt };
     setConflict(null);
-    showDoc({ ...merged }); // a new value, so autosave writes it (on top of their version)
+    showDoc({ ...merged });
   }
 
   const saveState = conflict ? "error" : worstStatus(jobSave.status, resumeSave.status);
@@ -461,8 +392,6 @@ export default function JobPage() {
     retryJob();
     retryResume();
   }, [retryJob, retryResume]);
-
-  // ---------- refresh when the tab comes back (phone unlocked, laptop tab focused) ----------
 
   const refresh = useCallback(async () => {
     if (!lastSaved.current || !jobRef.current) return;
@@ -474,7 +403,6 @@ export default function JobPage() {
       Object.keys(jobPatch(lastSaved.current, jobRef.current)).length > 0 ||
       (!!base && !!docLatest.current && !sameJson(docLatest.current, base.content));
     if (dirty) {
-      // Save what's pending first; the re-read below then merges anything still unsaved.
       retryJob();
       retryResume();
       await new Promise((r) => setTimeout(r, 0));
@@ -505,7 +433,7 @@ export default function JobPage() {
             visible = true;
           } else if (plan.kind === "merge") {
             resumeBase.current = { content: server2, updatedAt: s.updated_at };
-            showDoc(plan.content); // autosave writes the merge
+            showDoc(plan.content);
             visible = true;
           } else if (plan.kind === "conflict") {
             setConflict({ server: server2, serverUpdatedAt: s.updated_at, conflicts: plan.conflicts });
@@ -536,7 +464,6 @@ export default function JobPage() {
     };
   }, [refresh]);
 
-  // The sidebar renamed this job: take the saved row in as a server copy (not a local edit), so autosave doesn't write it back.
   useEffect(() => {
     const onRenamed = (e: Event) => {
       if ((e as CustomEvent<{ id: string }>).detail?.id !== id) return;
@@ -549,17 +476,13 @@ export default function JobPage() {
     return () => window.removeEventListener("jawb:job-renamed", onRenamed);
   }, [serial, supabase, id, applyServerJob]);
 
-  // Browser tab title: the server sets it on load (jobs/[id]/layout.tsx); this keeps it current when the name changes here.
   const tabTitle = job ? `${jobLabel(job)} · Jawb` : null;
   useEffect(() => {
     if (tabTitle) document.title = tabTitle;
   }, [tabTitle]);
 
-  // ---------- derived ----------
-
   const analysis = job?.analysis ?? null;
   const applied = !!job && isApplied(job);
-  // Every new "applied" state starts quiet; undoing Applied restores the normal page.
   const [appliedSeen, setAppliedSeen] = useState(applied);
   if (applied !== appliedSeen) {
     setAppliedSeen(applied);
@@ -567,8 +490,6 @@ export default function JobPage() {
   }
   const quiet = applied && !reapply;
   const feedback = useMemo(() => bulletFeedback(analysis, resume, loadedTexts), [analysis, resume, loadedTexts]);
-  // Open suggestions in document order: their count is saved as the job's tailoring progress (see progressFields).
-  // Stale or rejected suggestions are already left out.
   const pending = useMemo(() => {
     if (!resume || quiet) return [];
     return [...bulletTextMap(resume).keys()].filter((bid) => feedback[bid]?.suggestion).map((bid) => ({ id: bid, rewrite: feedback[bid].suggestion }));
@@ -580,8 +501,6 @@ export default function JobPage() {
   const placeholderCount = useMemo(() => (resume ? countPlaceholders(resumeTexts(resume)) : 0), [resume]);
   const factTexts = useMemo(() => facts.facts.map((f) => f.text), [facts.facts]);
 
-  // Tailoring progress for the dashboard (migration 0006), saved with the job's other fields through
-  // the same conditional autosave. Not while applied (the suggestions are folded away then).
   useEffect(() => {
     if (!job || !resume || quiet) return;
     const next = progressFields(analysis, pending.length);
@@ -594,7 +513,6 @@ export default function JobPage() {
     [analysis, factTexts, facts.status],
   );
 
-  // The latest values, for async work that finishes later (an analysis takes 20-60s; drafts typed meanwhile count).
   const latest = useRef({ analysis, drafts });
   latest.current = { analysis, drafts };
 
@@ -603,20 +521,17 @@ export default function JobPage() {
     setAnalyzing(true);
     setAnalyzeError("");
     markAnalyzing(id, true);
-    await persistResume().catch(() => {}); // analyze exactly what's on screen (the route reads the saved copy)
+    await persistResume().catch(() => {});
     const { data, error } = await postApi<{ analysis: Analysis; saved?: boolean }>("/api/analyze", { jobId: id });
     markAnalyzing(id, false);
     setAnalyzing(false);
     if (error || !data?.analysis) return setAnalyzeError(error ?? "The analysis didn't come back. Try again.");
-    // Keep answers and drafts typed on this page; match them to the new questions by text. The job
-    // autosave then merges this with what the server stored (it's the same run) and writes only what's new.
     const carried = carryClientState(jobRef.current?.analysis ?? null, normalizeAnalysis(data.analysis), draftsRef.current);
     setDrafts(carried.drafts);
     updateJob((j) => ({ ...j, analysis: carried.analysis }));
     setError("");
   }, [resume, persistResume, id, setDrafts, updateJob]);
 
-  // Mounted flag for the wait below (its loop outlives the effect that starts it).
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -625,7 +540,6 @@ export default function JobPage() {
     };
   }, []);
 
-  /** Shows "Analyzing…" while another page's run of this job finishes, then its result; runs one itself if none comes. */
   const waitForRun = useCallback(
     async (since: number) => {
       setAnalyzing(true);
@@ -639,7 +553,6 @@ export default function JobPage() {
           setAnalyzing(false);
           return;
         }
-        // That run ended here without a result (it failed): stop waiting.
         if (analyzingSince(id) === null) break;
       }
       if (!mounted.current) return;
@@ -650,9 +563,6 @@ export default function JobPage() {
     [supabase, id, serial, applyServerJob, analyze],
   );
 
-  // Run the first analysis automatically so the tailored copy has suggestions right away.
-  // (Never with an empty master: there's no tailored copy then, so `resume` stays null. Never after applying.)
-  // If this device started one moments ago (the page was reloaded or reopened mid-run), wait for that run's result.
   useEffect(() => {
     if (autoRan.current || !job || !resume) return;
     autoRan.current = true;
@@ -675,19 +585,17 @@ export default function JobPage() {
     setError("");
   }
 
-  /** Phones show one column at a time: bring the document up. Desktop always shows it, so the panel stays put. */
   function showDocument() {
     if (!window.matchMedia("(min-width: 1024px)").matches) selectTab("resume");
   }
 
-  /** Jump to the first [placeholder] in the document and select it, ready to type over. */
   function goToPlaceholder() {
     showDocument();
     const fields = document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(".doc-canvas input, .doc-canvas textarea");
     const el = Array.from(fields).find((f) => hasPlaceholder(f.value));
     if (!el) return;
     el.scrollIntoView({ block: "center" });
-    el.focus({ preventScroll: true }); // in the tap itself, so iOS opens the keyboard
+    el.focus({ preventScroll: true });
     const m = /\[[^\]\n]+\]/.exec(el.value);
     if (m) el.setSelectionRange(m.index, m.index + m[0].length);
     if (el.dataset.bullet) setReveal({ id: el.dataset.bullet, n: Date.now() });
@@ -701,10 +609,6 @@ export default function JobPage() {
     return findPlaceholder(text, q.placeholder) || (suggestion && findPlaceholder(suggestion, q.placeholder)) ? text : null;
   }
 
-  /**
-   * Put an answer in place of its placeholder in the tailored bullet. On phones (the Overview tab) stay on
-   * the questions and offer "See bullet"; on desktop the document is beside the panel, so show the bullet.
-   */
   function fillAnswer(q: Question, value: string) {
     const text = fillTarget(q);
     if (!resume || text === null || !q.bullet_id || !q.placeholder) return;
@@ -742,7 +646,6 @@ export default function JobPage() {
     setError("");
   }
 
-  /** Facts first (the facts table), then the answers on this job; see saveAnswersInOrder. */
   async function saveAnswers(answers: Record<string, string>): Promise<{ ok: true; added: number } | { ok: false; error: string }> {
     const current = latest.current.analysis;
     if (!current) return { ok: false, error: "Run the analysis first." };
@@ -750,7 +653,6 @@ export default function JobPage() {
       analysis: current,
       answers,
       writeMaster: factListWriter(supabase, "answer", facts.replace),
-      // Queued on the job autosave (retries by itself, merges with other devices); only answers change.
       persist: (next) => setAnalysis((a) => ({ ...a, answers: next.answers })),
     });
     if (!res.ok) {
@@ -764,18 +666,15 @@ export default function JobPage() {
     return { ok: true, added: res.added };
   }
 
-  /** The document's selection drives the coaching panel (a section alone doesn't). */
   const onSelection = useCallback((sel: DocSelection | null) => {
     if (!sel || sel.kind === "section") return;
     setCoachTarget((cur) => {
       const next = { sectionId: sel.sectionId, entryId: sel.entryId, bulletId: sel.kind === "bullet" ? sel.bulletId : null };
       return cur && cur.entryId === next.entryId && cur.bulletId === next.bulletId ? cur : next;
     });
-    // A bullet picked from another panel tab shows its Overview; on phones "Resume" stays, with the card as a sheet.
     setTab((cur) => (cur === "resume" ? cur : "overview"));
   }, []);
 
-  /** Desktop: a newly selected bullet brings its area to the top of the panel (never the document, never on phones). */
   const bulletAreaRef = useRef<HTMLDivElement>(null);
   const panelScrollRef = useRef<HTMLDivElement>(null);
   const targetKey = coachTarget ? `${coachTarget.entryId}:${coachTarget.bulletId ?? ""}` : null;
@@ -788,7 +687,6 @@ export default function JobPage() {
     box.scrollTo({ top, behavior: reduce ? "auto" : "smooth" });
   }, [targetKey]);
 
-  /** Put a coached bullet on this tailored copy (an undo step); returns its id. */
   function insertBullet(target: CoachTarget, text: string, mode: "add" | "replace"): string | null {
     const cur = docLatest.current;
     if (!cur || !cur.sections.some((sec) => sec.items.some((it) => it.id === target.entryId))) return null;
@@ -861,11 +759,6 @@ export default function JobPage() {
     showFlash(choice === "remove" ? "Removed here too (Undo to go back)" : "Kept in this tailored copy");
   }
 
-  /**
-   * "Reset to master resume": the tailored copy becomes a fresh clone of the current master (text, formatting, page
-   * setup; same paragraph ids and baseline), then the analysis runs again for this job. Never while applied (the
-   * submitted snapshot is separate and must not change) and never while an analysis is already running.
-   */
   async function resetToMaster() {
     if (applied || analyzing) return;
     if (conflictRef.current) return setError("Resolve the save conflict above before resetting to your master resume.");
@@ -878,20 +771,17 @@ export default function JobPage() {
     const fresh = m ? normalizeResume(m.content) : emptyResume();
     if (isEmptyResume(fresh)) return setError("Your master resume is empty. Import it on the Master resume page first.");
     setMaster(fresh);
-    // showDoc (not setResume) so the autosave and analyze below read the new copy, not the one on screen before this render.
     showDoc(cloneForJob(fresh));
-    // Save first, and stop if that fails: the analysis reads the saved copy, so it must be the reset one.
     try {
       await persistResume();
     } catch (e) {
       return fail(e, "Couldn't save the reset resume. Check your connection, then try again.");
     }
-    if (conflictRef.current) return; // the conflict banner asks what to keep; analyze after that
+    if (conflictRef.current) return;
     showFlash("Reset to your master resume. Re-analyzing…", 5000);
     await analyze();
   }
 
-  /** "Save this tailored copy as my master resume…": warn about placeholders, then show what it will do. */
   async function makeMaster() {
     const copyNow = docLatest.current;
     if (!copyNow) return;
@@ -904,7 +794,6 @@ export default function JobPage() {
     setSaveMaster({ plan: planSaveAsMaster(copyNow, current), copy: copyNow });
   }
 
-  /** Merge this copy's edits into the master (conflict-safe; nothing removed unless ticked), then re-baseline the copy. */
   async function confirmSaveMaster(remove: Set<string>) {
     const pendingSave = saveMaster;
     if (!pendingSave) return;
@@ -927,11 +816,6 @@ export default function JobPage() {
     }
   }
 
-  /**
-   * Change the status. The job row is re-read first, so a stale tab decides from what's really stored
-   * (another device may already have marked it Applied). A new "what you sent" snapshot is only written
-   * if the row still has none; if another device froze one first, that one is kept and shown.
-   */
   async function changeStatus(next: JobStatus) {
     if (!jobRef.current || statusBusy) return;
     setStatusBusy(true);
@@ -944,11 +828,11 @@ export default function JobPage() {
           const p = await applyStatusChange({
             job: fresh,
             next,
-            sentResume: docLatest.current, // exactly what's on screen
+            sentResume: docLatest.current,
             master,
             confirm: async (message) => window.confirm(message),
           });
-          if (!p) return; // cancelled
+          if (!p) return;
           const snap = freezesSnapshot(p);
           const out = await writeJobIfUnchanged(supabase, id, p, fresh.updated_at, missingCols.current, { requireNoSnapshot: snap });
           if (out.droppedColumns) showHint();
@@ -987,7 +871,6 @@ export default function JobPage() {
 
   async function deleteJob() {
     if (!confirm("Delete this job and its tailored copy?")) return;
-    // Facts coached on this job's bullets stay, as standalone facts (the database does this too).
     if (resumeIdRef.current) await unlinkResumeFacts(supabase, resumeIdRef.current);
     const { error } = await supabase.from("jobs").delete().eq("id", id);
     if (error) return fail(error, "Couldn't delete this job. Try again.");
@@ -1005,20 +888,15 @@ export default function JobPage() {
       </div>
     );
   }
-  // A different job under the same page (no remount): show the loading state, never the previous job's text.
   if (!job || job.id !== id) return <EditorSkeleton kind="job" />;
   const showHighlights = showFeedback && !quiet;
   const statusSelect = <StatusSelect value={job.status} onChange={changeStatus} form />;
   const statusQuiet = <StatusSelect value={job.status} onChange={changeStatus} />;
-  /** The document's controls: shown whenever there is a document to act on (not while the import card replaces it). */
   const docBar = !!resume && !needsMaster;
-  /** The panel tab on desktop: the document's "Resume" has no tab of its own there, so the panel shows Overview. */
   const panelTab: Tab = tab === "resume" ? "overview" : tab;
   const quietText = "whitespace-nowrap rounded-md px-2 py-1 text-xs text-muted hover:bg-surface-2 hover:text-fg";
   const questionId = coachTarget?.bulletId ?? null;
-  /** The selected bullet's text, shown above its questions (the comment card shows it too, on phones only). */
 
-  /** The bullet's questions: unanswered ones about the selected bullet (none while applied: nothing is edited then). */
   const questions =
     analysis && !quiet ? (
       <BulletQuestions
@@ -1047,7 +925,6 @@ export default function JobPage() {
       />
     ) : null;
 
-  /** Notices: above the Overview's title (on every panel tab they're kept in the panel column). */
   const notices = (
     <>
       {migrationHint && (
@@ -1089,7 +966,6 @@ export default function JobPage() {
     </>
   );
 
-  /** A row of quiet text tabs (13px, the active one underlined). */
   const tabList = (tabs: readonly (readonly [Tab, string])[], current: Tab, className: string) => (
     <div role="tablist" aria-label="Job sections" className={className}>
       {tabs.map(([key, label]) => (
@@ -1113,7 +989,6 @@ export default function JobPage() {
 
   const topBar = (
     <DocToolbar>
-      {/* Wrapping at phone width keeps each popup about 224px wide, inside the screen. */}
       {!needsMaster && (
         <div className="ml-2 whitespace-normal sm:whitespace-nowrap [&>div]:gap-0 [&_button[aria-haspopup]]:px-1.5 [&_[role=menu]]:min-w-44 sm:[&>div]:gap-0.5 sm:[&_button[aria-haspopup]]:px-2 sm:[&_[role=menu]]:min-w-56">
           <MenuBar>
@@ -1147,14 +1022,10 @@ export default function JobPage() {
     </DocToolbar>
   );
 
-  // The document's column: the toolbar (and on phones the tab row), then the editor's own row and the page.
-  // Phones show only the tab the user picked: the document on Resume, the panel column otherwise.
   return (
-    // Phones: fill the viewport above the bottom tab bar (header + pb-16 in the app layout), so no grey band shows under the document.
     <div className="flex min-h-[calc(100dvh-7rem)] flex-col sm:min-h-[calc(100dvh-7.5rem)] lg:h-full lg:min-h-0">
       <SplitPane storageKey={REVIEW_SPLIT_KEY}>
         <section className={`flex min-w-0 flex-col lg:min-h-0 ${tab === "resume" ? "flex-1" : "max-lg:flex-none"}`}>
-          {/* Sticky together: on phones the tab row sits under the menus. */}
           <div className="sticky top-0 z-10 shrink-0">
             {topBar}
             <div className="flex h-9 items-center border-b border-border bg-surface px-3 lg:hidden">
@@ -1166,9 +1037,7 @@ export default function JobPage() {
             {!needsMaster && (
               <div className="shrink-0">
                 <EditorToolbar>
-                  {/* Document actions (add, move, delete) and the formatting controls portal in here: one fixed group. */}
                   <div ref={setSlot} className="flex shrink-0 items-center">
-                    {/* Until the copy loads, the same toolbar shows, with empty selects, so it doesn't appear later. */}
                     {!resume && <FormatToolbar fmt={EMPTY_FORMAT_STATE} commands={NOOP_COMMANDS} />}
                   </div>
                   <ToolbarSep />
@@ -1240,8 +1109,6 @@ export default function JobPage() {
           </div>
         </section>
 
-        {/* The panel column. Its tab row is desktop only (phones have the row above); on phones it's hidden while the
-            document shows, but kept, so the comment card's sheet can still be portalled into it. */}
         <section
           className={`flex min-w-0 flex-col lg:min-h-0 ${
             tab === "resume" ? "max-lg:invisible max-lg:h-0 max-lg:overflow-hidden" : "max-lg:flex-1"

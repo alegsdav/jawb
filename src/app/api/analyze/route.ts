@@ -11,13 +11,8 @@ import { budgetErrorResponse, withAiBudget } from "@/lib/aiBudget";
 import { loadFacts } from "@/lib/factStore";
 import { factsForGuard, factsForPrompt, legacyFacts } from "@/lib/facts";
 
-// AI calls can be slow; Vercel (Fluid compute) allows up to 300s.
 export const maxDuration = 120;
 
-/**
- * Analyze a job's tailored copy. Returns `{ analysis, saved }`: `saved: false` means the result
- * couldn't be written to the job here, so the page must store it itself (it does, with retries).
- */
 export async function POST(req: Request) {
   const { supabase, user } = await requireUser();
   if (!user) return NextResponse.json({ error: "Not signed in" }, { status: 401 });
@@ -39,14 +34,11 @@ export async function POST(req: Request) {
   if (!resume) return NextResponse.json({ error: "This job has no tailored copy yet. Reload the page." }, { status: 400 });
 
   const tailored = normalizeResume(resume.content);
-  // Active facts not already on the page; their numbers may be reused in any bullet (facts linked to
-  // one of these bullets only count for that bullet). Before migration 0005: the master's old list.
   const facts = factRows.missing ? legacyFacts(master?.content) : factsForPrompt(factRows.facts, tailored).map((f) => f.text);
   const guardFacts = factRows.missing ? facts : factsForGuard(factRows.facts, tailored).map((f) => f.text);
   const prev = job.analysis ? normalizeAnalysis(job.analysis as Analysis) : null;
   const answers = formatAnswers(prev);
   try {
-    // First analysis vs re-analysis are separate actions (both heavy today; see AI_WEIGHTS).
     const fresh = normalizeAnalysis(
       await withAiBudget(supabase, { action: prev ? "reanalyze" : "analyze" }, (meter) =>
         geminiJSON<unknown>(
@@ -60,17 +52,11 @@ export async function POST(req: Request) {
         ),
       ),
     );
-    // Remember what each bullet said when it was rated, so the page can hide feedback once it's edited.
     const rated = attachOriginals(fresh, tailored);
-    // Honesty: a number in a rewrite must be in that bullet's own text, the facts or the answers (same
-    // unit); anything else becomes a [placeholder] + a question.
     const answerValues = Object.values(prev?.answers ?? {}).filter((v) => v.trim());
     const honest = guardAnalysisNumbers(rated, [...guardFacts, ...answerValues], bulletTextMap(tailored));
     const now = new Date();
     let analysis = mergeAnalysis(prev, honest, now);
-    // Save only over the row as it was read. If it changed while the AI ran (answers given on another
-    // device), re-read it, carry its answers over and try once more; otherwise `saved: false` and the
-    // page stores the result itself (conditionally, merging with what's there).
     let saved = false;
     let known: string | null = typeof job.updated_at === "string" ? job.updated_at : null;
     for (let attempt = 0; attempt < 2 && known; attempt++) {

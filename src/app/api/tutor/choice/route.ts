@@ -8,20 +8,9 @@ import { tutorConfig } from "@/lib/tutor/config";
 import { loadMemory, loadProfile } from "@/lib/tutor/memory";
 import { loadMasterResume, supabaseMemoryStore } from "@/lib/tutor/memoryStore";
 
-/**
- * Choices above this many per user per hour are ignored. In-memory and per server instance, so a restart or a second
- * instance starts the count again. That is enough as a spam guard, not as a quota.
- */
 const CHOICES_PER_HOUR = 30;
 const limiter = createWindowLimiter(CHOICES_PER_HOUR, 60 * 60 * 1000);
 
-/**
- * POST /api/tutor/choice: one opt-in suggestion pick (spec v2 §1.7). The client always sends its picks; this route
- * decides whether to keep them. A row is written only when TUTOR_PREF_LOGGING is on AND the student's data_consent
- * is true AND the student is under the rate limit. The row is scrubbed here, with the student's own names, and
- * inserted with the service role (suggestion_choices has no client grants). Whatever happens to the logging, the
- * response is { ok: true }, so the client never learns whether logging is on.
- */
 export async function POST(req: Request) {
   const { supabase, user } = await requireUser();
   if (!user) return NextResponse.json({ error: "Not signed in" }, { status: 401 });
@@ -65,7 +54,6 @@ async function logChoice(supabase: SupabaseClient, userId: string, choice: Parse
   );
   const row = buildChoiceRow({ shown: choice.shown, picked: choice.picked, context, knownNames });
 
-  // No .select() on purpose: the row is anonymous and nothing needs reading back.
   const { error } = await admin.from("suggestion_choices").insert({
     shown: row.shown,
     picked: row.picked,

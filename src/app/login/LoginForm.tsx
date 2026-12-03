@@ -6,10 +6,6 @@ import { signInWithPassword } from "./actions";
 import { LoadingState } from "@/components/ui/loading-state";
 import { AuthShell, AuthTopLink, FIELD, LABEL, SUBMIT } from "@/components/AuthShell";
 
-/**
- * The sign-in page. `notice` explains why the user landed here (from `?error=`). `preview` is the decorative right
- * column (lg and up), passed in so it stays a server component.
- */
 export function LoginForm({ notice, preview }: { notice?: string; preview?: ReactNode }) {
   const [pwState, pwAction, pwPending] = useActionState(signInWithPassword, { message: "" });
 

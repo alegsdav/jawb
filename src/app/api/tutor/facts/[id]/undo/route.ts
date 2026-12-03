@@ -5,10 +5,6 @@ import { UndoFactRequestSchema, type OkResponse } from "@/lib/tutor/api-contract
 import { memoryFailure, undoFact } from "@/lib/tutor/memory";
 import { supabaseMemoryStore } from "@/lib/tutor/memoryStore";
 
-/**
- * Undo a tutor change to a fact: with no body, deletes the fact the tutor just saved; with `previous_text`, restores
- * that text. Only facts the tutor saved can be undone (others get 400).
- */
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { supabase, user } = await requireUser();
   if (!user) return NextResponse.json({ error: "Not signed in" }, { status: 401 });

@@ -6,10 +6,6 @@ import { runOnboarding, tutorErrorResponse, tutorModel } from "@/lib/tutor/runti
 
 export const maxDuration = 120;
 
-/**
- * The tutor's first run: a silent review of the master resume (priorities, never shown), then the opener. Idempotent:
- * once onboarded, the existing opener comes back and no model is called.
- */
 export async function POST() {
   const { supabase, user } = await requireUser();
   if (!user) return NextResponse.json({ error: "Not signed in" }, { status: 401 });

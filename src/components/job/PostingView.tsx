@@ -4,7 +4,6 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type TextareaHTM
 import type { Job } from "@/lib/types";
 import { formatPosting, splitLinks } from "@/lib/postingFormat";
 
-/** Text with its bare URLs as links. Plain text only: no HTML from the posting is ever rendered. */
 function Linked({ text }: { text: string }) {
   return (
     <>
@@ -27,7 +26,6 @@ function fitHeight(el: HTMLTextAreaElement | null) {
   el.style.height = `${el.scrollHeight}px`;
 }
 
-/** A borderless textarea that grows with its text, so the page reads as one document (no inner scrolling). */
 function GrowTextarea({ className = "", ...props }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
   const ref = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => fitHeight(ref.current));
@@ -49,11 +47,6 @@ function GrowTextarea({ className = "", ...props }: TextareaHTMLAttributes<HTMLT
 const HEADING = "mt-6 text-[15px] font-semibold text-fg first:mt-0";
 const PARA = "mt-2 text-[14px] leading-relaxed text-fg";
 
-/**
- * The Posting tab as a document: the link, then the description laid out by formatPosting, then the notes.
- * "Edit" switches to borderless fields (the URL, the description, the notes) and "Done" back. An empty
- * description opens straight in edit mode.
- */
 export function PostingView({ job, onPatch }: { job: Job; onPatch: (p: Partial<Job>) => void }) {
   const [editing, setEditing] = useState(() => !job.description.trim());
   const blocks = useMemo(() => formatPosting(job.description), [job.description]);

@@ -9,11 +9,6 @@ import { coachContext } from "@/lib/coachServer";
 
 export const maxDuration = 60;
 
-/**
- * Up to 3 example bullets for an entry or bullet, every metric a {{bN}} blank (light AI call). Nothing
- * is saved: examples live only on the page until the student resolves the blanks and inserts one.
- * Any example with a number outside a blank that isn't in the student's own text is dropped.
- */
 export async function POST(req: Request) {
   const { supabase, user } = await requireUser();
   if (!user) return NextResponse.json({ error: "Not signed in" }, { status: 401 });
