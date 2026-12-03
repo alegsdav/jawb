@@ -2,7 +2,6 @@
 
 import type { ReactNode } from "react";
 
-/** A compact grey row in the thread: "Remembered: <fact>" with "Don't save" while its undo is still open. */
 export function FactChip({
   kind,
   text,
@@ -11,12 +10,9 @@ export function FactChip({
   undone,
   onUndo,
 }: {
-  /** "known": the student already had this fact, so nothing was saved and there is nothing to undo. */
   kind: "saved" | "updated" | "known";
   text: string;
-  /** For "updated": the wording before the change. */
   previous?: string;
-  /** The undo is still open (within its linger window). */
   undoable: boolean;
   undone: boolean;
   onUndo(): void;
@@ -62,7 +58,6 @@ export function FactChip({
     );
   }
 
-  // Updated: "Updated: 4 → 6", undone back to the earlier wording.
   if (undone) {
     return (
       <div className={row}>
@@ -84,7 +79,6 @@ export function FactChip({
   );
 }
 
-/** A plain grey note for actions with no card of their own (a new experience, a saved goal). */
 export function ActionNote({ children }: { children: ReactNode }) {
   return <div className="rounded-lg bg-surface-2 px-3 py-2 text-xs text-muted">{children}</div>;
 }

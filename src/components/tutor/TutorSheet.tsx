@@ -14,9 +14,7 @@ const TABS: { id: TutorTab; label: string }[] = [
   { id: "about", label: "About Me" },
 ];
 
-/** A pointer that moves less than this is a tap, not a drag. */
 const TAP_SLOP_PX = 6;
-/** Keeps a bullet this far from the sheet's top edge when the document scrolls it into view. */
 const BULLET_MARGIN_PX = 16;
 /** Above the app's bottom tab bar (4.25rem plus the home-indicator inset), as the page's bullet card sits. */
 const TAB_BAR_BOTTOM = "calc(4.25rem + env(safe-area-inset-bottom))";
@@ -29,12 +27,9 @@ function onPhone(): boolean {
 type Props = {
   snap: SheetSnap;
   onSnap(snap: SheetSnap): void;
-  /** The tutor's Tutor | About Me tab, shown in the sheet header on phones. */
   tab: TutorTab;
   onTab(tab: TutorTab): void;
-  /** The first line of the thread's latest message, for the peek bar. */
   latestLine: string | null;
-  /** The TutorPane and the desktop column's own bits. Rendered once, on both layouts. */
   children: ReactNode;
 };
 
@@ -63,7 +58,6 @@ export function TutorSheet({ snap, onSnap, tab, onTab, latestLine, children }: P
   const keyboard = vv ? composerOffset(vv.layoutHeight, vv.height, vv.offsetTop) : 0;
   const shownHeight = vv && keyboard > 0 ? Math.max(PEEK_PX, Math.round(vv.height - HEADER_PX)) : heights[snap];
 
-  // The peek bar shows a dot when the thread gets a new message while the sheet is closed. Opening it clears the dot.
   const [unread, setUnread] = useState(false);
   const snapRef = useRef(snap);
   snapRef.current = snap;
@@ -77,8 +71,6 @@ export function TutorSheet({ snap, onSnap, tab, onTab, latestLine, children }: P
     if (snap !== "peek") setUnread(false);
   }, [snap]);
 
-  // With the sheet at half, keep the document's selected bullet above the sheet. Selections inside the sheet are
-  // ignored (typing in the composer must not scroll the page). Runs once after the snap settles, then on each selection.
   useEffect(() => {
     if (snap !== "half") return;
     const keepInView = () => {
@@ -90,7 +82,7 @@ export function TutorSheet({ snap, onSnap, tab, onTab, latestLine, children }: P
       const delta = scrollDeltaToClear(el.getBoundingClientRect(), HEADER_PX, root.getBoundingClientRect().top, BULLET_MARGIN_PX);
       if (delta !== 0) window.scrollBy({ top: delta });
     };
-    const settle = window.setTimeout(keepInView, 220); // after the height transition
+    const settle = window.setTimeout(keepInView, 220);
     document.addEventListener("selectionchange", keepInView);
     return () => {
       window.clearTimeout(settle);
@@ -120,7 +112,7 @@ export function TutorSheet({ snap, onSnap, tab, onTab, latestLine, children }: P
   const onHandleMove = (e: PointerEvent<HTMLDivElement>) => {
     const d = drag.current;
     if (!d || e.pointerId !== d.id) return;
-    const dy = d.startY - e.clientY; // positive = dragged up = taller
+    const dy = d.startY - e.clientY;
     if (Math.abs(dy) < TAP_SLOP_PX && !justDragged.current) return;
     justDragged.current = true;
     const dt = Math.max(1, e.timeStamp - d.lastT);
@@ -135,13 +127,12 @@ export function TutorSheet({ snap, onSnap, tab, onTab, latestLine, children }: P
     const d = drag.current;
     if (!d || e.pointerId !== d.id) return;
     drag.current = null;
-    if (!justDragged.current) return; // a tap: the click handler toggles
+    if (!justDragged.current) return;
     const next = snapFromDrag(d.h, d.v, heights);
     setHeightVar(heights[next], true);
     onSnap(next);
   };
 
-  // A tap on the bar (not on one of its buttons) toggles peek and half.
   const onHandleClick = (e: MouseEvent<HTMLDivElement>) => {
     if (justDragged.current) {
       justDragged.current = false;
@@ -162,13 +153,11 @@ export function TutorSheet({ snap, onSnap, tab, onTab, latestLine, children }: P
     <section
       ref={rootRef}
       style={style}
-      // Focusing the composer (a textarea in the pane) opens the sheet to full, so the keyboard has room above it.
       onFocus={(e) => {
         if (e.target instanceof HTMLTextAreaElement && onPhone()) onSnap("full");
       }}
       className="flex min-w-0 flex-col lg:min-h-0 max-lg:fixed max-lg:inset-x-0 max-lg:bottom-[var(--sheet-bottom)] max-lg:z-30 max-lg:h-[var(--sheet-h)] max-lg:overflow-hidden max-lg:rounded-t-2xl max-lg:border-t max-lg:border-border max-lg:bg-surface max-lg:shadow-[0_-4px_16px_rgb(0_0_0/0.08)] max-lg:transition-[height,bottom] max-lg:duration-200 max-lg:ease-out"
     >
-      {/* Phone header: the handle, then the peek summary or the Tutor | About Me tabs, then the expand button. */}
       <div
         onPointerDown={onHandleDown}
         onPointerMove={onHandleMove}

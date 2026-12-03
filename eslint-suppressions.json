@@ -251,47 +251,27 @@
   },
   "src/components/tutor/AboutMe.tsx": {
     "jawb/no-comments": {
-      "count": 34
+      "count": 7
     }
   },
   "src/components/tutor/AboutMeTree.tsx": {
     "jawb/no-comments": {
-      "count": 22
+      "count": 6
     }
   },
   "src/components/tutor/ChipBar.tsx": {
     "jawb/no-comments": {
-      "count": 2
+      "count": 1
     }
   },
   "src/components/tutor/Composer.tsx": {
     "jawb/no-comments": {
-      "count": 3
-    }
-  },
-  "src/components/tutor/ConsentCard.tsx": {
-    "jawb/no-comments": {
-      "count": 6
-    }
-  },
-  "src/components/tutor/EditCard.tsx": {
-    "jawb/no-comments": {
-      "count": 3
+      "count": 2
     }
   },
   "src/components/tutor/ExamplesCard.tsx": {
     "jawb/no-comments": {
-      "count": 4
-    }
-  },
-  "src/components/tutor/FactChip.tsx": {
-    "jawb/no-comments": {
-      "count": 6
-    }
-  },
-  "src/components/tutor/QuestionCard.tsx": {
-    "jawb/no-comments": {
-      "count": 5
+      "count": 1
     }
   },
   "src/components/tutor/ResetTutorStore.tsx": {
@@ -301,32 +281,22 @@
   },
   "src/components/tutor/TutorPane.tsx": {
     "jawb/no-comments": {
-      "count": 25
+      "count": 6
     }
   },
   "src/components/tutor/TutorSheet.tsx": {
     "jawb/no-comments": {
-      "count": 17
+      "count": 3
     }
   },
   "src/components/tutor/TutorThread.tsx": {
     "jawb/no-comments": {
-      "count": 27
-    }
-  },
-  "src/components/tutor/UndoStack.tsx": {
-    "jawb/no-comments": {
-      "count": 1
+      "count": 4
     }
   },
   "src/components/tutor/contracts.ts": {
     "jawb/no-comments": {
-      "count": 14
-    }
-  },
-  "src/components/tutor/sheetMath.ts": {
-    "jawb/no-comments": {
-      "count": 13
+      "count": 2
     }
   },
   "src/lib/account.ts": {
@@ -396,32 +366,32 @@
   },
   "src/lib/doc/extensions.ts": {
     "jawb/no-comments": {
-      "count": 47
+      "count": 25
     }
   },
   "src/lib/doc/fonts.ts": {
     "jawb/no-comments": {
-      "count": 11
+      "count": 4
     }
   },
   "src/lib/doc/legacy.ts": {
     "jawb/no-comments": {
-      "count": 8
+      "count": 2
     }
   },
   "src/lib/doc/model.ts": {
     "jawb/no-comments": {
-      "count": 37
+      "count": 5
     }
   },
   "src/lib/doc/outline.ts": {
     "jawb/no-comments": {
-      "count": 17
+      "count": 3
     }
   },
   "src/lib/doc/types.ts": {
     "jawb/no-comments": {
-      "count": 21
+      "count": 4
     }
   },
   "src/lib/docRender.ts": {

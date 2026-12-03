@@ -7,11 +7,9 @@ import { parseConsentState, type ConsentState } from "@/lib/tutor/consent";
 
 export { consentToAsk, parseConsentState, type ConsentState } from "@/lib/tutor/consent";
 
-/** The one-time question (spec v2 §1.7). Shown after the first pick, only if the student was never asked. */
 export const CONSENT_QUESTION =
   "Help improve Jawb by sharing which suggestions you pick? Anonymized. Your facts and resume are never shared.";
 
-/** Reads the consent flags from the student's memory. Null when it can't be read; the card then stays hidden. */
 export async function readConsentState(): Promise<ConsentState | null> {
   try {
     const res = await fetch("/api/tutor/memory", { cache: "no-store" });
@@ -26,7 +24,6 @@ export async function readConsentState(): Promise<ConsentState | null> {
   }
 }
 
-/** Saves the answer and marks the question as asked. Keeps the other settings as they were. */
 async function saveConsent(granted: boolean, settings: TutorSettings): Promise<boolean> {
   const patch: MemoryPatch = { op: "profile", data_consent: granted, settings: { ...settings, consent_asked: true } };
   try {
@@ -41,10 +38,6 @@ async function saveConsent(granted: boolean, settings: TutorSettings): Promise<b
   }
 }
 
-/**
- * Sends one pick to the server, which decides whether to keep it. Fire and forget: the client never waits for it and
- * shows nothing when it fails. Context is left empty; the server fills it from the student's own memory.
- */
 export function sendChoice(shown: string[], picked: number): void {
   try {
     void fetch("/api/tutor/choice", {
@@ -54,11 +47,9 @@ export function sendChoice(shown: string[], picked: number): void {
       keepalive: true,
     }).catch(() => undefined);
   } catch {
-    // Logging is best effort; the pick has already been applied.
   }
 }
 
-/** Inline card under the examples: [Yes] [No thanks]. Either answer is saved and the card then goes away. */
 export function ConsentCard({ settings, onAnswered }: { settings: TutorSettings; onAnswered: () => void }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);

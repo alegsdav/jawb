@@ -4,10 +4,6 @@ import { useState } from "react";
 
 export const MAX_MESSAGE = 2000;
 
-/**
- * The message box with a square accent send button. Enter sends; Shift+Enter adds a line. Escape (this box has no other
- * use for it) calls `onEscape`, which drops the attached bullet.
- */
 export function Composer({ onSend, disabled, onEscape }: { onSend(text: string): void; disabled: boolean; onEscape?(): void }) {
   const [value, setValue] = useState("");
   const text = value.trim();

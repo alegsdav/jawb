@@ -23,14 +23,12 @@ import {
   TAB_STOP_MAX_PT,
 } from "./types";
 
-/** An 8-character random id (same alphabet and style as uid() in resume.ts). */
 export const newId = (): string => {
   let s = "";
   while (s.length < 8) s += Math.random().toString(36).slice(2);
   return s.slice(0, 8);
 };
 
-/** One paragraph in document order, with the list it sits in (see FlatParagraph). */
 export type FlatEntry = {
   node: DocParagraph;
   listType: FlatParagraph["listType"];
@@ -51,10 +49,6 @@ function textNode(text: string, marks?: DocMark[]): DocText {
   return marks?.length ? { type: "text", text, marks: copyMarks(marks) } : { type: "text", text };
 }
 
-/**
- * Inline content for a string: "\t" becomes a tab node, "\n" a hard break, the rest text nodes. `marksFor`
- * gets whether the piece comes after the first tab of the string and returns the marks for that piece.
- */
 function inlineFromText(text: string, marksFor: (afterTab: boolean) => DocMark[] | undefined): DocInline[] {
   const out: DocInline[] = [];
   let buf = "";
@@ -79,7 +73,6 @@ function inlineFromText(text: string, marksFor: (afterTab: boolean) => DocMark[]
   return out;
 }
 
-/** A paragraph with a fresh id (unless `attrs.id` is given) and the text as inline content. */
 export function paragraph(text: string, opts: { marks?: DocMark[]; attrs?: Partial<ParagraphAttrs> } = {}): DocParagraph {
   const attrs: ParagraphAttrs = { ...opts.attrs, id: opts.attrs?.id || newId() };
   const content = inlineFromText(text, () => opts.marks);
@@ -100,10 +93,6 @@ export function paragraphText(p: DocParagraph): string {
   return out;
 }
 
-/**
- * The list attributes the model keeps, cleaned: an unknown numbering type, a start below 1 and a non-finite indent are
- * dropped and the indent is clamped. Only ordered lists keep type and start. Undefined when nothing is left.
- */
 export function cleanListAttrs(raw: unknown, ordered: boolean): ListAttrs | undefined {
   const a = isObj(raw) ? raw : {};
   const out: ListAttrs = {};
@@ -117,7 +106,6 @@ export function cleanListAttrs(raw: unknown, ordered: boolean): ListAttrs | unde
   return Object.keys(out).length ? out : undefined;
 }
 
-/** Whether two cleaned list attrs say the same (absent and null are the same). */
 function sameListAttrs(a: ListAttrs | undefined, b: ListAttrs | undefined): boolean {
   return (
     (a?.type ?? null) === (b?.type ?? null) &&
@@ -126,13 +114,10 @@ function sameListAttrs(a: ListAttrs | undefined, b: ListAttrs | undefined): bool
   );
 }
 
-/** Paragraph id, tolerant of data without attrs. */
 const idOfPara = (p: DocParagraph): string => p.attrs?.id ?? "";
 
-/** The cleaned attrs of a list (see cleanListAttrs). */
 const listAttrsOf = (list: DocList): ListAttrs | undefined => cleanListAttrs(list.attrs, list.type === "orderedList");
 
-/** The document as a sequence of paragraphs (with list info), in order. */
 function seqOf(doc: DocJSON): FlatEntry[] {
   const out: FlatEntry[] = [];
   const walkList = (list: DocList, depth: number) => {
@@ -155,7 +140,6 @@ function seqOf(doc: DocJSON): FlatEntry[] {
   return out;
 }
 
-/** A list of the given type and attrs, with no items yet. */
 function newList(listType: DocList["type"], raw: unknown): DocList {
   const list = { type: listType, content: [] } as DocList;
   const cleaned = cleanListAttrs(raw, listType === "orderedList");
@@ -163,12 +147,6 @@ function newList(listType: DocList["type"], raw: unknown): DocList {
   return list;
 }
 
-/**
- * Rebuild a document from the sequence. A list entry at depth d goes into the list at level d; a list of another
- * type or with other attrs (numbering, start, indent) at that level closes it; bullet:true starts a new list item,
- * bullet:false continues the current one, and a deeper entry nests inside the current item. A non-list paragraph
- * closes all lists. A list level created on the way down gets the attrs of the entry only at the entry's own depth.
- */
 function buildSeq(seq: FlatEntry[]): DocJSON {
   type Level = { list: DocList; item?: DocListItem };
   const content: DocBlock[] = [];
@@ -209,12 +187,10 @@ function buildSeq(seq: FlatEntry[]): DocJSON {
   return content.length ? { type: "doc", content } : emptyDoc();
 }
 
-/** Whether an open list can take the entry: the same type and the same attrs. */
 function sameList(list: DocList, e: FlatEntry): boolean {
   return list.type === e.listType && sameListAttrs(listAttrsOf(list), cleanListAttrs(e.listAttrs, e.listType === "orderedList"));
 }
 
-/** Paragraphs in document order, including those in nested lists. */
 export function flattenDoc(doc: DocJSON): FlatParagraph[] {
   const out: FlatParagraph[] = [];
   for (const e of seqOf(doc)) {
@@ -231,7 +207,6 @@ export function flattenDoc(doc: DocJSON): FlatParagraph[] {
   return out;
 }
 
-/** Inverse of flattenDoc. Empty input gives emptyDoc(). */
 export function buildDoc(entries: FlatEntry[]): DocJSON {
   return buildSeq(entries);
 }
@@ -254,7 +229,6 @@ function plainList(list: DocList, depth: number, out: string[]): void {
   });
 }
 
-/** Plain text, one line per paragraph. List items get "• " or "N. " and two spaces of indent per extra depth. Tabs become 4 spaces. */
 export function docPlainText(doc: DocJSON): string {
   const out: string[] = [];
   for (const b of doc.content ?? []) {
@@ -268,7 +242,6 @@ export function findParagraph(doc: DocJSON, id: string): FlatParagraph | null {
   return flattenDoc(doc).find((p) => p.id === id) ?? null;
 }
 
-/** Applies fn to every paragraph (top level and in lists), in document order. */
 function mapParagraphs(doc: DocJSON, fn: (p: DocParagraph) => DocParagraph): DocJSON {
   const mapList = (list: DocList): DocList =>
     ({
@@ -290,10 +263,6 @@ function withContent(p: DocParagraph, content: DocInline[]): DocParagraph {
   return out;
 }
 
-/**
- * Replace a paragraph's text, keeping its attrs. The new text takes the marks of the paragraph's first text run;
- * the part after a tab takes the marks of the first run after the old tab (if there was one).
- */
 export function setParagraphText(doc: DocJSON, id: string, text: string): DocJSON {
   const found = findParagraph(doc, id);
   if (!found) return doc;
@@ -307,7 +276,6 @@ export function setParagraphText(doc: DocJSON, id: string, text: string): DocJSO
 
 const countParagraphs = (doc: DocJSON): number => flattenDoc(doc).length;
 
-/** Remove the paragraphs with these ids. Lists left empty disappear. Never returns a doc with no paragraphs. */
 export function removeParagraphs(doc: DocJSON, ids: Iterable<string>): DocJSON {
   const drop = new Set(ids);
   const seq = seqOf(doc);
@@ -317,10 +285,6 @@ export function removeParagraphs(doc: DocJSON, ids: Iterable<string>): DocJSON {
   return countParagraphs(out) ? out : emptyDoc();
 }
 
-/**
- * Insert entries after the paragraph `afterId` (null = at the start; an unknown id = at the end). Entries whose ids
- * are missing, already used in the doc or repeated are given fresh ids. Lists are joined or split as needed.
- */
 export function insertParagraphsAfter(doc: DocJSON, afterId: string | null, entries: FlatEntry[]): DocJSON {
   if (!entries.length) return doc;
   const seq = seqOf(doc);
@@ -342,7 +306,6 @@ export function insertParagraphsAfter(doc: DocJSON, afterId: string | null, entr
   return buildSeq([...seq.slice(0, at), ...fresh, ...seq.slice(at)]);
 }
 
-/** Every paragraph gets a valid id; a missing or repeated id gets a fresh one (the first occurrence keeps its id). */
 export function ensureIds(doc: DocJSON): DocJSON {
   const reserved = new Set(flattenDoc(doc).map((p) => p.id).filter(Boolean));
   const seen = new Set<string>();
@@ -358,8 +321,6 @@ export function ensureIds(doc: DocJSON): DocJSON {
     return { ...p, attrs: { ...p.attrs, id: fresh } };
   });
 }
-
-// ---- normalizeDoc: defensive reading of stored or untrusted JSON ----
 
 const INLINE_TYPES = new Set(["text", "tab", "hardBreak"]);
 const ALIGNS = new Set(["left", "center", "right", "justify"]);
@@ -412,7 +373,6 @@ function cleanMarks(raw: unknown): DocMark[] | undefined {
   return out.length ? out : undefined;
 }
 
-/** Inline nodes from untrusted nodes. Unknown inline wrappers are unwrapped; text in them is kept. */
 function inlineFrom(nodes: unknown[]): DocInline[] {
   const out: DocInline[] = [];
   for (const n of nodes) {
@@ -432,10 +392,6 @@ const numIn = (v: unknown, min: number, max: number): number | undefined =>
 
 const TAB_ALIGNS = new Set<string>(["left", "center", "right"]);
 
-/**
- * The tab stops a paragraph may keep: a valid pos (0 < pos <= TAB_STOP_MAX_PT) and a known alignment. The first stop at
- * each pos wins, the rest are sorted by pos, and at most MAX_TAB_STOPS are kept. Undefined when none is left.
- */
 export function cleanTabStops(raw: unknown): TabStop[] | undefined {
   if (!Array.isArray(raw)) return undefined;
   const byPos = new Map<number, TabStop>();
@@ -449,12 +405,10 @@ export function cleanTabStops(raw: unknown): TabStop[] | undefined {
   return stops.length ? stops : undefined;
 }
 
-/** The stops as the data-tabs attribute of a paragraph, e.g. "72:left,540:right" (see parseTabStops). */
 export function formatTabStops(stops: TabStop[]): string {
   return stops.map((s) => `${s.pos}:${s.align}`).join(",");
 }
 
-/** The stops read from a data-tabs attribute (see formatTabStops), cleaned as cleanTabStops does; null when none. */
 export function parseTabStops(attr: string | null | undefined): TabStop[] | null {
   if (!attr) return null;
   const raw = attr.split(",").map((part) => {
@@ -488,7 +442,6 @@ function paragraphFromInline(content: DocInline[]): DocParagraph {
 function listItemFrom(li: Record<string, unknown>): DocListItem {
   const kids = li.type === "listItem" ? arr(li.content) : [li];
   let blocks = blocksFrom(kids);
-  // A list item starts with its own paragraph (the line with the bullet).
   if (!blocks.length || blocks[0].type !== "paragraph") blocks = [paragraphFromInline([]), ...blocks];
   return { type: "listItem", content: blocks };
 }
@@ -507,11 +460,9 @@ function blockFrom(n: unknown): DocBlock[] {
   // A stored horizontal line (older documents) is an empty paragraph with a bottom border.
   if (n.type === "horizontalRule") return [{ type: "paragraph", attrs: { id: newId(), borderBottom: true } }];
   if (Array.isArray(n.content)) return blocksFrom(n.content);
-  // A leaf with text (or nothing): keep the text, drop the rest (images, embeds).
   return typeof n.text === "string" ? [paragraphFromInline(inlineFrom([n]))] : [];
 }
 
-/** Blocks from untrusted nodes. Runs of inline nodes become one paragraph each; unknown blocks keep their text. */
 function blocksFrom(nodes: unknown[]): DocBlock[] {
   const out: DocBlock[] = [];
   let run: unknown[] = [];
@@ -531,10 +482,6 @@ function blocksFrom(nodes: unknown[]): DocBlock[] {
   return out;
 }
 
-/**
- * Defensive read of stored or untrusted document JSON: keeps only known node types, valid marks and attrs,
- * drops empty text, keeps the text of unknown blocks as plain paragraphs, and ensures ids and at least one paragraph.
- */
 export function normalizeDoc(raw: unknown): DocJSON {
   const content = isObj(raw) ? blocksFrom(arr(raw.content)) : [];
   if (!content.length) return emptyDoc();
@@ -542,9 +489,6 @@ export function normalizeDoc(raw: unknown): DocJSON {
   return ensureIds({ type: "doc", content });
 }
 
-// ---- docEquals ----
-
-/** Canonical form for comparison: sorted keys, null and undefined dropped, empty content / marks / attrs dropped. */
 function canon(v: unknown): unknown {
   if (Array.isArray(v)) return v.map((x) => canon(x));
   if (v && typeof v === "object") {
@@ -563,7 +507,6 @@ function canon(v: unknown): unknown {
   return v;
 }
 
-/** Structural equality, ignoring null-valued attrs and absent-vs-empty content. */
 export function docEquals(a: DocJSON, b: DocJSON): boolean {
   return JSON.stringify(canon(a)) === JSON.stringify(canon(b));
 }

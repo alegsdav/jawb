@@ -3,7 +3,6 @@
 import type { ChipId } from "@/lib/tutor/api-contract";
 import type { ChipOption } from "@/lib/tutor/chips";
 
-/** Context-picked quick chips in grey, with "Show all" / "Fewer" to reveal the rest of the catalogue. */
 export function ChipBar({
   chips,
   showAll,

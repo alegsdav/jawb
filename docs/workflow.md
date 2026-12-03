@@ -65,6 +65,7 @@ A red check is fixed on the same branch, never skipped or disabled.
 ### 6. Review
 
 - Run Claude Code's built-in review on the PR and post its findings as PR comments: `/code-review high <PR number> --comment`.
+- A `/delete-comment` PR skips `/code-review`: it only deletes comments, and `comments.mjs verify` proves no code changed. The orchestrator's spot-check of the categorization is its review.
 - Fix every finding that is right (push to the same branch) and reply to the ones that are wrong, saying why. Re-run the review until it comes back clean.
 - In orchestrator mode the orchestrator also reviews each subagent's diff before the PR opens. `/code-review` is the second, independent pass.
 

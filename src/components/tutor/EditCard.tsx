@@ -7,10 +7,6 @@ import { factPillLabel, type FactInfo } from "@/lib/tutor/factPill";
 
 export type { FactInfo };
 
-/**
- * A suggested edit: before (struck through) and after, why it is stronger, the sources it rests on, and Apply.
- * Apply puts the edit into the document at once (the page shows an Undo); the card then says so.
- */
 export function EditCard({
   edit,
   bridge,
@@ -21,9 +17,7 @@ export function EditCard({
   edit: ProposeEdit;
   bridge: DocBridge;
   facts: Map<string, FactInfo>;
-  /** Applied by something else (a nudge's "Apply it" chip): the card shows the applied state too. */
   applied?: boolean;
-  /** Called once this card has applied the edit (so the owner can settle the nudge's question). */
   onApplied?(): void;
 }) {
   const [state, setState] = useState<"open" | "applied" | "dismissed">("open");

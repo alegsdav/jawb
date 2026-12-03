@@ -2,7 +2,6 @@
 
 import { undoLabel, type UndoEntry } from "@/lib/tutor/useTutor";
 
-/** "Remembered 1 fact just now · Undo": the undo strip above the composer. Undoes the most recent change. */
 export function UndoStack({ entries, onUndo }: { entries: UndoEntry[]; onUndo(entry: UndoEntry): void }) {
   if (entries.length === 0) return null;
   const latest = entries[entries.length - 1];
