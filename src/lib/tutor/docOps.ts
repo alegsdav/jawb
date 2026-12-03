@@ -1,11 +1,3 @@
-/**
- * Structural edits to the master resume (v2.5 §2): the pure operations behind the tutor's add/replace/remove/move
- * entry, bullet and entry-detail actions, and the About Me library moves that go with them.
- *
- * Every function is pure: it takes the resume and returns a new one; the caller (the resume page's DocBridge) applies it
- * as one undoable document step. Entries and bullets are found in the flat document by the outline (outlineFromDoc,
- * outlineGroups), so the ids are paragraph ids and every result is what the outline derives from the new document.
- */
 import type { StructuralAction } from "./actions";
 import { kindForSection, looksLikeDates, matchRelinks } from "./backfill";
 import type { MemoryPatch } from "./api-contract";
@@ -19,7 +11,6 @@ import { outlineFromDoc, outlineGroups, splitLine, type Outline } from "../doc/o
 import type { DocBlock, DocJSON, DocMark, DocParagraph, FlatParagraph } from "../doc/types";
 import { resumeDoc, withDoc } from "../resume";
 
-/** What the library knows when an operation runs: the student's experiences and saved bullets. */
 export type DocOpContext = {
   experiences: Experience[];
   savedBullets: SavedBullet[];
@@ -48,10 +39,6 @@ export type LibraryUpdate =
   | { op: "bullet.offResume"; bullet_id: string; experience_id: string; text: string; created_bullet_ids?: string[] }
   | { op: "bullet.unsave"; id: string };
 
-/**
- * The result of one structural operation. `inserted` and `removed` are paragraph ids (of the new and the old document).
- * `previous` is the document before the operation: applying it again undoes the operation (the bridge's Undo).
- */
 export type DocOpResult = {
   resume: Resume;
   inserted: string[];
@@ -67,19 +54,13 @@ export type DocOpResult = {
  */
 export type EntryTemplate = { blocks: DocBlock[] };
 
-/** The placeholder text of a new bullet (decision 3). */
 export const NEW_BULLET_TEXT = "[What you built — the result]";
-/** The placeholder for dates that are not known yet. */
 export const UNKNOWN_DATES = "[dates]";
-
-// ---------- helpers ----------
 
 type Located = { section: Outline["sections"][number]; item: Outline["sections"][number]["items"][number] };
 
-/** The paragraph with a fresh id (the same node otherwise: marks, attrs such as tab stops, list membership). */
 const freshNode = (node: DocParagraph): DocParagraph => ({ ...node, attrs: { ...node.attrs, id: newId() } });
 
-/** A paragraph node with `text`, keeping its marks (the first run's marks; the part after a tab takes the tab's). */
 function retext(node: DocParagraph, text: string): DocParagraph {
   const doc = setParagraphText({ type: "doc", content: [node] }, node.attrs.id, text);
   return doc.content[0] as DocParagraph;
@@ -93,13 +74,11 @@ const toEntry = (p: FlatParagraph): FlatEntry => ({
   bullet: p.bullet,
 });
 
-/** A flat entry for `p` with `text` and a fresh id, in the same list and depth as `p`. */
 const placeLike = (p: FlatParagraph, text: string): FlatEntry => ({
   ...toEntry(p),
   node: retext(freshNode(p.node), text),
 });
 
-/** The paragraphs of a flat list that belong to one entry or section (its ids, in document order). */
 function membersOf(doc: DocJSON, key: string): FlatParagraph[] {
   const ids = new Set(outlineGroups(doc).get(key) ?? []);
   return flattenDoc(doc).filter((p) => ids.has(p.id));
@@ -130,7 +109,6 @@ function experienceOf(ctx: DocOpContext, id: string): Experience {
   return exp;
 }
 
-/** The experience whose entry is this entry on the resume (null when the entry is not linked to one). */
 function linkedExperience(ctx: DocOpContext, entryId: string, resume: Resume): Experience | null {
   const exact = ctx.experiences.find((e) => e.entry_id === entryId);
   if (exact) return exact;
@@ -139,7 +117,6 @@ function linkedExperience(ctx: DocOpContext, entryId: string, resume: Resume): E
   return healed ? (ctx.experiences.find((e) => e.id === healed.id) ?? null) : null;
 }
 
-/** Splits a line the way the outline does (at its tab), or at " | " for a line laid out that way. */
 function splitLayout(text: string): { left: string; right: string } {
   if (text.includes("\t")) {
     const { left, right } = splitLine(text);
@@ -150,22 +127,16 @@ function splitLayout(text: string): { left: string; right: string } {
   return { left: text.trim(), right: "" };
 }
 
-/**
- * A line's text with `left` and `right` laid out the way `template` is: a tab, or " | " when it uses that. A plain
- * template gets a tab, so a location or dates go to the right margin as on the rest of the resume.
- */
 function joinLine(template: string, left: string, right: string): string {
   if (!right) return left;
   if (!template.includes("\t") && template.includes(" | ")) return `${left} | ${right}`;
   return `${left}\t${right}`;
 }
 
-/** The paragraphs of a section's entry as blocks with fresh ids (the template of a new entry). */
 function templateBlocks(members: FlatParagraph[]): DocBlock[] {
   return buildDoc(members.map((p) => toEntry({ ...p, node: freshNode(p.node) }))).content;
 }
 
-/** A plain entry for a resume with nothing to copy: title, subtitle, one bulleted line. */
 function defaultBlocks(): DocBlock[] {
   return [
     paragraph(""),
@@ -174,20 +145,8 @@ function defaultBlocks(): DocBlock[] {
   ];
 }
 
-/**
- * The layout of an entry's two lines, by kind, as the resume writes them: "Ellis Chi, CPA<tab>June 2026 - Present" over
- * "AI Operations Intern<tab>Saratoga, CA" for work-type entries (org first), and "CardSniffer<tab>Aug. 2026 - Present"
- * for projects (title first). The title line's right part is always the dates; the subtitle line's is the location.
- */
 export const isOrgFirst = (kind: ExperienceKind): boolean => kind === "work" || kind === "leadership" || kind === "education";
 
-/**
- * The new entry's paragraphs: the template's structure (title line, subtitle line, bullets, trailing spacing) with the
- * experience's text, laid out by `isOrgFirst`. The title line is `<title or org>\t<dates or [dates]>`; the subtitle line
- * (when the template has one, or the experience has a location) is `<org or title>\t<location>`. Each part keeps the
- * template's marks: the text after the tab takes the template's after-tab marks. Two bullets of placeholder text. Ids
- * are fresh.
- */
 function entryFromTemplate(blocks: DocBlock[], exp: Experience): FlatEntry[] {
   const flat = flattenDoc({ type: "doc", content: blocks.length ? blocks : defaultBlocks() });
   const content = flat.filter((p) => p.text.trim() !== "");
@@ -207,7 +166,6 @@ function entryFromTemplate(blocks: DocBlock[], exp: Experience): FlatEntry[] {
   const titleLeft = orgFirst ? org || exp.title : exp.title;
   const subLeft = orgFirst ? (org ? exp.title : "") : org;
   const dates = exp.dates?.trim() || UNKNOWN_DATES;
-  // The template decides where the dates go: on its subtitle's right part when that is where its dates are, else on the title's.
   const onSub = !!subT && datesOnSubtitle(titleT ? splitLayout(titleT.text).right : "", splitLayout(subT.text).right);
   const titleRight = onSub ? location : dates;
   const subRight = onSub ? dates : location;
@@ -227,24 +185,13 @@ function entryFromTemplate(blocks: DocBlock[], exp: Experience): FlatEntry[] {
   return out;
 }
 
-/**
- * True when the dates are the subtitle line's right part and not the title line's: the subtitle's right part looks like a
- * date and the title's does not. Otherwise the dates are the title line's (the default layout); location is the other part.
- */
 export function datesOnSubtitle(titleRight: string, subtitleRight: string): boolean {
   return looksLikeDates(subtitleRight) && !looksLikeDates(titleRight);
 }
 
-/** The text of an entry's bullets, in order (the saved-bullet texts an entry leaves with). */
 const bulletTexts = (members: FlatParagraph[]): string[] =>
   members.filter((p) => p.listType !== null && p.text.trim() !== "").map((p) => p.text.trim());
 
-// ---------- the operations ----------
-
-/**
- * The paragraphs of an entry, cloned from an existing entry in a section so a new one has the same look (decision 3):
- * the section's first entry, or any entry when the section has none. Blocks with fresh ids and the template's text.
- */
 export function cloneEntryTemplate(resume: Resume, section_id: string): EntryTemplate {
   const doc = resumeDoc(resume);
   const outline = outlineFromDoc(doc);
@@ -301,7 +248,6 @@ export function applyDocOp(resume: Resume, action: StructuralAction, ctx: DocOpC
       const exp = experienceOf(ctx, action.experience_id);
       const { item } = locateEntry(outline, action.entry_id);
       const old = membersOf(doc, item.id);
-      // The old entry is the template: the new one keeps exactly its look.
       const entries = entryFromTemplate(templateBlocks(old), exp);
       const inserted = entries.map((e) => e.node.attrs.id);
       const oldIds = old.map((p) => p.id);
@@ -328,7 +274,6 @@ export function applyDocOp(resume: Resume, action: StructuralAction, ctx: DocOpC
       const at = section.items.findIndex((i) => i.id === item.id);
       const to = action.direction === "up" ? at - 1 : at + 1;
       if (to < 0 || to >= section.items.length) throw new Error(`The entry is already at the ${action.direction === "up" ? "top" : "bottom"}`);
-      // The two entries are neighbours: one contiguous run of paragraphs. Swap the runs.
       const [first, second] = action.direction === "up"
         ? [section.items[to], item]
         : [item, section.items[to]];
@@ -409,7 +354,6 @@ export function applyDocOp(resume: Resume, action: StructuralAction, ctx: DocOpC
       const head = content.slice(0, firstBullet < 0 ? content.length : firstBullet).filter((p) => p.listType === null);
       const title = head[0] ?? content[0];
       if (!title) throw new Error("The entry has no title line");
-      // The same layout as entryFromTemplate: the title line is <title|org> <tab> <dates>, the subtitle <org|title> <tab> <location>.
       const linked = linkedExperience(ctx, item.id, resume);
       const orgFirst = linked ? isOrgFirst(linked.kind) : isOrgFirst(kindForSection(section.title));
       const sub = head[1];
@@ -454,7 +398,6 @@ export function applyDocOp(resume: Resume, action: StructuralAction, ctx: DocOpC
   }
 }
 
-/** The marks of a paragraph's first text run (a new bullet takes the marks of the bullet it follows). */
 function firstMarks(node: DocParagraph): DocMark[] | undefined {
   const run = (node.content ?? []).find((n) => n.type === "text");
   return run && run.type === "text" ? run.marks : undefined;
@@ -492,7 +435,6 @@ export function inverseLibraryUpdates(updates: LibraryUpdate[]): LibraryUpdate[]
   return out;
 }
 
-/** The memory op for one library update (the server's PATCH /api/tutor/memory). bullet.toResume is sent by About Me. */
 function memoryOpOf(u: LibraryUpdate): MemoryPatch[] {
   switch (u.op) {
     case "experience.offResume":
@@ -508,20 +450,11 @@ function memoryOpOf(u: LibraryUpdate): MemoryPatch[] {
   }
 }
 
-/**
- * The memory ops for the library side of a change (the server's PATCH /api/tutor/memory). With `undo`, the ops are the
- * inverses (see inverseLibraryUpdates): an experience that came off goes back on at its old entry, a saved bullet's copy
- * of a resume bullet that went back on leaves About Me.
- */
 export function libraryPatchOps(updates: LibraryUpdate[], opts: { undo?: boolean } = {}): MemoryPatch[] {
   const list = opts.undo ? inverseLibraryUpdates(updates) : updates;
   return list.flatMap(memoryOpOf);
 }
 
-/**
- * The chat note for an applied structural action, for the Undo toast ("Swapped CardSniffer → Parking App"). Reads
- * the titles from `before`, the resume as it was (the entry may be gone after the change).
- */
 export function structuralNote(action: StructuralAction, before: Resume, ctx: DocOpContext): string {
   const outline = outlineFromDoc(resumeDoc(before));
   const titleOf = (entryId: string): string => {

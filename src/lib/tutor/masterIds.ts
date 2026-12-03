@@ -1,7 +1,3 @@
-/**
- * The master-document half of a ValidationContext (actions.ts): the ids of the sections, entries and bullets on the
- * current master, and each entry's bullets in order. One definition, used by every place that builds a context.
- */
 import type { Resume } from "../types";
 import { outlineFromDoc } from "../doc/outline";
 import { resumeDoc } from "../resume";
@@ -12,7 +8,6 @@ export type MasterIds = Pick<
   "masterSectionIds" | "masterEntryIds" | "masterBulletIds" | "masterBulletsByEntry"
 >;
 
-/** The ids a structural or content action may name, read from the master as it is now. */
 export function masterIdsOf(master: Resume): MasterIds {
   const outline = outlineFromDoc(resumeDoc(master));
   const masterSectionIds = new Set<string>();

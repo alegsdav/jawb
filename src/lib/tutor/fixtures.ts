@@ -1,22 +1,10 @@
-/**
- * Fixtures for the tutor (spec §4.6): a realistic student (a CS junior at a state school, aiming at data and backend
- * internships), their master resume, their memory, and a six-message thread that contains every action type.
- * The stub routes return these until the real implementations land. Tests and the dev pages use them too.
- *
- * Ids: paragraph ids on the master are 8 characters (as newId makes them); uuids are fixed, version-4 shaped
- * strings so the zod uuid check accepts them.
- */
 import { buildDoc, paragraph, type FlatEntry } from "../doc/model";
 import { emptyResume, withDoc } from "../resume";
 import type { Fact, Resume } from "../types";
 import type { TutorAction, TutorActionResult } from "./actions";
 import type { Experience, Memory, SavedBullet, TutorMessage, TutorPriorities, TutorProfile } from "./types";
 
-/** A fixed uuid (version 4 shape) from a small number. */
 const uid = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
-
-// ---------------------------------------------------------------------------------------------------------------
-// Master resume. Built the way the tests build one: a document from flat paragraphs, structure derived by withDoc.
 
 const plain = (id: string, text: string): FlatEntry => ({
   node: paragraph(text, { attrs: { id } }), listType: null, depth: 0, bullet: false,
@@ -58,9 +46,6 @@ export const FIXTURE_MASTER: Resume = withDoc(
   ]),
 );
 
-// ---------------------------------------------------------------------------------------------------------------
-// Experiences: four on the resume and one "Not on resume" (entry_id null).
-
 const CREATED = "2026-11-12T17:40:00.000Z";
 const UPDATED = "2026-11-12T18:20:00.000Z";
 
@@ -82,13 +67,11 @@ export const FIXTURE_EXPERIENCES: Experience[] = [
     dates: "Expected June 2027", location: "Seattle, WA", entry_id: "entuwedu", created_at: CREATED, updated_at: UPDATED,
   },
   {
-    // Not on the one-pager: the tutor knows about it, the resume doesn't show it.
     id: uid(0x205), kind: "other", title: "Volunteer math tutor", org: "Community learning center",
     dates: "2023 – 2025", location: null, entry_id: null, created_at: CREATED, updated_at: UPDATED,
   },
 ];
 
-// Ids of the user's chat messages (see FIXTURE_THREAD). Tutor facts point at these.
 const M1 = uid(0x101);
 const M3 = uid(0x103);
 const M5 = uid(0x105);
@@ -178,14 +161,8 @@ export const FIXTURE_MEMORY: Memory = {
   saved_bullets: FIXTURE_SAVED_BULLETS,
 };
 
-// ---------------------------------------------------------------------------------------------------------------
-// The thread. Six messages; together they contain every action type (save_fact, update_fact, link_fact,
-// create_experience, propose_edit, show_examples, ask_question, set_goal).
-
 const at = (minute: number) => `2026-11-12T18:${String(minute).padStart(2, "0")}:00.000Z`;
 
-/** The first-run opener returned by POST /api/tutor/onboard. */
-/** A message as written: its actions are bare, and `wrap` gives each one its stable id and applied result. */
 type RawMessage = Omit<TutorMessage, "actions"> & { actions: TutorAction[] };
 
 const RAW_OPENER: RawMessage = {
@@ -287,7 +264,6 @@ const RAW_THREAD: RawMessage[] = [
   },
 ];
 
-/** A bare action as its stored result: save and update carry what the store returned (as a live save does). */
 function resultFor(id: string, action: TutorAction): TutorActionResult {
   if (action.type === "save_fact") return { id, action, applied: { fact: FIXTURE_FACTS[0] } };
   if (action.type === "update_fact") {
@@ -301,5 +277,4 @@ const wrap = (m: RawMessage): TutorMessage => ({ ...m, actions: m.actions.map((a
 export const FIXTURE_OPENER: TutorMessage = wrap(RAW_OPENER);
 export const FIXTURE_THREAD: TutorMessage[] = RAW_THREAD.map(wrap);
 
-/** Every action type once, for tests that check each schema and validator. */
 export const FIXTURE_ACTIONS: TutorAction[] = RAW_THREAD.flatMap((m) => m.actions);

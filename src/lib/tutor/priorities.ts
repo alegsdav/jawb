@@ -11,7 +11,6 @@ export function trimPriorityList(items: unknown[]): string[] {
   return items.flatMap((item) => (typeof item === "string" && item.trim() ? [item.trim()] : []));
 }
 
-/** The writers' clamp: trims, drops empties, cuts each item to PRIORITY_MAX_CHARS and keeps at most maxItems. */
 export function clampPriorityList(items: unknown, maxItems = PRIORITY_MAX_ITEMS): string[] {
   if (!Array.isArray(items)) return [];
   const out: string[] = [];
