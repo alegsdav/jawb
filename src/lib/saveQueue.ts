@@ -3,8 +3,7 @@
  * reused (e.g. for one-off writes that must retry until they land).
  *
  * - `push(v)` remembers the latest value and saves it after `delay` ms (debounce); a newer push
- *   replaces a value that hasn't been handed to `save` yet. Pushing the same object as the last value
- *   pushed or saved is ignored, and `saveNow(v)` saves `v` at once, replacing anything pending.
+ *   replaces a value that hasn't been handed to `save` yet.
  * - Saves run one at a time, in order, so an older value never lands after a newer one.
  * - A failed save keeps its value (unless something newer was pushed meanwhile) and retries by itself
  *   after `retryDelays` (3s, 10s, then every 30s by default). `flush()` / `retry()` save right away.
