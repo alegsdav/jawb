@@ -1,20 +1,6 @@
-/**
- * Create an invite code and print it.
- *
- *   node --env-file=.env.local scripts/create-invite.ts <single|reusable> [maxUses] [expiryDays] [note...]
- *
- *   node --env-file=.env.local scripts/create-invite.ts single - 14 "For Alex"
- *   node --env-file=.env.local scripts/create-invite.ts reusable 30 7 "CS club, fall cohort"
- *
- * `single` codes work once (maxUses must be 1 or "-"). `reusable` codes work up to maxUses times
- * (default 25). expiryDays is optional ("-" = never expires). Needs NEXT_PUBLIC_SUPABASE_URL and
- * SUPABASE_SERVICE_ROLE_KEY. Node 22.18+ runs TypeScript directly; on older Node add
- * --experimental-strip-types. Self-contained on purpose: Node can't resolve the app's "@/" imports.
- */
 import { pathToFileURL } from "node:url";
 import { createClient } from "@supabase/supabase-js";
 
-/** RFC 4648 base32, 16 characters = 80 random bits. Same alphabet as src/lib/invites.ts. */
 const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 
 export function newInviteCode(length = 16): string {
@@ -25,7 +11,6 @@ export function newInviteCode(length = 16): string {
 
 export type InviteArgs = { kind: "single" | "reusable"; maxUses: number; expiresAt: string | null; note: string };
 
-/** Parse the command line (without "node script"). Throws a usage message on bad input. */
 export function parseInviteArgs(argv: string[], now = new Date()): InviteArgs {
   const [kind, rawMax, rawDays, ...noteParts] = argv;
   if (kind !== "single" && kind !== "reusable") throw new Error("First argument must be single or reusable.");

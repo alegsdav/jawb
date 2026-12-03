@@ -4,9 +4,10 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "eslint --pass-on-unpruned-suppressions && next build",
     "start": "next start",
     "lint": "eslint",
+    "lint:prune": "eslint --prune-suppressions",
     "test": "vitest run",
     "eval:tutor": "vitest run --config vitest.eval.config.ts"
   },

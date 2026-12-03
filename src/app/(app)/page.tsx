@@ -22,21 +22,15 @@ import { Greeting, StatStrip } from "@/components/dashboard/Overview";
 import { LoadingState } from "@/components/ui/loading-state";
 
 const BASE_COLS = "id, company, title, location, url, status, date_applied, follow_up_date, analysis, created_at, updated_at";
-/** Added by migration 0002. */
 const COLS_0002 = "deadline, submitted_at, submitted_tailored";
-/** Added by migration 0003. */
 const COLS_0003 = "reached_interview";
-/** Added by migration 0006 (tailoring progress). */
 const COLS_0006 = "suggestions_total, suggestions_pending";
 
-/** "Followed up" moves the next follow-up this many days out (with Undo). */
 const FOLLOW_UP_AGAIN_DAYS = 7;
 type Filter = JobStatus | "all" | "closing";
 
-/** A follow-up is due: applied, and the follow-up date is today or past. */
 const followUpDue = (j: Job, today: string) => j.status === "applied" && !!j.follow_up_date && j.follow_up_date <= today;
 
-/** "Not saved · Discard" next to a row whose write is failing. */
 function RowSaveNote({ state, onDiscard }: { state: RowSaveState | undefined; onDiscard: () => void }) {
   if (!state) return null;
   return (
@@ -55,7 +49,6 @@ function RowSaveNote({ state, onDiscard }: { state: RowSaveState | undefined; on
   );
 }
 
-/** "Followed up" on a row whose follow-up is due. */
 function FollowedUpButton({ onClick }: { onClick: () => void }) {
   return (
     <button
@@ -69,7 +62,6 @@ function FollowedUpButton({ onClick }: { onClick: () => void }) {
   );
 }
 
-/** A short confirmation with Undo, above the phone tab bar (and above the save-error notice when it shows). */
 function UndoToast({ message, onUndo, onClose, raised }: { message: string; onUndo: () => void; onClose: () => void; raised: boolean }) {
   return (
     <div
@@ -90,31 +82,25 @@ function UndoToast({ message, onUndo, onClose, raised }: { message: string; onUn
   );
 }
 
-/** A date as plain text, or "–" when there isn't one. */
 const dateText = (d: string | null) => (d ? shortDate(d) : "–");
-/** Colour for a deadline: overdue red, closing soon green, otherwise the body colour. */
 const dateTone = (urgency: ReturnType<typeof deadlineUrgency>) =>
   urgency === "overdue" ? "text-bad font-medium" : urgency === "soon" ? "text-ok font-medium" : "";
 
 const RESUME_LOAD_ERROR =
   "Couldn't load your resume to save a copy of what you sent. Check your connection and try again.";
 
-/** The dashboard: needs attention, add a job, in progress, and all applications. */
 export default function TrackerPage() {
   const supabase = useMemo(() => createClient(), []);
   const router = useRouter();
   const [jobs, setJobs] = useState<Job[]>([]);
   const [loading, setLoading] = useState(true);
   const [ready, setReady] = useState(false);
-  /** Optional job columns this database doesn't have yet (migration 0002/0003 not run). */
   const missing = useRef(new Set<string>());
   const [missingCols, setMissingCols] = useState<ReadonlySet<string>>(new Set());
   const [loadError, setLoadError] = useState("");
   const [error, setError] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
-  /** Job whose status change is loading its resume (for the snapshot). */
   const [busyId, setBusyId] = useState<string | null>(null);
-  /** "Followed up" just moved a follow-up date: Undo puts the old one back. */
   const [undo, setUndo] = useState<{ id: string; prev: string | null; message: string } | null>(null);
   const jobsRef = useRef(jobs);
   jobsRef.current = jobs;
@@ -130,7 +116,6 @@ export default function TrackerPage() {
     return added;
   }, []);
 
-  /** The columns to read, without the ones this database doesn't have. */
   const columns = useCallback(() => {
     if (missing.current.has("deadline")) return BASE_COLS;
     if (missing.current.has("reached_interview")) return `${BASE_COLS}, ${COLS_0002}`;
@@ -138,7 +123,6 @@ export default function TrackerPage() {
     return `${BASE_COLS}, ${COLS_0002}, ${COLS_0003}, ${COLS_0006}`;
   }, []);
 
-  // Row writes: retried, merged while in flight, conditional on updated_at (see src/lib/jobWrites.ts).
   const writes = useJobWrites(supabase, {
     columns,
     strip: (p) => {
@@ -150,14 +134,12 @@ export default function TrackerPage() {
       const named = OPTIONAL_JOB_COLUMNS.filter((c) => (e.message ?? "").includes(c));
       return markMissing(named.length ? named : OPTIONAL_JOB_COLUMNS.filter((c) => c in sent));
     },
-    // Discard (the saved values) or another device's changes after a conflict.
     onRowValues: (id, values) => setJobs((cur) => cur.map((j) => (j.id === id ? { ...j, ...values } : j))),
     onGone: (id) => setJobs((cur) => cur.filter((j) => j.id !== id)),
   });
 
   useEffect(() => {
     let cancelled = false;
-    // Onboarding: nothing to tailor until the master resume exists.
     supabase
       .from("resumes")
       .select("content")
@@ -215,7 +197,6 @@ export default function TrackerPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // The sidebar renamed or deleted a job: patch the list in place, so it updates without a reload.
   useEffect(() => {
     const onRenamed = (e: Event) => {
       const d = (e as CustomEvent<{ id: string; title: string }>).detail;
@@ -239,20 +220,13 @@ export default function TrackerPage() {
     return () => clearTimeout(t);
   }, [undo]);
 
-  /** Show the change now and save it in the background (retrying on failure). */
   function setField(j: Job, patch: Partial<Job>) {
     writes.queue(j, patch);
     setJobs((cur) => cur.map((x) => (x.id === j.id ? { ...x, ...patch } : x)));
   }
 
-  /** The row as it is on screen now (it may have changed since a handler captured it). */
   const current = (j: Job) => jobsRef.current.find((x) => x.id === j.id) ?? j;
 
-  /**
-   * All status logic lives in applyStatusChange: the first move into a sent status freezes the saved
-   * tailored copy (or the master) after a placeholder warning, sets the applied date; moving back
-   * offers to clear the submission; Interview/Offer sets reached_interview.
-   */
   async function setStatus(j: Job, next: JobStatus) {
     if (next === j.status || busyId === j.id) return;
     setError("");
@@ -283,12 +257,10 @@ export default function TrackerPage() {
       master,
       confirm: (message) => window.confirm(message),
     });
-    if (!patch) return; // cancelled: the select still shows the saved status
-    // Use the row as it is now (the user may have edited it while the resumes loaded).
+    if (!patch) return;
     setField(current(j), patch);
   }
 
-  /** "Followed up": the next follow-up is due a week from today, which clears today's flag. Undo puts it back. */
   function followedUp(j: Job) {
     const next = addDays(localToday(), FOLLOW_UP_AGAIN_DAYS);
     setField(j, { follow_up_date: next });
@@ -313,7 +285,6 @@ export default function TrackerPage() {
     return c;
   }, [jobs, today]);
   const due = jobs.filter((j) => followUpDue(j, today));
-  // Newest added first (the order the jobs load in).
   const shown = useMemo(
     () =>
       filter === "all"
@@ -323,14 +294,11 @@ export default function TrackerPage() {
           : jobs.filter((j) => j.status === filter),
     [jobs, filter, today],
   );
-  // A date column shows only when a job in the current list has that date.
   const showDeadline = !needsMigration && shown.some((j) => j.deadline);
   const showApplied = shown.some((j) => j.date_applied);
   const showFollowUp = shown.some((j) => j.follow_up_date);
   const tableCols = 4 + [showDeadline, showApplied, showFollowUp].filter(Boolean).length;
 
-  // Wait for the first jobs read too: painting the greeting and empty sections first made the page jump when the rows came in.
-  // Blank until the jobs are read, then the whole page at once (no loader, nothing filling in).
   if (!ready || loading) return null;
 
   const noJobs = !loading && !loadError && jobs.length === 0;
@@ -339,7 +307,6 @@ export default function TrackerPage() {
     ...(needsMigration ? [] : [{ value: "closing" as const, label: "Closing soon" }]),
     ...STATUSES,
   ];
-  // Only the filters that have something behind them (and the one in use, so it can be switched off).
   const chips = allChips.filter((c) => c.value === "all" || c.value === filter || (counts[c.value] ?? 0) > 0);
   const anyFailing = writes.states.size > 0;
   const closing = needsMigration
@@ -362,7 +329,6 @@ export default function TrackerPage() {
       <NeedsAttention followUps={due} closing={closing} today={today} onFollowedUp={followedUp} />
 
       <div className="grid gap-6 lg:gap-10 lg:grid-cols-12 lg:items-start">
-        {/* The Jobs box (add a job, matches to come). Phones: first. Desktop: the right column. */}
         <div id="add-job" className="scroll-mt-4 lg:col-span-4 lg:col-start-9 lg:row-start-1">
           <AddJobForm existing={jobs} />
         </div>
@@ -399,7 +365,6 @@ export default function TrackerPage() {
               ))}
             </div>
 
-            {/* Phones: one card per job */}
             <div className="sm:hidden space-y-2">
               {shown.length === 0 ? (
                 <p className="text-[13px] text-muted">{jobs.length ? "No jobs match this filter." : ""}</p>
@@ -483,7 +448,6 @@ export default function TrackerPage() {
                             <div className="flex flex-col items-start gap-1">
                               <StatusSelect value={j.status} onChange={(status) => setStatus(j, status)} />
                               {busyId === j.id && <LoadingState label="Saving a copy" />}
-                              {/* In the status column so it shows at every width (the follow-up column hides below md). */}
                               {isDue && <FollowedUpButton onClick={() => followedUp(j)} />}
                               <RowSaveNote state={writes.states.get(j.id)} onDiscard={() => writes.discard(j.id)} />
                             </div>
@@ -511,7 +475,6 @@ export default function TrackerPage() {
       </div>
 
       {undo && <UndoToast message={undo.message} onUndo={undoFollowUp} onClose={() => setUndo(null)} raised={anyFailing} />}
-      {/* Fixed "Not saved — retrying…" notice while any row's write is failing. */}
       <SaveErrorToast status={anyFailing ? "error" : "saved"} onRetry={writes.retryAll} />
     </div>
   );

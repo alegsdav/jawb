@@ -9,7 +9,6 @@ import { coachContext } from "@/lib/coachServer";
 
 export const maxDuration = 60;
 
-/** 3 to 5 questions that help the student find real numbers and details for an entry (light AI call). */
 export async function POST(req: Request) {
   const { supabase, user } = await requireUser();
   if (!user) return NextResponse.json({ error: "Not signed in" }, { status: 401 });

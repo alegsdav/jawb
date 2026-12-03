@@ -1,8 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 
-// Live tutor evals (tests/tutor-evals/*.eval.ts), run by `npm run eval:tutor`. Each case is a whole scripted
-// conversation with several model and judge calls, hence the long timeout. Skipped without GEMINI_API_KEY.
 export default defineConfig({
   resolve: {
     alias: {

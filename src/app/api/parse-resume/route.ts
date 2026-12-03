@@ -8,19 +8,11 @@ import { NoTextError } from "@/lib/import/pdfToDoc";
 import { resumeFromPdf } from "@/lib/import/resumeFromPdf";
 import { harvardFromParsed } from "@/lib/import/textToHarvard";
 
-// AI calls can be slow; Vercel (Fluid compute) allows up to 300s.
 export const maxDuration = 120;
 
-const MAX_FILE_BYTES = 4 * 1024 * 1024; // Vercel caps request bodies at ~4.5 MB
+const MAX_FILE_BYTES = 4 * 1024 * 1024;
 const MAX_TEXT_CHARS = 60_000;
 
-/**
- * Accepts JSON {text} or multipart form-data with a "file" (PDF or .txt/.md). Returns {resume}, a version 4 resume.
- * A PDF is imported exactly as it is (no AI): its document keeps its fonts, sizes, lines and margins. The browser
- * normally reads PDFs itself (see lib/import/importPdf); this path is the fallback.
- * Pasted text and .txt/.md files have no formatting, so the AI works out the structure and the result is laid out
- * in the Harvard template (the look of the clean template).
- */
 export async function POST(req: Request) {
   const { supabase, user } = await requireUser();
   if (!user) return NextResponse.json({ error: "Not signed in" }, { status: 401 });

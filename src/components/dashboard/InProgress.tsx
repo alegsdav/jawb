@@ -27,7 +27,6 @@ function ProgressBar({ job }: { job: Job }) {
   );
 }
 
-/** Jobs not yet submitted, in deadline order, with how far the tailoring has come. The whole row opens the job. */
 export function InProgress({ jobs, today, loading }: { jobs: Job[]; today: string; loading: boolean }) {
   const list = sortInProgress(inProgress(jobs), "deadline");
   return (

@@ -5,11 +5,6 @@ import { signUp, type SignupState } from "./actions";
 import { LoadingState } from "@/components/ui/loading-state";
 import { FIELD, LABEL, SUBMIT } from "@/components/AuthShell";
 
-/**
- * The sign-up form, rendered inside AuthShell by page.tsx. A failed attempt returns the email and invite code so they
- * stay filled in (React resets the form after an action); the password is never returned, so it is retyped.
- * Errors are announced and point at the field they're about.
- */
 export function SignupForm({ initialCode = "" }: { initialCode?: string }) {
   const [state, action, pending] = useActionState<SignupState, FormData>(signUp, { message: "" });
   const invalid = (f: SignupState["field"]) => (state.field === f ? true : undefined);

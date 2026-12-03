@@ -4,11 +4,6 @@ import type { Job } from "@/lib/types";
 import { Toggle } from "../DocToolbar";
 import { formatSubmitted } from "../SubmittedView";
 
-/**
- * After applying: "You applied on Nov 13. Edits here don't change what you sent." with View what you
- * sent, status and "Keep editing (for a re-apply)". Once the job moves back out of a sent
- * status, a one-line "Applied Nov 13 · View what you sent". Nothing when it was never submitted.
- */
 export function AppliedNotice({
   job, applied, statusSelect, reapply, onReapply, onViewSubmitted,
 }: {

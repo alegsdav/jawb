@@ -8,24 +8,16 @@ import { LoadingState } from "@/components/ui/loading-state";
 type Question = Analysis["questions"][number];
 
 type Props = {
-  /** Unanswered questions about the selected bullet. */
   questions: Question[];
-  /** The job's analysis (or the master review): its stored answers decide what's unsaved. */
   analysis: ReviewCore;
-  /** What's typed in each answer box, by question id (kept by the page). */
   drafts: Record<string, string>;
   onDraftsChange: (drafts: Record<string, string>) => void;
-  /** Write the answers' facts, then store the answers on the analysis. `error` is plain language; never rejects. */
   onSaveAnswers: (answers: Record<string, string>) => Promise<{ ok: true; added: number } | { ok: false; error: string }>;
-  /** Ids of answered questions whose fact isn't saved yet (e.g. an earlier save failed there). */
   missingFacts: string[];
-  /** Whether this question's placeholder can be filled in its bullet right now. */
   canFill: (q: Question) => boolean;
-  /** Put `value` in place of the question's placeholder in its bullet. */
   onFill: (q: Question, value: string) => void;
 };
 
-/** "Fill [N users] in the bullet with: [300 users] [Fill]", prefilled from the answer and editable. */
 function FillRow({ q, answer, onFill }: { q: Question; answer: string; onFill: (q: Question, value: string) => void }) {
   const [edited, setEdited] = useState<string | null>(null);
   const value = edited ?? suggestFill(q.placeholder ?? "", answer);
@@ -49,10 +41,6 @@ function FillRow({ q, answer, onFill }: { q: Question; answer: string; onFill: (
   );
 }
 
-/**
- * The analysis questions for the bullet the user selected, each with its answer box. Answers are saved to
- * the facts (so other jobs can use them). Any unsaved answer, on any bullet, gets the save row here.
- */
 export function BulletQuestions({ questions, analysis, drafts, onDraftsChange, onSaveAnswers, missingFacts, canFill, onFill }: Props) {
   const [savedNote, setSavedNote] = useState("");
   const [saveError, setSaveError] = useState("");
@@ -62,7 +50,6 @@ export function BulletQuestions({ questions, analysis, drafts, onDraftsChange, o
   const norm = (r: Record<string, string> | undefined) =>
     JSON.stringify(Object.entries(r ?? {}).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v).sort());
   const dirty = norm(drafts) !== norm(analysis.answers);
-  // Saved on the job but not (yet) on the master: saving again repairs it.
   const missing = missingFacts.length;
   const canSave = (dirty || missing > 0) && !saving;
 
@@ -73,7 +60,7 @@ export function BulletQuestions({ questions, analysis, drafts, onDraftsChange, o
     if (noteTimer.current) clearTimeout(noteTimer.current);
     if (!res.ok) {
       setSavedNote("");
-      setSaveError(res.error); // stays until a save works
+      setSaveError(res.error);
       return;
     }
     setSaveError("");
@@ -83,7 +70,7 @@ export function BulletQuestions({ questions, analysis, drafts, onDraftsChange, o
 
   function fill(q: Question, value: string) {
     onFill(q, value);
-    if (dirty || missing) void save(); // keep the answer too, so other jobs can use it
+    if (dirty || missing) void save();
   }
 
   if (!questions.length && !dirty && !missing && !saveError && !savedNote) return null;

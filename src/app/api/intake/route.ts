@@ -17,25 +17,13 @@ import { dbErrorMessage } from "@/lib/db";
 import { findDuplicateJob } from "@/lib/status";
 import { withAiBudget } from "@/lib/aiBudget";
 
-// AI calls can be slow; Vercel (Fluid compute) allows up to 300s.
 export const maxDuration = 120;
 
 const bad = (error: string, status = 400, extra: Record<string, unknown> = {}) =>
   NextResponse.json({ error, ...extra }, { status });
 
-/** The AI's answer to checkJobPagePrompt. Every field is optional: a partial answer still counts. */
 type JobPageCheck = { status?: string; company?: string; title?: string; location?: string };
 
-/**
- * Create a job from a URL and/or pasted description. Returns { id }.
- * - url only: fetch the posting (422 { error, pasteOnly } for sites that can't be read server-side).
- * - url + text: store both; the pasted text is the description and nothing is fetched.
- * - text only: store the text.
- * Before inserting, a job with the same link (no query/hash/trailing slash) or the same company and
- * title is a duplicate: 409 { error, duplicate: { id, created_at } }, nothing is added. Send
- * `force: true` to add it anyway.
- * The stored link is always a valid http(s) URL. Every error is a plain sentence.
- */
 export async function POST(req: Request) {
   const { supabase, user } = await requireUser();
   if (!user) return bad("You're signed out. Reload the page and sign in again.", 401);
@@ -69,7 +57,6 @@ export async function POST(req: Request) {
     }
   }
 
-  // Duplicates: the user's jobs (RLS scopes this). A failed lookup never blocks adding.
   type Existing = { id: string; url: string; company: string; title: string; created_at: string };
   let existing: Existing[] = [];
   if (!force) {
@@ -83,19 +70,15 @@ export async function POST(req: Request) {
       ? bad("You already added this job.", 409, { duplicate: { id: dup.id, created_at: dup.created_at } })
       : null;
   };
-  // Same link: say so before fetching the page again.
   const sameLink = url ? duplicate({ url }) : null;
   if (sameLink) return sameLink;
 
   try {
-    // Set when the AI page check ran; it replaces the meta call below for these links.
     let checked = false;
     if (url && !description) {
       const f = await fetchJobFromUrl(url);
       description = f.description;
       meta = { company: f.company, title: f.title, location: f.location };
-      // Scraped or schema.org pages may be closed or be a list of openings. One light AI read decides that
-      // and fills gaps. Over the limit or failing, the job is still added with the fetched fields.
       if (f.source === "jsonld" || f.source === "page") {
         checked = true;
         const check = await withAiBudget(supabase, { action: "intake_meta" }, (meter) =>
@@ -109,8 +92,6 @@ export async function POST(req: Request) {
             title: cleanField(check.title ?? ""),
             location: cleanField(check.location ?? ""),
           };
-          // A scraped page's "title" is its browser-tab title ("Software Engineer | Acme Careers"): the AI's reading of
-          // the posting wins there. Schema.org fields are the site's own, so they win and the AI only fills gaps.
           meta =
             f.source === "page"
               ? { company: ai.company || meta.company, title: ai.title || meta.title, location: ai.location || meta.location }
@@ -120,7 +101,6 @@ export async function POST(req: Request) {
     }
     if (!description) return bad("Paste a job description or a job link.");
     if (!checked && (!meta.company || !meta.title)) {
-      // Light AI call. Over the limit (or any failure), the job is still added; the user fills in the details.
       const m = await withAiBudget(supabase, { action: "intake_meta" }, (meter) =>
         geminiJSON<typeof meta>(extractJobMetaPrompt(description), { onUsage: meter.add }),
       ).catch(() => null);

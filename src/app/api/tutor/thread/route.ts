@@ -4,7 +4,6 @@ import { ThreadQuerySchema } from "@/lib/tutor/api-contract";
 import { listThread } from "@/lib/tutor/runtimeStore";
 import { tutorErrorResponse } from "@/lib/tutor/runtime";
 
-/** GET /api/tutor/thread?before=<iso>&limit=50: the newest page of messages, oldest first. */
 export async function GET(req: Request) {
   const { supabase, user } = await requireUser();
   if (!user) return NextResponse.json({ error: "Not signed in" }, { status: 401 });

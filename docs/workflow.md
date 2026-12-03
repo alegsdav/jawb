@@ -28,6 +28,7 @@ Tickets live in Linear, in the **Jawb** team (key `JAWB`). A ticket says what is
 ### 3. Build
 
 - **Small PRs.** One PR is one change. Aim for under about 400 changed lines, not counting tests and lockfiles. Split anything bigger into PRs that each leave `main` working.
+- One exception: a `/delete-comment` PR may remove up to about 1,000 lines, because it only deletes comments and `comments.mjs verify` proves the code is unchanged. Its ADRs count toward the 400.
 - Tests come with the change. Put them in `tests/` (Vitest).
 - Before pushing, run all three and see them pass:
 
@@ -37,6 +38,7 @@ Tickets live in Linear, in the **Jawb** team (key `JAWB`). A ticket says what is
   npx tsc --noEmit
   ```
 
+- If the change deletes a grandfathered comment, `npm run lint` fails until `npm run lint:prune` lowers its count. Commit the updated `eslint-suppressions.json` with the change.
 - Follow the conventions and guardrails in `README.md`: server-only code, secrets, RLS, the AI budget, the job-link fetcher, and migrations.
 
 ### 4. Open the PR

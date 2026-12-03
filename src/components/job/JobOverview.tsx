@@ -12,11 +12,9 @@ import { Menu, MenuItem } from "../Menu";
 import { FlowText, flowEndMs } from "../FlowText";
 import { LoadingState } from "@/components/ui/loading-state";
 
-/** Borderless input exactly as wide as its text: a hidden copy sets the width, the input sits over it. */
 function FitInput({ value, placeholder, onChange }: { value: string; placeholder: string; onChange: (v: string) => void }) {
   return (
     <span className="relative inline-grid max-w-full shrink-0 -mx-[5px]">
-      {/* Same font size as the input: phones force fields to 16px (globals.css), so the sizing text does too. */}
       <span aria-hidden className="invisible max-w-full overflow-hidden whitespace-pre border border-transparent px-1 py-0.5 text-[16px] sm:text-[15px]">
         {value || placeholder}
       </span>
@@ -33,13 +31,6 @@ function FitInput({ value, placeholder, onChange }: { value: string; placeholder
 
 const TITLE_TEXT = "text-[28px] font-semibold leading-tight tracking-tight";
 
-/**
- * One editable part of the heading (the company or the role). It sizes to its text: a hidden copy in the same grid
- * cell sets the width and height, with the same font, padding and line height as the textarea over it, so the text
- * sits on the heading's baseline and wraps at the same line height. Enter doesn't add a line.
- * `hideWhenEmpty` (the company): with no text the field is collapsed to nothing. Hovering or focusing the heading
- * opens it with its muted "Company" placeholder, so it is offered without clutter at rest.
- */
 function HeadingField({
   value, placeholder, ariaLabel, onChange, hideWhenEmpty = false,
 }: { value: string; placeholder: string; ariaLabel: string; onChange: (v: string) => void; hideWhenEmpty?: boolean }) {
@@ -55,8 +46,6 @@ function HeadingField({
       <span aria-hidden className={`invisible col-start-1 row-start-1 block whitespace-pre-wrap break-words rounded-lg border border-transparent px-1 py-0.5 ${TITLE_TEXT}`}>
         {value || placeholder}
       </span>
-      {/* cols={1} + w-full: a textarea's default width (20 columns) would otherwise size the grid; the hidden copy
-          above is what sets the field's width, so it hugs its text. */}
       <textarea
         rows={1}
         cols={1}
@@ -73,10 +62,6 @@ function HeadingField({
   );
 }
 
-/**
- * The job's name, in the Overview's h1: "Company – Role", both parts editable. The separator is static text, and it
- * shows only while there is a company. A long name wraps onto as many lines as it needs.
- */
 function JobHeading({
   company, title, onCompany, onTitle,
 }: { company: string; title: string; onCompany: (v: string) => void; onTitle: (v: string) => void }) {
@@ -95,13 +80,10 @@ const LEAD: Record<Fit, string> = {
   stretch: "Your resume isn't a close fit for this job yet.",
 };
 
-/** When the verdict's words start fading in, and the blocks after it wait for them. */
 const VERDICT_MS = 300;
 
-/** The daily analysis limit: retrying can't work until the window reopens, so no Retry for it. */
 const ANALYSIS_LIMIT_RE = /^You've used all \d+ of your analyses for the last 24 hours\b|^AI analyses are turned off for your account\./;
 
-/** "5 minutes ago", "2 days ago". */
 function timeAgo(iso: string, now = Date.now()): string {
   const secs = Math.round((new Date(iso).getTime() - now) / 1000);
   const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
@@ -112,11 +94,6 @@ function timeAgo(iso: string, now = Date.now()): string {
   return "just now";
 }
 
-/**
- * Each analysis's entrance plays once per page view: the Overview remounts on every tab switch, and this
- * set (module level) remembers which analyses already played. The decision is taken on the first render
- * for a key and kept, so re-renders don't cut the animation short.
- */
 const played = new Set<string>();
 
 function useEntrance(key: string | null): boolean {
@@ -133,46 +110,29 @@ const fadeStyle = (play: boolean, ms: number): CSSProperties | undefined => (pla
 
 export type OverviewProps = {
   job: Job;
-  /** Applied and not re-applying: read-only. No analysis actions, no questions. */
   quiet: boolean;
   applied: boolean;
   analysis: Analysis | null;
   analyzing: boolean;
-  /** Why the last analysis failed (already plain language). */
   analyzeError: string;
-  /** Why analysis can't run yet (no resume loaded, or an empty master). */
   disabledReason?: string;
-  /** The resume is still loading: the page shows a loader in place of the reason, and analysis waits for it. */
   loadingResume?: boolean;
-  /** Notices (migration hint, errors, applied state, pull-from-master plan), shown above the title. */
   notices: ReactNode;
-  /** The quiet status control, shown while the job isn't applied. */
   statusControl: ReactNode;
   onPatch: (p: Partial<Job>) => void;
   onDelete: () => void;
   onAnalyze: () => void;
   onOpenPosting: () => void;
-  /** On phones the selected bullet's comment card is a sheet over the document; then its slot must stay fixed. */
   commentSheet: boolean;
-  /** Receives the element the selected bullet's comment card is portalled into. */
   onCommentSlot: (el: HTMLDivElement | null) => void;
-  /** Receives the bullet area, so the page can scroll the panel to it when a bullet is selected. */
   bulletAreaRef: Ref<HTMLDivElement>;
-  /** The selected bullet's questions (BulletQuestions), already filtered. */
   questions: ReactNode;
-  /** The coach panel for the selected entry or bullet. */
   coach: ReactNode;
-  /** The resume on screen (the tailored copy). The keyword pills re-check it as it is edited. */
   resume: Resume | null;
 };
 
-/** How long the resume must stand still before the keyword pills re-check it (typing stays smooth). */
 const KEYWORD_SCAN_MS = 250;
 
-/**
- * The resume text as it was `ms` ago: updates once it has stopped changing for `ms`. The first text (the resume
- * arriving after the page loads) is used at once, so the pills don't show a moment of red.
- */
 function useDebouncedText(value: string, ms: number): string {
   const [shown, setShown] = useState(value);
   useEffect(() => {
@@ -187,21 +147,14 @@ function useDebouncedText(value: string, ms: number): string {
   return shown || value;
 }
 
-/**
- * The job's Overview tab: title and company, the fit in one sentence with the verdict, the keywords, then the
- * bullet area (the selected bullet's comment card, its questions, the coach). Plain text on a white page.
- */
 export function JobOverview(p: OverviewProps) {
   const { job, analysis: a } = p;
   const fit = fitOf(a);
   const play = useEntrance(a?.analyzed_at ? `${job.id}:${a.analyzed_at}` : null);
   const verdictEnd = a ? flowEndMs(a.verdict, VERDICT_MS) : 0;
   const keywordsMs = verdictEnd + 80;
-  // The resume as plain text, whole document. The pills re-check it, but only once it has been still for a moment.
   const resumeText = useMemo(() => (p.resume ? docPlainText(resumeDoc(p.resume)) : ""), [p.resume]);
   const scanText = useDebouncedText(resumeText, KEYWORD_SCAN_MS);
-  // Keywords the AI matched by meaning stay green. Fixed per analysis (and again when the resume first arrives),
-  // not on every edit: the text read here is the one on screen at that moment.
   const hasResume = !!p.resume;
   const meaningOnly = useMemo(
     () => meaningMatches(a?.keywords.matched ?? [], resumeText),
@@ -236,7 +189,6 @@ export function JobOverview(p: OverviewProps) {
         style={fadeStyle(play, 120)}
       >
         {!p.applied && p.statusControl}
-        {/* Borderless like the status control: a hairline only on hover and focus. */}
         <div className="[&_input]:border-transparent [&_input]:hover:border-border [&_input]:focus:border-fg/40">
           <DeadlineField compact value={job.deadline ?? null} status={job.status} onChange={(v) => p.onPatch({ deadline: v })} />
         </div>
@@ -253,7 +205,6 @@ export function JobOverview(p: OverviewProps) {
           </label>
         )}
         {job.url && (
-          // Not "Posting": that's also the name of a tab.
           <a href={job.url} target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-fg">
             Open posting ↗
           </a>
@@ -272,7 +223,6 @@ export function JobOverview(p: OverviewProps) {
         </Menu>
       </div>
 
-      {/* Fit and verdict. */}
       <div className="mt-8 space-y-3">
         {p.quiet && (
           <p className="text-xs text-muted">
@@ -319,9 +269,6 @@ export function JobOverview(p: OverviewProps) {
         )}
       </div>
 
-      {/* Keywords: one wrapping row of pills in the analysis's order (missing first), so a pill keeps its place
-          when its colour changes. Red = not on the resume, green = on it (a live scan of the resume).
-          Spans, not buttons: nothing happens on click. */}
       {a && keywords.length > 0 && (
         <ul
           aria-label="Keywords from the posting"
@@ -346,9 +293,6 @@ export function JobOverview(p: OverviewProps) {
         </ul>
       )}
 
-      {/* The bullet area: blank until a bullet is selected. Phones: the comment card is a sheet over the document
-          while the Resume tab shows (fixed), otherwise it sits here like everything else. */}
-      {/* Working in here (the card, questions, coach) keeps the bullet selected, so the card doesn't close and shift the panel mid-click. */}
       <div ref={p.bulletAreaRef} data-doc-keep-selection className="mt-12 space-y-10">
         <div
           ref={p.onCommentSlot}

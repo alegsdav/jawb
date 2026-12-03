@@ -6,10 +6,6 @@ import { tutorErrorResponse, tutorModel } from "@/lib/tutor/runtime";
 
 export const maxDuration = 60;
 
-/**
- * POST /api/tutor/react: re-checks the bullets of one entry that changed materially after the student stopped typing
- * (spec v2 §1.1-1.3). Returns { nudged, message? }; the message is a nudge the Tutor tab appends quietly.
- */
 export async function POST(req: Request) {
   const { supabase, user } = await requireUser();
   if (!user) return NextResponse.json({ error: "Not signed in" }, { status: 401 });

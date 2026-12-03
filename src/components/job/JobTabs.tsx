@@ -6,17 +6,14 @@ import { PlaceholderTextarea } from "../PlaceholderTextarea";
 import { LoadingState } from "@/components/ui/loading-state";
 import { PostingView } from "./PostingView";
 
-/** The Posting tab: the posting as a readable document, editable in place (see PostingView). */
 export function PostingTab({ job, onPatch }: { job: Job; onPatch: (p: Partial<Job>) => void }) {
   return <PostingView job={job} onPatch={onPatch} />;
 }
 
-/** The Letter tab: draft (or regenerate) a cover letter, copy it, or write your own. */
 export function CoverLetterTab({
   job, quiet, writing, error, canWrite, onWrite, onCopy, onPatch,
 }: {
   job: Job;
-  /** Applied and not re-applying: read-only wording, no drafting. */
   quiet: boolean;
   writing: boolean;
   error: string;
@@ -26,7 +23,6 @@ export function CoverLetterTab({
   onPatch: (p: Partial<Job>) => void;
 }) {
   const coverPlaceholders = countPlaceholders([job.cover_letter]);
-  // Text buttons on the canvas: the primary action is the one bold line, the rest are muted until hovered.
   const textButton = "inline-flex min-h-10 items-center text-[13px] underline-offset-2 hover:underline disabled:no-underline disabled:opacity-50 sm:min-h-0";
   return (
     <div>
@@ -52,8 +48,6 @@ export function CoverLetterTab({
           <button type="button" className={`${textButton} text-fg`} onClick={onWrite}>Retry</button>
         </div>
       )}
-      {/* The letter reads as a document: no box, no border. Its text color comes from the page (the highlight layer
-          behind it is transparent text, so the color must not be set on the shared box classes). */}
       <div className="mt-6">
         <PlaceholderTextarea
           boxClassName="w-full min-h-[50vh] text-[15px] leading-relaxed"

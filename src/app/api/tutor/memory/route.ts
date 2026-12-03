@@ -17,10 +17,6 @@ function failure(e: unknown, fallback: string) {
   return NextResponse.json({ error: friendlyError(e, fallback) }, { status: 500 });
 }
 
-/**
- * The whole memory. First mirrors the master's experiences (creates, unlinks and fact links, as needed). Every fact is
- * returned: About Me shows a fact that copies a bullet as that bullet only.
- */
 export async function GET() {
   const { supabase, user } = await requireUser();
   if (!user) return NextResponse.json({ error: "Not signed in" }, { status: 401 });
@@ -34,7 +30,6 @@ export async function GET() {
   }
 }
 
-/** One change (see MemoryPatch). Returns the whole memory after the change. */
 export async function PATCH(req: Request) {
   const { supabase, user } = await requireUser();
   if (!user) return NextResponse.json({ error: "Not signed in" }, { status: 401 });
@@ -44,14 +39,12 @@ export async function PATCH(req: Request) {
     const store = supabaseMemoryStore(supabase);
     const master = await loadMasterResume(supabase);
     const result = await applyPatch(store, user.id, parsed.data, master);
-    // The memory, and the saved bullets this change created (the client's Undo removes exactly those).
     return NextResponse.json({ ...(await loadMemory(store, user.id)), created_bullet_ids: result.created_bullet_ids ?? [] });
   } catch (e) {
     return failure(e, "Couldn't save that change. Try again.");
   }
 }
 
-/** Deletes the tutor's memory (keeps the resume). Needs the typed confirmation "DELETE". */
 export async function DELETE(req: Request) {
   const { supabase, user } = await requireUser();
   if (!user) return NextResponse.json({ error: "Not signed in" }, { status: 401 });

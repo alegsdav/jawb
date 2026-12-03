@@ -27,7 +27,7 @@ template: pasted-text import, resume.ts), src/lib/tailor.ts / jobSync.ts / maste
   that go to LEFT stops into spaces/indent, like pdfToDoc's resolveTabs does for PDFs.
 
 ## How to verify
-`npx tsc --noEmit -p .`, `npx eslint src tests`, `npx vitest run`, `npx next build`. For UX: a temporary public
+`npx tsc --noEmit -p .`, `npx eslint src tests`, `npx vitest run`, `npm run build`. For UX: a temporary public
 route under `src/app/login/<sandbox>/` (paths under /login skip auth) rendering ResumeDocument with an `actionsSlot`,
 dev server with `NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:9 NEXT_PUBLIC_SUPABASE_ANON_KEY=dummy npx next dev`, driven
 by Playwright with short pauses between a typed burst and the next click (ProseMirror, like any contenteditable editor,

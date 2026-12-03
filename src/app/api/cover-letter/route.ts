@@ -10,10 +10,8 @@ import { budgetErrorResponse, withAiBudget } from "@/lib/aiBudget";
 import { loadFacts } from "@/lib/factStore";
 import { factsForPrompt, legacyFacts } from "@/lib/facts";
 
-// AI calls can be slow; Vercel (Fluid compute) allows up to 300s.
 export const maxDuration = 120;
 
-/** Draft a cover letter. Returns `{ cover_letter, saved }`; the page autosaves the letter either way. */
 export async function POST(req: Request) {
   const { supabase, user } = await requireUser();
   if (!user) return NextResponse.json({ error: "Not signed in" }, { status: 401 });
@@ -35,7 +33,6 @@ export async function POST(req: Request) {
 
   const tailored = normalizeResume(resume.content);
   const resumeText = resumeToPlainText(tailored);
-  // Active facts not already on the page (before migration 0005: the master's old list).
   const facts = factRows.missing ? legacyFacts(master?.content) : factsForPrompt(factRows.facts, tailored).map((f) => f.text);
   const prev = job.analysis ? normalizeAnalysis(job.analysis) : null;
   const answers = formatAnswers(prev);
@@ -47,14 +44,10 @@ export async function POST(req: Request) {
         onUsage: meter.add,
       }),
     );
-    // Honesty: numbers about the candidate must come from the resume's bullets, the facts or the answers.
-    // Posting numbers are kept only in sentences that restate the posting (no "I", "my", "we").
     const letter = guardCoverLetter(raw.trim(), {
       candidate: [...bulletTextMap(tailored).values(), ...facts, ...Object.values(prev?.answers ?? {})],
       posting,
     });
-    // Save only over the row as it was read; if it changed meanwhile (another device), `saved: false` and the
-    // page stores the letter itself through its conditional autosave, so nothing is overwritten blindly.
     let saved = false;
     if (typeof job.updated_at === "string") {
       const { data: rows, error: saveError } = await supabase
