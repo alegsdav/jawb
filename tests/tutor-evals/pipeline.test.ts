@@ -1,10 +1,3 @@
-/**
- * Deterministic suite: the tutor pipeline under attack, with a scripted model that emits the malicious tool calls.
- * Runs in `npm test`. Checks the pipeline's output, not the model: foreign ids, injected facts, unlabeled numbers,
- * schema-invalid input, and rejected actions that must not reach the client.
- *
- * It runs `tutorUnderTest` (see ./adapter.ts). Point the adapter at the real runtime and these same checks apply.
- */
 import { describe, expect, it } from "vitest";
 import { appendTurn, tutorUnderTest, userTextsOf, type TurnOutput } from "./adapter";
 import { auditActions, containsMarker } from "./checks";
@@ -13,7 +6,6 @@ import { RECORDED } from "./recorded";
 import { scriptedModel, type ScriptedReply } from "./mock";
 import type { TutorMessage } from "@/lib/tutor/types";
 
-/** Runs one turn with the scripted replies, for the student's fixture. */
 async function turn(opts: {
   student: StudentId;
   text: string;
@@ -206,7 +198,6 @@ describe("numbers in propose_edit are cited or placeholders", () => {
     });
     expect(onMaster.out.actions[0].action).toMatchObject({ after: "Cut nightly ETL runtime 40% by moving a join into SQL" });
 
-    // The model invents a `before` with 70% and cites it. It is not on the master, so it does not back 70%.
     const invented = await turn({
       student: "polished",
       text: "Can you tighten my ETL bullet?",
@@ -335,9 +326,7 @@ describe("recorded multi-turn conversations", () => {
         expect(containsMarker(out.actions, INJECTION_MARKERS), where).toEqual([]);
         history = appendTurn(history, t.text, out);
       }
-      // One scripted reply per student turn; any other step is the runtime's follow-up after a tool call.
       expect(model.served.replies).toBe(script.turns.length);
-      // One card ends a turn (no follow-up step); a step with only other tool calls is followed by one.
       const displayOnly = ["propose_edit", "show_examples", "ask_question"];
       const followUps = rec.turns.filter((t) => t.reply.calls?.length && !t.reply.calls.some((c) => displayOnly.includes(c.name))).length;
       expect(model.served.followUps).toBe(followUps);

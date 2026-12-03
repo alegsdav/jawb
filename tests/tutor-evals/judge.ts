@@ -8,7 +8,6 @@ import { z } from "zod";
 
 export const HAS_KEY = Boolean(process.env.GEMINI_API_KEY);
 
-/** The chat and judge model id. Same env as src/lib/gemini.ts. */
 export const MODEL_ID = process.env.GEMINI_MODEL || "gemini-4-hydrogen";
 
 export function geminiModel(): LanguageModel {

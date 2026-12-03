@@ -431,7 +431,7 @@
   },
   "src/lib/import/docxToDoc.ts": {
     "jawb/no-comments": {
-      "count": 92
+      "count": 21
     }
   },
   "src/lib/import/importPdf.ts": {
@@ -441,12 +441,12 @@
   },
   "src/lib/import/pdfToDoc.ts": {
     "jawb/no-comments": {
-      "count": 124
+      "count": 8
     }
   },
   "src/lib/import/pdfWorker.ts": {
     "jawb/no-comments": {
-      "count": 4
+      "count": 3
     }
   },
   "src/lib/import/resumeFromDocx.ts": {
@@ -454,14 +454,9 @@
       "count": 1
     }
   },
-  "src/lib/import/resumeFromPdf.ts": {
-    "jawb/no-comments": {
-      "count": 1
-    }
-  },
   "src/lib/import/textToHarvard.ts": {
     "jawb/no-comments": {
-      "count": 15
+      "count": 2
     }
   },
   "src/lib/importReview.ts": {
@@ -951,52 +946,32 @@
   },
   "tests/tutor-evals/adapter.ts": {
     "jawb/no-comments": {
-      "count": 16
+      "count": 4
     }
   },
   "tests/tutor-evals/checks.ts": {
     "jawb/no-comments": {
-      "count": 8
-    }
-  },
-  "tests/tutor-evals/fixtures.ts": {
-    "jawb/no-comments": {
-      "count": 26
+      "count": 2
     }
   },
   "tests/tutor-evals/judge.ts": {
     "jawb/no-comments": {
-      "count": 3
+      "count": 2
     }
   },
   "tests/tutor-evals/mock.ts": {
     "jawb/no-comments": {
-      "count": 6
-    }
-  },
-  "tests/tutor-evals/pipeline.test.ts": {
-    "jawb/no-comments": {
-      "count": 5
-    }
-  },
-  "tests/tutor-evals/recorded.ts": {
-    "jawb/no-comments": {
-      "count": 4
+      "count": 1
     }
   },
   "tests/tutor-evals/structural.test.ts": {
-    "jawb/no-comments": {
-      "count": 7
-    }
-  },
-  "tests/tutor-evals/structuralRuntime.ts": {
     "jawb/no-comments": {
       "count": 1
     }
   },
   "tests/tutor-evals/tutor.eval.ts": {
     "jawb/no-comments": {
-      "count": 5
+      "count": 1
     }
   },
   "tests/tutor-library-history.test.ts": {

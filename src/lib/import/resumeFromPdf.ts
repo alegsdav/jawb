@@ -8,10 +8,6 @@ export const EMPTY_PDF_MESSAGE = "Couldn't find any text in that file.";
 
 const hasText = (doc: DocJSON) => flattenDoc(doc).some((p) => p.text.trim());
 
-/**
- * A PDF as a version 4 resume: its document and page setup, no AI. Shared by the server route and the browser.
- * Throws NoTextError (with the message to show) when the PDF has no text.
- */
 export async function resumeFromPdf(data: Uint8Array): Promise<Resume> {
   const { doc, page } = await pdfToDoc(data);
   if (!hasText(doc)) throw new NoTextError(EMPTY_PDF_MESSAGE);

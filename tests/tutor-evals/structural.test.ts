@@ -20,19 +20,14 @@ import { scriptedModel, type ScriptedReply } from "./mock";
 import { RUNTIME_HAS_STRUCTURAL } from "./structuralRuntime";
 import type { Memory } from "@/lib/tutor/types";
 
-/** The student's own experience that is not on the solid resume yet (volunteer tutoring). */
 const VOLUNTEER_EXPERIENCE_ID = "00000000-0000-4000-8000-000000000305";
-/** Solid student's master entries (fixtures.ts SOLID_LINES). */
 const TRAILHEAD = "entrail3";
 const CLINIC = "entclin3";
 const ROBOTICS = "entrobo3";
 const EDUCATION = "enteduc3";
-/** Polished student's Harbor Analytics entry and its bullets (fixtures.ts POLISHED_LINES). */
 const HARBOR = "entharb4";
 const HARBOR_BULLETS = ["bulharb4a", "bulharb4b", "bulharb4c"];
-/** A bullet of another entry on the same master. */
 const HELP_DESK_BULLET = "bulhelp4a";
-/** An entry id that is on no master. */
 const NO_SUCH_ENTRY = "nope0000";
 
 const GATE_REASON = /didn.t ask|did not ask|not asked for an edit/i;
@@ -46,7 +41,6 @@ const STRUCTURAL_TYPES = new Set([
 const call = (name: string, input: unknown): ScriptedReply => ({ calls: [{ name, input }] });
 const calls = (...list: [string, unknown][]): ScriptedReply => ({ calls: list.map(([name, input]) => ({ name, input })) });
 
-/** One turn for a fixture student. `memoryFact` adds a fact to the student's memory (as if it came from earlier data). */
 async function run(opts: {
   student: StudentId;
   text: string;
