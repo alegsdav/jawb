@@ -2,24 +2,32 @@ import { localToday } from "@/lib/dates";
 
 const MAX_BYTES = 200;
 const MAX_PART_BYTES = 80;
-const ILLEGAL = /[<>:"/\\|?*\p{Cc}\p{Cf}]/gu;
-const JOINERS = /[\u200C\u200D]/;
+const ILLEGAL = /[<>:"/\\|?*\p{Cc}]/gu;
+const INVISIBLE = /[\p{Cf}\p{Cs}]/gu;
+const KEPT_INVISIBLE = /^[‌‍\u{E0020}-\u{E007F}]$/u;
+const EDGE_JOINERS = /^[\s.‌‍]+|[\s.‌‍]+$/gu;
 const encoder = new TextEncoder();
+const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
 function sanitizePart(part: string): string {
-  return part.normalize("NFC").replace(ILLEGAL, (ch) => (JOINERS.test(ch) ? ch : " ")).replace(/\s+/g, " ").trim().replace(/^[. ]+/, "").replace(/[. ]+$/, "");
+  return part
+    .normalize("NFC")
+    .replace(INVISIBLE, (ch) => (KEPT_INVISIBLE.test(ch) ? ch : ""))
+    .replace(ILLEGAL, " ")
+    .replace(/\s+/g, " ")
+    .replace(EDGE_JOINERS, "");
 }
 
 function capBytes(s: string, max: number): string {
   let out = "";
   let used = 0;
-  for (const ch of s) {
-    const n = encoder.encode(ch).length;
+  for (const { segment } of graphemes.segment(s)) {
+    const n = encoder.encode(segment).length;
     if (used + n > max) break;
-    out += ch;
+    out += segment;
     used += n;
   }
-  return out.replace(/[\s.-]+$/, "");
+  return out.replace(/[\s.\-‌‍]+$/u, "");
 }
 
 export function downloadBaseName(parts: (string | null | undefined)[]): string {
@@ -34,7 +42,7 @@ export function resumeFileBase({ name, label, date }: { name?: string | null; la
   const day = Number.isNaN(date.getTime()) ? null : localToday(date);
   return downloadBaseName([
     capBytes(sanitizePart(name ?? ""), MAX_PART_BYTES),
-    capBytes(sanitizePart(label ?? "") || "Resume", MAX_PART_BYTES),
+    capBytes(sanitizePart(label ?? ""), MAX_PART_BYTES) || "Resume",
     day,
   ]);
 }

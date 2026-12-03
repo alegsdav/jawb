@@ -69,13 +69,15 @@ describe("downloadBaseName", () => {
     expect(downloadBaseName(["Alex\u0000Kim\tX\u001f\u007fY"])).toBe("Alex Kim X Y");
   });
 
-  it("strips Unicode format characters such as bidi overrides and zero-width spaces", () => {
+  it("deletes invisible format characters such as bidi overrides, zero-width spaces and soft hyphens", () => {
     const bidi = downloadBaseName(["Acme\u202Efdp.exe"]);
     expect(bidi).not.toContain("\u202E");
-    expect(bidi).toBe("Acme fdp.exe");
+    expect(bidi).toBe("Acmefdp.exe");
     const zw = downloadBaseName(["Sho\u200Bpify"]);
     expect(zw).not.toContain("\u200B");
-    expect(zw).toBe("Sho pify");
+    expect(zw).toBe("Shopify");
+    expect(downloadBaseName(["Sho\u00ADpify"])).toBe("Shopify");
+    expect(downloadBaseName(["Acme\uD800"])).toBe("Acme");
     expect(downloadBaseName(["\uFEFFAcme"])).toBe("Acme");
   });
 
@@ -128,5 +130,27 @@ describe("downloadBaseName", () => {
   it("composes accents before cutting, so a cut never drops a mark", () => {
     const out = resumeFileBase({ name: "e".repeat(78) + "e\u0301", label: "Shopify", date: new Date(2026, 11, 3) });
     expect(out).toBe("e".repeat(78) + "\u00E9 - Shopify - 2026-12-03");
+  });
+
+  it("cuts only between whole characters", () => {
+    const family = "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}";
+    const out = resumeFileBase({ name: "x".repeat(70) + family, label: "Shopify", date: new Date(2026, 11, 3) });
+    expect(out).toBe("x".repeat(70) + " - Shopify - 2026-12-03");
+    const ksha = "\u0915\u094D\u0937";
+    const hindi = resumeFileBase({ name: "\u0905".repeat(25) + ksha, label: "Shopify", date: new Date(2026, 11, 3) });
+    expect(hindi.startsWith("\u0905".repeat(25) + " - ")).toBe(true);
+  });
+
+  it("drops joiners at the edges of a part", () => {
+    expect(resumeFileBase({ name: "\u200D", label: "Shopify", date: new Date(2026, 11, 3) })).toBe("Shopify - 2026-12-03");
+  });
+
+  it("keeps emoji tag sequences such as subdivision flags", () => {
+    const england = "\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}";
+    expect(downloadBaseName([england])).toBe(england);
+  });
+
+  it("falls back to Resume when the company is only hyphens", () => {
+    expect(resumeFileBase({ name: "Alex Kim", label: "-", date: new Date(2026, 11, 3) })).toBe("Alex Kim - Resume - 2026-12-03");
   });
 });
