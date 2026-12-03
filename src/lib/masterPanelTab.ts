@@ -8,7 +8,6 @@ export const MASTER_PANEL_TAB_KEY = "jawb:master-panel-tab";
 /** Same-tab listeners: the storage event only fires in other tabs. */
 const listeners = new Set<() => void>();
 
-/** Anything other than "about" (including no value, or storage that is blocked or throws) reads as the tutor. */
 export function readMasterPanelTab(): MasterPanelTab {
   if (typeof window === "undefined") return "tutor";
   try {
@@ -22,7 +21,6 @@ export function writeMasterPanelTab(tab: MasterPanelTab): void {
   try {
     window.localStorage.setItem(MASTER_PANEL_TAB_KEY, tab);
   } catch {
-    // Storage blocked or full: the tab just isn't remembered.
   }
   listeners.forEach((notify) => notify());
 }
@@ -39,7 +37,6 @@ function subscribe(notify: () => void): () => void {
   };
 }
 
-/** The remembered tab, live: it follows writes in this tab and changes made in other tabs. */
 export function useMasterPanelTab(): MasterPanelTab {
   // The server (and hydration) always renders the default; the stored choice arrives on the client after that.
   return useSyncExternalStore(subscribe, readMasterPanelTab, () => "tutor" as const);

@@ -11,7 +11,6 @@ import { flattenDoc } from "./doc/model";
 import { normalizeResume, resumeDoc, uid } from "./resume";
 import type { Resume } from "./types";
 
-/** The template's section headings, in order. */
 export const TEMPLATE_HEADINGS = ["Education", "Experience", "Projects", "Skills"] as const;
 
 const BULLET_PLACEHOLDER = "[What you did — the result]";
@@ -22,22 +21,16 @@ const BULLET_PLACEHOLDER = "[What you did — the result]";
  */
 const PLACEHOLDER_LINE = /^\s*\[[^[\]]*\](?:[\s|·•–—\-,/]*\[[^[\]]*\])*\s*$/;
 
-/** Whether a paragraph's text is a placeholder line. */
 export function isPlaceholderText(text: string): boolean {
   return PLACEHOLDER_LINE.test(text) && text.trim() !== "";
 }
 
-/** The placeholder lines still in the resume's document (empty when none are left). */
 export function placeholderLines(r: Resume): string[] {
   return flattenDoc(resumeDoc(r))
     .map((p) => p.text)
     .filter(isPlaceholderText);
 }
 
-/**
- * The clean template: the header (name and email when known, else blank) and the four headings, each with its
- * placeholder entry. Section and entry ids are fresh; normalizeResume derives the document from them.
- */
 export function buildTemplateResume(opts: { name?: string; email?: string } = {}): Resume {
   const item = (title: string, location: string, subtitle: string, bullets: string[] = []) => ({
     id: uid(),
@@ -55,26 +48,21 @@ export function buildTemplateResume(opts: { name?: string; email?: string } = {}
       section("Education", [item("[School name]", "[dates]", "[Your degree]")]),
       section("Experience", [item("[Employer]", "[dates]", "[Your role]", [BULLET_PLACEHOLDER])]),
       section("Projects", [item("[Project name]", "[dates]", "[Tools and what it does]", [BULLET_PLACEHOLDER])]),
-      // Skills is one plain line: the list of tools and languages.
       section("Skills", [{ id: uid(), title: "[Languages, tools, frameworks]", subtitle: "", location: "", dates: "", bullets: [] }]),
     ],
   };
   return normalizeResume(raw);
 }
 
-/** The settings flag the template sets when it is created. */
 export type BuildSettings = { build_mode?: boolean };
 
-/** Build mode is on while the student chose the template and placeholder lines remain in the resume. */
 export function isBuildMode(settings: BuildSettings, r: Resume): boolean {
   return settings.build_mode === true && placeholderLines(r).length > 0;
 }
 
-/** The student says they are finished with the build ("I'm done", "that's all", "skip the rest"). */
 const BUILD_DONE =
   /^\s*(?:ok(?:ay)?[,.!\s]*)?(?:i'?m|i am) done(?:\s+(?:for now|building|with (?:this|it|the resume|my resume)))?\s*[.!]*\s*$|^\s*(?:that'?s (?:all|it)|done|stop)\s*[.!]*\s*$|\b(?:done building|skip the rest|stop building)\b/i;
 
-/** Whether the student's message says the build is over. Only read in build mode. */
 export function isBuildDone(text: string): boolean {
   return BUILD_DONE.test(text.replace(/[‘’]/g, "'"));
 }

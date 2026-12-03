@@ -8,7 +8,6 @@ import { diffFactTexts, factRow, freshFacts, normFact, planMirror, type FactPatc
  * RLS scopes every query to the signed-in student). Errors come back as plain sentences.
  */
 
-/** The facts columns of migration 0005. Reads fall back to these until migration 0012 has run. */
 export const FACT_COLS_BASE = "id, text, source, active, resume_id, bullet_id, entry_id, created_at, updated_at";
 
 /** Needs migration 0012 (experience_id, message_id). Reads with it fall back to FACT_COLS_BASE when it is missing. */
@@ -21,14 +20,12 @@ type Result<T> = { ok: true; value: T } | { ok: false; error: string; missing?: 
 
 const asFacts = (data: unknown): Fact[] => (Array.isArray(data) ? (data as Fact[]) : []);
 
-/** Rows read without the 0012 columns: those columns are null (no tutor fact can exist before 0012 either). */
 type BaseFact = Omit<Fact, "experience_id" | "message_id">;
 const asBaseFacts = (data: unknown): BaseFact[] => (Array.isArray(data) ? (data as BaseFact[]) : []);
 const withTutorColumns = (rows: BaseFact[]): Fact[] => rows.map((r) => ({ ...r, experience_id: null, message_id: null }));
 
 let warnedNoTutorColumns = false;
 
-/** Every fact, oldest first. `missing` when the table doesn't exist yet. Works before migration 0012 as well. */
 export async function loadFacts(supabase: SupabaseClient): Promise<{ facts: Fact[]; missing: boolean; error: string | null }> {
   const first = await supabase.from("facts").select(FACT_COLS).order("created_at", { ascending: true });
   let error = first.error;
@@ -50,10 +47,6 @@ export async function loadFacts(supabase: SupabaseClient): Promise<{ facts: Fact
   return { facts: asFacts(data), missing: false, error: null };
 }
 
-/**
- * Insert new facts, skipping blanks and duplicates of `existing` (and of each other). Returns the rows added.
- * Selects the base columns only: the insert never writes the 0012 columns, so they are null on the returned rows.
- */
 export async function insertFacts(supabase: SupabaseClient, rows: NewFact[], existing: { text: string }[]): Promise<Result<Fact[]>> {
   const fresh = freshFacts(rows, existing);
   if (!fresh.length) return { ok: true, value: [] };
@@ -62,13 +55,11 @@ export async function insertFacts(supabase: SupabaseClient, rows: NewFact[], exi
   return { ok: true, value: withTutorColumns(asBaseFacts(data)) };
 }
 
-/** Change one fact. */
 export async function updateFact(supabase: SupabaseClient, id: string, patch: FactPatch): Promise<Result<null>> {
   const { error } = await supabase.from("facts").update(patch).eq("id", id);
   return error ? { ok: false, error: dbErrorMessage(error, "save") } : { ok: true, value: null };
 }
 
-/** Delete facts by id. */
 export async function deleteFacts(supabase: SupabaseClient, ids: string[]): Promise<Result<null>> {
   if (!ids.length) return { ok: true, value: null };
   const { error } = await supabase.from("facts").delete().in("id", ids);
@@ -86,10 +77,6 @@ export async function applyMirror(supabase: SupabaseClient, updates: MirrorUpdat
   }
 }
 
-/**
- * The fact side of one resume save: mirror the linked facts onto `resume` and return the facts as they
- * are now (the same array when nothing changed). Throws on failure (see applyMirror).
- */
 export async function mirrorFacts(supabase: SupabaseClient, facts: Fact[], resumeId: string, resume: Resume): Promise<Fact[]> {
   const plan = planMirror(facts, resumeId, resume);
   if (!plan.length) return facts;
@@ -109,12 +96,6 @@ export async function unlinkResumeFacts(supabase: SupabaseClient, resumeId: stri
 
 type ListWrite = (mutate: (m: Resume) => Resume) => Promise<{ ok: true; content: Resume } | { ok: false; error: string }>;
 
-/**
- * Adapter for saveAnswersInOrder (analysis.ts), whose answer-fact logic works on a Resume's `facts`
- * list: read the facts table, hand `mutate` a resume whose `facts` are those texts, then write the
- * difference back (added texts as new rows with `source`; removed texts delete matching facts that
- * aren't linked to a bullet). The returned content's `facts` is the list after the write.
- */
 export function factListWriter(supabase: SupabaseClient, source: FactSource, onFacts?: (facts: Fact[]) => void): ListWrite {
   return async (mutate) => {
     const loaded = await loadFacts(supabase);

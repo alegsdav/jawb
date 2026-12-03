@@ -1,14 +1,9 @@
-/**
- * Pure helpers for inline marks (character ranges of one plain-text field) and paragraph formatting.
- * No React, no DOM. See the Mark and Para types in ./types for the stored shape.
- */
 import type { Mark, Para } from "./types";
 
 export const DEFAULT_SIZE = 11;
 const MIN_SIZE = 8;
 const MAX_SIZE = 28;
 
-/** The format part of a Mark. */
 export type Format = { bold?: true; italic?: true; underline?: true; size?: number };
 export type Rich = { text: string; marks?: Mark[] };
 export type Run = { text: string; bold: boolean; italic: boolean; underline: boolean; size: number };
@@ -18,11 +13,9 @@ const isObject = (v: unknown): v is Record<string, unknown> =>
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
-/** Stable text key of a format, used to compare formats. Absent flags and absent size compare as "none". */
 const formatKey = (f: Format | undefined) =>
   `${f?.bold ? 1 : 0}${f?.italic ? 1 : 0}${f?.underline ? 1 : 0}${f?.size ?? ""}`;
 
-/** Lay `top` over `base`: flags OR together, a size in `top` replaces one in `base`. */
 function layer(base: Format, top: Format): Format {
   const f: Format = {};
   if (base.bold || top.bold) f.bold = true;
@@ -62,7 +55,6 @@ export function cleanMarks(raw: unknown, length: number): Mark[] | undefined {
   }
   if (!parts.length) return undefined;
 
-  // Split at every boundary, then give each elementary segment the layered format of all marks covering it.
   const cuts = [...new Set(parts.flatMap((p) => [p.from, p.to]))].sort((a, b) => a - b);
   const out: Mark[] = [];
   for (let i = 0; i + 1 < cuts.length; i++) {

@@ -11,13 +11,10 @@
 /** RFC 4648 base32. Codes are 16 of these (80 random bits), shown in groups of four. */
 export const INVITE_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 export const INVITE_CODE_LENGTH = 16;
-/** Codes are at least this long; anything shorter is refused without a database call. */
 export const MIN_INVITE_CODE_LENGTH = 12;
 
-/** Block an IP after this many wrong codes in the window. */
 export const THROTTLE = { maxFailures: 5, windowMs: 10 * 60 * 1000 };
 
-/** Canonical form of a typed code: upper case, no spaces or dashes; 0/1/8 read as O/I/B (base32 has none). */
 export function normalizeInviteCode(raw: string): string {
   return raw
     .toUpperCase()
@@ -27,7 +24,6 @@ export function normalizeInviteCode(raw: string): string {
     .replace(/[^A-Z2-7]/g, "");
 }
 
-/** "ABCDEFGHIJKLMNOP" -> "ABCD-EFGH-IJKL-MNOP". */
 export const formatInviteCode = (code: string) => code.match(/.{1,4}/g)?.join("-") ?? code;
 
 /** A new random code (crypto randomness; 256 is a multiple of 32, so every letter is equally likely). */
@@ -43,8 +39,6 @@ async function hashIp(ip: string): Promise<string> {
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-// ---------- messages (plain sentences, shown on the form) ----------
-
 export const SIGNUP_MESSAGES = {
   email: "Enter a valid email address.",
   password: "Use at least 8 characters for your password.",
@@ -57,12 +51,9 @@ export const SIGNUP_MESSAGES = {
   signInAfter: "Your account was created, but signing in failed. Sign in with your email and password.",
 } as const;
 
-// ---------- the flow ----------
-
 type DbError = { code?: string; message?: string } | null;
 type AuthError = { code?: string; status?: number; message?: string } | null;
 
-/** The parts of the service-role Supabase client the flow uses. */
 export type InviteAdmin = {
   rpc: (fn: string, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error: DbError }>;
   from: (table: string) => {
@@ -117,10 +108,6 @@ function createUserMessage(e: AuthError): string {
   return SIGNUP_MESSAGES.failed;
 }
 
-/**
- * Create an invited account. `signIn` signs the new user in (sets the session cookies). Never throws
- * for expected failures; returns a plain sentence and the field it's about.
- */
 export async function signupWithInvite(
   deps: {
     admin: InviteAdmin | null;
@@ -163,7 +150,6 @@ export async function signupWithInvite(
     console.error("signup: createUser threw:", e instanceof Error ? e.message : e);
   }
   if (!created || created.error || !created.data.user) {
-    // Give the use back so a typo'd email or a hiccup doesn't burn a single-use code.
     const back = await admin.rpc("release_invite", { p_code: code });
     if (back.error) console.error("signup: release_invite failed:", back.error.message);
     if (created?.error) console.error("signup: createUser failed:", created.error.code ?? created.error.message);

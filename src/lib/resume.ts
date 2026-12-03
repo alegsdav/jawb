@@ -18,12 +18,10 @@ export const uid = () => Math.random().toString(36).slice(2, 10);
  */
 export const RESUME_VERSION = 4;
 
-/** A resume with the document `doc` and the structure derived from it (header, sections). */
 export function withDoc(r: Resume, doc: DocJSON): Resume {
   return { ...r, version: 4, doc, ...outlineFromDoc(doc) };
 }
 
-/** The resume's document: `doc` when present, else converted from the structured fields (versions 1-3). */
 export function resumeDoc(r: Resume): DocJSON {
   return r.doc ?? legacyToDoc(r);
 }
@@ -40,19 +38,16 @@ const str = (v: unknown): string => (typeof v === "string" ? v : "");
 const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const idOf = (v: unknown): string => (typeof v === "string" && v ? v : uid());
 
-/** A copy of `o` without its undefined-valued keys; undefined when nothing is left. */
 function compact<T extends object>(o: T): T | undefined {
   const out: Partial<T> = {};
   for (const k of Object.keys(o) as (keyof T)[]) if (o[k] !== undefined) out[k] = o[k];
   return Object.keys(out).length ? (out as T) : undefined;
 }
 
-/** A Format with the effective bold/italic in place of `base`'s (false means regular, so it is dropped). */
 function formatWith(base: Format, st: Required<TextStyle>): Format {
   return { ...base, bold: st.bold ? true : undefined, italic: st.italic ? true : undefined };
 }
 
-/** The item's inline formatting: explicit marks (version 3) or the implied v2 look made explicit. */
 function itemMarks(raw: Obj, it: Item, legacy: boolean): Item["marks"] {
   const st = obj(raw.styles);
   const field = (k: "title" | "subtitle" | "location" | "dates") =>
@@ -62,14 +57,12 @@ function itemMarks(raw: Obj, it: Item, legacy: boolean): Item["marks"] {
   return compact({ title: field("title"), subtitle: field("subtitle"), location: field("location"), dates: field("dates") });
 }
 
-/** The item's paragraph formatting: explicit (version 3), or the template's spacing for a non-inline entry (v2). */
 function itemPara(raw: Obj, it: Item, legacy: boolean): Item["para"] {
   if (legacy) return isInlineItem(it) ? undefined : compact({ entry: cleanPara(TEMPLATE.entry.para) });
   const p = obj(raw.para);
   return compact({ entry: cleanPara(p.entry), role: cleanPara(p.role) });
 }
 
-/** Facts, baseline and page setup: kept as stored (cleaned) on any version. */
 function carryMeta(src: Obj, out: Resume): void {
   if (Array.isArray(src.facts)) out.facts = src.facts.filter((f): f is string => typeof f === "string");
   const base = src.baseline;
@@ -118,10 +111,9 @@ export function normalizeResume(raw: unknown): Resume {
   return withDoc(v3, normalizeDoc(legacyToDoc(v3)));
 }
 
-/** Reads a version 1-3 resume into the version 3 shape (the structured fields, before the document). */
 function normalizeV3(r: Obj, version: number): Resume {
   const swapTitles = version < 2; // v1 stored role in title and organization in subtitle; Harvard puts the organization first.
-  const legacy = version < 3; // v2 and older: formatting is implied by field, so make it explicit.
+  const legacy = version < 3;
 
   const header = obj(r.header);
   const hs = obj(header.styles);
@@ -157,7 +149,6 @@ function normalizeV3(r: Obj, version: number): Resume {
   return out;
 }
 
-/** Set `key` on `node`, or leave it out when `value` is undefined. */
 export function setOpt<T extends object, K extends keyof T>(node: T, key: K, value: T[K] | undefined): void {
   if (value === undefined) delete (node as Partial<T>)[key];
   else node[key] = value;
@@ -191,7 +182,6 @@ function normalizeBullet(v: unknown, legacy: boolean): Bullet {
   return bullet;
 }
 
-/** True when an item renders as a single inline line (skills, publications, memberships). */
 const isInlineItem = (it: Item) => !it.bullets.length && !it.dates && !it.location;
 
 /**
@@ -214,7 +204,6 @@ export function resumeToPromptText(r: Resume): string {
   return lines.join("\n");
 }
 
-/** Plain text for copy/paste into application forms. */
 export function resumeToPlainText(r: Resume): string {
   return resumeToPromptText(r).replace(/\[b:[^\]]+\] /g, "• ");
 }
@@ -225,7 +214,6 @@ export function bulletTextMap(r: Resume): Map<string, string> {
   return m;
 }
 
-/** Number of bullets in `r` whose text differs from the master bullet with the same id (new bullets count too). */
 export function countChangedBullets(r: Resume, master: Map<string, string>): number {
   let n = 0;
   for (const [id, text] of bulletTextMap(r)) if (master.get(id) !== text) n++;
@@ -241,13 +229,8 @@ function jaccard(a: Set<string>, b: Set<string>): number {
   return both / (a.size + b.size - both);
 }
 
-/** Paragraph wording counts as "the same paragraph, edited" at or above this word overlap. */
 const SIMILAR = 0.5;
 
-/**
- * Greedy one-to-one matching: repeatedly take the highest-scoring (next, prev) pair whose score is
- * at least `min`, skipping indexes already matched. Ties go to the earliest pair, so order breaks ties.
- */
 function greedyMatch<A, B>(
   nexts: A[],
   prevs: B[],
@@ -273,10 +256,6 @@ function greedyMatch<A, B>(
   }
 }
 
-/**
- * Pairs each paragraph of `next` with the paragraph of `prev` it is: identical text first, then the closest wording.
- * Only paragraphs that are both list items or both not are compared. Each `prev` paragraph is used at most once.
- */
 function matchParagraphs(next: FlatParagraph[], prev: FlatParagraph[]): Map<number, number> {
   const m = new Map<number, number>();
   const nIdx = next.map((_, i) => i);

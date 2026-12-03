@@ -7,9 +7,7 @@
  */
 import { pdfFontFor } from "./pdfFaces";
 
-/** Code points after ASCII in each table: en and em dash, curly quotes, bullet and ellipsis. */
 const TYPO_CODES = [0x2013, 0x2014, 0x2018, 0x2019, 0x201c, 0x201d, 0x2022, 0x2026];
-/** Used for a character no table has (rare in a resume): about the width of an average lowercase letter. */
 const FALLBACK = 500;
 
 const WIDTHS: Record<string, number[]> = {
@@ -38,13 +36,10 @@ const WIDTHS: Record<string, number[]> = {
   "CMU Serif-BoldItalic": [414, 386, 591, 944, 591, 944, 885, 355, 473, 473, 591, 885, 355, 414, 355, 591, 591, 591, 591, 591, 591, 591, 591, 591, 591, 591, 355, 355, 885, 885, 885, 591, 885, 865, 816, 826, 875, 756, 727, 895, 896, 472, 610, 895, 698, 1073, 896, 855, 787, 855, 859, 650, 796, 881, 865, 1160, 865, 865, 709, 356, 591, 356, 709, 885, 591, 591, 532, 532, 591, 532, 400, 532, 591, 355, 355, 532, 297, 944, 650, 591, 591, 532, 502, 487, 385, 620, 532, 768, 560, 562, 490, 591, 355, 591, 709, 591, 1182, 355, 355, 444, 444, 591, 1065],
 };
 
-/** The families registered with bold and italic faces, whose widths are keyed by family plus style. */
 const WEIGHTED_FAMILIES = ["Carlito", "DejaVu Serif", "DejaVu Sans", "CMU Serif"];
 
-/** The name of the face a run is drawn in (its family and weight/style), as a key of WIDTHS. */
 function faceOf(family: string | null, bold: boolean, italic: boolean): string {
   const f = pdfFontFor(family, bold, italic);
-  // Carlito, DejaVu and CMU Serif are registered as one family with weights and styles; Times and Helvetica are named faces.
   if (!WEIGHTED_FAMILIES.includes(f.fontFamily)) return f.fontFamily;
   if (bold && italic) return `${f.fontFamily}-BoldItalic`;
   if (bold) return `${f.fontFamily}-Bold`;
@@ -57,7 +52,6 @@ function widthOf(table: number[], code: number): number {
   return extra >= 0 ? table[95 + extra] : FALLBACK;
 }
 
-/** The width in points of `text` set in a run's face at `sizePt`. */
 export function textWidthPt(text: string, family: string | null, bold: boolean, italic: boolean, sizePt: number): number {
   const table = WIDTHS[faceOf(family, bold, italic)];
   let units = 0;

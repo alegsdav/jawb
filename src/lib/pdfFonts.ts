@@ -5,7 +5,6 @@ export { pdfFaceKind, pdfFontFor, type FaceKind, type PdfFont } from "./pdfFaces
 
 let registered = false;
 
-/** Absolute URL in the browser (the PDF is built client-side); a file path on the server. */
 function fontSrc(file: string): string {
   if (typeof window !== "undefined") return `${window.location.origin}/fonts/${file}`;
   return `${process.cwd()}/public/fonts/${file}`;

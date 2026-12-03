@@ -1,21 +1,13 @@
 import type { UsageBucket, UsageSummary } from "./tutor/api-contract";
 
-/**
- * The sidebar's AI usage ring (spec §1.6): one ring that fills toward whichever bucket is closest to its limit.
- * Pure, so the ring and the tests share one rule. `full` also covers a bucket whose limit is 0 (AI off for the user).
- */
-
 export type RingTone = "ok" | "warn" | "full";
 
 export type RingState = {
-  /** 0 to 1: how far the closest bucket is to its limit. 0 when usage isn't available. */
   fraction: number;
   tone: RingTone;
-  /** The bucket closest to its limit, or null when usage isn't available. */
   worst: { label: string; used: number; limit: number } | null;
 };
 
-/** At or above this share of a bucket used, the ring turns to the warning colour. */
 const RING_WARN_AT = 0.8;
 
 /** The buckets the ring looks at, in tie-break order. The tutor buckets are missing before migration 0013. */
@@ -32,7 +24,6 @@ export function ringBuckets(usage: UsageSummary | null | undefined): { label: st
   return out;
 }
 
-/** Share of one bucket used, 0 to 1. A bucket with limit 0 (AI off) is full. */
 export function bucketFraction(b: UsageBucket): number {
   if (!(b.limit > 0)) return 1;
   const f = b.used / b.limit;
@@ -55,7 +46,6 @@ export function ringState(usage: UsageSummary | null | undefined): RingState {
   };
 }
 
-/** The ring's accessible name: "AI usage: tutor messages this hour 12 of 60". */
 export function ringLabel(state: RingState): string {
   if (!state.worst) return "AI usage";
   return `AI usage: ${state.worst.label} ${state.worst.used} of ${state.worst.limit}`;

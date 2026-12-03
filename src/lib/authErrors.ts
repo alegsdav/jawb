@@ -1,4 +1,3 @@
-/** Plain-language versions of Supabase Auth errors (never show the raw message). */
 export function authErrorMessage(
   e: { message?: string; status?: number; code?: string } | null | undefined,
   action: "sign-in" | "password",
