@@ -24,7 +24,6 @@ import type { TutorPaneProps, TutorRequest, TutorTab } from "./contracts";
 
 export type TutorOutline = { experienceCount: number; bulletCount: number };
 
-/** A nudge from the edit re-check. `key` is new for each nudge, so the pane appends each one once. */
 export type TutorNudge = { key: number; message: TutorMessage };
 
 /**
@@ -63,17 +62,10 @@ export function TutorPane({
   offline?: { messages: StoredMessage[] };
   request?: TutorRequest | null;
   nudge?: TutorNudge | null;
-  /** Reports whether a nudge arrived while the Tutor panel was not on screen; the host shows a dot until it is viewed. */
   onUnseenChange?: (unseen: boolean) => void;
-  /** False when the host draws the Tutor | About Me tabs itself (the master page puts them in its top bar). */
   showTabs?: boolean;
-  /** The first line of the thread's latest message (the phone sheet's peek bar). */
   onLatestLine?: (line: string | null) => void;
 }) {
-  /**
-   * Structural edits the page applied on arrival (v2.5 §1.4), by action id: the chat row shows the outcome and its Undo.
-   * The hook calls applyLive once per live auto action (never for history, a reload or a remount).
-   */
   const [structural, setStructural] = useState<Record<string, StructuralOutcome>>({});
   const applyLive = (result: TutorActionResult) => {
     if (!isStructuralAction(result.action)) return;
@@ -96,17 +88,11 @@ export function TutorPane({
   }, [latestLine, onLatestLine]);
   const [showAll, setShowAll] = useState(false);
   const tutorPanelRef = useRef<HTMLDivElement>(null);
-  /** Whether the Tutor panel is on screen (false on About Me, and on a phone's Resume tab where the panel is hidden). */
   const [tutorVisible, setTutorVisible] = useState(false);
   const [unseen, setUnseen] = useState(false);
   const facts = useMemo(() => factsFromMessages(chat.messages), [chat.messages]);
-  /**
-   * The bullet or entry the student has attached to their next message: what a send carries, what the chips are picked
-   * for, and what the pill shows. Set only by the student (see the page's focus state); null means no focus is sent.
-   */
   const selection = bridge.selection ?? null;
 
-  // The thread's latest action may point at a bullet or entry: mark it as the one being discussed. A marker is the
   // tutor's, so it moves the purple box only and never attaches the focus.
   const target = latestActionTarget(chat.messages);
   const targetKey = target ? JSON.stringify(target) : "";
@@ -118,13 +104,6 @@ export function TutorPane({
     if (targetKey) bridgeRef.current.focus(JSON.parse(targetKey) as Focus, "mark");
   }, [targetKey]);
 
-  /**
-   * Every send from this pane: the text, the chip, and `focus` (an explicit one the caller names, else the attached
-   * focus; none when neither). A send that names a focus attaches it, so follow-ups stay on it until the student removes
-   * the pill. Before the send, the page writes any pending autosave
-   * (bridge.flushSave, at most 3 s), so the tutor reads the current resume. Sends made while one is still flushing
-   * queue behind it in order (nothing typed is dropped); an identical send within a second (a double press) is ignored.
-   */
   const sendQueue = useRef<Promise<void>>(Promise.resolve());
   const lastSend = useRef<{ text: string; at: number } | null>(null);
   const submit = (text: string, chip?: ChipId, explicit?: Target | null) => {
@@ -140,10 +119,8 @@ export function TutorPane({
   };
   const submitRef = useRef(submit);
   submitRef.current = submit;
-  /** The pill's ×, and Escape in the composer: the next message carries no focus, and the purple box goes. */
   const clearFocus = () => bridge.focus(null);
 
-  // A requested message goes out once per key, when the thread is loaded and no turn is running (a request that
   // arrives mid-turn waits for it). The key ref also stops StrictMode's second effect run from sending it again.
   const handled = useRef(0);
   const { loaded, busy } = chat;
@@ -153,7 +130,6 @@ export function TutorPane({
     submitRef.current(request.text, request.chip, request.focus ?? null);
   }, [request, loaded, busy]);
 
-  // Whether the Tutor panel is on screen: an IntersectionObserver sees a hidden panel as not intersecting.
   useEffect(() => {
     const el = tutorPanelRef.current;
     if (!el || typeof IntersectionObserver === "undefined") return;
@@ -163,7 +139,6 @@ export function TutorPane({
   }, []);
 
   // A nudge is appended once the thread has loaded (loading would replace it). It sets the dot when the Tutor panel
-  // isn't on screen; the dot clears once the panel is.
   const handledNudge = useRef(0);
   const { loaded: threadLoaded, appendMessage } = chat;
   useEffect(() => {
@@ -179,7 +154,6 @@ export function TutorPane({
     onUnseenChange?.(unseen);
   }, [unseen, onUnseenChange]);
 
-  // Chips follow the selection as it is held: the bridge is read on every render, and the selection is state.
   const chips = pickChips({
     selection,
     experienceCount: (outline ?? UNKNOWN_OUTLINE).experienceCount,
@@ -191,7 +165,6 @@ export function TutorPane({
   return (
     // Fills its column: on phones the page gives the column a definite height, and the thread inside it scrolls.
     <section className="flex min-h-0 flex-1 flex-col bg-surface [container-type:size] lg:h-full">
-      {/* Desktop only: on phones the page's own tab row (resume | tutor | about) drives `tab`. */}
       {showTabs && (
         <div role="tablist" aria-label="Right pane" className="hidden shrink-0 gap-1 border-b border-border px-2 lg:flex">
           {TABS.map((t) => {
@@ -228,7 +201,6 @@ export function TutorPane({
       >
         <TutorThread
           messages={chat.messages}
-          // A failed first open shows its retry message, not a loading line that would never end.
           loaded={chat.loaded || chat.loadError !== null}
           slow={chat.slow}
           startedAt={chat.startedAt}
@@ -247,7 +219,6 @@ export function TutorPane({
           onLoadEarlier={chat.loadEarlier}
         />
         {chat.loadError ? (
-          // Calm: the first open did not finish, and the student can simply try again.
           <div role="status" className="mx-4 mb-3 flex flex-wrap items-center gap-3 text-sm text-muted">
             <span className="min-w-0 flex-1">{chat.loadError}</span>
             <button type="button" onClick={chat.retry} className="min-h-9 rounded-lg bg-surface-2 px-3 text-sm font-medium text-fg hover:bg-border">
@@ -260,7 +231,6 @@ export function TutorPane({
             {chat.error ?? chat.earlierError}
           </p>
         ) : null}
-        {/* The footer (undo strip, chips, composer) is set off from the thread by one hairline. */}
         <div className="shrink-0 border-t border-border pt-2">
           <UndoStack entries={chat.undoEntries} onUndo={chat.undo} />
           <ChipBar
@@ -273,7 +243,6 @@ export function TutorPane({
             }}
             disabled={chat.busy || !chat.loaded}
           />
-          {/* The attached bullet or entry: shown whenever a send would carry it, and × (or Escape) drops it. */}
           {selection ? (
             <div className="flex min-w-0 px-3 pb-2">
               <span className="inline-flex min-w-0 max-w-full items-center gap-1 rounded-full bg-surface-2 py-0.5 pl-3 pr-0.5 text-xs text-fg">

@@ -27,7 +27,6 @@ function upper(text: string): string {
     .join("");
 }
 
-/** Text nodes for `text` with its marks, one node per run (bold, italic, underline, font size). */
 function runNodes(text: string, marks: Mark[] | undefined): DocInline[] {
   return toRuns(text, marks).map((run) => {
     const dm: DocMark[] = [];
@@ -39,7 +38,6 @@ function runNodes(text: string, marks: Mark[] | undefined): DocInline[] {
   });
 }
 
-/** One paragraph: the left text, then a tab and the right text when the right part is not empty. */
 function line(id: string, left: Rich, right: Rich | undefined, para: Para | undefined): DocParagraph {
   const caps = para?.caps === true;
   const content: DocInline[] = runNodes(caps ? upper(left.text) : left.text, left.marks);
@@ -54,10 +52,8 @@ function line(id: string, left: Rich, right: Rich | undefined, para: Para | unde
   return content.length ? { type: "paragraph", attrs, content } : { type: "paragraph", attrs };
 }
 
-/** Same as resume.ts isInlineItem (copied here: resume.ts imports this module). */
 const isInlineItem = (it: Item) => !it.bullets.length && !it.dates && !it.location;
 
-/** Groups consecutive bullet lines into one bulletList. */
 function group(lines: Line[]): DocBlock[] {
   const out: DocBlock[] = [];
   let open: DocList | undefined;
@@ -77,7 +73,6 @@ function group(lines: Line[]): DocBlock[] {
   return out;
 }
 
-/** The document for a version 1-3 resume (already in the v3 shape). */
 export function legacyToDoc(r: Resume): DocJSON {
   const lines: Line[] = [];
   const add = (p: DocParagraph, bullet = false) => lines.push({ p, bullet });
@@ -112,7 +107,6 @@ export function legacyToDoc(r: Resume): DocJSON {
   return { type: "doc", content: content.length ? content : [{ type: "paragraph", attrs: { id: "hdr-name" } }] };
 }
 
-/** The format of a title's last character, applied to the ": " that joins title and subtitle in one line. */
 function separatorMarks(titleMarks: Mark[] | undefined, title: string): Mark[] | undefined {
   if (!title.length || !titleMarks) return undefined;
   const last = title.length - 1;

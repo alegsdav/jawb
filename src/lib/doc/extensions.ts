@@ -14,12 +14,9 @@ import { DEFAULT_FONT_SIZE_PT, type DocJSON, type TabStop, clampIndentPt } from 
 declare module "@tiptap/core" {
   interface Commands<ReturnType> {
     paragraphFormat: {
-      /** Space above / below, in points, on every paragraph the selection touches. null = none. */
       setSpaceBefore: (pt: number | null) => ReturnType;
       setSpaceAfter: (pt: number | null) => ReturnType;
-      /** Line spacing multiplier (1, 1.15, 1.5, 2). null = default. */
       setLineHeight: (multiple: number | null) => ReturnType;
-      /** Tab stops for every paragraph the selection touches; null = none (tabs use the default rule). */
       setTabStops: (stops: TabStop[] | null) => ReturnType;
       toggleBorderBottom: () => ReturnType;
     };
@@ -33,7 +30,6 @@ declare module "@tiptap/core" {
 const ID_CHARS = 8;
 const ID_RADIX = 36;
 
-/** A short random id that is not already in `taken`. */
 export function newParagraphId(taken: Set<string>): string {
   for (;;) {
     const id = Math.random().toString(ID_RADIX).slice(2, 2 + ID_CHARS).padEnd(ID_CHARS, "0");
@@ -41,10 +37,6 @@ export function newParagraphId(taken: Set<string>): string {
   }
 }
 
-/**
- * The paragraphs whose id must change: missing ids, and every later occurrence of a duplicated id
- * (the first in document order keeps it). `pos` is the paragraph's document position.
- */
 export function findIdFixes(doc: PMNode): { pos: number; id: string }[] {
   const existing = new Set<string>();
   doc.descendants((node) => {
@@ -70,7 +62,6 @@ export function findIdFixes(doc: PMNode): { pos: number; id: string }[] {
   return fixes;
 }
 
-/** A transaction that fills in the fixes for `state`, or null when every paragraph id is unique. */
 function idFixTransaction(state: EditorState): Transaction | null {
   const fixes = findIdFixes(state.doc);
   if (!fixes.length) return null;
@@ -170,7 +161,6 @@ const ParagraphFormat = Extension.create({
           if (!transactions.some((tr) => tr.docChanged)) return null;
           return idFixTransaction(newState);
         },
-        // Documents loaded without ids get them on the first tick after the editor mounts.
         view(view: EditorView) {
           queueMicrotask(() => {
             if (view.isDestroyed) return;
@@ -184,11 +174,6 @@ const ParagraphFormat = Extension.create({
   },
 });
 
-/**
- * Node decorations that set each paragraph's line strut (see paragraphStrutPt), so its lines are as tall as the text on
- * them and unsized text keeps the 11pt default. A list item takes its first paragraph's strut: the item's bullet is
- * drawn at that size. Only strut sizes other than the default get a decoration.
- */
 export function strutDecorations(doc: PMNode): DecorationSet {
   const decos: Decoration[] = [];
   const strut = (pos: number, node: PMNode, pt: number) => {
@@ -274,7 +259,6 @@ const DocListIndent = Extension.create({
   },
 });
 
-/** Sets the given attributes on every paragraph the selection touches. */
 function setParagraphAttrs(attrs: Record<string, unknown>): Command {
   return ({ tr }) => {
     const { from, to } = tr.selection;
@@ -286,7 +270,6 @@ function setParagraphAttrs(attrs: Record<string, unknown>): Command {
   };
 }
 
-/** Adds the bottom rule to the selected paragraphs, or removes it when they all have one. */
 function toggleParagraphBorder(): Command {
   return (props) => {
     const { from, to } = props.tr.selection;
@@ -308,20 +291,17 @@ function numberFrom(value: string | null | undefined): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-/** Reads a margin in points; px (from pasted HTML) is converted at 0.75pt per px. */
 function ptFromStyle(value: string | null | undefined): number | null {
   const n = numberFrom(value);
   if (n === null) return null;
   return value?.endsWith("px") ? Math.round(n * 0.75 * 10) / 10 : n;
 }
 
-/** The plain family name from a CSS font-family value, e.g. `"Times New Roman", Times, serif` -> Times New Roman. */
 function familyFromStyle(value: string | null | undefined): string | null {
   const first = value?.split(",")[0]?.trim().replace(/^["']|["']$/g, "").trim();
   return first || null;
 }
 
-/** Font family on the textStyle mark, stored as the plain name and rendered with the fallback stack. */
 const DocFontFamily = Extension.create({
   name: "docFontFamily",
 
@@ -350,7 +330,6 @@ const DocFontFamily = Extension.create({
   },
 });
 
-/** The narrowest a right-aligned tab may be (px). */
 const MIN_TAB_PX = 8;
 
 /**
@@ -366,7 +345,6 @@ export function tabWidth(m: { contentRight: number; tabLeft: number; afterWidth:
   return Math.max(MIN_TAB_PX, Math.floor(free) - 1);
 }
 
-/** A paragraph's line box, the scale the page is zoomed by (1 unscaled), and the block whose padding bounds the line. */
 function lineBoxOf(paragraph: HTMLElement): { lineBlock: HTMLElement; lineBox: DOMRect; scale: number } {
   // A paragraph inside a list item is inline: its box is its text, so the line's edge is the item's.
   const lineStyle = getComputedStyle(paragraph);
@@ -421,7 +399,6 @@ function layoutRightTab(paragraph: HTMLElement, tabs: HTMLElement[]): void {
   tab.style.width = `${tabWidth({ contentRight, tabLeft, afterWidth, scale, wraps })}px`;
 }
 
-/** Sizes every tab in the editor: a paragraph with tab stops by its stops, any other by the default rule. */
 function layoutTabs(root: HTMLElement): void {
   const paragraphs = new Set<HTMLElement>();
   for (const tab of Array.from(root.querySelectorAll<HTMLElement>("span.doc-tab"))) {
@@ -440,7 +417,6 @@ function layoutTabs(root: HTMLElement): void {
   }
 }
 
-/** A right-aligned tab stop, stored as the node { type: "tab" }. */
 export const Tab = Node.create({
   name: "tab",
   group: "inline",
@@ -466,7 +442,7 @@ export const Tab = Node.create({
         } else {
           this.editor.commands.insertContent({ type: this.name });
         }
-        return true; // never move focus out of the editor
+        return true;
       },
       "Shift-Tab": () => {
         if (this.editor.isActive("listItem")) this.editor.commands.liftListItem("listItem");
@@ -514,13 +490,11 @@ export function isLinkable(text: string): boolean {
   return /^(?:https?:\/\/|www\.|mailto:)/i.test(text) || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text);
 }
 
-/** The href a linkable text links to (www. gets https://, an email mailto:), or null when it is not one. */
 export function linkTargetOf(text: string): string | null {
   if (!isLinkable(text)) return null;
   return normalizeHref(/^[^\s:]+@/.test(text) && !/^https?:|^www\./i.test(text) ? `mailto:${text}` : text);
 }
 
-/** Addresses inside pasted text: a scheme or www. address, or an email; trailing punctuation is not part of them. */
 const PASTED_LINK = /(?:https?:\/\/|www\.|[^\s@<>"']+@)[^\s<>"']*[^\s<>"'.,;:!?)\]]/gi;
 
 /**
@@ -578,7 +552,6 @@ export const docExtensions: Extensions = [
 
 export const docSchema = getSchema(docExtensions);
 
-/** True when the JSON is a valid document for docSchema. */
 export function isValidDoc(json: unknown): boolean {
   try {
     const node = docSchema.nodeFromJSON(json);
@@ -589,7 +562,6 @@ export function isValidDoc(json: unknown): boolean {
   }
 }
 
-/** The ProseMirror document for a DocJSON. Throws when it is not valid. */
 export function docFromJSON(json: DocJSON): PMNode {
   const node = docSchema.nodeFromJSON(json);
   node.check();

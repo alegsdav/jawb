@@ -5,25 +5,20 @@ import type { ExperienceNode, FactNode, FolderNode, ListKey, ResumeLineNode, Tre
 import { hasNewFact } from "@/lib/tutor/aboutMeTree";
 import { PencilIcon, TrashIcon } from "@/components/icons";
 
-/** What an open edit (or add) row is changing. Built by AboutMe from the node or the add row. */
 export type EditTarget =
   | { t: "summary" }
-  /** Today's chat note (tutor_profile.day_summary). */
   | { t: "day-note" }
   | { t: "list"; list: ListKey; index: number }
   | { t: "fact"; id: string }
   | { t: "bullet"; id: string; experience_id: string }
   | { t: "experience"; id: string }
-  /** A line of the resume: edited in the document (bridge.setLineText). `multiline` for a bullet. */
   | { t: "line"; lineId: string; multiline: boolean }
   | { t: "add-list"; list: ListKey }
   | { t: "add-fact"; experience_id: string };
 
-/** The one row that is open for typing. `key` is the tree key of the row it replaces (or an add-row key). */
 export type Draft = { key: string; target: EditTarget; label: string; value: string };
 
 export type TreeActions = {
-  /** Flips a folder. `defaultOpen` is what the folder shows before the student has touched it. */
   toggle(key: string, defaultOpen: boolean): void;
   edit(node: TreeNode): void;
   remove(node: TreeNode): void;
@@ -32,20 +27,16 @@ export type TreeActions = {
   commit(): void;
   cancel(): void;
   openInTutor(experienceId: string): void;
-  /** The membership dot: moves an experience or a bullet onto or off the resume. */
   toggleMembership(node: TreeNode): void;
 };
 
 export type TreeCtx = {
-  /** Folder states the student has set by clicking. Folders not in here show their default. */
   overrides: ReadonlyMap<string, boolean>;
   draft: Draft | null;
   actions: TreeActions;
-  /** True when the page is connected, so a membership dot is a button. Without it the dot only shows the state. */
   membership: boolean;
 };
 
-/** Summary and experience titles are short; facts, bullets and the summary use a textarea (Shift+Enter for a line break). */
 export function isMultiline(t: EditTarget): boolean {
   if (t.t === "line") return t.multiline;
   return t.t === "summary" || t.t === "day-note" || t.t === "fact" || t.t === "bullet" || t.t === "add-fact";
@@ -53,7 +44,6 @@ export function isMultiline(t: EditTarget): boolean {
 
 const ROW = "flex min-h-[34px] w-full items-center gap-2 rounded-md px-1.5 py-1 text-left text-[14px] hover:bg-surface-2";
 const CHILDREN = "ml-[13px] space-y-px border-l border-border pl-[10px]";
-/** Row actions: hidden until the row is hovered or has keyboard focus (opacity, so they stay reachable). */
 const REVEAL = "opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 focus-within:opacity-100";
 const LIST_FOLDERS: ListKey[] = ["goals", "skills", "avoid", "strengths", "gaps"];
 const ADD_LABEL: Record<ListKey, string> = {
@@ -181,7 +171,6 @@ function FolderItem({ node, ctx }: { node: FolderNode; ctx: TreeCtx }) {
 }
 
 function ExperienceItem({ node, ctx }: { node: ExperienceNode; ctx: TreeCtx }) {
-  // Experiences start collapsed, except one that holds a "New" fact.
   const defaultOpen = hasNewFact(node);
   const open = isOpen(ctx, node.key, defaultOpen);
   const renaming = ctx.draft?.key === node.key;
@@ -283,11 +272,6 @@ function FactRow({ node, ctx }: { node: FactNode; ctx: TreeCtx }) {
   );
 }
 
-/**
- * A line of the resume. Every line is editable the same way as the rest of About Me (click, type, Enter); the edit
- * changes the resume live. A bullet also gets a membership dot. Tabs in the line show as a dot, so
- * "Lumen Analytics<tab>Seattle" reads "Lumen Analytics · Seattle".
- */
 function ResumeLineRow({ node, ctx }: { node: ResumeLineNode; ctx: TreeCtx }) {
   return (
     <FileRow
@@ -300,10 +284,6 @@ function ResumeLineRow({ node, ctx }: { node: ResumeLineNode; ctx: TreeCtx }) {
   );
 }
 
-/**
- * A file row: click to edit (the row turns into the draft form). The remove button appears on hover or focus,
- * overlaying the row's right edge, so the text keeps the full width. `membership` is a dot shown before the text.
- */
 function FileRow({
   rowKey, ctx, text, pill = null, membership = null, onEdit, onRemove, removeLabel,
 }: {
@@ -342,10 +322,6 @@ function FileRow({
   );
 }
 
-/**
- * The membership dot: filled when the item is on the resume, hollow when it is not. Connected to the page it is a
- * toggle (aria-pressed). Without the page it only shows the state.
- */
 function MembershipDot({ on, ctx, node }: { on: boolean; ctx: TreeCtx; node: TreeNode }) {
   if (!ctx.membership) {
     return (
@@ -384,13 +360,11 @@ function Dot({ on }: { on: boolean }) {
   );
 }
 
-/** The inline editor: Enter (or Save) commits, Shift+Enter adds a line in a textarea, Escape cancels. */
 function DraftForm({ ctx }: { ctx: TreeCtx }) {
   const draft = ctx.draft;
   if (!draft) return null;
   const multiline = isMultiline(draft.target);
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
-    // Keys typed in the editor stay in the editor: they never reach a row, or a membership dot, above it.
     e.stopPropagation();
     if (e.key === "Escape") {
       e.preventDefault();

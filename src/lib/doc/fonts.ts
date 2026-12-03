@@ -8,35 +8,29 @@ const SERIF_HINTS = [
   "nimbus roman", "tex gyre termes", "tex gyre pagella",
 ];
 
-/** LaTeX serif faces as TeX names them: "Latin Modern Roman", "LMRoman12", "CMR10", "CMU Serif", "CMBX12". */
 const TEX_SERIF = /latin modern roman|lm ?roman|computer modern|cmu serif|^cm(r|bx|ti|sl)\d/;
-/** LaTeX sans faces: "Latin Modern Sans", "LMSans10", "Computer Modern Sans", "CMSS10". */
 const TEX_SANS = /latin modern sans|lm ?sans|computer modern sans|cmu sans|^cmss/;
 
 /** Latin Modern is named first (when installed); CMU Serif, the same design, is the loaded web face (src/app/fonts.css). */
 const LATIN_MODERN_SERIF = `"Latin Modern Roman", "LM Roman 10", "CMU Serif", Tinos, "Times New Roman", serif`;
 const LATIN_MODERN_SANS = `"Latin Modern Sans", "LM Sans 10", "CMU Sans Serif", Arial, Helvetica, sans-serif`;
 
-/** True for a LaTeX serif face by name, not a sans one: "Latin Modern Roman", "LMRoman12", "CMR10", "CMU Serif". */
 export function isTexSerifFamily(family: string): boolean {
   const name = family.toLowerCase();
   return !isSansFamily(name) && TEX_SERIF.test(name);
 }
 
-/** True for sans-serif families, by name ("Verdana Sans", "Open Sans") or LaTeX sans naming. */
 export function isSansFamily(family: string): boolean {
   const name = family.toLowerCase();
   return name.includes("sans") || TEX_SANS.test(name);
 }
 
-/** A rough guess from the family name: serif when it looks like a serif face and is not a sans one. */
 export function isSerifFamily(family: string): boolean {
   const name = family.toLowerCase();
   if (isSansFamily(name)) return false;
   return isTexSerifFamily(name) || SERIF_HINTS.some((hint) => name.includes(hint));
 }
 
-/** CSS font-family value for a document family name, with fallbacks so a missing font degrades sensibly. */
 export function cssFontStack(family: string | null | undefined): string {
   const name = (family ?? "").trim();
   if (!name) return cssFontStack(DEFAULT_FONT_FAMILY);
@@ -87,7 +81,6 @@ const WORD_SINGLE_LINE = new Map<string, number>([
   ["roboto", 1.1719], ["helvetica neue", 1.2],
 ]);
 
-/** Word's single line height for a family (see WORD_SINGLE_LINE). LaTeX faces are 1.2; unknown families 1.17. */
 export function wordSingleLineFactor(family: string | null | undefined): number {
   const name = (family ?? "").trim().toLowerCase();
   const known = WORD_SINGLE_LINE.get(name);

@@ -60,14 +60,8 @@ const EMPTY_PROFILE: TutorProfile = {
 };
 const EMPTY_MEMORY: Memory = { profile: EMPTY_PROFILE, experiences: [], facts: [], saved_bullets: [] };
 
-/**
- * One user action: what it does to the memory on screen (`optimistic`) and the server calls that make it true
- * (`ops`, sent one at a time). `creates` marks a row this action adds on screen under a temporary id: its
- * `find` picks the server's id for that row out of the response, so queued edits can use it.
- */
 type Creates = { tmpId: string; find: (before: Memory, after: Memory) => string | undefined };
 type Change = { optimistic: (m: Memory) => Memory; ops: MemoryPatch[]; creates?: Creates };
-/** The profile fields a plain change sets. The priorities and today's note have their own changes (listChange, dayNoteChange). */
 type ProfilePatch = Omit<Extract<MemoryPatch, { op: "profile" }>, "op" | "priorities" | "day_summary">;
 
 const profileChange = (patch: ProfilePatch): Change => ({
@@ -78,7 +72,6 @@ const profileChange = (patch: ProfilePatch): Change => ({
 const listPatch = (list: ListKey, items: string[]): ProfilePatch =>
   list === "goals" ? { goals: items } : list === "skills" ? { skills: items } : { avoid: items };
 
-/** A list the tutor reads (goals, skills, topics to avoid): the profile. The priorities (strengths, gaps) are stored apart. */
 const listChange = (list: ListKey, items: string[]): Change =>
   list === "strengths" || list === "gaps"
     ? {
@@ -87,7 +80,6 @@ const listChange = (list: ListKey, items: string[]): Change =>
       }
     : profileChange(listPatch(list, items));
 
-/** Today's note: what the tutor reads from today's chat. "" clears it. */
 const dayNoteChange = (text: string): Change => ({
   optimistic: (m) => ({ ...m, day_summary: text }),
   ops: [{ op: "profile", day_summary: text }],
@@ -106,7 +98,6 @@ const experienceUpsert = (e: Experience): MemoryPatch => ({
   },
 });
 
-/** A copy of the map without `key` (the map itself is never changed: it is React state). */
 const withoutKey = <V,>(map: ReadonlyMap<string, V>, key: string): ReadonlyMap<string, V> => {
   if (!map.has(key)) return map;
   const next = new Map(map);
@@ -114,13 +105,8 @@ const withoutKey = <V,>(map: ReadonlyMap<string, V>, key: string): ReadonlyMap<s
   return next;
 };
 
-/** Ids for rows added on screen before the server answers. The server replaces them with its own. */
 const tempId = () => `tmp-${Math.random().toString(36).slice(2, 10)}`;
 
-/**
- * Undo of a fact delete. The deleted row is gone, so the fact is created again: it shows under a temporary id until
- * the server's row replaces it.
- */
 const restoreFact = (fact: Fact): Change => {
   const tmpId = tempId();
   return {
@@ -134,10 +120,6 @@ const restoreFact = (fact: Fact): Change => {
   };
 };
 
-/**
- * Undo of an experience delete. The experience is created again under a temporary id, and its kept facts are linked
- * to it. Its saved bullets appear when the server returns them, with their new ids.
- */
 const restoreExperience = (exp: Experience, linked: Fact[], bullets: SavedBullet[]): Change => {
   const tmpId = tempId();
   const linkedIds = new Set(linked.map((f) => f.id));
@@ -157,7 +139,6 @@ const restoreExperience = (exp: Experience, linked: Fact[], bullets: SavedBullet
 };
 const short = (s: string) => (s.length > 40 ? `${s.slice(0, 40)}…` : s);
 
-/** DELETE /api/tutor/memory. lib/api.ts has no DELETE helper, so this one follows its error rules. */
 async function deleteAllRequest(): Promise<{ ok: true } | { ok: false; error: string }> {
   try {
     const res = await fetch("/api/tutor/memory", {
@@ -173,25 +154,13 @@ async function deleteAllRequest(): Promise<{ ok: true } | { ok: false; error: st
   }
 }
 
-/**
- * The About Me tab: the source of truth for what the tutor knows, as a folder tree: the resume's lines and what the
- * tutor remembers. Every row is edited the same way; a line on the resume is edited in the resume, live (`bridge`).
- * The membership dot moves an experience or a bullet onto or off the resume. Deletes can be undone for a few seconds.
- * With `initial` (or `offline`) it works on local state only, which the dev preview uses; without `bridge` the
- * resume cannot be changed from here and the dots only show the state.
- */
 export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: boolean; bridge?: DocBridge }) {
   const { onOpenInTutor, initial, offline = false, master = null, bridge } = props;
 
   const [memory, setMemory] = useState<Memory | null>(() => initial ?? (offline ? EMPTY_MEMORY : null));
-  /**
-   * Experiences just put on the resume, and the entry the document put each at, until the library's link comes back.
-   * They show as on the resume meanwhile, because that entry is on the resume now.
-   */
   const [pendingEntries, setPendingEntries] = useState<ReadonlyMap<string, string>>(() => new Map());
   const memoryRef = useRef(memory);
   const [sequencer] = useState(createRequestSequencer);
-  /** Temporary ids of rows being created on the server, each resolving to the server's id (or null on failure). */
   const pendingTemp = useRef(new Map<string, { promise: Promise<string | null>; settle: (id: string | null) => void }>());
   const [loadError, setLoadError] = useState<string>();
   const [actionError, setActionError] = useState<string>();
@@ -229,7 +198,6 @@ export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: bool
     };
   }, [initial, offline, setAll]);
 
-  // A pending experience stops being pending once the library links it to the entry it was put at.
   useEffect(() => {
     if (!memory) return;
     setPendingEntries((prev) => {
@@ -241,8 +209,6 @@ export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: bool
     });
   }, [memory]);
 
-  // The resume page saved a structural edit's library side: reload the memory, so the dots show what is on the resume now.
-  // A response is applied only while it is the newest request (see commit).
   useEffect(() => {
     if (initial || offline) return;
     const onChanged = () => {
@@ -255,11 +221,6 @@ export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: bool
     return () => window.removeEventListener(MEMORY_CHANGED_EVENT, onChanged);
   }, [initial, offline, sequencer, setAll]);
 
-  /**
-   * Shows the change on screen at once, then sends its ops. Edits that refer to a row still being created wait
-   * for that create and then use the server's id. A response is applied only while it is the newest request.
-   * Resolves true when the server accepted all of the ops.
-   */
   const commit = async (change: Change): Promise<boolean> => {
     const snapshot = memoryRef.current;
     if (!snapshot) return false;
@@ -323,8 +284,6 @@ export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: bool
     if (await commit(change)) setToast({ id: Date.now(), message, undo });
   };
 
-  // --- Changes -----------------------------------------------------------------------------------------------
-
   const saveSummary = (text: string) => {
     if (text === memoryRef.current?.profile.summary) return;
     void commit(profileChange({ summary: text }));
@@ -358,7 +317,6 @@ export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: bool
     void commit(dayNoteChange(text));
   };
 
-  /** Clears today's note: the tutor stops reading it at once. Undo puts it back. */
   const clearDayNote = () => {
     const before = memoryRef.current?.day_summary ?? "";
     if (!before) return;
@@ -406,7 +364,6 @@ export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: bool
     );
   };
 
-  // A saved bullet has no update op, so an edit saves the new text and then deletes the old bullet.
   const saveBullet = (bullet: { id: string; experience_id: string; text: string }, text: string) => {
     void commit({
       optimistic: (m) => ({ ...m, saved_bullets: m.saved_bullets.map((b) => (b.id === bullet.id ? { ...b, text } : b)) }),
@@ -449,7 +406,6 @@ export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: bool
     });
   };
 
-  /** Deleting an experience unlinks its facts (they move to Other) and removes its saved bullets, as the server does. */
   const removeExperience = (exp: Experience) => {
     const m = memoryRef.current;
     if (!m) return;
@@ -507,7 +463,6 @@ export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: bool
     void commit(profileChange({ settings: { ...settings, nudges: level } }));
   };
 
-  // "Fewer nudges" in the thread changes the level while this tab may be open: follow it.
   useEffect(() => {
     const onChanged = (e: Event) => {
       const level = (e as CustomEvent<NudgeLevel>).detail;
@@ -579,8 +534,6 @@ export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: bool
       ops: [decision.then],
     });
   };
-
-  // --- Draft (the one open inline editor) ---------------------------------------------------------------------
 
   const startEdit = (node: TreeNode) => {
     setActionError(undefined);
@@ -659,7 +612,6 @@ export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: bool
     setDraft(null);
     const m = memoryRef.current;
     if (!m) return;
-    // An empty edit is a cancel; use Delete to remove something. Today's note may be emptied (that clears it).
     if (value === "" && t.t !== "summary" && t.t !== "day-note") return;
 
     switch (t.t) {
@@ -688,7 +640,6 @@ export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: bool
         return exp && exp.title !== value && renameExperience(exp, value);
       }
       case "line": {
-        // A resume line is edited in the document, live. A line holds no line breaks, so Shift+Enter becomes a space.
         if (!bridge) return setActionError("Open the resume to edit this line.");
         const text = value.replace(/\s*\n\s*/g, " ");
         if (!bridge.setLineText(t.lineId, text)) setActionError("That line is no longer on your resume.");
@@ -697,7 +648,6 @@ export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: bool
     }
   };
 
-  /** What is on the resume now: the document's paragraph ids when the page is connected, the library's links otherwise. */
   const membership: MembershipState = { resumeIds: bridge ? bridge.onResumeIds() : null, pendingEntries };
 
   const actions: TreeActions = {
@@ -723,12 +673,9 @@ export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: bool
     toggleMembership: (node) => void toggleMembership(node, membership),
   };
 
-  // --- Render ------------------------------------------------------------------------------------------------
-
   const tree = memory ? buildTree(memory, new Date(), master, membership) : null;
   const ctx: TreeCtx = { overrides, draft, actions, membership: Boolean(bridge) };
   const profile = memory?.profile;
-  // The stored level of the loaded memory; null until it loads, so no level is shown as if it were the stored one.
   const nudgeLevel = nudgeLevelOf(memory);
 
   return (

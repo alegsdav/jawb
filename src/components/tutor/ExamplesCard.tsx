@@ -7,22 +7,12 @@ import type { TutorSettings } from "@/lib/tutor/types";
 import type { DocBridge } from "./contracts";
 import { ConsentCard, consentToAsk, readConsentState, sendChoice } from "./ConsentCard";
 
-/** Shown when an example names no bullet or entry and nothing is selected (B3): a hint, not an error. */
 export const PICK_TARGET_HINT = "Click the experience in your resume you want this for, then pick again.";
 
-/**
- * Example bullets to show what "strong" looks like. They are not the student's facts: picking one puts it into the
- * document at once, and the other examples are dropped (never stored). Numbers the student has not
- * given become placeholders when applied (the bridge's number guard).
- *
- * The target is the example's own (for_bullet_id / for_entry_id), else the student's selection (`selection`, the pane's
- * held selection). With neither, the card asks the student to pick an experience instead of failing.
- */
 export function ExamplesCard({ action, bridge, selection }: { action: ShowExamples; bridge: DocBridge; selection?: Target | null }) {
   const [picked, setPicked] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [hint, setHint] = useState(false);
-  /** Set once the student has picked and was never asked about sharing choices: the settings to keep on answer. */
   const [askSettings, setAskSettings] = useState<TutorSettings | null>(null);
 
   const pick = (index: number) => {

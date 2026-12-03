@@ -18,20 +18,15 @@ import { QuestionCard } from "./QuestionCard";
 import type { DocBridge } from "./contracts";
 
 export type TutorThreadProps = {
-  /** The outcome of each structural edit applied live, by action id (see StructuralOutcome). */
   structural?: Record<string, StructuralOutcome>;
-  /** Takes back a structural edit the chat row offers Undo for. */
   onStructuralUndo?(actionId: string): void;
   messages: TutorUIMessage[];
   loaded: boolean;
-  /** The first open is taking a while: the loading line reassures. */
   slow?: boolean;
-  /** When the first open started (epoch ms): the loading timer counts from here. */
   startedAt?: number;
   busy: boolean;
   status: "submitted" | "streaming" | "ready" | "error";
   bridge: DocBridge;
-  /** What the pane is acting on (the held selection); examples apply to it when they name no target. */
   selection?: Target | null;
   facts: Map<string, FactInfo>;
   undoEntries: UndoEntry[];
@@ -50,7 +45,6 @@ export type TutorThreadProps = {
  */
 export function RichText({ text, shown }: { text: string; shown?: number }) {
   const counter = { n: 0 };
-  /** One span's children: plain (no reveal) or its visible words, with the whitespace between them kept. */
   const words = (s: string, key: string): ReactNode[] =>
     s.split(/(\s+)/).flatMap((part, i): ReactNode[] => {
       if (part === "") return [];
@@ -99,7 +93,6 @@ export function RichText({ text, shown }: { text: string; shown?: number }) {
   );
 }
 
-/** The reduced-motion preference, read at once on the client and kept in step with the system setting. */
 function usePrefersReducedMotion(): boolean {
   const query = "(prefers-reduced-motion: reduce)";
   const [reduce, setReduce] = useState(() => typeof window !== "undefined" && window.matchMedia?.(query).matches === true);
@@ -137,23 +130,18 @@ function ReplyText({ text, live }: { text: string; live: boolean }) {
   );
 }
 
-/** What a nudge message's cards need: its own edit, whether it was already used, and how to apply the edit. */
 type NudgeView = {
   edit: ProposeEdit | null;
-  /** A chip was used (or the edit applied): the question stops offering its chips. */
   picked: boolean;
   onPicked(): void;
   apply(edit: ProposeEdit): { ok: true } | { ok: false; error: string };
 };
 
-/** The conversation: AI replies as plain text, student messages as soft-accent bubbles, cards where actions land. */
 export function TutorThread(props: TutorThreadProps) {
   const { messages, loaded, busy, status, bridge, facts, undoEntries, undone, onUndo, onAsk } = props;
   const scrollRef = useRef<HTMLDivElement>(null);
-  /** Nudge messages whose question was used (by "Apply it" or another chip), by message id. */
   const [pickedNudges, setPickedNudges] = useState<ReadonlySet<string>>(() => new Set());
   const markPicked = (id: string) => setPickedNudges((prev) => (prev.has(id) ? prev : new Set(prev).add(id)));
-  /** Still at the bottom (within a line or two): new content and a growing footer keep the newest text in view. */
   const nearBottom = useRef(true);
   const last = messages[messages.length - 1];
 
@@ -161,22 +149,18 @@ export function TutorThread(props: TutorThreadProps) {
     const el = scrollRef.current;
     if (el && nearBottom.current) el.scrollTop = el.scrollHeight;
   };
-  // Follow the stream, but only while the student has not scrolled up to read.
   useEffect(() => {
     pin();
   }, [messages, busy]);
-  // The footer (undo strip, chips, composer) changes this region's height; re-pin when that happens.
   useEffect(() => {
     const el = scrollRef.current;
     if (!el || typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(() => pin());
     observer.observe(el);
     return () => observer.disconnect();
-    // pin reads refs only, so the observer is set up once.
   }, []);
 
   const streamingId = status === "streaming" ? last?.id : undefined;
-  /** Replies that streamed in this session: they keep revealing word by word even after the stream ends. */
   const [liveIds, setLiveIds] = useState<ReadonlySet<string>>(() => new Set());
   useEffect(() => {
     if (!streamingId) return;
@@ -226,7 +210,6 @@ export function TutorThread(props: TutorThreadProps) {
           }
           const streaming = message.id === streamingId;
           const live = streaming || liveIds.has(message.id);
-          // A question's quick replies stop working once the student has written anything after it (B9).
           const answered = hasLaterUserMessage(messages, index);
           const nudge: NudgeView | null = isNudgeParts(message.parts)
             ? {
@@ -247,7 +230,6 @@ export function TutorThread(props: TutorThreadProps) {
                   ) : null;
                 }
                 if (part.type === "data-rejected") {
-                  // A memory write the server refused: the student is told nothing was saved, and why.
                   return <ActionNote key={`${message.id}-${i}`}>Couldn&apos;t save: {part.data.rejected.reason}</ActionNote>;
                 }
                 if (part.type !== "data-action") return null;
@@ -286,10 +268,6 @@ export function TutorThread(props: TutorThreadProps) {
   );
 }
 
-/**
- * Under a nudge: "Fewer nudges" steps the level down (on, then low, then off) and says what it is now. Quiet text, so
- * it doesn't compete with the nudge's own Apply.
- */
 function FewerNudges() {
   const [status, setStatus] = useState<"idle" | "saving" | "done" | "failed">("idle");
   const [level, setLevel] = useState<NudgeLevel | null>(null);
@@ -301,7 +279,6 @@ function FewerNudges() {
     setStatus(ok ? "done" : "failed");
   };
   if (status === "done" && level === "off") return <p className="text-xs text-muted">Nudges are off. Change them in About Me.</p>;
-  // Nudges stay off once they are off: the link is gone.
   return (
     <p className="text-xs text-muted">
       <button
@@ -318,10 +295,6 @@ function FewerNudges() {
   );
 }
 
-/**
- * The compact note for a structural edit. Live rows (the page applied it on arrival) offer Undo until it is taken; history
- * rows, which have no outcome, show the note alone.
- */
 function StructuralRow({
   result,
   outcome,
@@ -379,13 +352,11 @@ function ActionView({
   onAsk(text: string): void;
   busy: boolean;
   answered: boolean;
-  /** Set when the message is a nudge: its edit card and question then share the nudge's state. */
   nudge: NudgeView | null;
 }) {
   const { action, applied } = result;
   switch (action.type) {
     case "save_fact":
-      // A duplicate wrote nothing and has nothing to undo: say the student already had it (B10).
       if (saveFactChipKind(applied) === "known") {
         return <FactChip kind="known" text={applied?.fact?.text ?? action.text} undoable={false} undone={false} onUndo={() => {}} />;
       }
