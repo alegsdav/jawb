@@ -13,10 +13,8 @@ export type AddJobDraft = {
 
 export const EMPTY_DRAFT: AddJobDraft = { mode: "one", input: "", link: "", desc: "" };
 
-/** The subset of Storage this module uses (a fake can stand in for it in tests). */
 export type DraftStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
-/** The browser's localStorage, or null when it can't be reached (SSR, blocked storage). */
 export function browserStorage(): DraftStorage | null {
   try {
     if (typeof window === "undefined") return null;
@@ -26,7 +24,6 @@ export function browserStorage(): DraftStorage | null {
   }
 }
 
-/** The stored draft, or null when there is none or the stored value isn't a draft (garbage is ignored). */
 export function readDraft(key: string, storage: DraftStorage | null): AddJobDraft | null {
   if (!storage) return null;
   try {
@@ -43,27 +40,22 @@ export function readDraft(key: string, storage: DraftStorage | null): AddJobDraf
   }
 }
 
-/** Saves the draft. Failures (quota, blocked storage) are ignored: the form still works without persistence. */
 export function writeDraft(key: string, draft: AddJobDraft, storage: DraftStorage | null): void {
   if (!storage) return;
   try {
     storage.setItem(key, JSON.stringify({ mode: draft.mode, input: draft.input, link: draft.link, desc: draft.desc }));
   } catch {
-    // Storage unavailable or full: nothing to do.
   }
 }
 
-/** Removes the stored draft. */
 export function clearDraft(key: string, storage: DraftStorage | null): void {
   if (!storage) return;
   try {
     storage.removeItem(key);
   } catch {
-    // Storage unavailable: nothing to do.
   }
 }
 
-/** True when the draft holds nothing typed (such a draft is cleared rather than stored). */
 export function isEmptyDraft(d: AddJobDraft): boolean {
   return d.mode === "one" && d.input === "" && d.link === "" && d.desc === "";
 }

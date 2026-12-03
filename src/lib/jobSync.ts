@@ -34,8 +34,6 @@ const runTime = (a: Analysis) => {
   return Number.isFinite(t) ? t : 0;
 };
 
-// ---------- analysis ----------
-
 /**
  * Three-way merge of a job's stored analysis. `base` is the analysis this tab last loaded or saved,
  * `local` what this tab has now, `server` what the row holds now.
@@ -59,7 +57,6 @@ export function mergeAnalyses(base: Analysis | null, local: Analysis | null, ser
   const questions = [...primary.questions];
   const byId = new Map(questions.map((q) => [q.id, q]));
   const byText = new Map(questions.map((q) => [normQ(q.question), q.id]));
-  /** Key of a question in the merged list; "~text" when it isn't there (yet). */
   const keyOf = (q: Question) => {
     const same = byId.get(q.id);
     if (same && normQ(same.question) === normQ(q.question)) return q.id;
@@ -93,7 +90,6 @@ export function mergeAnalyses(base: Analysis | null, local: Analysis | null, ser
     if (!win?.v.trim()) continue;
     if (k.startsWith("#")) answers[k.slice(1)] = win.v;
     else if (k.startsWith("~")) {
-      // An answered question the newer run doesn't ask: keep it, with its answer.
       const q = win.q ?? l?.q ?? s?.q;
       if (!q) continue;
       let id = q.id;
@@ -130,7 +126,7 @@ export function carryDrafts(
   let analysis = next;
   for (const q of prev?.questions ?? []) {
     const d = drafts[q.id];
-    if (d === undefined || d === (prev?.answers?.[q.id] ?? "")) continue; // not dirty
+    if (d === undefined || d === (prev?.answers?.[q.id] ?? "")) continue;
     const same = analysis.questions.find((x) => x.id === q.id && normQ(x.question) === normQ(q.question));
     const hit = same ?? analysis.questions.find((x) => normQ(x.question) === normQ(q.question));
     if (hit) {
@@ -146,33 +142,23 @@ export function carryDrafts(
   return { analysis, drafts: out };
 }
 
-// ---------- job row ----------
-
-/** The job fields this tab changed since `base` (the row as last loaded or saved here), analysis included. */
 export function jobPatch(base: Job, local: Job): Partial<Job> {
   const patch: Partial<Job> = diffFields(base, local, JOB_FIELDS);
   if (!sameJson(base.analysis ?? null, local.analysis ?? null)) patch.analysis = local.analysis;
   return patch;
 }
 
-/**
- * This tab's job after another device saved the row: the row as it is now (`server`), with this
- * tab's unsaved field edits (fields that differ between `base` and `local`) re-applied on top, and
- * the analysis merged (mergeAnalyses), never replaced.
- */
 export function rebaseJob(local: Job, base: Job, server: Job): Job {
   const dirty = diffFields(base, local, JOB_FIELDS);
   const analysis = mergeAnalyses(base.analysis ?? null, local.analysis ?? null, server.analysis ?? null);
   return { ...server, ...dirty, analysis };
 }
 
-/** A job row from the database, with its analysis normalized. */
 export function jobFromRow(row: unknown): Job {
   const j = row as Job;
   return { ...j, analysis: j.analysis ? normalizeAnalysis(j.analysis) : null };
 }
 
-/** True when a status patch freezes a new "what you sent" snapshot (so it must not replace one). */
 export const freezesSnapshot = (patch: Partial<Job>) => !!patch.submitted_at && "submitted_resume" in patch;
 
 /**
@@ -188,19 +174,14 @@ export function statusConflictOutcome(patch: Partial<Job>, fresh: Pick<Job, "sub
   return "retry";
 }
 
-/** Whether the job page should show the quiet "you applied" view (back to To apply/Skipped shows the normal page). */
 export const isApplied = (j: Pick<Job, "submitted_at" | "status">) =>
   !!j.submitted_at && ["applied", "interview", "offer", "rejected"].includes(j.status);
 
-// ---------- tailored copy ----------
-
-/** The tailored copy stored in a `resumes` row, with its baseline read defensively (readBaseline drops bad values). */
 export function tailoredFromRow(content: unknown): Resume {
   const base = readBaseline(content);
   return { ...normalizeResume(content), ...(base ? { baseline: base } : {}) };
 }
 
-/** Key-wise three-way merge of a tailored copy's baseline (whichever side changed a key wins; both: local). */
 export function mergeBaselines(
   b: Record<string, string> | undefined,
   l: Record<string, string> | undefined,
@@ -221,10 +202,6 @@ export function mergeBaselines(
   return out;
 }
 
-/**
- * Three-way merge of a job's tailored copy (base = what this tab last loaded or saved, local = on
- * screen, server = the row now): mergeResumes for the content, mergeBaselines for the bookkeeping.
- */
 export function mergeTailored(base: Resume, local: Resume, server: Resume): MergeResult {
   const { merged, conflicts } = mergeResumes(stripBaseline(base), stripBaseline(local), stripBaseline(server));
   const baseline = mergeBaselines(base.baseline, local.baseline, server.baseline);
@@ -238,11 +215,6 @@ export type RefreshPlan =
   | { kind: "merge"; content: Resume }
   | { kind: "conflict"; conflicts: MergeConflict[] };
 
-/**
- * What a refresh (the tab came back into view) does with a re-read tailored copy:
- * nothing new on the server -> "none"; nothing unsaved here -> show theirs ("replace");
- * unsaved edits here -> three-way merge ("merge", then save) or, if both changed the same line, "conflict".
- */
 export function planTailoredRefresh(
   base: { content: Resume; updatedAt: string },
   local: Resume,
@@ -255,8 +227,6 @@ export function planTailoredRefresh(
   return { kind: "merge", content: merged };
 }
 
-// ---------- "Save this tailored copy as my master resume" ----------
-
 /**
  * A run of master paragraphs the copy deleted (its baseline had them) that the master still has. Never removed unless
  * ticked. `id` is the run's first paragraph and `ids` every paragraph in it.
@@ -266,22 +236,15 @@ export type MasterRemoval = {
   id: string;
   ids: string[];
   label: string;
-  /** The section heading above it ("" for a section). */
   where: string;
 };
 
 export type SaveAsMasterPlan = {
-  /** The master with this copy's edits and additions applied, nothing removed. */
   merged: Resume;
-  /** Lines this copy changed (text or formatting) relative to its baseline. */
   edited: number;
-  /** Non-blank lines added in this copy. */
   added: number;
-  /** Non-blank master lines that the copy doesn't have and the baseline didn't either (added to the master later). */
   kept: number;
-  /** Deleted in this copy, still on the master: offered as "Also remove from master" (unticked). */
   removals: MasterRemoval[];
-  /** Lines both the copy and the master changed; the copy's version is used. */
   conflicts: MergeConflict[];
 };
 
@@ -290,17 +253,11 @@ const isBlank = (p: FlatParagraph) => p.text.trim() === "";
 
 const byParagraphId = (ps: FlatParagraph[]) => new Map(ps.map((p) => [p.id, p] as const));
 
-/** `p`'s node with the text `text`; its formatting is kept when the text is unchanged. */
 function withText(p: FlatParagraph, text: string): DocParagraph {
   if (p.text === text) return p.node;
   return setParagraphText({ type: "doc", content: [p.node] }, p.id, text).content[0] as DocParagraph;
 }
 
-/**
- * The master's paragraphs as the copy saw them: the ids in the copy's baseline, with the baseline's wording and the
- * master's formatting and list placement (the copy's where the master no longer has the paragraph). Copy order;
- * paragraphs the copy deleted, which the master still has, go after their nearest preceding neighbour.
- */
 function baseEntries(copy: Resume, master: Resume): FlatParagraph[] {
   const baseline = copy.baseline ?? {};
   const copyParas = flattenDoc(resumeDoc(copy));
@@ -322,7 +279,6 @@ function baseEntries(copy: Resume, master: Resume): FlatParagraph[] {
   });
 }
 
-/** The master as the copy saw it when the copy was made (or last pulled): see baseEntries. */
 export function baseFromBaseline(copy: Resume, master: Resume): Resume {
   return withDoc({ ...master }, buildDoc(baseEntries(copy, master)));
 }
@@ -338,12 +294,6 @@ export function masterReplacedSince(copy: Resume, master: Resume): boolean {
   return isReplacement(baseFromBaseline(copy, master), master);
 }
 
-/**
- * Runs of consecutive master paragraphs in `ids`, one removal each. A run starts at a line or heading and takes the
- * list lines right after it (an entry and its bullets); a section run takes everything removed after its heading.
- * Kind comes from the master's outline: a heading is a section, a plain line starts an entry, a list line is a bullet.
- * `where` is the heading above the run.
- */
 function masterRemovals(masterParas: FlatParagraph[], ids: Set<string>): MasterRemoval[] {
   // The same heading rule as the master's outline (its own heading style), so a removed entry is not called a section.
   const isHeading = headingPredicate(buildDoc(masterParas));
@@ -408,7 +358,6 @@ export function planSaveAsMaster(copy: Resume, master: Resume): SaveAsMasterPlan
   return { merged, edited, added, kept, removals: masterRemovals(masterParas, deleted), conflicts };
 }
 
-/** `r` without the paragraphs whose ids are in `ids` (lists left empty disappear). */
 export function removeIds(r: Resume, ids: Set<string>): Resume {
   if (!ids.size) return r;
   return withDoc(r, removeParagraphs(resumeDoc(r), ids));
@@ -442,17 +391,10 @@ export function baselineAfterMasterSave(copy: Resume, master: Resume): Record<st
   return next;
 }
 
-// ---------- database helpers (conditional on updated_at) ----------
-
 export type TailoredSaveResult =
   | { kind: "saved"; content: Resume; updatedAt: string; merged: boolean }
   | { kind: "conflict"; server: Resume; serverUpdatedAt: string; conflicts: MergeConflict[] };
 
-/**
- * Save a job's tailored copy only if nobody saved it since `base.updatedAt`. If someone did, three-way
- * merge (base = what this tab last loaded or saved) and save the merge; if both changed the same line,
- * write nothing and return the conflict. Throws a plain sentence on database/network errors.
- */
 export async function saveTailoredDocument(
   supabase: SupabaseClient,
   id: string,
@@ -525,7 +467,6 @@ export async function writeJobIfUnchanged(
   throw new Error("Couldn't save. Check your connection; we'll keep retrying.");
 }
 
-/** Re-read a job row (null when it was deleted). Throws on database/network errors. */
 export async function readJob(supabase: SupabaseClient, id: string): Promise<Job | null> {
   const { data, error } = await supabase.from("jobs").select("*").eq("id", id).maybeSingle();
   if (error) throw error;

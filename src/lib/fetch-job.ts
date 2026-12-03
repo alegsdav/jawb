@@ -21,22 +21,18 @@ export type FetchedJob = {
  */
 export class JobFetchError extends Error {}
 
-/** The link is a posting that's closed (or a list of openings, not one job). Nothing should be saved. */
 export class JobClosedError extends JobFetchError {}
 
 export const CLOSED_MESSAGE = "This posting isn't open anymore, so it wasn't added.";
 export const LISTING_MESSAGE = "That link goes to a list of openings, not one job. Open the job you want and copy its link.";
 
-/** Time allowed for reading a job link, all redirects and API calls included. */
 export const FETCH_TIMEOUT_MS = 15000;
-/** Bytes read from any response; the rest is ignored (job postings are far smaller). */
 export const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 
 export const INVALID_URL_MESSAGE = "That doesn't look like a link. Paste the full address starting with https://";
 const TIMEOUT_MESSAGE = "That site took too long to respond. Paste the job description and keep the link.";
 const UNREACHABLE_MESSAGE = "Couldn't reach that site. Paste the job description and keep the link.";
 
-/** Parse a user-supplied job link: http(s) only, never throws a raw TypeError. */
 export function parseJobUrl(raw: string): URL {
   let u: URL;
   try {
@@ -48,7 +44,6 @@ export function parseJobUrl(raw: string): URL {
   return u;
 }
 
-/** Read a response body as text, stopping after MAX_RESPONSE_BYTES. */
 export async function readCapped(res: Response, max = MAX_RESPONSE_BYTES): Promise<string> {
   if (!res.body) return "";
   const reader = res.body.getReader();
@@ -75,7 +70,6 @@ export async function readCapped(res: Response, max = MAX_RESPONSE_BYTES): Promi
   return new TextDecoder().decode(all);
 }
 
-/** fetch() with the shared deadline; turns timeouts and network failures into plain sentences. */
 async function timedFetch(url: URL | string, init: RequestInit, signal: AbortSignal): Promise<Response> {
   try {
     return await fetch(url, { ...init, signal });
@@ -88,8 +82,6 @@ async function timedFetch(url: URL | string, init: RequestInit, signal: AbortSig
 
 const UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36";
-
-// ---------- Entities and clean fields ----------
 
 const NAMED_ENTITIES = new Map<string, string>([
   ["amp", "&"],
@@ -123,23 +115,19 @@ export function decodeEntities(s: string): string {
   });
 }
 
-/** Titles and names that sites leave as template placeholders; never shown to a student. */
 const PLACEHOLDER = /^(page_?title|title|untitled|undefined|null|\{\{.*\}\})$/i;
 
-/** Plain text for a title or location: entities decoded, whitespace collapsed, placeholders become "". */
 export function cleanField(s: string | null | undefined): string {
   const out = decodeEntities(String(s ?? "")).replace(/\s+/g, " ").trim();
   return PLACEHOLDER.test(out) ? "" : out;
 }
 
-/** The careers-page words sites append to a company name in their <title>, e.g. "Perpay - Career's Page". */
 const CAREERS_SUFFIX = /\s+(?:-\s+)?(?:career['’]s page|career page|careers|jobs)$/i;
 
 export function cleanCompany(s: string | null | undefined): string {
   return cleanField(cleanField(s).replace(CAREERS_SUFFIX, ""));
 }
 
-/** Page titles of lists of openings (a company's careers page), which aren't one posting. */
 const LISTING_TITLE =
   /^(?:jobs at|careers at|current openings at|open roles at) |^(?:jobs|careers|open positions)$| careers(?: page)?$| career['’]s page$/i;
 
@@ -157,7 +145,6 @@ export function companyFromLeverTitle(pageTitle: string, jobTitle: string): stri
   return job && rest === job ? cleanCompany(title.slice(0, cut)) : "";
 }
 
-/** "shield-ai" → "Shield Ai": the company name when a page doesn't give one. */
 function prettifySlug(slug: string): string {
   return slug
     .split(/[-_]+/)
@@ -165,8 +152,6 @@ function prettifySlug(slug: string): string {
     .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
     .join(" ");
 }
-
-// ---------- Text from HTML ----------
 
 export function htmlToText(html: string): string {
   const withoutTags = html
@@ -182,8 +167,6 @@ export function htmlToText(html: string): string {
     .trim();
 }
 
-// ---------- SSRF guard: only fetch public http(s) addresses ----------
-
 const BLOCKED_MESSAGE =
   "That link points to a private or local network address, so it can't be fetched. Paste the job description instead.";
 const MAX_REDIRECTS = 5;
@@ -194,7 +177,6 @@ function parseIPv4(s: string): number[] | null {
   return parts.map(Number);
 }
 
-/** Eight 16-bit groups, or null. Accepts "::" compression, a trailing dotted IPv4 and a %zone suffix. */
 function parseIPv6(raw: string): number[] | null {
   let s = raw.replace(/^\[|\]$/g, "").split("%")[0].toLowerCase();
   let tail: number[] = [];
@@ -218,18 +200,18 @@ function parseIPv6(raw: string): number[] | null {
 
 function blockedIPv4([a, b, c]: number[]): boolean {
   return (
-    a === 0 || // "this network"
-    a === 10 || // private
-    a === 127 || // loopback
-    (a === 100 && b >= 64 && b <= 127) || // carrier-grade NAT
+    a === 0 ||
+    a === 10 ||
+    a === 127 ||
+    (a === 100 && b >= 64 && b <= 127) ||
     (a === 169 && b === 254) || // link-local (cloud metadata lives here)
-    (a === 172 && b >= 16 && b <= 31) || // private
-    (a === 192 && b === 168) || // private
-    (a === 192 && b === 0 && (c === 0 || c === 2)) || // IETF protocol assignments, documentation
-    (a === 198 && (b === 18 || b === 19)) || // benchmarking
-    (a === 198 && b === 51 && c === 100) || // documentation
-    (a === 203 && b === 0 && c === 113) || // documentation
-    a >= 224 // multicast, reserved, broadcast
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168) ||
+    (a === 192 && b === 0 && (c === 0 || c === 2)) ||
+    (a === 198 && (b === 18 || b === 19)) ||
+    (a === 198 && b === 51 && c === 100) ||
+    (a === 203 && b === 0 && c === 113) ||
+    a >= 224
   );
 }
 
@@ -247,16 +229,16 @@ export function isBlockedIp(ip: string): boolean {
   if (!g) return true;
   const v4At = (i: number) => [g[i] >> 8, g[i] & 0xff, g[i + 1] >> 8, g[i + 1] & 0xff];
   const zeros = (from: number, to: number) => g.slice(from, to).every((x) => x === 0);
-  if (zeros(0, 6)) return true; // ::, ::1 and deprecated IPv4-compatible ::a.b.c.d
-  if (zeros(0, 5) && g[5] === 0xffff) return blockedIPv4(v4At(6)); // IPv4-mapped
-  if (g[0] === 0x64 && g[1] === 0xff9b) return zeros(2, 6) ? blockedIPv4(v4At(6)) : true; // NAT64 (well-known / local-use)
-  if (g[0] === 0x2002) return blockedIPv4(v4At(1)); // 6to4 embeds an IPv4 address
-  if (g[0] === 0x2001 && g[1] === 0) return true; // Teredo
-  if (g[0] === 0x2001 && g[1] === 0xdb8) return true; // documentation
-  if (g[0] === 0x100 && zeros(1, 4)) return true; // discard-only
-  if ((g[0] & 0xfe00) === 0xfc00) return true; // unique local fc00::/7
-  if ((g[0] & 0xffc0) === 0xfe80 || (g[0] & 0xffc0) === 0xfec0) return true; // link-local, old site-local
-  if ((g[0] & 0xff00) === 0xff00) return true; // multicast
+  if (zeros(0, 6)) return true;
+  if (zeros(0, 5) && g[5] === 0xffff) return blockedIPv4(v4At(6));
+  if (g[0] === 0x64 && g[1] === 0xff9b) return zeros(2, 6) ? blockedIPv4(v4At(6)) : true;
+  if (g[0] === 0x2002) return blockedIPv4(v4At(1));
+  if (g[0] === 0x2001 && g[1] === 0) return true;
+  if (g[0] === 0x2001 && g[1] === 0xdb8) return true;
+  if (g[0] === 0x100 && zeros(1, 4)) return true;
+  if ((g[0] & 0xfe00) === 0xfc00) return true;
+  if ((g[0] & 0xffc0) === 0xfe80 || (g[0] & 0xffc0) === 0xfec0) return true;
+  if ((g[0] & 0xff00) === 0xff00) return true;
   return false;
 }
 
@@ -282,7 +264,6 @@ export async function assertPublicUrl(u: URL): Promise<void> {
   if (!addrs.length || addrs.some((a) => isBlockedIp(a.address))) throw new JobFetchError(BLOCKED_MESSAGE);
 }
 
-/** fetch() that re-checks every redirect hop with assertPublicUrl (at most 5 redirects). */
 async function fetchPublic(url: URL, init: RequestInit, signal: AbortSignal): Promise<{ res: Response; url: URL }> {
   let current = url;
   for (let hop = 0; ; hop++) {
@@ -303,9 +284,6 @@ async function fetchPublic(url: URL, init: RequestInit, signal: AbortSignal): Pr
   }
 }
 
-// ---------- Job APIs and closed postings ----------
-
-/** A non-2xx answer from a job API. The status tells a 404 (posting gone) apart from an outage. */
 class HttpStatusError extends Error {
   readonly status: number;
   constructor(status: number) {
@@ -350,15 +328,12 @@ async function leverCompany(slug: string, id: string, jobTitle: string, signal: 
   }
 }
 
-/** Greenhouse board hosts (boards.greenhouse.io, job-boards.greenhouse.io…), anchored so "evilgreenhouse.io" doesn't match. */
 const GREENHOUSE_HOST = /(^|\.)greenhouse\.io$/;
 
-/** Greenhouse and Lever have public JSON APIs, which beat scraping. */
 async function tryKnownBoards(u: URL, signal: AbortSignal): Promise<FetchedJob | null> {
   const parts = u.pathname.split("/").filter(Boolean);
   if (GREENHOUSE_HOST.test(u.hostname)) {
     const i = parts.indexOf("jobs");
-    // Embedded boards look like /embed/job_app?for=<board>&token=<id>.
     const embed = parts[0] === "embed";
     const board = embed ? u.searchParams.get("for") : parts[0];
     const id = embed ? u.searchParams.get("token") : i >= 0 ? parts[i + 1] : u.searchParams.get("gh_jid");
@@ -426,12 +401,10 @@ function isClosedRedirect(from: URL, to: URL): boolean {
   return toPath !== fromPath && fromPath.startsWith(`${toPath}/`);
 }
 
-/** Wording a closed posting uses on its page; checked in the first CLOSED_CHECK_CHARS characters. */
 const CLOSED_TEXT =
   /no longer (accepting applications|available|open)|this (job|position|posting|role) (has been|is) (closed|filled|no longer)|job (not found|has expired)|position has been filled|posting (has )?expired/i;
 const CLOSED_CHECK_CHARS = 3000;
 
-/** A schema.org validThrough date that has already passed. */
 function hasExpired(validThrough: unknown): boolean {
   if (typeof validThrough !== "string") return false;
   const t = Date.parse(validThrough);
@@ -441,7 +414,6 @@ function hasExpired(validThrough: unknown): boolean {
 const isJobPosting = (n: { "@type"?: string | string[] } | null | undefined) =>
   n?.["@type"] === "JobPosting" || (Array.isArray(n?.["@type"]) && n["@type"].includes("JobPosting"));
 
-/** The schema.org JobPosting in one JSON-LD block, or null when the block isn't JSON or has none. */
 function findJobPosting(raw: string) {
   try {
     const data = JSON.parse(raw);
@@ -452,7 +424,6 @@ function findJobPosting(raw: string) {
   }
 }
 
-/** Many job pages (Ashby, LinkedIn public, Workable, company sites) embed schema.org JobPosting. */
 function fromJsonLd(html: string): FetchedJob | null {
   const blocks = html.match(/<script[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi) ?? [];
   for (const block of blocks) {
@@ -482,14 +453,8 @@ const pasteMessage = (site: string | null) =>
     ? `${site} postings can't be read automatically. Paste the job description and keep the link.`
     : "That page needs a login or loads with JavaScript. Paste the job description and keep the link.";
 
-/**
- * Fetch a job posting. Every error thrown is a JobFetchError with a plain sentence. The whole fetch
- * (API calls, redirects, body) must finish within FETCH_TIMEOUT_MS, and at most MAX_RESPONSE_BYTES
- * of any response is read. A closed posting or a list of openings throws JobClosedError.
- */
 export async function fetchJobFromUrl(rawUrl: string, timeoutMs = FETCH_TIMEOUT_MS): Promise<FetchedJob> {
   const job = await readJobLink(rawUrl, timeoutMs);
-  // Every return path's fields are cleaned here, so no entity or site placeholder reaches the form.
   return {
     ...job,
     title: cleanField(job.title),
@@ -503,7 +468,6 @@ async function readJobLink(rawUrl: string, timeoutMs: number): Promise<FetchedJo
   const site = pasteOnlySite(u.href);
   if (site) throw new JobFetchError(pasteMessage(site));
   const signal = AbortSignal.timeout(timeoutMs);
-  // Only a closed posting stops here; other API failures fall back to reading the page.
   const known = await tryKnownBoards(u, signal).catch((e: unknown) => {
     if (e instanceof JobClosedError) throw e;
     return null;

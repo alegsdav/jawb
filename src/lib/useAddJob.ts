@@ -9,26 +9,14 @@ import {
 } from "@/lib/addJob";
 import { browserStorage, clearDraft, isEmptyDraft, readDraft, writeDraft } from "@/lib/addJobDraft";
 
-/** A job already on the list that the entry matches: waiting for "Open it" or "Add anyway". */
 export type AddJobDup = { id: string; created_at: string; body: IntakeBody; fromUrl: string | null };
 
 type Options = {
-  /** Jobs already on the list, for the duplicate check before anything is fetched (the server checks again). */
   existing?: readonly ExistingJob[];
-  /** After a job is added: the router has been told to open it. */
   onAdded?: (id: string) => void;
-  /**
-   * localStorage key for the typed draft (mode, input, link, desc). Restored after mount, saved on each change, cleared
-   * when the box is empty or a job is added. No key: nothing is kept.
-   */
   draftKey?: string;
 };
 
-/**
- * The add-a-job flow shared by the dashboard's Jobs box and the sidebar's Add job box: one entry for a link or a
- * pasted description; for a site the server can't read, a paste step with the link kept; duplicate detection;
- * the closed-posting message; errors. State and actions only: each component draws its own UI.
- */
 export function useAddJob({ existing = [], onAdded, draftKey }: Options = {}) {
   const router = useRouter();
   const [mode, setMode] = useState<"one" | "paste">("one");
@@ -62,7 +50,6 @@ export function useAddJob({ existing = [], onAdded, draftKey }: Options = {}) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [dup, setDup] = useState<AddJobDup | null>(null);
-  /** The posting is closed, or the link is a list of openings: nothing was added. */
   const [closedMsg, setClosedMsg] = useState<string | null>(null);
 
   function toPaste(url: string, why: PasteReason) {
@@ -73,7 +60,6 @@ export function useAddJob({ existing = [], onAdded, draftKey }: Options = {}) {
     setReason(why);
   }
 
-  /** Back to the one box, keeping the link as the entry (the paste step's Cancel). */
   function reset() {
     setMode("one");
     setInput(link);
@@ -84,7 +70,6 @@ export function useAddJob({ existing = [], onAdded, draftKey }: Options = {}) {
     setDup(null);
   }
 
-  /** Everything cleared, nothing kept: after a job is added, or to close a notice. */
   const clear = useCallback(() => {
     setClosedMsg(null);
     setMode("one");
@@ -114,7 +99,6 @@ export function useAddJob({ existing = [], onAdded, draftKey }: Options = {}) {
     }
     setBusy(false);
     if (r.closed) {
-      // Closed, or a list of openings: nothing was saved. Said in the notice, not the line under the button.
       setClosedMsg(r.error ?? "This link doesn't lead to an open job posting.");
       return;
     }
@@ -123,14 +107,12 @@ export function useAddJob({ existing = [], onAdded, draftKey }: Options = {}) {
     } else if (r.pasteOnly) {
       toPaste(fromUrl ?? link, { site: r.pasteOnly });
     } else if (fromUrl && mode === "one") {
-      // Couldn't read the page: keep the link and ask for the text instead (the message says so once).
       toPaste(fromUrl, { failed: r.error ?? "Couldn't read that page. Paste the job description and keep the link." });
     } else {
       setError(r.error ?? "Something went wrong.");
     }
   }
 
-  /** Enter: send what's in the box (or the paste step). */
   function submit() {
     if (busy) return;
     if (mode === "paste") {
@@ -163,12 +145,9 @@ export function useAddJob({ existing = [], onAdded, draftKey }: Options = {}) {
     error, setError,
     dup, setDup,
     closedMsg, setClosedMsg,
-    /** The line under the box: what Add job will do. */
     hint: addHint(mode, input, link),
-    /** The entry is a link (a site that needs a login included), so the button says "Reading job…". */
     isUrl: isLinkInput(input),
     submit,
-    /** Sends a body as given; `force` adds a job even though it's already on the list ("Add anyway"). */
     send,
     reset,
     clear,

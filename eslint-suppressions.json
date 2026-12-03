@@ -236,27 +236,27 @@
   },
   "src/lib/addJob.ts": {
     "jawb/no-comments": {
-      "count": 15
+      "count": 1
     }
   },
   "src/lib/addJobDraft.ts": {
     "jawb/no-comments": {
-      "count": 9
+      "count": 1
     }
   },
   "src/lib/aiBudget.ts": {
     "jawb/no-comments": {
-      "count": 34
+      "count": 6
     }
   },
   "src/lib/aiErrors.ts": {
     "jawb/no-comments": {
-      "count": 6
+      "count": 1
     }
   },
   "src/lib/analysis.ts": {
     "jawb/no-comments": {
-      "count": 75
+      "count": 16
     }
   },
   "src/lib/api.ts": {
@@ -269,11 +269,6 @@
       "count": 1
     }
   },
-  "src/lib/coachChoice.ts": {
-    "jawb/no-comments": {
-      "count": 4
-    }
-  },
   "src/lib/coachServer.ts": {
     "jawb/no-comments": {
       "count": 1
@@ -281,7 +276,7 @@
   },
   "src/lib/coaching.ts": {
     "jawb/no-comments": {
-      "count": 35
+      "count": 4
     }
   },
   "src/lib/dates.ts": {
@@ -346,7 +341,7 @@
   },
   "src/lib/fetch-job.ts": {
     "jawb/no-comments": {
-      "count": 64
+      "count": 15
     }
   },
   "src/lib/fit.ts": {
@@ -356,7 +351,7 @@
   },
   "src/lib/gemini.ts": {
     "jawb/no-comments": {
-      "count": 11
+      "count": 2
     }
   },
   "src/lib/import/docxToDoc.ts": {
@@ -406,17 +401,17 @@
   },
   "src/lib/jobNav.ts": {
     "jawb/no-comments": {
-      "count": 27
+      "count": 3
     }
   },
   "src/lib/jobSync.ts": {
     "jawb/no-comments": {
-      "count": 44
+      "count": 13
     }
   },
   "src/lib/jobWrites.ts": {
     "jawb/no-comments": {
-      "count": 31
+      "count": 2
     }
   },
   "src/lib/jobsites.ts": {
@@ -426,7 +421,7 @@
   },
   "src/lib/keywords.ts": {
     "jawb/no-comments": {
-      "count": 10
+      "count": 2
     }
   },
   "src/lib/master.ts": {
@@ -441,7 +436,7 @@
   },
   "src/lib/outcomes.ts": {
     "jawb/no-comments": {
-      "count": 8
+      "count": 2
     }
   },
   "src/lib/pageSetup.ts": {
@@ -469,11 +464,6 @@
       "count": 7
     }
   },
-  "src/lib/postingFormat.ts": {
-    "jawb/no-comments": {
-      "count": 14
-    }
-  },
   "src/lib/profile-name.ts": {
     "jawb/no-comments": {
       "count": 3
@@ -481,12 +471,12 @@
   },
   "src/lib/progress.ts": {
     "jawb/no-comments": {
-      "count": 7
+      "count": 1
     }
   },
   "src/lib/prompts.ts": {
     "jawb/no-comments": {
-      "count": 22
+      "count": 4
     }
   },
   "src/lib/resume.ts": {
@@ -521,7 +511,7 @@
   },
   "src/lib/status.ts": {
     "jawb/no-comments": {
-      "count": 9
+      "count": 1
     }
   },
   "src/lib/tabStopsUi.ts": {
@@ -531,7 +521,7 @@
   },
   "src/lib/tailor.ts": {
     "jawb/no-comments": {
-      "count": 40
+      "count": 5
     }
   },
   "src/lib/template.ts": {
@@ -716,7 +706,7 @@
   },
   "src/lib/useAddJob.ts": {
     "jawb/no-comments": {
-      "count": 16
+      "count": 2
     }
   },
   "src/lib/useAutosave.tsx": {
