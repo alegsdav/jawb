@@ -1,4 +1,4 @@
-Closes JAW-
+Closes JAWB-
 
 ## What
 
