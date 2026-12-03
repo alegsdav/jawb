@@ -26,7 +26,6 @@ const bullet = (id: string, text: string): FlatEntry => ({
 });
 
 const BULLET_TEXT = "Built a data-quality checker in Python";
-// Experience and saved bullet ids are uuids: the action and patch schemas require it.
 const LUMEN_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const CAMPUS_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const SB1_ID = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
@@ -71,7 +70,6 @@ const memory = (over: Partial<Memory> = {}): Memory => ({
   ...over,
 });
 
-/** Every node of a tree, depth first. */
 function walk(nodes: TreeNode[]): TreeNode[] {
   return nodes.flatMap((n) => [n, ...("children" in n ? walk(n.children) : [])]);
 }
@@ -92,7 +90,6 @@ describe("resume lines carry their paragraph ids", () => {
   it("names the experience of an education entry only when it has one", () => {
     const tree = buildTree(memory(), NOW, MASTER);
     const lines = find(tree, "resume-line");
-    // The education entry has no experience in this memory: its line sits under the kind folder, with no experience.
     expect(lines.find((l) => l.lineId === "roleuwed")).toMatchObject({ isBullet: false, experience_id: null, entry_id: "entuwedu" });
   });
 });

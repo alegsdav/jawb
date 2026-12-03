@@ -7,7 +7,6 @@ import { masterIdsOf } from "@/lib/tutor/masterIds";
 
 const NOT_OWNED = "00000000-0000-4000-8000-0000000fffff";
 
-/** The validation context for the fixture student and master. */
 function ctxFromFixtures(): ValidationContext {
   return {
     ownedFactIds: new Set(FIXTURE_FACTS.map((f) => f.id)),
@@ -21,7 +20,6 @@ const parse = (action: unknown) => TutorActionSchema.safeParse(action);
 
 describe("TutorActionSchema", () => {
   it("accepts every action type in the fixture thread", () => {
-    // The fixture thread shows the original eight; the structural actions have their own tests (tutor-structural-actions).
     const types = new Set(FIXTURE_ACTIONS.map((a) => a.type));
     const original = ["save_fact", "update_fact", "link_fact", "create_experience", "propose_edit", "show_examples", "ask_question", "set_goal"];
     expect([...types].sort()).toEqual(original.sort());
@@ -83,7 +81,6 @@ describe("ACTION_TOOL_SCHEMAS", () => {
   it("has one input schema per action, without the type field", () => {
     for (const [name, schema] of Object.entries(ACTION_TOOL_SCHEMAS)) {
       expect(Object.keys(schema.shape)).not.toContain("type");
-      // Each tool input plus a type field is exactly a TutorAction of that name.
       expect(parse({ type: name, ...sampleFor(name) }).success).toBe(true);
     }
   });
@@ -135,7 +132,6 @@ describe("validateAction", () => {
       sources: [{ kind: "fact", fact_id }],
     });
     rejected(cites(NOT_OWNED));
-    // Owned but missing from factsById: the cited fact does not exist.
     const withoutFact: ValidationContext = { ...ctx, factsById: new Map() };
     const result = validateAction(cites(FIXTURE_FACTS[1].id), withoutFact);
     expect(result.ok).toBe(false);
@@ -157,7 +153,6 @@ describe("fixtures", () => {
   });
 });
 
-/** A sample input for each tool, used to check the tool schemas parse a complete action. */
 function sampleFor(name: string): Record<string, unknown> {
   const fact = FIXTURE_FACTS[0].id;
   const experience = FIXTURE_EXPERIENCES[0].id;

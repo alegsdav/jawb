@@ -40,7 +40,6 @@ const MIN = 60 * 1000;
 const NOW = Date.parse("2026-11-30T12:00:00Z");
 const iso = (ms: number) => new Date(ms).toISOString();
 
-/** The first entry of the fixture master with at least two bullets, and its bullets. */
 const entry = (() => {
   const outline = outlineFromDoc(resumeDoc(FIXTURE_MASTER));
   const it = outline.sections.flatMap((s) => s.items).find((i) => i.bullets.length >= 2);
@@ -54,7 +53,6 @@ const usage = {
   outputTokens: { total: 10, text: 10, reasoning: undefined },
 };
 
-/** A model whose one call answers with `answer` (JSON text). */
 function modelAnswering(answer: unknown) {
   return new MockLanguageModelV4({
     doGenerate: async () =>
@@ -74,7 +72,6 @@ type Harness = {
   budgetRuns: number;
 };
 
-/** In-memory deps: the student's profile, the master, the facts, and what was written back. */
 function harness(opts: { level?: NudgeLevel; lastNudgeAt?: string; checked?: Record<string, string>; weakest?: string[] } = {}): Harness {
   const h: Harness = { deps: undefined as never, messages: [], saved: [], budgetRuns: 0 };
   const profile = {

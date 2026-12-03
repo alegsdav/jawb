@@ -16,7 +16,6 @@ const row = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-/** A Supabase stand-in: the ai_quotas read returns `read` (or throws); reserve_ai_call finds no room. */
 function quotaDb(read: Read) {
   return {
     from: (table: string) => {

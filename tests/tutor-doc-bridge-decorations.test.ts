@@ -21,7 +21,6 @@ function docOf(...paras: ReturnType<typeof para>[]): PMNode {
   return docFromJSON(json);
 }
 
-/** Start position (before the paragraph node) of child `index`. */
 function paraStart(d: PMNode, index: number): number {
   let pos = 0;
   for (let i = 0; i < index; i++) pos += d.child(i).nodeSize;
@@ -30,7 +29,6 @@ function paraStart(d: PMNode, index: number): number {
 
 type Attrs = { class?: string };
 const cls = (d: Decoration): string => (d as unknown as { type: { attrs?: Attrs } }).type.attrs?.class ?? "";
-/** A decoration's inline style ("" for widgets and classes). */
 const styleOf = (d: Decoration): string => (d as unknown as { type: { attrs?: { style?: string } } }).type.attrs?.style ?? "";
 const decos = (d: PMNode, opts: Partial<HighlightOptions> = {}): Decoration[] => buildHighlights(d, { ...base, ...opts }).find();
 
@@ -47,10 +45,6 @@ const doc = docOf(
   para("b2", "Designed the notation"),
 );
 
-/**
- * A heading, then entry e1 (title line, then the bullet list with b1), and entry e3 (title only). The heading keeps e1
- * from being read as the name line.
- */
 const withList = docOf(
   para("h", "EXPERIENCE"),
   para("e1", "Analytical Engine\tLondon"),
@@ -132,7 +126,6 @@ describe("master mode: pending rewrites are inline (old struck, new after it)", 
 describe("master mode: pending new bullets are rows at the end of their entry", () => {
   it("after the entry's last bullet (the item's end), inside the list", () => {
     const set = decos(withList, { ...master, pendingNew: { e1: { text: "Built a demo", why: "Shows work." } } });
-    // The list is the third block: heading, title line, then the list.
     const listStart = paraStart(withList, 2);
     const itemEnd = listStart + 1 + withList.child(2).child(0).nodeSize;
     const rows = set.filter((x) => x.from === x.to && x.from === itemEnd);
@@ -141,7 +134,6 @@ describe("master mode: pending new bullets are rows at the end of their entry", 
 
   it("an entry with no bullets gets its row after the title line", () => {
     const set = decos(withList, { ...master, pendingNew: { e3: { text: "Gave a lecture", why: "x" } } });
-    // The title line of e3 is the last block: its row goes after it, at the end of the document.
     expect(set.filter((x) => x.from === x.to && x.from === withList.content.size)).toHaveLength(1);
   });
 

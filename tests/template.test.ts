@@ -14,9 +14,6 @@ describe("TEMPLATE (legacy, for version 2-3 data)", () => {
   });
 });
 
-// ---- helpers over documents ----
-
-/** The paragraph whose text is `text`. */
 const find = (r: Resume, text: string): DocParagraph => {
   const p = flattenDoc(resumeDoc(r)).find((x) => x.text === text);
   if (!p) throw new Error(`no paragraph "${text}"`);
@@ -24,14 +21,11 @@ const find = (r: Resume, text: string): DocParagraph => {
 };
 const runs = (node: DocParagraph): DocText[] => (node.content ?? []).filter((n): n is DocText => n.type === "text");
 const hasMark = (run: DocText, type: DocMark["type"]) => (run.marks ?? []).some((m) => m.type === type);
-/** The text of the bold runs. */
 const boldText = (node: DocParagraph) => runs(node).filter((n) => hasMark(n, "bold")).map((n) => n.text).join("");
 const fontSize = (node: DocParagraph) => {
   const mark = runs(node)[0]?.marks?.find((m) => m.type === "textStyle");
   return mark?.type === "textStyle" ? mark.attrs.fontSize : undefined;
 };
-
-// ---- the Harvard paragraph builders ----
 
 describe("Harvard paragraphs", () => {
   it("the name is 16pt bold and centered; the contact line 10.5pt and centered; all in Times New Roman", () => {
@@ -94,9 +88,6 @@ describe("Harvard paragraphs", () => {
   });
 });
 
-// ---- migrating version 2 (implied Harvard look) to a document ----
-
-/** A version 2 resume as the Harvard layout stored it: the look is implied by field. */
 const v2 = (over: Record<string, unknown> = {}) =>
   ({
     version: 2,
@@ -264,7 +255,6 @@ describe("version 3 data", () => {
         },
       ],
     });
-    // [0,3) bold, [3,5) bold, [4,5) italic: the bold ranges merge, the overlap at 4 is bold italic.
     const hello = runs(find(r, "Hello")).map((n) => [n.text, hasMark(n, "bold"), hasMark(n, "italic")]);
     expect(hello).toEqual([
       ["Hell", true, false],

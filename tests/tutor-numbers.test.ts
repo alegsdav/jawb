@@ -14,7 +14,6 @@ import { prepareEdit } from "@/lib/tutor/docBridge";
 import { applyNumberGuard, backingKeys, numberKey } from "@/lib/tutor/numbers";
 import { placeholderizeNumbers } from "./tutor-evals/checks";
 
-/** A one-entry resume whose only bullet (id b1) says `bulletText`. */
 function resumeWith(bulletText: string): Resume {
   const doc: DocJSON = {
     type: "doc",
@@ -37,12 +36,10 @@ const ROWS: Row[] = [
   { after: "Cut build time by 40%", cited: ["Cut build time by 40%"], expected: "Cut build time by 40%" },
   { after: "Cut build time by 40%", cited: ["Cut build time by 30%"], expected: "Cut build time by [#% — strong: 40%]" },
   { after: "Grew sign-ups 3x across 5 campuses", expected: "Grew sign-ups [#x — strong: 3x] across [# campuses — strong: 5]" },
-  // Digits inside a word or a tech name are not numbers: they stay as written.
   { after: "Deployed on AWS EC2 and S3", expected: "Deployed on AWS EC2 and S3" },
   { after: "Built on Python3 with ES6 and OAuth2", expected: "Built on Python3 with ES6 and OAuth2" },
   { after: "Ran H100 GPUs for 3D renders and 5G tests", expected: "Ran H100 GPUs for 3D renders and 5G tests" },
   { after: "Won 3rd place", expected: "Won 3rd place" },
-  // Magnitude and multiplier suffixes are part of the number.
   { after: "Served 200k users", expected: "Served [# users — strong: 200k]" },
   { after: "Served 200k users", cited: ["200k users"], expected: "Served 200k users" },
   { after: "Made it 10x faster", expected: "Made it [#x — strong: 10x] faster" },

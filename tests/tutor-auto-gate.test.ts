@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import type { TutorActionResult } from "@/lib/tutor/actions";
 import { autoArrivals } from "@/lib/tutor/useTutor";
 
-// A live structural action the server marked for the client to apply on arrival.
 const autoRemove = (id: string): TutorActionResult =>
   ({ id, action: { type: "remove_bullet", bullet_id: "bulletl1" }, applied: { auto: true } }) as unknown as TutorActionResult;
 const plainSave = (id: string): TutorActionResult =>

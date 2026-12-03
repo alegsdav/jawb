@@ -25,13 +25,12 @@ describe("createRequestSequencer", () => {
   });
 
   it("a slow older response is ignored when a newer request was issued after it", () => {
-    // Edit A is sent, edit B is sent, B answers first, then A answers late.
     const s = createRequestSequencer();
     const a = s.next();
     const b = s.next();
     const applied: string[] = [];
-    if (s.isLatest(b)) applied.push("B"); // B arrives first and is newest: applied
-    if (s.isLatest(a)) applied.push("A"); // A arrives late: must not overwrite B
+    if (s.isLatest(b)) applied.push("B");
+    if (s.isLatest(a)) applied.push("A");
     expect(applied).toEqual(["B"]);
   });
 
@@ -60,7 +59,7 @@ describe("temporary ids", () => {
     const op = { op: "fact.upsert", fact: { text: "x", experience_id: "tmp-abc12345" } };
     const out = remapIds(op, new Map([["tmp-abc12345", "00000000-0000-4000-8000-000000000999"]]));
     expect(out).toEqual({ op: "fact.upsert", fact: { text: "x", experience_id: "00000000-0000-4000-8000-000000000999" } });
-    expect(op.fact.experience_id).toBe("tmp-abc12345"); // the input is not mutated
+    expect(op.fact.experience_id).toBe("tmp-abc12345");
   });
 
   it("returns the value unchanged when there is nothing to map", () => {

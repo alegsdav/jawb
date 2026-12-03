@@ -8,8 +8,6 @@ import { resumeDoc, emptyResume, withDoc } from "@/lib/resume";
 import type { DocMark } from "@/lib/doc/types";
 import type { Job, Resume } from "@/lib/types";
 
-// A resume document from paragraph entries: `heading` (section heading), `entry` (an entry line with a tab),
-// `bullet` (a bullet), `line` (a plain line). Ids are the paragraph ids.
 type Opts = { marks?: DocMark[] };
 const heading = (id: string, text: string): FlatEntry => ({
   node: paragraph(text, { attrs: { id, borderBottom: true } }), listType: null, depth: 0, bullet: false,
@@ -20,7 +18,6 @@ const bullet = (id: string, text: string, opts: Opts = {}): FlatEntry => ({
 });
 const resume = (...lines: FlatEntry[]): Resume => withDoc(emptyResume(), buildDoc(lines));
 
-/** The standard master: a section with one entry and three bullets. */
 const master0 = () => resume(heading("s", "EXPERIENCE"), entry("i", "Co\tBoston"), bullet("a", "A1"), bullet("b", "B1"), bullet("c", "C1"));
 const texts = (r: Resume) => Object.fromEntries(flattenDoc(resumeDoc(r)).map((p) => [p.id, p.text]));
 
@@ -60,7 +57,6 @@ describe("baseline", () => {
 
 describe("pull master changes", () => {
   const masterV1 = master0();
-  // The copy: the same paragraphs, bullet b reworded here.
   const copy = replaceBullet(cloneForJob(masterV1), "b", "B mine");
 
   it("nothing to pull while the master is unchanged", () => {
@@ -81,7 +77,6 @@ describe("pull master changes", () => {
     void _d;
     expect(r.resume.baseline).toEqual(rest);
     expect(r).toMatchObject({ bullets: 1, skipped: 1, total: 1 });
-    // Once pulled, the same change isn't offered again; the addition still is.
     expect(planPull(r.resume, masterV2).total).toBe(0);
     expect(planPull(r.resume, masterV2).additions.map((a) => a.id)).toEqual(["d"]);
   });

@@ -10,8 +10,6 @@ import {
 } from "@/lib/tutor/aboutMeTree";
 import type { Experience, Memory } from "@/lib/tutor/types";
 
-// A master where Ellis Chi's entry was re-created: its paragraph id changed, so the library's entry_id ("entchi-old")
-// is no longer on the resume. Its first line still names it ("Ellis Chi, CPA", the org).
 const plain = (id: string, text: string): FlatEntry => ({ node: paragraph(text, { attrs: { id } }), listType: null, depth: 0, bullet: false });
 const heading = (id: string, text: string): FlatEntry => ({
   node: paragraph(text, { attrs: { id, borderBottom: true } }), listType: null, depth: 0, bullet: false,
@@ -31,7 +29,6 @@ const ELLIS_BULLETS = [
   "Documented the month-end close runbook",
 ];
 
-/** VSee was moved above Ellis Chi: the Ellis entry is now the second entry of the section. */
 const MASTER: Resume = withDoc(
   emptyResume(),
   buildDoc([
@@ -65,7 +62,6 @@ const memory = (experiences: Experience[] = [ELLIS, VSEE]): Memory => ({
   saved_bullets: [],
 });
 
-/** Every node of a tree, depth first. */
 function walk(nodes: TreeNode[]): TreeNode[] {
   return nodes.flatMap((n) => [n, ...("children" in n ? walk(n.children) : [])]);
 }
@@ -149,9 +145,7 @@ describe("a stale entry link heals to the entry it names", () => {
     const fresh = exp({ id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd", kind: "work", title: "Data Intern" });
     const pendingEntries = new Map([[fresh.id, "entnew"]]);
     expect(isExperienceOnResume(fresh, { resumeIds: new Set(["entnew"]), pendingEntries })).toBe(true);
-    // The entry is not on the resume (it was taken off again): the dot is off.
     expect(isExperienceOnResume(fresh, { resumeIds: new Set(["entvsee"]), pendingEntries })).toBe(false);
-    // Without a document, the pending entry alone makes it on.
     expect(isExperienceOnResume(fresh, { pendingEntries })).toBe(true);
     expect(isExperienceOnResume(fresh, { pendingOn: new Set([fresh.id]) })).toBe(true);
     expect(isExperienceOnResume(fresh, {})).toBe(false);

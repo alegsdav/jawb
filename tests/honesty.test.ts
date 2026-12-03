@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { guardAnalysisNumbers, guardCoverLetter, guardNumbers, knownNumbers, normalizeAnalysis } from "@/lib/analysis";
 import type { Analysis } from "@/lib/types";
 
-// Everything a candidate might have on the master: a header, contact line, GPA, dates, a course code.
 const contact = "Boston, MA • jordan@example.edu • (555) 010-2000 • github.com/jlee";
 const gpaBullet = "GPA: 3.7/4.0; Dean's List";
 const facts = ["Took DS 3000 (Foundations of Data Science) in Fall 2025", "Lab job ran Jan 2026 – Present"];

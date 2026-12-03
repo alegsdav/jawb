@@ -3,7 +3,6 @@ import { Editor } from "@tiptap/core";
 import { docExtensions } from "@/lib/doc/extensions";
 import type { DocJSON, TabStop } from "@/lib/doc/types";
 
-/** A headless editor over three paragraphs with the given ids; the selection covers from the first to the second. */
 function editorWith(): Editor {
   const para = (id: string, text: string) => ({ type: "paragraph", attrs: { id }, content: [{ type: "text", text }] });
   const content: DocJSON = {
@@ -13,7 +12,6 @@ function editorWith(): Editor {
   return new Editor({ extensions: docExtensions, content });
 }
 
-/** The tabStops attr of each paragraph, in document order. */
 function stopsOf(editor: Editor): (TabStop[] | null)[] {
   const out: (TabStop[] | null)[] = [];
   editor.state.doc.descendants((node) => {
@@ -23,7 +21,6 @@ function stopsOf(editor: Editor): (TabStop[] | null)[] {
   return out;
 }
 
-/** Selects from the start of the first paragraph's text to the end of the second's (positions 2 to 7 in this doc). */
 function selectFirstTwo(editor: Editor) {
   editor.commands.setTextSelection({ from: 2, to: 7 });
 }

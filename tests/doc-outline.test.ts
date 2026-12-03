@@ -8,7 +8,6 @@ const p = (id: string, text: string, opts: { bold?: boolean; border?: boolean } 
   const node = paragraph(text, { marks, attrs: { id, ...(opts.border ? { borderBottom: true } : {}) } });
   return node;
 };
-/** A paragraph set in a font size in points (the body is 11pt, unmarked), with optional bold, italic, rule, centring. */
 const sized = (
   id: string,
   text: string,
@@ -21,14 +20,12 @@ const sized = (
   const attrs = { id, ...(opts.border ? { borderBottom: true } : {}), ...(opts.center ? { textAlign: "center" as const } : {}) };
   return paragraph(text, { marks, attrs });
 };
-/** Consecutive bullets as one list. */
 const bullets = (...items: [string, string][]): DocBlock => ({
   type: "bulletList",
   content: items.map(([id, text]) => ({ type: "listItem", content: [paragraph(text, { attrs: { id } })] })),
 });
 const doc = (...content: DocBlock[]): DocJSON => ({ type: "doc", content });
 
-/** A Harvard-style resume: name, contact, EDUCATION (border), EXPERIENCE with two entries, an inline Skills line. */
 function harvard(): DocJSON {
   return doc(
     p("h-name", "Ada Lovelace", { bold: true }),
@@ -143,7 +140,6 @@ describe("outlineFromDoc: other shapes", () => {
     const out = outlineFromDoc(doc(p("n", "Ada"), p("c1", "x@y"), p("c2", "London"), p("c3", "555"), p("u", "Random Bold Line", { bold: true }), p("v", "text")));
     expect(out.sections).toHaveLength(1);
     expect(out.sections[0].title).toBe("");
-    // A plain line after a tab-less first line is its subtitle, as for any entry without a tab.
     expect(out.sections[0].items).toHaveLength(1);
     expect(out.sections[0].items[0]).toMatchObject({ title: "Random Bold Line", subtitle: "text" });
   });
@@ -195,7 +191,6 @@ describe("outlineFromDoc: other shapes", () => {
   });
 });
 
-/** A resume whose headings are 12pt bold with a rule, with one finished entry (Acme) and the given blocks after it. */
 function styledResume(...rest: DocBlock[]): DocJSON {
   return doc(
     p("n", "Ada Lovelace"),

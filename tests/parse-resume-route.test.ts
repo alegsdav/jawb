@@ -27,7 +27,6 @@ vi.mock("@/lib/aiBudget", async (orig) => {
 import { AiBudgetError } from "@/lib/aiBudget";
 import { POST } from "@/app/api/parse-resume/route";
 
-/** What the AI returns for a pasted resume. */
 const parsed = {
   header: { name: "Ada Lovelace", contact: "London • ada@example.com" },
   sections: [

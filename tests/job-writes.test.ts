@@ -5,7 +5,6 @@ import {
 import type { Timers } from "@/lib/saveQueue";
 import type { Job } from "@/lib/types";
 
-/** Manual clock: timers run only when the test advances time. */
 function fakeTimers() {
   let now = 0;
   let seq = 0;
@@ -38,10 +37,6 @@ const settle = async () => {
 
 type Row = Record<string, unknown> & { id: string; updated_at: string };
 
-/**
- * A stateful fake of the jobs table: conditional updates bump `updated_at` (like the trigger), and it
- * can fail, hold, or let "another device" write in between.
- */
 function fakeDb(initial: Row[]) {
   let clock = 100;
   const rows = new Map(initial.map((r) => [r.id, { ...r }]));
@@ -67,7 +62,6 @@ function fakeDb(initial: Row[]) {
       return { error: null, row: row ? { ...row } : null };
     },
   };
-  /** Another tab or device writes directly. */
   const external = (id: string, patch: Record<string, unknown>) => Object.assign(rows.get(id)!, patch, { updated_at: `t${++clock}` });
   return { rows, backend, log, state, external };
 }
@@ -143,7 +137,7 @@ describe("createJobWrites", () => {
     expect(clock.delays()).toEqual([10000]);
     await clock.advance(10000);
     expect(clock.delays()).toEqual([30000]);
-    w.queue(job(), { deadline: "2026-12-01" }); // a newer edit while failing is merged, not lost
+    w.queue(job(), { deadline: "2026-12-01" });
     await settle();
     db.state.fail = null;
     await clock.advance(30000);
@@ -164,7 +158,7 @@ describe("createJobWrites", () => {
     db.state.fail = null;
     w.flushAll();
     await w.idle();
-    expect(db.log.filter((l) => l.startsWith("update"))).toHaveLength(1); // nothing re-sent after Discard
+    expect(db.log.filter((l) => l.startsWith("update"))).toHaveLength(1);
   });
 
   it("Discard is refused while the row is being written", async () => {
@@ -177,9 +171,7 @@ describe("createJobWrites", () => {
 
   it("another device changed the row: re-read, show their fields, re-apply only ours", async () => {
     const { db, w, shown } = setup([{ id: "j1", status: "to_apply", deadline: null, follow_up_date: null, updated_at: "t1" }]);
-    // The phone marks it Applied after this tab loaded the list.
     db.external("j1", { status: "applied", follow_up_date: "2026-11-23" });
-    // The laptop (this tab, still at t1) sets the deadline.
     w.queue(job(), { deadline: "2026-12-01" });
     await w.idle();
     expect(db.log).toEqual([
@@ -188,7 +180,6 @@ describe("createJobWrites", () => {
       'update j1 {"deadline":"2026-12-01"} if=t101',
     ]);
     expect(db.rows.get("j1")).toMatchObject({ status: "applied", follow_up_date: "2026-11-23", deadline: "2026-12-01" });
-    // Their values show here; this tab's own field isn't overwritten by the re-read.
     expect(shown).toEqual([{ id: "j1", values: { id: "j1", status: "applied", follow_up_date: "2026-11-23", updated_at: "t101" } }]);
     expect(w.version("j1")).toBe("t102");
   });

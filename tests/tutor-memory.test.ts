@@ -7,7 +7,6 @@ import { fakeMemoryStore, seedBullet, seedExperience, seedFact, seedMessage } fr
 const ME = "11111111-1111-4111-8111-111111111111";
 const OTHER = "22222222-2222-4222-8222-222222222222";
 
-/** Expects a MemoryError with the given status. */
 async function expectStatus(p: Promise<unknown>, status: number) {
   const err = await p.then(
     () => null,
@@ -185,7 +184,6 @@ describe("applyPatch: fact.upsert", () => {
       text: "Built a checker", source: "resume", resume_id: "master", bullet_id: "bulletl1", entry_id: "entlumen",
     });
     await expectStatus(applyPatch(store, ME, { op: "fact.upsert", fact: { id: f.id, text: "Something else" } }, FIXTURE_MASTER), 400);
-    // Linking a resume fact to an experience is allowed and keeps its master entry.
     const e = seedExperience(state, ME, { kind: "work", title: "Lumen", entry_id: "entlumen" });
     const r = await applyPatch(store, ME, { op: "fact.upsert", fact: { id: f.id, text: f.text, experience_id: e.id } }, FIXTURE_MASTER);
     expect(r.fact).toMatchObject({ experience_id: e.id, entry_id: "entlumen", bullet_id: "bulletl1" });
@@ -300,7 +298,6 @@ describe("deleteAllMemory", () => {
     seedFact(state, ME, { text: "Built a checker", source: "resume", resume_id: "master", bullet_id: "b1", entry_id: "entlumen" });
     await store.ensureProfile(ME);
 
-    // Another student's memory, all of it.
     const theirExp = seedExperience(state, OTHER, { kind: "work", title: "Theirs" });
     seedBullet(state, OTHER, theirExp.id, "Theirs");
     const theirMsg = seedMessage(state, OTHER);

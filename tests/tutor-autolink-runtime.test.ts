@@ -9,10 +9,6 @@ import { runTutorTurn, type TurnOptions, type TutorDeps } from "@/lib/tutor/runt
 import type { TutorMessage } from "@/lib/tutor/types";
 import { fakeMemoryStore, newUuid, seedExperience } from "./tutor-memory-fake";
 
-// The save path with fakes: the model is AI SDK's mock, the embedder a mock returning 768-dim vectors, and the store
-// is the in-memory memory fake (through the real saveTutorFact). Vectors are [x, y, 0, ...], so the cosine with the
-// fact vector [1, 0] is x / sqrt(x^2 + y^2): [24, 7] -> 0.96 (link), [4, 3] -> 0.8 (ask), [7, 24] -> 0.28 (none).
-
 const USER = "student";
 const vec = (x: number, y: number) => [x, y, ...new Array(766).fill(0)];
 const FACT_VEC = vec(1, 0);
@@ -36,7 +32,6 @@ const callStream = (toolName: string, input: unknown, toolCallId = "call-1") =>
   ]);
 const modelFor = (...steps: unknown[]) => new MockLanguageModelV4({ doStream: steps as never });
 
-/** The embedder: `pick` gives the vector for each text. Every call is recorded. */
 const embedderFor = (pick: (text: string) => number[]) => {
   const doEmbed = vi.fn(async ({ values }: { values: string[] }) => ({ embeddings: values.map(pick), warnings: [] }));
   return { doEmbed, model: new MockEmbeddingModelV4({ doEmbed } as never) as never };
@@ -211,7 +206,6 @@ describe("save_fact auto-link", () => {
     expect(h.saveVectorCalls.sort()).toEqual([...h.ids].sort());
     expect(h.linkCalls).toEqual([{ fact: expect.any(String), experience: h.ids[0], entry: "entlumen" }]);
     expect(actions[0].applied?.fact?.experience_id).toBe(h.ids[0]);
-    // Two experience embeddings and the fact's own, and nothing else.
     expect(doEmbed).toHaveBeenCalledTimes(3);
   });
 
@@ -225,8 +219,6 @@ describe("save_fact auto-link", () => {
       return FACT_VEC;
     });
     const actions = await runTurn(h, SAVE_TEXT, modelFor(callStream("save_fact", { text: SAVE_TEXT })), { embedder });
-    // The Software experience cannot be embedded, so the ensure pass skips it. The fact is still judged against the
-    // volunteer experience, whose stored vector gives 0.8: a medium match, so the tutor asks.
     expect(h.saveVectorCalls).toEqual([]);
     expect(actions.map((a) => a.action.type)).toEqual(["save_fact", "ask_question"]);
   });

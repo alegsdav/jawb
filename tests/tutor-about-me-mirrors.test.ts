@@ -3,7 +3,6 @@ import { buildTree, type TreeNode } from "@/lib/tutor/aboutMeTree";
 import { FIXTURE_MEMORY } from "@/lib/tutor/fixtures";
 import type { Fact } from "@/lib/types";
 
-/** Every fact id listed anywhere in the tree. */
 function factIds(nodes: TreeNode[]): string[] {
   return nodes.flatMap((n) => {
     if (n.type === "fact") return [n.fact.id];

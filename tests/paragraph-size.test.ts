@@ -19,7 +19,6 @@ describe("paragraphStrutPt (one rule for the editor, the read-only view and the 
   });
 
   it("is the default when any text has no size mark, so unsized text keeps its size", () => {
-    // The name is 18pt; the contact line after the hard break is unsized, so the strut stays 11pt.
     const name: DocInline[] = [
       { type: "text", text: "Ada", marks: [bold, size("18pt")] },
       hardBreak,
@@ -90,7 +89,6 @@ describe("strutDecorations (the editor's paragraph and list item struts)", () =>
     ],
   });
 
-  /** The decorated node ranges, as [from, to, style], in document order. */
   const decorated = () =>
     strutDecorations(doc)
       .find()
@@ -102,7 +100,6 @@ describe("strutDecorations (the editor's paragraph and list item struts)", () =>
 
   it("decorates only paragraphs and list items whose strut is not the default", () => {
     const sizes = decorated().map((d) => d[2]);
-    // Paragraph "Nine", the list item and its first paragraph; "Eleven" and "Plain tail" keep the default.
     expect(sizes).toEqual(["font-size: 9pt", "font-size: 9pt", "font-size: 9pt"]);
   });
 

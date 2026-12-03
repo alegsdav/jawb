@@ -84,7 +84,6 @@ const RELS = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
   <Relationship Id="rId10" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header2.xml"/>
 </Relationships>`;
 
-/** A section that names the header and footer parts (see RELS): default ones, plus a first-page header with titlePg. */
 const SECT_WITH_PARTS = `<w:sectPr><w:headerReference w:type="default" r:id="rId8"/><w:footerReference w:type="default" r:id="rId9"/>
   <w:pgMar w:top="1080" w:right="1080" w:bottom="1080" w:left="1080" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr>`;
 
@@ -104,16 +103,13 @@ function makeDocx(
   return zipSync(files);
 }
 
-/** A header or footer part with the given body paragraphs. */
 const PART = (root: "hdr" | "ftr", paras: string) =>
   `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:${root} ${W}>${paras}</w:${root}>`;
 const TEXT_P = (text: string) => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`;
-/** A PAGE field as Word writes it: begin, instruction, separate, the page number, end. */
 const PAGE_FIELD_RUNS =
   '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r>' +
   '<w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>1</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>';
 
-/** The text of each top-level block, in order (lists flattened to their paragraphs). */
 function blockTexts(doc: DocJSON): string[] {
   const out: string[] = [];
   const walk = (blocks: unknown[]) => {
@@ -129,7 +125,6 @@ function blockTexts(doc: DocJSON): string[] {
   return out;
 }
 
-/** The document with paragraph ids removed, so expectations stay readable. */
 function plain(doc: DocJSON): unknown {
   return JSON.parse(JSON.stringify(doc, (k, v) => (k === "id" ? undefined : v)));
 }
@@ -182,13 +177,11 @@ describe("docxToDoc", () => {
           ],
         },
         {
-          // Bold and caps from the Heading 1 style and the run; the bottom border is kept.
           type: "paragraph",
           attrs: { ...lh, spaceBefore: 12, spaceAfter: 2, borderBottom: true },
           content: [{ type: "text", text: "EDUCATION", marks: [{ type: "bold" }] }],
         },
         {
-          // No right-aligned stop and no stop in the paragraph: the tab is a column, kept at the default stop Word puts it at.
           type: "paragraph",
           attrs: { ...lh, spaceBefore: 6, tabStops: [{ pos: HARVARD_STOP, align: "left" }] },
           content: [
@@ -197,7 +190,6 @@ describe("docxToDoc", () => {
             { type: "text", text: "Cambridge, MA" },
           ],
         },
-        // The table row: "Acme & Co" left, a tab, "2020" (the last cell) on the right margin.
         {
           type: "paragraph",
           attrs: { ...lh },
@@ -232,7 +224,6 @@ describe("docxToDoc", () => {
             },
           ],
         },
-        // Heading 2 is based on Heading 1: bold is inherited, the size comes from Heading 2 (12pt).
         {
           type: "paragraph",
           attrs: { ...lh, spaceBefore: 12, spaceAfter: 2 },
@@ -315,7 +306,6 @@ describe("docxToDoc", () => {
   });
 });
 
-/** Per top-level paragraph (table rows included): whether a rule is drawn under it. */
 function rules(body: string): boolean[] {
   const { doc } = docxToDoc(makeDocx(body));
   return (plain(doc) as { content: { attrs?: { borderBottom?: boolean } }[] }).content.map((p) => p.attrs?.borderBottom === true);
@@ -342,7 +332,7 @@ describe("paragraph rules", () => {
       para(RULE),
       para(RULE),
       para(RULE),
-      para(RULE + '<w:ind w:left="360"/>'), // another indent: a group of its own
+      para(RULE + '<w:ind w:left="360"/>'),
       para('<w:spacing w:after="0"/>'),
       para('<w:pStyle w:val="Ruled"/>'),
       para('<w:pStyle w:val="Ruled"/>'),
@@ -389,7 +379,6 @@ describe("tabs", () => {
     expect(firstContent(body)).toEqual([{ type: "text", text: "Acme" }, { type: "tab" }, { type: "text", text: "Austin" }]);
   });
 
-  // A tab with no stops in the paragraph used to become spaces; it is now a column, kept with the stop Word puts it at.
   it("keeps a tab with no tab stops, with a left stop at the default stop Word puts it at", () => {
     const body = `<w:p><w:r><w:t>Languages:</w:t></w:r><w:r><w:tab/><w:t>Python, Java</w:t></w:r></w:p>`;
     expect(firstContent(body)).toEqual([{ type: "text", text: "Languages:" }, { type: "tab" }, { type: "text", text: "Python, Java" }]);
@@ -455,7 +444,6 @@ describe("tabs set against the right margin", () => {
     expect(firstContent(body)).toEqual([{ type: "text", text: "B.S. Computer Engineering" }, { type: "tab" }, { type: "text", text: "2024-Expected June 2028" }]);
   });
 
-  // A column at a 1 in stop: the tab stays and gets the stop, so "Python" lands at 1 in and is not a right-aligned date.
   it("keeps a tab to a 1 in stop with short text after it as a column, with a left stop at 1 in", () => {
     const body = `<w:p><w:pPr><w:tabs><w:tab w:val="left" w:pos="1440"/></w:tabs></w:pPr><w:r><w:t>Languages:</w:t></w:r><w:r><w:tab/><w:t>Python</w:t></w:r></w:p>`;
     expect(firstContent(body)).toEqual([{ type: "text", text: "Languages:" }, { type: "tab" }, { type: "text", text: "Python" }]);
@@ -494,7 +482,7 @@ describe("resumeFromDocx", () => {
 
 describe("docxToDoc limits", () => {
   it("refuses a zip whose parts inflate past the limit, before inflating them", () => {
-    const huge = new Uint8Array(40 * 1024 * 1024); // zeros compress to a few KB
+    const huge = new Uint8Array(40 * 1024 * 1024);
     const zip = zipSync({ "word/document.xml": huge });
     expect(zip.length).toBeLessThan(1024 * 1024);
     expect(() => docxToDoc(zip)).toThrow(/too large/);
@@ -614,7 +602,6 @@ describe("headers and footers", () => {
 
 describe("list indents from the numbering level and the paragraph", () => {
   const listsOf = (body: string) => (plain(docxToDoc(makeDocx(body)).doc) as { content: { type: string; attrs?: Record<string, unknown> }[] }).content;
-  /** A list item of a numbering (numId), with optional paragraph properties (pPr) inside its own pPr. */
   const item = (numId: number, text: string, pPr = "") =>
     `<w:p><w:pPr>${pPr}<w:numPr><w:ilvl w:val="0"/><w:numId w:val="${numId}"/></w:numPr></w:pPr><w:r><w:t>${text}</w:t></w:r></w:p>`;
 
@@ -645,7 +632,6 @@ describe("list indents from the numbering level and the paragraph", () => {
   });
 });
 
-/** The attributes of each paragraph, in order (lists flattened), without the paragraph ids. */
 function paragraphAttrsOf(doc: DocJSON): Record<string, unknown>[] {
   const out: Record<string, unknown>[] = [];
   const walk = (blocks: unknown[]) => {
@@ -687,7 +673,6 @@ describe("line height as Word draws it", () => {
   });
 
   it("takes the larger of an at-least line and the font's height", () => {
-    // 12 pt is under Calibri's single height on 10 pt text, so the font wins; 20 pt is over it.
     expect(heights(spaced(240, "atLeast", 20) + spaced(400, "atLeast", 20))).toEqual([1.221, 2]);
   });
 
@@ -695,7 +680,6 @@ describe("line height as Word draws it", () => {
     const item = (text: string) =>
       `<w:p><w:pPr><w:pStyle w:val="ListParagraph"/><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:t>${text}</w:t></w:r></w:p>`;
     const { doc } = docxToDoc(makeDocx(item("one") + item("two") + TEXT_P("after")));
-    // ListParagraph is 3 pt before and after: the gap between the two items goes, the outer spacing stays.
     expect(paragraphAttrsOf(doc)).toEqual([
       { lineHeight: 1.221, spaceBefore: 3 },
       { lineHeight: 1.221, spaceAfter: 3 },

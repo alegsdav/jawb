@@ -112,7 +112,6 @@ describe("mergeAnalysis", () => {
     const now = new Date("2026-11-13T10:00:00.000Z");
     const out = mergeAnalysis(prev, fresh(), now);
     expect(out.fit).toBe("possible");
-    // The re-asked question is already answered, so it isn't duplicated.
     expect(out.questions.map((q) => q.question)).toEqual(["How many users did the dashboard have?", "Did you use Docker?"]);
     expect(out.questions[0].id).toBe("old1");
     expect(out.answers).toEqual({ old1: "About 40 analysts" });
@@ -209,7 +208,6 @@ describe("normalizeMasterAnalysis", () => {
   it("derives weakest from the ratings when the model gave none: weak first, then ok, in bullet order, max 5", () => {
     expect(normalizeMasterAnalysis({ bullets }).weakest).toEqual(["c", "d", "b", "e"]);
     expect(normalizeMasterAnalysis({ bullets, weakest: [] }).weakest).toEqual(["c", "d", "b", "e"]);
-    // Only strong ids given: none usable, so derive.
     expect(normalizeMasterAnalysis({ bullets, weakest: ["a"] }).weakest).toEqual(["c", "d", "b", "e"]);
     const many = Array.from({ length: 7 }, (_, i) => ({ bullet_id: `w${i}`, rating: i < 2 ? "ok" : "weak", note: "", rewrite: "" }));
     expect(normalizeMasterAnalysis({ bullets: many }).weakest).toEqual(["w2", "w3", "w4", "w5", "w6"]);

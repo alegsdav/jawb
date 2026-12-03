@@ -112,7 +112,6 @@ describe("flattenDoc and buildDoc keep list attrs", () => {
   });
 });
 
-/** A flat entry from a flat paragraph, as the helpers in extensions use them. */
 function toEntry(p: ReturnType<typeof flattenDoc>[number]): FlatEntry {
   return { node: p.node, listType: p.listType, listAttrs: p.listAttrs, depth: p.depth, bullet: p.bullet };
 }

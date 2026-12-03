@@ -5,7 +5,6 @@ import { cssFontStack, isSerifFamily } from "@/lib/doc/fonts";
 import { docEquals, normalizeDoc } from "@/lib/doc/model";
 import type { DocJSON } from "@/lib/doc/types";
 
-/** Paragraph attrs as TipTap writes them: every attr is present, unset ones are null. */
 const para = (id: string, attrs: Record<string, unknown> = {}) => ({
   id,
   textAlign: null,
@@ -27,7 +26,6 @@ const realistic: DocJSON = {
         {
           type: "text",
           text: "Jane Doe",
-          // Mark order is schema order (textStyle before bold), as ProseMirror writes it.
           marks: [
             { type: "textStyle", attrs: { fontSize: "16pt", fontFamily: "Calibri" } },
             { type: "bold" },
@@ -79,7 +77,7 @@ const realistic: DocJSON = {
     },
     {
       type: "orderedList",
-      attrs: { start: 1, type: null } as { start?: number }, // TipTap also writes type: null
+      attrs: { start: 1, type: null } as { start?: number },
       content: [
         {
           type: "listItem",
@@ -136,7 +134,6 @@ describe("paragraph tab stops in the schema", () => {
 describe("docSchema", () => {
   it("accepts a realistic document and round-trips it through TipTap's JSON", () => {
     expect(isValidDoc(realistic)).toBe(true);
-    // A list node always has an attrs object in TipTap's JSON (indentPt is unset), so compare as docEquals does.
     expect(docEquals(docFromJSON(realistic).toJSON() as DocJSON, realistic)).toBe(true);
   });
 
@@ -178,7 +175,6 @@ describe("paragraph ids", () => {
   it("fills in missing ids and keeps the first of each duplicate", () => {
     const doc = withIds(["aaaaaaaa", null, "aaaaaaaa", "bbbbbbbb", "", "bbbbbbbb"]);
     const fixes = findIdFixes(doc);
-    // Fixes for paragraphs 1, 2, 4, 5 (0-based): the first "aaaaaaaa" and "bbbbbbbb" keep their ids.
     let pos = 0;
     const positions: number[] = [];
     doc.forEach((child) => {
@@ -298,7 +294,6 @@ describe("autolink: which typed or pasted text links", () => {
     expect(linkTargetOf("javascript:alert(1)")).toBeNull();
   });
 
-  /** Types `text` one character at a time into an empty paragraph, as a user does, and returns the link hrefs. */
   function typedHrefs(text: string): string[] {
     const link = docExtensions.find((e) => e.name === "link")!;
     const plugins = (link.config as unknown as { addProseMirrorPlugins: (this: unknown) => unknown[] }).addProseMirrorPlugins.call({

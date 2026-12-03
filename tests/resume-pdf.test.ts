@@ -19,7 +19,6 @@ const item = (...content: (DocParagraph | DocList)[]): DocListItem => ({ type: "
 const bullets = (...items: DocListItem[]): DocList => ({ type: "bulletList", content: items });
 const numbered = (...items: DocListItem[]): DocList => ({ type: "orderedList", attrs: { start: 1 }, content: items });
 
-/** One of each feature: centered 16pt bold name, a tab line, a bordered heading, lists, a centered bullet, a hard break, an empty paragraph, three font families. */
 const doc: DocJSON = {
   type: "doc",
   content: [
@@ -67,7 +66,6 @@ describe("pdfFontFor", () => {
 
 describe("renderBlocks (the shared layout)", () => {
   const blocks = renderBlocks(doc);
-  /** The paragraph whose text starts with `start` (the blocks are in document order). */
   const at = (start: string): RenderParagraph => {
     const found = blocks.find((p) => p.lines.map((l) => l.left.concat(l.right ?? []).map((r) => r.text).join("")).join("\n").startsWith(start));
     if (!found) throw new Error(`no paragraph starts with ${start}`);
@@ -169,7 +167,6 @@ describe("ResumePdf", () => {
   });
 });
 
-/** A paragraph with two links: a web link and a mailto link, among plain text. */
 const linked: DocJSON = {
   type: "doc",
   content: [
@@ -226,14 +223,12 @@ describe("tab rows in the view and PDF follow the editor's last-tab rule", () =>
     const d: DocJSON = { type: "doc", content: [paragraph("\tAcme Corp\tBoston, MA")] };
     const [p] = renderBlocks(d) as RenderParagraph[];
     const [line] = p.lines;
-    // The earlier tab is a tab stop run (laid out to the 0.5in stop), not spaces.
     expect(line.left.map((r) => (r.tab ? "\t" : r.text)).join("")).toBe("\tAcme Corp");
     expect(line.right?.map((r) => r.text).join("")).toBe("Boston, MA");
   });
 });
 
 describe("line height follows each paragraph's own size", () => {
-  /** The baselines (pt from the page bottom) of the text items starting with `prefix`, top to bottom. */
   async function baselinesOf(d: DocJSON, prefix: string): Promise<number[]> {
     const buffer = await renderToBuffer(ResumePdf({ resume: withDoc(emptyResume(), d) }));
     const task = getDocument({ data: new Uint8Array(buffer), useWorkerFetch: false });
@@ -242,7 +237,6 @@ describe("line height follows each paragraph's own size", () => {
     await task.destroy();
     return items.map((it) => (it as { transform: number[] }).transform[5]);
   }
-  /** The gaps between consecutive baselines, in pt. */
   const gaps = (ys: number[]) => ys.slice(1).map((y, i) => ys[i] - y);
 
   it("spaces 9pt paragraphs 9 x 1.15 apart, not 11 x 1.15", async () => {
@@ -261,7 +255,6 @@ describe("line height follows each paragraph's own size", () => {
 });
 
 describe("unsized text keeps 11pt beside a big name, and list items keep their spacing", () => {
-  /** The text items of page 1 that contain `prefix` (a bullet and its text can be one item): their text, font size (pt) and baseline (pt from the page bottom). */
   async function glyphsOf(d: DocJSON, prefixes: string[]) {
     const buffer = await renderToBuffer(ResumePdf({ resume: withDoc(emptyResume(), d) }));
     const task = getDocument({ data: new Uint8Array(buffer), useWorkerFetch: false });
@@ -284,11 +277,9 @@ describe("unsized text keeps 11pt beside a big name, and list items keep their s
     const [n, c] = await glyphsOf(nameAndContact, ["Ada", "London"]);
     expect(n.size).toBeCloseTo(18, 1);
     expect(c.size).toBeCloseTo(11, 1);
-    // The contact line sits below the name, by the name's line and the contact's own line.
     expect(n.baseline - c.baseline).toBeGreaterThan(11 * 1.15);
   });
 
-  /** The gap (pt) between the baselines of the last bullet of one job and the first bullet of the next. */
   async function jobGap(lastAfter: number, firstBefore: number): Promise<number> {
     const job1 = bullets(item(para("Job one bullet")), item(para("Job one last", { spaceAfter: lastAfter })));
     const job2 = bullets(item(para("Job two first", { spaceBefore: firstBefore })));

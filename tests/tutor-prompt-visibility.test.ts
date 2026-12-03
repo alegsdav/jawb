@@ -20,7 +20,6 @@ const NONCE = "visibilitytestnonce";
 const ME = "11111111-1111-4111-8111-111111111111";
 const ONE = (s: string) => s.replace(/\s+/g, " ").trim();
 
-/** The fixture as the student has it, with today's note on top. */
 const memory: Memory = {
   ...FIXTURE_MEMORY,
   day_summary: "Asked which bullet to fix first. Saved a fact about tutoring hours.",
@@ -38,7 +37,6 @@ const promptFor = (m: Memory) =>
     nonce: NONCE,
   });
 
-/** The text between the memory_data tags of the system prompt. */
 function memoryBlockOf(system: string): string {
   const m = system.match(new RegExp(`<memory_data nonce="${NONCE}">\\n([\\s\\S]*?)\\n</memory_data`));
   if (!m) throw new Error("the prompt has no memory block");
@@ -47,7 +45,6 @@ function memoryBlockOf(system: string): string {
 
 const PLACEHOLDERS = new Set(["(none yet)", "(not asked yet)", "(none)"]);
 
-/** Every string value the memory block gives the model, read back from its lines. */
 function stringsInMemoryBlock(block: string): string[] {
   const out: string[] = [];
   for (const line of block.split("\n")) {
@@ -58,7 +55,6 @@ function stringsInMemoryBlock(block: string): string[] {
     else if ((m = line.match(/^Skills: (.*)$/))) out.push(...m[1].split(", "));
     else if ((m = line.match(/^Today so far: (.*)$/))) out.push(m[1]);
     else if ((m = line.match(/^- (\S+) \| (\S+) \| (.*)$/))) {
-      // "- id | kind | title | org | dates | on resume"
       const [title, org, dates] = m[3].split(" | ");
       out.push(title, org ?? "", dates ?? "");
     } else if ((m = line.match(/fact \S+ \(\d{4}-\d{2}-\d{2}\): (.*)$/))) out.push(m[1]);
@@ -66,7 +62,6 @@ function stringsInMemoryBlock(block: string): string[] {
   return out.map(ONE).filter((s) => s !== "" && !PLACEHOLDERS.has(s));
 }
 
-/** Every fact node in the About Me tree. */
 function factNodes(nodes: TreeNode[]): Extract<TreeNode, { type: "fact" }>[] {
   const out: Extract<TreeNode, { type: "fact" }>[] = [];
   const walk = (n: TreeNode) => {
@@ -83,7 +78,6 @@ describe("the chat prompt reads only what About Me shows", () => {
     const shown = new Set(treeTexts(buildTree(memory, NOW, FIXTURE_MASTER)).map(ONE));
     const missing = strings.filter((s) => !shown.has(s));
     expect(missing).toEqual([]);
-    // The check covers the profile, the experiences, the facts and today's note, not just a few lines.
     expect(strings.length).toBeGreaterThan(10);
     expect(strings).toContain(ONE(memory.day_summary ?? ""));
   });
@@ -92,7 +86,6 @@ describe("the chat prompt reads only what About Me shows", () => {
     const block = memoryBlockOf(promptFor(memory).system);
     const visible = new Set(visibleFacts(memory.facts, FIXTURE_MASTER).map((f) => f.id));
     const listed = new Set(factNodes(buildTree(memory, NOW, FIXTURE_MASTER)).map((n) => n.fact.id));
-    // The fixture has both a fact that copies a resume line and a draft, so the rule is really tested.
     expect(memory.facts.some((f) => !visible.has(f.id))).toBe(true);
     expect(memory.facts.some((f) => !f.active)).toBe(true);
     for (const f of memory.facts) {

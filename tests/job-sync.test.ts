@@ -12,14 +12,9 @@ import { applyPull, cloneForJob, planPull, stripBaseline } from "@/lib/tailor";
 import type { DocParagraph } from "@/lib/doc/types";
 import type { Analysis, Job, Resume } from "@/lib/types";
 
-// ---------- fixtures: a master resume as a document ----------
-
-/** A plain paragraph (a line, or a heading when its text is all caps). */
 const L = (id: string, text: string): FlatEntry => ({ node: paragraph(text, { attrs: { id } }), listType: null, depth: 0, bullet: false });
-/** A bullet: the first line of a list item. */
 const B = (id: string, text: string): FlatEntry => ({ node: paragraph(text, { attrs: { id } }), listType: "bulletList", depth: 1, bullet: true });
 
-/** Name, contact, Experience (Acme: a1-a3, Beta: b1), Education (State U: g1). */
 const master1Entries = (): FlatEntry[] => [
   L("ann", "Ann Lee"),
   L("contact", "ann@x.com"),
@@ -46,7 +41,6 @@ const textOf = (r: Resume, id: string) => flattenDoc(resumeDoc(r)).find((p) => p
 const withText = (r: Resume, id: string, text: string): Resume => withDoc(r, setParagraphText(resumeDoc(r), id, text));
 const withoutIds = (r: Resume, drop: string[]): Resume => withDoc(r, removeParagraphs(resumeDoc(r), drop));
 const insertAfter = (r: Resume, afterId: string, entries: FlatEntry[]): Resume => withDoc(r, insertParagraphsAfter(resumeDoc(r), afterId, entries));
-/** Paragraph `id` replaced by `fn(node)` (same list placement). */
 const mapPara = (r: Resume, id: string, fn: (node: DocParagraph) => DocParagraph): Resume =>
   withDoc(r, buildDoc(flattenDoc(resumeDoc(r)).map((p) => (p.id === id ? { ...p, node: fn(p.node) } : p))));
 
@@ -74,13 +68,11 @@ const job = (over: Partial<Job> = {}): Job => ({
   created_at: "2026-11-01T00:00:00Z", updated_at: "t1", ...over,
 });
 
-// ---------- mergeAnalyses ----------
-
 describe("mergeAnalyses", () => {
   it("keeps an answer saved on the other device when this tab didn't touch answers (the stale-laptop bug)", () => {
     const base = analysis();
-    const local = { ...base, dismissed: ["a1"] }; // stale laptop rejected a suggestion
-    const server = { ...base, answers: { q1: "300" } }; // phone saved an answer
+    const local = { ...base, dismissed: ["a1"] };
+    const server = { ...base, answers: { q1: "300" } };
     const m = mergeAnalyses(base, local, server)!;
     expect(m.answers).toEqual({ q1: "300" });
     expect(m.dismissed).toEqual(["a1"]);
@@ -95,10 +87,10 @@ describe("mergeAnalyses", () => {
 
   it("an answer cleared on one side stays cleared unless the other side edited it", () => {
     const base = analysis({ answers: { q1: "100", q2: "No" } });
-    const local = { ...base, answers: { q2: "No" } }; // cleared q1
-    const server = { ...base, answers: { q1: "100", q2: "Yes" } }; // edited q2
+    const local = { ...base, answers: { q2: "No" } };
+    const server = { ...base, answers: { q1: "100", q2: "Yes" } };
     expect(mergeAnalyses(base, local, server)!.answers).toEqual({ q2: "Yes" });
-    const server2 = { ...base, answers: { q1: "250", q2: "No" } }; // edited the one we cleared
+    const server2 = { ...base, answers: { q1: "250", q2: "No" } };
     expect(mergeAnalyses(base, local, server2)!.answers).toEqual({ q1: "250", q2: "No" });
   });
 
@@ -186,8 +178,6 @@ describe("carryDrafts", () => {
   });
 });
 
-// ---------- job row ----------
-
 describe("rebaseJob / jobPatch", () => {
   it("re-applies only the fields this tab changed on top of the server row", () => {
     const base = job();
@@ -251,8 +241,6 @@ describe("status conflicts", () => {
     expect(isApplied({ submitted_at: null, status: "applied" })).toBe(false);
   });
 });
-
-// ---------- tailored copy ----------
 
 describe("mergeTailored", () => {
   const copy0 = () => cloneForJob(master1());
@@ -322,8 +310,6 @@ describe("planTailoredRefresh", () => {
     expect(planTailoredRefresh(base, mine, { content: theirs, updatedAt: "t2" }).kind).toBe("conflict");
   });
 });
-
-// ---------- save as master ----------
 
 describe("planSaveAsMaster", () => {
   const m1 = master1();
@@ -425,7 +411,6 @@ describe("baseFromBaseline and removeIds", () => {
 });
 
 describe("masterReplacedSince", () => {
-  /** A different resume (new text, new paragraph ids), as a re-import of another file gives. */
   const otherResume = (): Resume =>
     resumeOf([
       L("x-name", "Sam Other"),
@@ -521,7 +506,6 @@ function fakeDb(table: "resumes" | "jobs", row: Record<string, unknown>) {
   let n = 0;
   const hooks: (() => void)[] = [];
   const calls: { op: string; values?: Record<string, unknown>; f: Filters }[] = [];
-  /** Errors the next updates fail with (e.g. a missing column). */
   const failNext: { code: string; message: string }[] = [];
   const handle = (op: string, values: Record<string, unknown> | undefined, f: Filters) => {
     calls.push({ op, values, f });

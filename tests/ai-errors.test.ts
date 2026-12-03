@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { AI_CREDITS_MESSAGE, isProviderOutOfCredits } from "@/lib/aiErrors";
 import { friendlyGeminiError, AI_LIMIT_MESSAGE } from "@/lib/gemini";
 
-/** An AI SDK APICallError-like object (statusCode, responseBody, message). */
 const apiError = (statusCode: number, responseBody: string, message = "Call failed") => ({
   name: "AI_APICallError",
   message,

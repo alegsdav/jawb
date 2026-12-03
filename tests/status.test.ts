@@ -6,7 +6,7 @@ import { plural } from "@/lib/facts";
 import { reachedInterview, snapshotPatch, tailoringStats } from "@/lib/outcomes";
 import type { Job, JobStatus, Resume } from "@/lib/types";
 
-const now = new Date(2026, 10, 13, 20, 0); // Nov 13, 8pm local
+const now = new Date(2026, 10, 13, 20, 0);
 
 const resume = (bullet: string, extra: Partial<Resume> = {}): Resume => ({
   version: 2,
@@ -58,7 +58,7 @@ describe("applyStatusChange: first move into a sent status", () => {
     const patch = await change(fresh, "applied", { sentResume: withFacts }).p;
     expect(patch!.submitted_resume).not.toHaveProperty("facts");
     expect(patch!.submitted_resume).not.toHaveProperty("baseline");
-    expect(withFacts.facts).toEqual(["Never send this"]); // input untouched
+    expect(withFacts.facts).toEqual(["Never send this"]);
   });
 
   it("falls back to the master (untailored) when there's no tailored copy", async () => {

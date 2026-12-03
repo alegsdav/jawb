@@ -14,7 +14,6 @@ import {
 
 const base: HighlightOptions = { showHighlights: true, showChanges: false, quiet: false };
 
-/** A paragraph with the given id and inline content (text, or a list of inline nodes). */
 const para = (id: string, content: string | DocInline[]) =>
   typeof content === "string"
     ? paragraph(content, { attrs: { id } })
@@ -25,7 +24,6 @@ function docOf(...paras: ReturnType<typeof para>[]): PMNode {
   return docFromJSON(json);
 }
 
-/** Start position (before the paragraph node) of child `index`. */
 function paraStart(d: PMNode, index: number): number {
   let pos = 0;
   for (let i = 0; i < index; i++) pos += d.child(i).nodeSize;
@@ -53,10 +51,10 @@ const fb = (rating: BulletFeedback["rating"], over: Partial<BulletFeedback> = {}
 });
 
 const doc = docOf(
-  para("h1", "Ada Lovelace"),                    // 0
-  para("b1", "Wrote [metric] things"),           // 1
-  para("b2", "Designed the notation"),           // 2
-  para("e1", ""),                                // 3 (empty paragraph)
+  para("h1", "Ada Lovelace"),
+  para("b1", "Wrote [metric] things"),
+  para("b2", "Designed the notation"),
+  para("e1", ""),
 );
 
 describe("rating tint", () => {

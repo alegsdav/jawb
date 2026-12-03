@@ -4,7 +4,6 @@ import {
 } from "@/lib/tutor/docOps";
 import { FIXTURE_MASTER } from "@/lib/tutor/fixtures";
 
-// The signatures and types (Step 0) and the bodies (workstream A). The full operation tests are in tutor-doc-ops.test.ts.
 describe("docOps (signatures and template)", () => {
   it("exports the operations", () => {
     expect(typeof applyDocOp).toBe("function");

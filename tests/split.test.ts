@@ -7,7 +7,7 @@ describe("splitLimits", () => {
   });
 
   it("raises the floor so the reviewer keeps 340px on a narrow window", () => {
-    const { min, max } = splitLimits(1015); // 1024px window less the divider
+    const { min, max } = splitLimits(1015);
     expect(min).toBeCloseTo(REVIEW_MIN_PX / 1015, 6);
     expect(max).toBe(0.6);
   });

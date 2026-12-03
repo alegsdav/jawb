@@ -9,8 +9,8 @@ describe("sheetHeights", () => {
   it("peek is the handle bar, half is half the viewport, full stops below the header and above the tab bar", () => {
     expect(H.peek).toBe(64);
     expect(H.half).toBe(422);
-    expect(H.full).toBe(720); // 844 - 124 is below 92% (776)
-    expect(sheetHeights(1000).full).toBe(876); // 1000 - 124 is below 92% (920)
+    expect(H.full).toBe(720);
+    expect(sheetHeights(1000).full).toBe(876);
   });
 
   it("keeps the snaps ordered on a short viewport", () => {
@@ -28,11 +28,11 @@ describe("snapFromDrag", () => {
   });
 
   it("moves one snap in the direction of a flick, whatever the position", () => {
-    expect(snapFromDrag(70, 1.2, H)).toBe("half"); // flick up from peek
-    expect(snapFromDrag(410, 1.2, H)).toBe("full"); // flick up from half
-    expect(snapFromDrag(430, -1.2, H)).toBe("peek"); // flick down from half
-    expect(snapFromDrag(720, 2, H)).toBe("full"); // already full: stays
-    expect(snapFromDrag(60, -2, H)).toBe("peek"); // already peek: stays
+    expect(snapFromDrag(70, 1.2, H)).toBe("half");
+    expect(snapFromDrag(410, 1.2, H)).toBe("full");
+    expect(snapFromDrag(430, -1.2, H)).toBe("peek");
+    expect(snapFromDrag(720, 2, H)).toBe("full");
+    expect(snapFromDrag(60, -2, H)).toBe("peek");
   });
 
   it("ignores velocity just under the flick threshold", () => {

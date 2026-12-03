@@ -8,7 +8,6 @@ vi.mock("@/lib/supabase/server", () => ({
 
 import { GET } from "@/app/api/tutor/thread/route";
 
-/** A Supabase query stand-in: every call returns the chain, and awaiting it gives `result`. */
 function chain(result: { data?: unknown; error?: unknown }) {
   const p = Promise.resolve({ data: null, error: null, ...result });
   const q: unknown = new Proxy({}, { get: (_t, key) => (key === "then" ? p.then.bind(p) : () => q) });

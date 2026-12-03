@@ -29,8 +29,8 @@ describe("normalizeAnalysis (round 2 fields)", () => {
       bullets: [{ bullet_id: "b1", rating: "weak", note: "", rewrite: "x", original: "Did stuff" }],
       questions: [
         { id: "q1", question: "How many users?", why: "", bullet_id: "[b:b1]", placeholder: "[N users]" },
-        { id: "q2", question: "Other?", why: "", bullet_id: "b1" }, // no placeholder: dropped
-        { id: "q3", question: "Hours?", why: "", bullet_id: "b2", placeholder: "X hrs" }, // brackets added
+        { id: "q2", question: "Other?", why: "", bullet_id: "b1" },
+        { id: "q3", question: "Hours?", why: "", bullet_id: "b2", placeholder: "X hrs" },
       ],
     });
     expect(a.bullets[0].original).toBe("Did stuff");
@@ -170,7 +170,6 @@ describe("answer facts", () => {
 
   it("repairs a fact that never reached the master, even when the answer itself is unchanged", () => {
     expect(answerFactPlan(qs, { q1: "300" }, { q1: "300" }, [])).toEqual({ add: ["Users: 300"], remove: [] });
-    // The old wording's fact isn't there to remove.
     expect(answerFactPlan(qs, { q1: "300" }, { q1: "350" }, [])).toEqual({ add: ["Users: 350"], remove: [] });
   });
 

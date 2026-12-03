@@ -15,10 +15,6 @@ const bullet = (id: string, text: string): FlatEntry => ({
   node: paragraph(text, { attrs: { id } }), listType: "bulletList", depth: 1, bullet: true,
 });
 
-/**
- * A master with a header, an experience with bullets, an entry with no experience yet, an education entry with its GPA
- * and coursework label lines, and a skills section. The headings are the three `sec*` ids.
- */
 const MASTER: Resume = withDoc(
   emptyResume(),
   buildDoc([
@@ -79,7 +75,6 @@ const folder = (nodes: TreeNode[], id: string): FolderNode | undefined =>
 const experience = (nodes: TreeNode[], id: string): ExperienceNode | undefined =>
   walk(nodes).find((n): n is ExperienceNode => n.type === "experience" && n.experience.id === id);
 
-/** The text of each resume line directly under a node, in order. */
 const lineTexts = (node: { children: TreeNode[] } | undefined) =>
   (node?.children ?? []).flatMap((c) => (c.type === "resume-line" ? [c.text] : []));
 

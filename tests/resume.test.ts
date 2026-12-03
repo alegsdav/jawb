@@ -56,7 +56,6 @@ function master(): Resume {
   };
 }
 
-/** Same content as a fresh parse would return it: every id is new. */
 function reparsed(r: Resume): Resume {
   let n = 0;
   const id = () => `new${n++}`;
@@ -137,7 +136,6 @@ describe("normalizeResume", () => {
   });
 });
 
-/** A version 3 resume with explicit formatting, as the editor stored it. */
 function v3(): Record<string, unknown> {
   return {
     version: 3,
@@ -268,7 +266,6 @@ describe("reconcileIds", () => {
     const next = reparsed(prev);
     const acme = next.sections[0].items[0];
     acme.bullets.push({ id: "fresh", text: "Presented a design review to the VP of engineering" });
-    // A near-duplicate of b1 can't claim b1 a second time.
     acme.bullets.push({ id: "dupe", text: "Built a React dashboard used by 40 analysts to track shipments" });
     const out = reconcileIds(prev, next);
     const ids = out.sections[0].items[0].bullets.map((x) => x.id);
@@ -405,7 +402,6 @@ describe("change counting with bulletTextMap", () => {
     const tailored: Resume = JSON.parse(JSON.stringify(prev));
     tailored.sections[0].items[0].bullets[0].text = "Shipped a React dashboard for 40 analysts tracking shipments";
     const reimported = reconcileIds(prev, reparsed(prev));
-    // Only the bullet the user actually tailored differs; without reconciling, all four would.
     expect(countChangedBullets(tailored, bulletTextMap(reimported))).toBe(1);
     expect(countChangedBullets(tailored, bulletTextMap(reparsed(prev)))).toBe(4);
   });

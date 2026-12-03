@@ -14,16 +14,11 @@ const p = (id: string, text: string, opts: { bold?: boolean; border?: boolean } 
   const marks: DocMark[] | undefined = opts.bold ? [{ type: "bold" }] : undefined;
   return paragraph(text, { marks, attrs: { id, ...(opts.border ? { borderBottom: true } : {}) } });
 };
-/** Consecutive bullets as one list. */
 const bullets = (...items: [string, string][]): DocBlock => ({
   type: "bulletList",
   content: items.map(([id, text]) => ({ type: "listItem", content: [paragraph(text, { attrs: { id } })] })),
 });
 
-/**
- * Name, contact, EXPERIENCE (a rule-free caps heading), two entries with bullets and one entry with none:
- *   e1 "Analytical Engine\tLondon": b1, b2 · e2 "Analytical Society\tCambridge": b3 · e3 "Lecture Series\tOxford": none
- */
 function resumeOf(...extra: DocBlock[]): Resume {
   const doc: DocJSON = {
     type: "doc",
@@ -112,7 +107,6 @@ describe("prepareEdit", () => {
   });
 
   it("an example leaves numbers already inside [brackets] alone, and backs a number the target bullet states", () => {
-    // b3 says "Grew membership to 40 members": its 40 backs the 40% (the rule compares values, not units).
     const r = prepareEdit(resumeOf(), edit({ bullet_id: "b3", after: "Cut costs [team size] by 40%" }), "example");
     expect(r).toMatchObject({ ok: true, edit: { text: "Cut costs [team size] by 40%" } });
     const s = prepareEdit(resumeOf(), edit({ bullet_id: "b3", after: "Cut costs [team size] by 50%" }), "example");
@@ -133,16 +127,13 @@ describe("prepareEdit", () => {
   });
 
   it("an edit keeps a number that is in the target bullet's current text or in `before`", () => {
-    // b3's current text is "Grew membership to 40 members"; `before` is the text the edit replaces.
     const fromBullet = edit({ bullet_id: "b3", after: "Grew membership to 40 members in 2 years" });
     expect(prepareEdit(resumeOf(), fromBullet, "edit")).toMatchObject({ ok: true, edit: { text: "Grew membership to 40 members in [# years — strong: 2]" } });
-    // `before` ("Ran 12 sessions") is not b1's text ("Wrote notes on the engine"), so it backs nothing.
     const fromBefore = edit({ bullet_id: "b1", before: "Ran 12 sessions", after: "Ran 12 sessions a week" });
     expect(prepareEdit(resumeOf(), fromBefore, "edit")).toMatchObject({ ok: true, edit: { text: "Ran [# sessions — strong: 12] a week" } });
   });
 
   it("a number that only appears on the resume elsewhere is not backed (negative): it becomes a placeholder", () => {
-    // 40 is in b3, not in the target b1 or in a cited fact.
     const e = edit({ bullet_id: "b1", after: "Wrote notes for 40 students" });
     expect(prepareEdit(resumeOf(), e, "edit")).toMatchObject({ ok: true, edit: { text: "Wrote notes for [# students — strong: 40]" } });
   });

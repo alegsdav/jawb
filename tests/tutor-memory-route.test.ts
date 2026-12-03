@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => ({ user: null as null | { id: string }, supabase: null as unknown }));
 
-/** A Supabase query stand-in: every call returns the chain, and awaiting it gives `result`. */
 function chain(result: { data?: unknown; error?: unknown }) {
   const p = Promise.resolve({ data: null, error: null, ...result });
   const q: unknown = new Proxy(

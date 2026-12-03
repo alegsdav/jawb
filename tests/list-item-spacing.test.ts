@@ -7,7 +7,6 @@ import { renderBlocks } from "@/lib/docRender";
 const para = (text: string, attrs: Partial<ParagraphAttrs> = {}) => paragraph(text, { attrs });
 const item = (...content: DocListItem["content"]): DocListItem => ({ type: "listItem", content });
 
-/** One job: a first bullet with 6pt before it, and a last bullet with 12pt after it (the gap before the next job). */
 const job: DocJSON = {
   type: "doc",
   content: [

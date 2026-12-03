@@ -7,7 +7,7 @@ import { FIXTURE_EXPERIENCES, FIXTURE_FACTS, FIXTURE_MASTER } from "@/lib/tutor/
 import { masterIdsOf } from "@/lib/tutor/masterIds";
 
 const NOT_OWNED = "00000000-0000-4000-8000-0000000fffff";
-const OWNED = FIXTURE_EXPERIENCES[0].id; // the Lumen experience
+const OWNED = FIXTURE_EXPERIENCES[0].id;
 const LUMEN = "entlumen";
 const LUMEN_BULLETS = ["bulletl1", "bulletl2", "bulletl3"];
 const CAMPUS = "entcampu";
@@ -161,10 +161,10 @@ describe("validateAction: structural actions", () => {
 
   it("rejects a reorder that drops, adds, repeats or mixes in bullets", () => {
     const reorder = (bullet_ids: string[]) => verdict({ type: "reorder_bullets", entry_id: LUMEN, bullet_ids });
-    expect(reorder(["bulletl3", "bulletl1"])).toMatchObject({ ok: false }); // dropped one
-    expect(reorder(["bulletl3", "bulletl1", "bulletl2", "bulletc1"])).toMatchObject({ ok: false }); // added another entry's bullet
-    expect(reorder(["bulletl3", "bulletl3", "bulletl2"])).toMatchObject({ ok: false }); // repeated
-    expect(reorder(["bulletl3", "bulletl1", "nosuchbul"])).toMatchObject({ ok: false }); // unknown
+    expect(reorder(["bulletl3", "bulletl1"])).toMatchObject({ ok: false });
+    expect(reorder(["bulletl3", "bulletl1", "bulletl2", "bulletc1"])).toMatchObject({ ok: false });
+    expect(reorder(["bulletl3", "bulletl3", "bulletl2"])).toMatchObject({ ok: false });
+    expect(reorder(["bulletl3", "bulletl1", "nosuchbul"])).toMatchObject({ ok: false });
     expect(reorder([CAMPUS_BULLET])).toMatchObject({ ok: false });
   });
 
@@ -175,7 +175,7 @@ describe("validateAction: structural actions", () => {
 
   it("accepts edit_entry that changes at least one field on a master entry", () => {
     expect(verdict({ type: "edit_entry", entry_id: LUMEN, title: "Data Intern" }).ok).toBe(true);
-    expect(verdict({ type: "edit_entry", entry_id: LUMEN, org: "" }).ok).toBe(true); // an empty org clears it
+    expect(verdict({ type: "edit_entry", entry_id: LUMEN, org: "" }).ok).toBe(true);
     expect(verdict({ type: "edit_entry", entry_id: LUMEN, location: "Remote", dates: "2025" }).ok).toBe(true);
   });
 

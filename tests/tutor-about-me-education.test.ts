@@ -21,7 +21,6 @@ const COURSEWORK = "Relevant Coursework: Data structures and Algorithms, Compute
 const ENTRY = "University of California - Santa Cruz | Santa Cruz, CA";
 const SUBTITLE = "B.S. Computer Engineering | 2024-Expected June 2028";
 
-/** The resume's Education section, shaped like the real one. */
 const MASTER: Resume = withDoc(
   emptyResume(),
   buildDoc([
@@ -55,7 +54,6 @@ const memory = (facts: Fact[]): Memory =>
     profile: { summary: "", goals: [], skills: [], avoid: [] },
   }) as unknown as Memory;
 
-/** Every text shown in the tree: resume lines, facts, list items and the summary, in order. */
 function shownTexts(nodes: TreeNode[]): string[] {
   const out: string[] = [];
   const walk = (list: TreeNode[]) => {
@@ -83,7 +81,6 @@ describe("Education detail lines in About Me", () => {
     const facts = [
       fact("f-gpa", GPA, { source: "tutor", experience_id: "ucsc", created_at: "2026-11-29T00:00:00.000Z" }),
       fact("f-course", COURSEWORK, { experience_id: "ucsc" }),
-      // Same line, different case and spacing: still the same fact.
       fact("f-gpa-2", "gpa 3.85  dean's honors list.", { experience_id: "ucsc" }),
     ];
     const texts = shownTexts(buildTree(memory(facts), NOW, MASTER));

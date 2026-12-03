@@ -8,7 +8,6 @@ import { harvardPdf, imageOnlyPdf, indentedBulletPdf } from "./import-fixtures";
 
 const bytes = (b: Buffer) => new Uint8Array(b);
 
-/** The resume without its random ids (each read makes new ones). */
 const withoutIds = (v: unknown): unknown =>
   Array.isArray(v)
     ? v.map(withoutIds)
@@ -21,7 +20,7 @@ describe("resumeFromPdf: the shared PDF to resume helper", () => {
     const resume = await resumeFromPdf(bytes(await harvardPdf()));
     expect(resume.version).toBe(4);
     expect(resume.page).toBeTruthy();
-    expect(resume.page).not.toEqual(HARVARD_PAGE); // the fixture has its own margins
+    expect(resume.page).not.toEqual(HARVARD_PAGE);
     expect(resume.doc).toBeTruthy();
     const text = flattenDoc(resume.doc!).map((p) => p.text);
     expect(text).toContain("Ada Lovelace");

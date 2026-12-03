@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { buildDoc, flattenDoc, normalizeDoc, paragraph } from "@/lib/doc/model";
 import type { DocJSON } from "@/lib/doc/types";
 
-/** List attributes (indent, numbering style) survive the flatten → rebuild round trip the app's merges use. */
 describe("list attributes through flatten and rebuild", () => {
   const doc: DocJSON = normalizeDoc({
     type: "doc",

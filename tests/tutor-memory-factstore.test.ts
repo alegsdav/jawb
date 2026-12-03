@@ -6,10 +6,6 @@ const ROW = {
   created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z",
 };
 
-/**
- * A `facts` table stand-in. Before migration 0012 (`withTutorColumns` false), any select that names experience_id
- * fails with Postgres' missing-column error (42703). Records every select's column list.
- */
 function factsSupabase(withTutorColumns: boolean) {
   const selects: string[] = [];
   const inserted: Record<string, unknown>[] = [];
@@ -78,7 +74,6 @@ describe("factStore before migration 0012", () => {
     expect(selects[1]).toBe(FACT_COLS_BASE);
     expect(warn).toHaveBeenCalledTimes(1);
 
-    // Logged once per process, not on every read.
     await loadFacts(supabase);
     expect(warn).toHaveBeenCalledTimes(1);
   });

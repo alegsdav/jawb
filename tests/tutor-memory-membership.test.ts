@@ -17,7 +17,6 @@ const bullet = (id: string, text: string): FlatEntry => ({
   node: paragraph(text, { attrs: { id } }), listType: "bulletList", depth: 1, bullet: true,
 });
 
-/** A master with one entry ("entlumen", under EXPERIENCE) on it. "entnew" is not on it. */
 const MASTER: Resume = withDoc(
   emptyResume(),
   buildDoc([
@@ -87,7 +86,6 @@ describe("experience.offResume", () => {
       "Built a data-quality checker in Python", "Sped up the ETL job",
     ]);
 
-    // A retry (or an undo and redo) saves nothing twice, even with different spacing or case.
     await apply(store, { op: "experience.offResume", id: lumen.id, bullets: ["built a data-quality checker in python"] });
     expect(state.bullets.filter((b) => b.experience_id === lumen.id)).toHaveLength(2);
   });

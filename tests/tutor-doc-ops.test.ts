@@ -12,7 +12,6 @@ import {
 
 const TAB_STOPS = [{ pos: 540, align: "right" as const }];
 
-/** A paragraph with optional marks and attrs. */
 const p = (id: string, text: string, opts: { marks?: DocMark[]; border?: boolean; tabStops?: boolean } = {}): DocBlock =>
   paragraph(text, {
     marks: opts.marks,
@@ -29,13 +28,6 @@ const bullets = (...items: [string, string][]): DocBlock => ({
 const BOLD: DocMark[] = [{ type: "bold" }];
 const ITALIC: DocMark[] = [{ type: "italic" }];
 
-/**
- * A realistic master: EXPERIENCE with two entries (CardSniffer with two bullets, VSee with one) and a blank spacer,
- * then EDUCATION with one entry and no bullets.
- *   h-exp (heading) · e1 "CardSniffer\tSan Francisco, CA" (bold, tab stop) · e1s "Engineer\tJan 2023 – Mar 2024" (italic)
- *   b1, b2 · gap · e2 "VSee\tRemote" (bold) · e2s "Intern\tSummer 2022" · b3
- *   h-edu (heading) · ed "Harvard\tCambridge, MA" · eds "B.A. in Economics\tMay 2025"
- */
 function masterResume(): Resume {
   const doc: DocJSON = {
     type: "doc",
@@ -79,10 +71,8 @@ const ctx: DocOpContext = {
   savedBullets: [],
 };
 
-/** The paragraph ids of every paragraph in the resume, in order. */
 const allIds = (r: Resume) => flattenDoc(resumeDoc(r)).map((x) => x.id);
 
-/** The entry titles of a section, from the outline. */
 function titlesIn(r: Resume, sectionTitle: string): string[] {
   const sec = outlineFromDoc(resumeDoc(r)).sections.find((s) => s.title === sectionTitle);
   return sec ? sec.items.map((i) => i.title) : [];
@@ -92,7 +82,6 @@ const itemOf = (r: Resume, title: string) => {
   throw new Error(`no entry ${title}`);
 };
 
-/** Applies an action and checks the invariants every op keeps: unique ids, a valid outline, previous = before. */
 function run(r: Resume, action: StructuralAction) {
   const res = applyDocOp(r, action, ctx);
   const ids = allIds(res.resume);
@@ -100,7 +89,6 @@ function run(r: Resume, action: StructuralAction) {
   expect(docEquals(res.previous, resumeDoc(r))).toBe(true);
   for (const id of res.inserted) {
     expect(findParagraph(resumeDoc(res.resume), id)).not.toBeNull();
-    // An edit changes the text of paragraphs that keep their ids; every other insert is a new paragraph.
     if (action.type !== "edit_entry") expect(findParagraph(resumeDoc(r), id)).toBeNull();
   }
   for (const id of res.removed) {
@@ -137,13 +125,10 @@ describe("add_entry", () => {
     expect(titlesIn(res.resume, "EXPERIENCE")).toEqual(["CardSniffer", "VSee", "Parking App"]);
     expect(titlesIn(res.resume, "EDUCATION")).toEqual(["Harvard"]);
     const it = itemOf(res.resume, "Parking App");
-    // The template (CardSniffer) keeps its dates on the subtitle line, so the clone does too: "Parking App<tab>Oakland, CA"
-    // (location), then "Self<tab>2025" (dates). The outline names the title line's right part location, the other dates.
     expect(it.subtitle).toBe("Self");
     expect(it.location).toBe("Oakland, CA");
     expect(it.dates).toBe("2025");
     expect(it.bullets.map((b) => b.text)).toEqual(["[What you built — the result]", "[What you built — the result]"]);
-    // Same look as the template: the title bold, the subtitle italic, the tab stops kept.
     const title = res.inserted[0];
     expect(marksOf(res.resume, title)).toEqual(BOLD);
     expect(marksOf(res.resume, res.inserted[1])).toEqual(ITALIC);
@@ -244,9 +229,6 @@ describe("bullets", () => {
 });
 
 describe("edit_entry", () => {
-  // Layout (as entryFromTemplate): the title line is <title|org>\t<dates>; the subtitle line is <org|title>\t<location>.
-  // e1 is a work entry (exp-card), so its title line holds the org.
-  // The fixture's e1 has its dates on the subtitle line ("Engineer<tab>Jan 2023 – Mar 2024") and its location on the title line.
   it("replaces the dates where they are (the subtitle line), keeping its marks and tab stops", () => {
     const res = run(masterResume(), { type: "edit_entry", entry_id: "e1", dates: "Feb 2024" });
     expect(findParagraph(resumeDoc(res.resume), "e1s")?.text).toBe("Engineer\tFeb 2024");
@@ -328,7 +310,6 @@ describe("library and notes", () => {
       { op: "experience.offResume", id: "exp-parking", bullets: [] },
       { op: "experience.toResume", id: "exp-vsee", entry_id: "e2" },
     ]);
-    // With the ids the server created, the Undo removes exactly those.
     const created = res.library.map((u) => (u.op === "experience.offResume" ? { ...u, created_bullet_ids: ["sb-new"] } : u));
     expect(libraryPatchOps(created, { undo: true })).toEqual([
       { op: "experience.offResume", id: "exp-parking", bullets: [] },

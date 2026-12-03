@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { formatPosting, splitLinks, type PostingBlock } from "@/lib/postingFormat";
 
-/** A pasted posting, one line per element (leading spaces kept, as they come from a copied web page). */
 const paste = (...lines: string[]) => lines.join("\n");
 
 const SHOPIFY = paste(

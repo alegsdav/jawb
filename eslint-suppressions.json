@@ -869,312 +869,92 @@
       "count": 4
     }
   },
-  "tests/add-job-draft.test.ts": {
-    "jawb/no-comments": {
-      "count": 1
-    }
-  },
   "tests/ai-budget.test.ts": {
-    "jawb/no-comments": {
-      "count": 23
-    }
-  },
-  "tests/ai-errors.test.ts": {
-    "jawb/no-comments": {
-      "count": 1
-    }
-  },
-  "tests/ai-quotas.test.ts": {
     "jawb/no-comments": {
       "count": 1
     }
   },
   "tests/ai-routes.test.ts": {
     "jawb/no-comments": {
-      "count": 6
-    }
-  },
-  "tests/analysis.test.ts": {
-    "jawb/no-comments": {
-      "count": 2
-    }
-  },
-  "tests/coaching.test.ts": {
-    "jawb/no-comments": {
-      "count": 7
-    }
-  },
-  "tests/dates.test.ts": {
-    "jawb/no-comments": {
-      "count": 3
-    }
-  },
-  "tests/doc-decorations.test.ts": {
-    "jawb/no-comments": {
-      "count": 6
+      "count": 1
     }
   },
   "tests/doc-extensions.test.ts": {
     "jawb/no-comments": {
-      "count": 8
+      "count": 2
     }
   },
   "tests/doc-list-attrs.test.ts": {
     "jawb/no-comments": {
-      "count": 3
-    }
-  },
-  "tests/doc-model.test.ts": {
-    "jawb/no-comments": {
       "count": 2
-    }
-  },
-  "tests/doc-outline.test.ts": {
-    "jawb/no-comments": {
-      "count": 5
-    }
-  },
-  "tests/doc-tab-stops-command.test.ts": {
-    "jawb/no-comments": {
-      "count": 3
     }
   },
   "tests/doc-typein.test.ts": {
     "jawb/no-comments": {
-      "count": 3
+      "count": 1
     }
   },
   "tests/docx-import.test.ts": {
     "jawb/no-comments": {
-      "count": 20
-    }
-  },
-  "tests/errors-undo.test.ts": {
-    "jawb/no-comments": {
-      "count": 1
-    }
-  },
-  "tests/extract-facts-route.test.ts": {
-    "jawb/no-comments": {
-      "count": 1
+      "count": 2
     }
   },
   "tests/facts-table.test.ts": {
     "jawb/no-comments": {
-      "count": 9
+      "count": 1
     }
   },
   "tests/feedback.test.ts": {
     "jawb/no-comments": {
-      "count": 4
-    }
-  },
-  "tests/fetch-job-ssrf.test.ts": {
-    "jawb/no-comments": {
-      "count": 2
-    }
-  },
-  "tests/fetch-job.test.ts": {
-    "jawb/no-comments": {
-      "count": 4
-    }
-  },
-  "tests/fonts.test.ts": {
-    "jawb/no-comments": {
       "count": 1
-    }
-  },
-  "tests/helpers.test.ts": {
-    "jawb/no-comments": {
-      "count": 1
-    }
-  },
-  "tests/honesty.test.ts": {
-    "jawb/no-comments": {
-      "count": 1
-    }
-  },
-  "tests/import-fixtures.ts": {
-    "jawb/no-comments": {
-      "count": 19
-    }
-  },
-  "tests/intake-closed.test.ts": {
-    "jawb/no-comments": {
-      "count": 3
-    }
-  },
-  "tests/intake-export.test.ts": {
-    "jawb/no-comments": {
-      "count": 3
     }
   },
   "tests/invites.test.ts": {
-    "jawb/no-comments": {
-      "count": 3
-    }
-  },
-  "tests/job-nav.test.ts": {
     "jawb/no-comments": {
       "count": 1
     }
   },
   "tests/job-page-logic.test.ts": {
     "jawb/no-comments": {
-      "count": 29
+      "count": 1
     }
   },
   "tests/job-sync.test.ts": {
-    "jawb/no-comments": {
-      "count": 17
-    }
-  },
-  "tests/job-writes.test.ts": {
-    "jawb/no-comments": {
-      "count": 8
-    }
-  },
-  "tests/keywords.test.ts": {
-    "jawb/no-comments": {
-      "count": 2
-    }
-  },
-  "tests/list-attrs-flow.test.ts": {
     "jawb/no-comments": {
       "count": 1
     }
   },
   "tests/list-item-spacing.test.ts": {
     "jawb/no-comments": {
-      "count": 4
-    }
-  },
-  "tests/master-panel-tab.test.ts": {
-    "jawb/no-comments": {
-      "count": 1
-    }
-  },
-  "tests/master.test.ts": {
-    "jawb/no-comments": {
-      "count": 25
+      "count": 3
     }
   },
   "tests/paragraph-size.test.ts": {
-    "jawb/no-comments": {
-      "count": 4
-    }
-  },
-  "tests/parse-resume-route.test.ts": {
     "jawb/no-comments": {
       "count": 1
     }
   },
   "tests/pdf-import.test.ts": {
     "jawb/no-comments": {
-      "count": 10
-    }
-  },
-  "tests/pdf-tab-stops.test.ts": {
-    "jawb/no-comments": {
-      "count": 3
-    }
-  },
-  "tests/posting-format.test.ts": {
-    "jawb/no-comments": {
-      "count": 1
-    }
-  },
-  "tests/prompts.test.ts": {
-    "jawb/no-comments": {
-      "count": 2
-    }
-  },
-  "tests/resume-from-pdf.test.ts": {
-    "jawb/no-comments": {
-      "count": 2
+      "count": 4
     }
   },
   "tests/resume-pdf.test.ts": {
     "jawb/no-comments": {
-      "count": 10
+      "count": 1
     }
   },
   "tests/resume-template.test.ts": {
     "jawb/no-comments": {
-      "count": 2
-    }
-  },
-  "tests/resume.test.ts": {
-    "jawb/no-comments": {
-      "count": 4
-    }
-  },
-  "tests/server-only-stub.ts": {
-    "jawb/no-comments": {
       "count": 1
-    }
-  },
-  "tests/split.test.ts": {
-    "jawb/no-comments": {
-      "count": 1
-    }
-  },
-  "tests/status.test.ts": {
-    "jawb/no-comments": {
-      "count": 2
-    }
-  },
-  "tests/tab-layout.test.ts": {
-    "jawb/no-comments": {
-      "count": 15
     }
   },
   "tests/tailor.test.ts": {
     "jawb/no-comments": {
-      "count": 7
-    }
-  },
-  "tests/template.test.ts": {
-    "jawb/no-comments": {
-      "count": 7
-    }
-  },
-  "tests/text-to-harvard.test.ts": {
-    "jawb/no-comments": {
-      "count": 3
-    }
-  },
-  "tests/tutor-about-me-education.test.ts": {
-    "jawb/no-comments": {
-      "count": 5
-    }
-  },
-  "tests/tutor-about-me-membership.test.ts": {
-    "jawb/no-comments": {
-      "count": 3
-    }
-  },
-  "tests/tutor-about-me-mirrors.test.ts": {
-    "jawb/no-comments": {
-      "count": 1
-    }
-  },
-  "tests/tutor-about-me-relink.test.ts": {
-    "jawb/no-comments": {
-      "count": 6
-    }
-  },
-  "tests/tutor-about-me-resume.test.ts": {
-    "jawb/no-comments": {
       "count": 2
     }
   },
-  "tests/tutor-about-me-sequence.test.ts": {
-    "jawb/no-comments": {
-      "count": 4
-    }
-  },
-  "tests/tutor-about-me-tree.test.ts": {
+  "tests/tutor-about-me-education.test.ts": {
     "jawb/no-comments": {
       "count": 2
     }
@@ -1184,64 +964,19 @@
       "count": 1
     }
   },
-  "tests/tutor-actions.test.ts": {
-    "jawb/no-comments": {
-      "count": 5
-    }
-  },
-  "tests/tutor-auto-gate.test.ts": {
-    "jawb/no-comments": {
-      "count": 1
-    }
-  },
   "tests/tutor-autolink-runtime.test.ts": {
     "jawb/no-comments": {
-      "count": 8
-    }
-  },
-  "tests/tutor-autolink.test.ts": {
-    "jawb/no-comments": {
-      "count": 6
+      "count": 1
     }
   },
   "tests/tutor-backfill-resume.test.ts": {
     "jawb/no-comments": {
-      "count": 5
-    }
-  },
-  "tests/tutor-config.test.ts": {
-    "jawb/no-comments": {
       "count": 1
-    }
-  },
-  "tests/tutor-doc-bridge-decorations.test.ts": {
-    "jawb/no-comments": {
-      "count": 5
-    }
-  },
-  "tests/tutor-doc-bridge.test.ts": {
-    "jawb/no-comments": {
-      "count": 6
     }
   },
   "tests/tutor-doc-ops.test.ts": {
     "jawb/no-comments": {
-      "count": 14
-    }
-  },
-  "tests/tutor-docops.test.ts": {
-    "jawb/no-comments": {
       "count": 1
-    }
-  },
-  "tests/tutor-edit-watch.test.ts": {
-    "jawb/no-comments": {
-      "count": 2
-    }
-  },
-  "tests/tutor-entry-layout.test.ts": {
-    "jawb/no-comments": {
-      "count": 11
     }
   },
   "tests/tutor-evals/adapter.ts": {
@@ -1296,82 +1031,37 @@
   },
   "tests/tutor-library-history.test.ts": {
     "jawb/no-comments": {
-      "count": 4
+      "count": 1
     }
   },
   "tests/tutor-library-undo.test.ts": {
     "jawb/no-comments": {
-      "count": 5
+      "count": 1
     }
   },
   "tests/tutor-memory-backfill.test.ts": {
     "jawb/no-comments": {
-      "count": 4
-    }
-  },
-  "tests/tutor-memory-factstore.test.ts": {
-    "jawb/no-comments": {
-      "count": 2
-    }
-  },
-  "tests/tutor-memory-fake.ts": {
-    "jawb/no-comments": {
-      "count": 5
-    }
-  },
-  "tests/tutor-memory-membership.test.ts": {
-    "jawb/no-comments": {
-      "count": 2
-    }
-  },
-  "tests/tutor-memory-mirror.test.ts": {
-    "jawb/no-comments": {
-      "count": 2
-    }
-  },
-  "tests/tutor-memory-route.test.ts": {
-    "jawb/no-comments": {
       "count": 1
-    }
-  },
-  "tests/tutor-memory.test.ts": {
-    "jawb/no-comments": {
-      "count": 3
     }
   },
   "tests/tutor-numbers.test.ts": {
     "jawb/no-comments": {
-      "count": 4
+      "count": 1
     }
   },
   "tests/tutor-open-store.test.ts": {
     "jawb/no-comments": {
-      "count": 2
+      "count": 1
     }
   },
   "tests/tutor-prompt-visibility.test.ts": {
     "jawb/no-comments": {
-      "count": 8
+      "count": 1
     }
   },
   "tests/tutor-react-cooldown.test.ts": {
     "jawb/no-comments": {
-      "count": 6
-    }
-  },
-  "tests/tutor-react.test.ts": {
-    "jawb/no-comments": {
-      "count": 3
-    }
-  },
-  "tests/tutor-retrieval.test.ts": {
-    "jawb/no-comments": {
-      "count": 4
-    }
-  },
-  "tests/tutor-reveal.test.ts": {
-    "jawb/no-comments": {
-      "count": 3
+      "count": 1
     }
   },
   "tests/tutor-runtime-provenance.test.ts": {
@@ -1381,42 +1071,7 @@
   },
   "tests/tutor-runtime.test.ts": {
     "jawb/no-comments": {
-      "count": 35
-    }
-  },
-  "tests/tutor-sheet-math.test.ts": {
-    "jawb/no-comments": {
-      "count": 7
-    }
-  },
-  "tests/tutor-structural-actions.test.ts": {
-    "jawb/no-comments": {
-      "count": 6
-    }
-  },
-  "tests/tutor-structural.test.ts": {
-    "jawb/no-comments": {
       "count": 1
-    }
-  },
-  "tests/tutor-targets.test.ts": {
-    "jawb/no-comments": {
-      "count": 1
-    }
-  },
-  "tests/tutor-thread-route.test.ts": {
-    "jawb/no-comments": {
-      "count": 1
-    }
-  },
-  "tests/tutor-ui-history.test.ts": {
-    "jawb/no-comments": {
-      "count": 4
-    }
-  },
-  "tests/tutor-ui-opener.test.ts": {
-    "jawb/no-comments": {
-      "count": 2
     }
   }
 }

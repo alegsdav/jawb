@@ -34,7 +34,6 @@ describe("history to UI messages", () => {
     const actions = ui.parts.flatMap((p) => (p.type === "data-action" ? [p] : []));
     actions.forEach((part, i) => {
       expect(part.id).toBe(`${FIXTURE_THREAD[3].id}:${i}`);
-      // The stored result goes to the client as it is: the action, and the applied result the store kept.
       expect(part.data).toEqual(FIXTURE_THREAD[3].actions[i]);
       expect(part.data.action).toEqual((FIXTURE_THREAD[3].actions[i] as TutorActionResult).action);
     });
@@ -106,7 +105,6 @@ describe("stored actions: bare and persisted result shapes", () => {
 
 describe("lastUserText", () => {
   it("returns the text of the last user message", () => {
-    // The thread's user messages are at indexes 0, 2 and 4; the last one is the tutoring message.
     expect(lastUserText(toUIMessages(FIXTURE_THREAD))).toBe(FIXTURE_THREAD[4].content);
   });
 
@@ -125,9 +123,7 @@ describe("focus targets", () => {
 
   it("focuses on the latest action only", () => {
     const withEdit = toUIMessages(FIXTURE_THREAD);
-    // The last message's last action is show_examples for bulletl1.
     expect(latestActionTarget(withEdit)).toEqual({ bullet_id: "bulletl1" });
-    // Adding a later action that names nothing clears the target: the latest action decides.
     const later = toUIMessages([
       ...FIXTURE_THREAD,
       { id: "later", role: "assistant", content: "ok", actions: [{ type: "ask_question", question: "Next?" }], created_at: "2026-11-12T19:00:00.000Z" },

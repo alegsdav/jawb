@@ -7,8 +7,6 @@ vi.mock("node:dns", () => {
   return { promises, default: { promises } };
 });
 
-// ---------- SSRF guard ----------
-
 describe("isBlockedIp", () => {
   it.each([
     "127.0.0.1", "127.8.9.10", "10.1.2.3", "172.16.0.1", "172.31.255.255", "192.168.1.1", "169.254.169.254",
@@ -46,7 +44,7 @@ describe("fetchJobFromUrl SSRF protection", () => {
     "http://localhost:3000/admin",
     "http://app.localhost/",
     "http://127.0.0.1/",
-    "http://2130706433/", // 127.0.0.1 written as a number
+    "http://2130706433/",
     "http://0x7f.1/",
     "http://[::1]/",
     "http://[::ffff:169.254.169.254]/latest/meta-data/",

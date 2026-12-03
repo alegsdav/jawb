@@ -4,12 +4,10 @@ const h = vi.hoisted(() => ({
   inserted: [] as Record<string, unknown>[],
   fetchImpl: null as null | ((url: string) => Promise<unknown>),
   fetched: [] as string[],
-  /** What the AI page check (geminiJSON) answers; throws when set to an Error. */
   ai: null as null | ((prompt: string) => unknown),
   aiPrompts: [] as string[],
 }));
 
-/** Fake Supabase: no existing jobs, inserts recorded, AI budget always has room. */
 function fakeSupabase() {
   return {
     rpc: async (name: string) => ({ data: name === "reserve_ai_call" ? "reservation" : null, error: null }),
@@ -174,7 +172,6 @@ describe("POST /api/intake AI page check", () => {
   });
 
   it("a page without the AI check's answer does not run the old meta call either", async () => {
-    // A page with no company and no title: the check replaces the meta call, so only one AI call is made.
     h.fetchImpl = async () => pageJob({ company: "", title: "" });
     h.ai = () => ({ status: "open", company: "Acme", title: "Analyst", location: "" });
     await intake(req({ url: LINK }));

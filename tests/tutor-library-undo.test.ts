@@ -24,7 +24,6 @@ const bullets = (...items: [string, string][]): DocBlock => ({
   content: items.map(([id, text]) => ({ type: "listItem", content: [paragraph(text, { attrs: { id } })] })),
 });
 
-/** One work entry "entry1" with two bullets, under an Experience heading. */
 const RESUME: Resume = withDoc({ header: { name: "", contact: "" }, sections: [] }, {
   type: "doc",
   content: [
@@ -41,10 +40,6 @@ const EXP: Experience = {
 };
 const ctx: DocOpContext = { experiences: [EXP], savedBullets: [] };
 
-/**
- * The forward ops of `updates`, sent to the server in order as the page sends them. Each offResume update comes back with
- * the saved-bullet ids its sends created (the server's answer), which is what the Undo later removes.
- */
 async function sendForward(
   updates: LibraryUpdate[],
   apply: (op: MemoryPatch) => Promise<{ created_bullet_ids?: string[] }>,
@@ -155,7 +150,6 @@ describe("the resume change and its Undo", () => {
     const apply = (patch: MemoryPatch) => applyPatch(store, ME, patch, RESUME);
     const forward = applyDocOp(RESUME, { type: "remove_bullet", bullet_id: "b2" }, { experiences: [exp], savedBullets: [] }).library;
     const sent = await sendForward(forward, apply);
-    // The send reused the existing copy: it created nothing, so the Undo has nothing to remove.
     expect(sent[0]).toMatchObject({ created_bullet_ids: [] });
     expect(state.bullets.map((b) => b.id)).toEqual([pre.id]);
 
@@ -188,7 +182,6 @@ describe("the resume change and its Undo", () => {
 
     for (const op of libraryPatchOps(sent, { undo: true })) await apply(op);
     expect(state.experiences.find((e) => e.id === exp.id)?.entry_id).toBe("entry1");
-    // The copy that was there before stays; only the one this change created leaves.
     expect(state.bullets.map((b) => b.id)).toEqual([kept.id]);
   });
 });
