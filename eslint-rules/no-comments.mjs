@@ -1,9 +1,10 @@
 const ALLOWED = [
-  /^\s*eslint-(disable|enable)/,
+  /^\s*eslint-(disable|enable)(-line|-next-line)?(\s|$)/,
   /^\s*@ts-expect-error[\s:-]+\S/,
-  /^\/\s*<reference\s/,
+  /^\/\s*<reference\s+(path|types|lib|no-default-lib)=/,
   /^\s*[@#]__(PURE|NO_SIDE_EFFECTS)__\s*$/,
-  /^\s*(webpack|turbopack)[A-Z]\w*\s*:/,
+  /^\s*(webpack(ChunkName|Mode|Prefetch|Preload|Include|Exclude|Exports|Ignore|FetchPriority)|turbopack(Ignore|Optional))\s*:/,
+  /^\s*@(vitest-environment|jsxImportSource)\s+\S+\s*$/,
 ];
 
 export function isAllowedComment(value) {

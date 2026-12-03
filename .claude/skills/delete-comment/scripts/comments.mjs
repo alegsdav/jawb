@@ -42,7 +42,7 @@ function comments(sf) {
     if (ts.isJsxText(node)) return;
     if (ts.isJsxExpression(node) && !node.expression) {
       const inner = [...(ts.getTrailingCommentRanges(text, node.getStart() + 1) ?? []), ...(ts.getLeadingCommentRanges(text, node.getStart() + 1) ?? [])];
-      if (inner.length) found.set(node.getStart(), { pos: node.getStart(), end: node.end, jsx: true, inner });
+      if (inner.length) found.set(node.getStart(), { pos: node.getStart(), end: node.end, jsx: true, inner, node });
       return;
     }
     const parentIsJsx = node.parent && (ts.isJsxElement(node.parent) || ts.isJsxFragment(node.parent));
@@ -60,9 +60,12 @@ function comments(sf) {
     if (last && c.pos < last.end) continue;
     merged.push(c);
   }
-  return merged.filter((c) => {
-    const parts = c.jsx ? c.inner : [c];
-    return !parts.every((r) => isAllowedComment(commentValue(text.slice(r.pos, r.end))));
+  const allowed = (r) => isAllowedComment(commentValue(text.slice(r.pos, r.end)));
+  return merged.flatMap((c) => {
+    if (!c.jsx) return allowed(c) ? [] : [c];
+    const removable = c.inner.filter((r) => !allowed(r));
+    if (removable.length === c.inner.length) return [c];
+    return removable.map((r) => ({ pos: r.pos, end: r.end, jsx: false }));
   });
 }
 
@@ -99,6 +102,14 @@ function joinSplitComments(file, text) {
   return out + text.slice(at);
 }
 
+function betweenTextLines(node) {
+  const siblings = node.parent.children;
+  const i = siblings.indexOf(node);
+  const prev = siblings[i - 1];
+  const next = siblings[i + 1];
+  return Boolean(prev && next && ts.isJsxText(prev) && ts.isJsxText(next) && renderedJsxText(prev.text) && renderedJsxText(next.text));
+}
+
 function padJsxComments(file, text) {
   const starts = lineStarts(text);
   const lineEnd = (l) => (l + 1 < starts.length ? starts[l + 1] - 1 : text.length);
@@ -110,10 +121,12 @@ function padJsxComments(file, text) {
     const after = text.slice(c.end, lineEnd(lineOf(starts, c.end - 1)));
     let from = c.pos;
     let to = c.end;
+    let pad = '{" "}';
     if (before.trim() && !after.trim() && /[ \t]$/.test(before)) from -= before.length - before.trimEnd().length;
     else if (!before.trim() && after.trim() && /^[ \t]/.test(after)) to += after.length - after.trimStart().length;
+    else if (!before.trim() && !after.trim() && betweenTextLines(c.node)) pad = '{""}';
     else continue;
-    out += text.slice(at, from) + '{" "}';
+    out += text.slice(at, from) + pad;
     at = to;
   }
   return out + text.slice(at);
@@ -132,11 +145,14 @@ function strip(file, original) {
     const s = starts[i];
     let kept = "";
     let touched = false;
+    let endsInComment = false;
     for (let k = 0; k < line.length; k++) {
       if (inComment[s + k]) {
         touched = true;
+        endsInComment = true;
         continue;
       }
+      if (/\S/.test(line[k])) endsInComment = false;
       if (k > 0 && inComment[s + k - 1] && /[\w$]$/.test(kept) && /[\w$]/.test(line[k])) kept += " ";
       kept += line[k];
     }
@@ -150,7 +166,7 @@ function strip(file, original) {
       dropped = true;
       return;
     }
-    out.push(kept.replace(/[ \t]+$/, ""));
+    out.push(endsInComment ? kept.trimEnd() : kept);
     dropped = false;
   });
   while (out.length && out[0].trim() === "") out.shift();
@@ -256,14 +272,15 @@ if (cmd === "list" || cmd === "count") {
     rest.splice(0, 2);
   }
   if (!rest.length) usage();
-  const changed = execFileSync("git", ["diff", "--name-only", "--diff-filter=d", base, "--", ...rest], { encoding: "utf8" })
-    .split("\n")
-    .filter((f) => CODE_EXT.test(f));
-  if (!changed.length) {
+  const git = (...args) => execFileSync("git", args, { encoding: "utf8" }).split("\n").filter((f) => CODE_EXT.test(f));
+  const changed = git("diff", "--name-only", "--diff-filter=d", base, "--", ...rest);
+  const gone = git("diff", "--name-only", "--diff-filter=D", base, "--", ...rest);
+  const untracked = git("ls-files", "--others", "--exclude-standard", "--", ...rest);
+  if (!changed.length && !gone.length && !untracked.length) {
     console.error(`Nothing in scope differs from ${base}. After committing the strip, pass --base with the commit before it (e.g. --base origin/main).`);
     process.exit(1);
   }
-  const bad = [];
+  const bad = [...gone.map((f) => `${f}: deleted`), ...untracked.map((f) => `${f}: untracked`)];
   for (const file of changed) {
     let old;
     try {
@@ -275,8 +292,9 @@ if (cmd === "list" || cmd === "count") {
     const now = readFileSync(file, "utf8");
     const a = tokens(parse(file, old));
     const b = tokens(parse(file, now));
-    const i = a.findIndex((t, k) => t !== b[k]);
-    if (a.length !== b.length || i !== -1) bad.push(`${file}: code differs near token ${i === -1 ? Math.min(a.length, b.length) : i}: ${JSON.stringify(a[i])} vs ${JSON.stringify(b[i])}`);
+    const found = a.findIndex((t, k) => t !== b[k]);
+    const i = found === -1 ? Math.min(a.length, b.length) : found;
+    if (a.length !== b.length || found !== -1) bad.push(`${file}: code differs near token ${i}: ${JSON.stringify(a[i])} vs ${JSON.stringify(b[i])}`);
   }
   if (bad.length) {
     console.error(`Changes beyond comments in ${bad.length} file(s):\n${bad.join("\n")}`);

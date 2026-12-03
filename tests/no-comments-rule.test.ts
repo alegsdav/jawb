@@ -25,6 +25,8 @@ tester.run("jawb/no-comments", plugin.rules["no-comments"] as unknown as Rule.Ru
     "const a = /* @__PURE__ */ f();",
     "const a = /* #__NO_SIDE_EFFECTS__ */ f();",
     'import(/* webpackChunkName: "x" */ "./x");',
+    "// eslint-disable-next-line no-console -- the CLI prints\nconsole.log(1);",
+    "// @vitest-environment node\nconst a = 1;",
   ],
   invalid: [
     { code: "// a line comment\nconst a = 1;", errors: [{ messageId: "noComment" }] },
@@ -34,5 +36,10 @@ tester.run("jawb/no-comments", plugin.rules["no-comments"] as unknown as Rule.Ru
     { code: "// @ts-expect-error\nconst b = 1;", errors: [{ messageId: "noComment" }] },
     { code: "// @ts-ignore\nconst b = 1;", errors: [{ messageId: "noComment" }] },
     { code: "/* @__PURE__ because it is pure */\nconst a = f();", errors: [{ messageId: "noComment" }] },
+    { code: "// eslint-disabled because the API is flaky\nconst a = 1;", errors: [{ messageId: "noComment" }] },
+    { code: "// eslint-enabled later, TODO\nconst a = 1;", errors: [{ messageId: "noComment" }] },
+    { code: "/* webpackHack: copied from utils for now */\nconst a = 1;", errors: [{ messageId: "noComment" }] },
+    { code: "/// <reference to the old design doc>\nconst a = 1;", errors: [{ messageId: "noComment" }] },
+    { code: "// @vitest-environment node because the old one broke\nconst a = 1;", errors: [{ messageId: "noComment" }] },
   ],
 });
