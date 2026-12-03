@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { downloadBaseName, resumeFileBase } from "@/lib/fileName";
 
 const dec3 = new Date(2026, 11, 3, 9, 30);
@@ -152,5 +152,23 @@ describe("downloadBaseName", () => {
 
   it("falls back to Resume when the company is only hyphens", () => {
     expect(resumeFileBase({ name: "Alex Kim", label: "-", date: new Date(2026, 11, 3) })).toBe("Alex Kim - Resume - 2026-12-03");
+  });
+
+  it("drops tag characters at the start of a part", () => {
+    expect(resumeFileBase({ name: "\u{E0041}\u{E0042}", label: "Shopify", date: new Date(2026, 11, 3) })).toBe("Shopify - 2026-12-03");
+  });
+
+  it("cuts by code point when Intl.Segmenter is missing", async () => {
+    const original = Intl.Segmenter;
+    vi.resetModules();
+    Object.defineProperty(Intl, "Segmenter", { value: undefined, configurable: true, writable: true });
+    try {
+      const mod = await import("@/lib/fileName");
+      expect(mod.resumeFileBase({ name: "Alex Kim", label: "Shopify", date: new Date(2026, 11, 3) })).toBe("Alex Kim - Shopify - 2026-12-03");
+      expect(mod.downloadBaseName(["\u{1F600}".repeat(60)])).toBe("\u{1F600}".repeat(50));
+    } finally {
+      Object.defineProperty(Intl, "Segmenter", { value: original, configurable: true, writable: true });
+      vi.resetModules();
+    }
   });
 });
