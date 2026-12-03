@@ -22,10 +22,6 @@ template: pasted-text import, resume.ts), src/lib/tailor.ts / jobSync.ts / maste
   (worker via new URL("pdfjs-dist/legacy/build/pdf.worker.min.mjs", import.meta.url), dynamic import on click).
 - A horizontal line inserted from inside a list goes after the whole list.
 
-## Next round (from round 4 review)
-- .docx import turns every w:tab into a tab node; check the paragraph's tab stops (w:tabs, val="right") and turn tabs
-  that go to LEFT stops into spaces/indent, like pdfToDoc's resolveTabs does for PDFs.
-
 ## How to verify
 `npx tsc --noEmit -p .`, `npx eslint src tests`, `npx vitest run`, `npm run build`. For UX: a temporary public
 route under `src/app/login/<sandbox>/` (paths under /login skip auth) rendering ResumeDocument with an `actionsSlot`,
