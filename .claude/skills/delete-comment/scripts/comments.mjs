@@ -11,12 +11,15 @@ const { isAllowedComment } = await import(pathToFileURL(`${process.cwd()}/eslint
 
 const CODE_EXT = /\.(ts|tsx|js|jsx|mjs|cjs)$/;
 const commentValue = (raw) => (raw.startsWith("//") ? raw.slice(2) : raw.slice(2, -2));
+let kept = new Set();
 
 function usage() {
   console.error(`Usage:
   comments.mjs list   <path...>            one JSON line per comment (file, start, end, text)
   comments.mjs count  <path...>            comments and the lines stripping would remove, per directory
-  comments.mjs strip  <path...>            delete every comment in place (comments lint allows are kept)
+  comments.mjs strip  [--keep <jsonl>] <path...>
+                                           delete every comment in place (comments lint allows are kept);
+                                           --keep skips each comment listed by file and start line
   comments.mjs verify [--base <ref>] <path...>
                                            check that files differ from <ref> (default HEAD) only by comments`);
   process.exit(2);
@@ -61,7 +64,7 @@ function comments(sf) {
     merged.push(c);
   }
   const allowed = (r) => isAllowedComment(commentValue(text.slice(r.pos, r.end)));
-  return merged.flatMap((c) => {
+  return merged.filter((c) => !kept.has(text.slice(c.pos, c.end))).flatMap((c) => {
     if (!c.jsx) return allowed(c) ? [] : [c];
     const removable = c.inner.filter((r) => !allowed(r));
     if (removable.length === c.inner.length) return [c];
@@ -262,16 +265,36 @@ if (cmd === "list" || cmd === "count") {
     }
   }
 } else if (cmd === "strip") {
+  const keepLines = new Map();
+  if (rest[0] === "--keep") {
+    if (!rest[1]) usage();
+    for (const line of readFileSync(rest[1], "utf8").split("\n")) {
+      if (!line.trim()) continue;
+      const { file, start } = JSON.parse(line);
+      if (!keepLines.has(file)) keepLines.set(file, new Set());
+      keepLines.get(file).add(start);
+    }
+    rest.splice(0, 2);
+  }
   if (!rest.length) usage();
   let changed = 0;
+  let keptCount = 0;
   for (const file of trackedFiles(rest)) {
     const text = readFileSync(file, "utf8");
+    const starts = lineStarts(text);
+    const keepHere = keepLines.get(file);
+    kept = new Set();
     const list = comments(parse(file, text));
-    if (!list.length) continue;
+    if (keepHere) {
+      for (const c of list) if (keepHere.has(lineOf(starts, c.pos) + 1)) kept.add(text.slice(c.pos, c.end));
+      keptCount += kept.size;
+    }
+    if (list.length === kept.size) continue;
     writeFileSync(file, strip(file, text));
     changed++;
   }
-  console.log(`stripped comments from ${changed} files`);
+  kept = new Set();
+  console.log(`stripped comments from ${changed} files${keepLines.size ? `, kept ${keptCount} listed comments` : ""}`);
 } else if (cmd === "verify") {
   let base = "HEAD";
   if (rest[0] === "--base") {
