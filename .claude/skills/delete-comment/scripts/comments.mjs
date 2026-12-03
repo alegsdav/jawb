@@ -93,14 +93,34 @@ function joinSplitComments(file, text) {
     const el = lineOf(starts, c.end - 1);
     if (sl === el) continue;
     if (!text.slice(starts[sl], c.pos).trim() || !text.slice(c.end, lineEnd(el)).trim()) continue;
-    out += text.slice(at, c.pos) + " ";
+    out += c.jsx ? text.slice(at, c.pos) : `${text.slice(at, c.pos).replace(/[ \t]+$/, "")}\n`;
     at = c.end;
   }
   return out + text.slice(at);
 }
 
+function padJsxComments(file, text) {
+  const starts = lineStarts(text);
+  const lineEnd = (l) => (l + 1 < starts.length ? starts[l + 1] - 1 : text.length);
+  let out = "";
+  let at = 0;
+  for (const c of comments(parse(file, text))) {
+    if (!c.jsx) continue;
+    const before = text.slice(starts[lineOf(starts, c.pos)], c.pos);
+    const after = text.slice(c.end, lineEnd(lineOf(starts, c.end - 1)));
+    let from = c.pos;
+    let to = c.end;
+    if (before.trim() && !after.trim() && /[ \t]$/.test(before)) from -= before.length - before.trimEnd().length;
+    else if (!before.trim() && after.trim() && /^[ \t]/.test(after)) to += after.length - after.trimStart().length;
+    else continue;
+    out += text.slice(at, from) + '{" "}';
+    at = to;
+  }
+  return out + text.slice(at);
+}
+
 function strip(file, original) {
-  const text = joinSplitComments(file, original);
+  const text = padJsxComments(file, joinSplitComments(file, original));
   const list = comments(parse(file, text));
   const starts = lineStarts(text);
   const lines = text.split("\n");
@@ -113,8 +133,12 @@ function strip(file, original) {
     let kept = "";
     let touched = false;
     for (let k = 0; k < line.length; k++) {
-      if (inComment[s + k]) touched = true;
-      else kept += line[k];
+      if (inComment[s + k]) {
+        touched = true;
+        continue;
+      }
+      if (k > 0 && inComment[s + k - 1] && /[\w$]$/.test(kept) && /[\w$]/.test(line[k])) kept += " ";
+      kept += line[k];
     }
     if (!touched) {
       if (line.trim() === "" && dropped && out.length && out[out.length - 1].trim() === "") return;
@@ -133,15 +157,36 @@ function strip(file, original) {
   return out.join("\n");
 }
 
+function renderedJsxText(raw) {
+  const lines = raw.split(/\r\n|\n|\r/);
+  return lines
+    .map((line, i) => {
+      let t = line.replace(/\t/g, " ");
+      if (i > 0) t = t.replace(/^ +/, "");
+      if (i < lines.length - 1) t = t.replace(/ +$/, "");
+      return t;
+    })
+    .filter(Boolean)
+    .join(" ");
+}
+
 function tokens(sf) {
   const seq = [];
+  let textAt = -1;
+  const pushText = (t) => {
+    if (!t) return;
+    if (textAt !== seq.length - 1) {
+      seq.push("JsxText:");
+      textAt = seq.length - 1;
+    }
+    seq[textAt] += t;
+  };
   const visit = (node) => {
     if (node.kind >= ts.SyntaxKind.FirstJSDocNode && node.kind <= ts.SyntaxKind.LastJSDocNode) return;
     if (ts.isJsxExpression(node) && !node.expression) return;
-    if (ts.isJsxText(node)) {
-      const t = node.text.split("\n").map((l) => l.trim()).filter(Boolean).join(" ");
-      if (t) seq.push(`JsxText:${t}`);
-      return;
+    if (ts.isJsxText(node)) return pushText(renderedJsxText(node.text));
+    if (ts.isJsxExpression(node) && node.parent && (ts.isJsxElement(node.parent) || ts.isJsxFragment(node.parent)) && ts.isStringLiteral(node.expression)) {
+      return pushText(node.expression.text);
     }
     const kids = node.getChildren(sf);
     if (kids.length === 0) {
@@ -206,6 +251,7 @@ if (cmd === "list" || cmd === "count") {
 } else if (cmd === "verify") {
   let base = "HEAD";
   if (rest[0] === "--base") {
+    if (!rest[1]) usage();
     base = rest[1];
     rest.splice(0, 2);
   }
@@ -213,6 +259,10 @@ if (cmd === "list" || cmd === "count") {
   const changed = execFileSync("git", ["diff", "--name-only", "--diff-filter=d", base, "--", ...rest], { encoding: "utf8" })
     .split("\n")
     .filter((f) => CODE_EXT.test(f));
+  if (!changed.length) {
+    console.error(`Nothing in scope differs from ${base}. After committing the strip, pass --base with the commit before it (e.g. --base origin/main).`);
+    process.exit(1);
+  }
   const bad = [];
   for (const file of changed) {
     let old;

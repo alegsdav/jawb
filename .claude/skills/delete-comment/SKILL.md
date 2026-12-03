@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # /delete-comment
 
-jawb bans code comments (`jawb/no-comments` in `eslint.config.mjs`). Older files are grandfathered by a **ratchet**: `eslint-suppressions.json` records how many comments each file still has. Lint fails when a file gains a comment, and also when it loses one until the baseline is pruned, so the count only goes down. This skill retires the comments in one **scope** (a set of paths) per pull request.
+jawb bans code comments (`jawb/no-comments` in `eslint.config.mjs`). Older files are grandfathered by a **ratchet**: `eslint-suppressions.json` records how many comments each file still has. It is a per-file cap: lint fails when a file goes over its count, and also when it goes under until the baseline is pruned, so the count only goes down. (Swapping an old comment for a new one in the same file stays at the cap, so reviews still watch for added comments.) This skill retires the comments in one **scope** (a set of paths) per pull request.
 
 `$ARGUMENTS` is the scope. With no arguments, pick the next scope: the directory with the most remaining comments, sized so the PR stays reviewable (about 600 comments at most).
 
@@ -19,7 +19,7 @@ The script used throughout is `node .claude/skills/delete-comment/scripts/commen
 
 ## 2. Categorize every comment
 
-`comments.mjs list <scope> > comments.jsonl` writes one JSON line per comment (`file`, `start`, `end`, `text`). Every line gets exactly one category, judged against the code around it:
+`comments.mjs list <scope> > <scratch>/comments.jsonl` writes one JSON line per comment (`file`, `start`, `end`, `text`). Keep this file and the agents' reports outside the repository (the session scratchpad, or `/tmp`): they quote every deleted comment and must not be committed. Every line gets exactly one category, judged against the code around it:
 
 | Category | Test | Action |
 |---|---|---|

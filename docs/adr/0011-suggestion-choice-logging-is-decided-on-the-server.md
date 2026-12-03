@@ -5,3 +5,4 @@ The client always sends a student's suggestion picks to `POST /api/tutor/choice`
 ## Consequences
 
 - The rate limit (`CHOICES_PER_HOUR`) is counted in memory per server instance, so a restart or a second instance starts the count again. That is enough as a spam guard, not as a quota.
+- The insert has no `.select()` on purpose: the row is anonymous and nothing needs reading back.
