@@ -103,7 +103,7 @@ export function useTooltip(label: string, { describe = false }: { describe?: boo
   };
 
   const description = describe ? (
-    <span id={id} className="sr-only">
+    <span id={id} hidden>
       {label}
     </span>
   ) : null;
