@@ -121,6 +121,7 @@ export default function JobPage() {
   const [pdfBusy, setPdfBusy] = useState(false);
   const [letterBusy, setLetterBusy] = useState(false);
   const [letterError, setLetterError] = useState("");
+  const letterFor = useRef(id);
   const [pageSetupOpen, setPageSetupOpen] = useState(false);
   const [drafts, setDraftsState] = useState<Record<string, string>>({});
   const [conflict, setConflictState] = useState<Conflict | null>(null);
@@ -207,6 +208,8 @@ export default function JobPage() {
     docLatest.current = null;
     setResume(null);
     setLetterError("");
+    setLetterBusy(false);
+    letterFor.current = id;
   }, [id]);
 
   useEffect(() => {
@@ -715,14 +718,15 @@ export default function JobPage() {
 
   async function downloadLetter(kind: CoverLetterKind) {
     if (!job) return;
+    const started = id;
     setLetterBusy(true);
     setLetterError("");
     try {
       await downloadCoverLetter(kind, { text: job.cover_letter, resume: resume ? stripBaseline(resume) : null, job });
     } catch {
-      setLetterError("Couldn't build the file. Try again.");
+      if (letterFor.current === started) setLetterError("Couldn't build the file. Try again.");
     } finally {
-      setLetterBusy(false);
+      if (letterFor.current === started) setLetterBusy(false);
     }
   }
 

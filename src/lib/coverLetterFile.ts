@@ -18,6 +18,9 @@ export type CoverLetterLayout = {
 
 const TWIPS_PER_INCH = 1440;
 const PARAGRAPH_GAP_TWIPS = 240;
+export const COVER_LETTER_LINE_HEIGHT = 1.25;
+const PARAGRAPH_SPACING = `w:after="${PARAGRAPH_GAP_TWIPS}" w:line="${Math.round(240 * COVER_LETTER_LINE_HEIGHT)}" w:lineRule="auto"`;
+const PDF_TAB = "    ";
 const XML_ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" };
 const XML_ILLEGAL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
 
@@ -78,13 +81,17 @@ function escapeXml(s: string): string {
   return s.replace(XML_ILLEGAL, "").replace(/[&<>"']/g, (c) => XML_ESCAPES[c]);
 }
 
+export function coverLetterPdfLine(line: string): string {
+  return line.replace(XML_ILLEGAL, "").replace(/\t/g, PDF_TAB);
+}
+
 function lineXml(line: string): string {
   return line.split("\t").map((piece) => `<w:t xml:space="preserve">${escapeXml(piece)}</w:t>`).join("<w:tab/>");
 }
 
 function paragraphXml(lines: string[], rPr: string): string {
   const text = lines.map(lineXml).join("<w:br/>");
-  return `<w:p><w:pPr><w:spacing w:after="${PARAGRAPH_GAP_TWIPS}"/></w:pPr><w:r><w:rPr>${rPr}</w:rPr>${text}</w:r></w:p>`;
+  return `<w:p><w:pPr><w:spacing ${PARAGRAPH_SPACING}/></w:pPr><w:r><w:rPr>${rPr}</w:rPr>${text}</w:r></w:p>`;
 }
 
 export function coverLetterDocx(text: string, opts: { fontFamily: string; sizePt: number; margins: Margins }): Uint8Array {
@@ -94,7 +101,7 @@ export function coverLetterDocx(text: string, opts: { fontFamily: string; sizePt
   const twips = (inches: number) => Math.round(inches * TWIPS_PER_INCH);
   const { top, right, bottom, left } = opts.margins;
   const paragraphs = coverLetterParagraphs(text).map((lines) => paragraphXml(lines, rPr));
-  const body = paragraphs.length ? paragraphs.join("") : `<w:p><w:pPr><w:spacing w:after="${PARAGRAPH_GAP_TWIPS}"/></w:pPr></w:p>`;
+  const body = paragraphs.length ? paragraphs.join("") : `<w:p><w:pPr><w:spacing ${PARAGRAPH_SPACING}/></w:pPr></w:p>`;
   const sectPr = `<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="${twips(top)}" w:right="${twips(right)}" w:bottom="${twips(bottom)}" w:left="${twips(left)}" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr>`;
   const documentXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>${body}${sectPr}</w:body></w:document>`;
   const contentTypes = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`;

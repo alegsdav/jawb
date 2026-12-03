@@ -5,7 +5,7 @@ import { PAGE_DEFAULTS, type DocBlock, type DocJSON } from "@/lib/doc/types";
 import { emptyResume, withDoc } from "@/lib/resume";
 import type { Resume } from "@/lib/types";
 import {
-  coverLetterDocx, coverLetterFileBase, coverLetterFont, coverLetterLayout, coverLetterParagraphs, coverLetterTxt,
+  coverLetterDocx, coverLetterFileBase, coverLetterFont, coverLetterLayout, coverLetterParagraphs, coverLetterPdfLine, coverLetterTxt,
 } from "@/lib/coverLetterFile";
 
 const docxXml = (text: string, opts: Partial<Parameters<typeof coverLetterDocx>[1]> = {}) => {
@@ -78,7 +78,7 @@ describe("coverLetterDocx", () => {
     expect(xml.match(/<w:p>/g)).toHaveLength(2);
     expect(xml).toContain("<w:t xml:space=\"preserve\">Dear Sam,</w:t><w:br/><w:t xml:space=\"preserve\">I am applying.</w:t>");
     expect(xml).toContain("<w:t xml:space=\"preserve\">Thanks</w:t>");
-    expect(xml).toContain("<w:spacing w:after=\"240\"/>");
+    expect(xml).toContain("<w:spacing w:after=\"240\" w:line=\"300\" w:lineRule=\"auto\"/>");
   });
 
   it("escapes XML special characters", () => {
@@ -151,5 +151,11 @@ describe("coverLetterFont and coverLetterLayout", () => {
         left: PAGE_DEFAULTS.marginLeft,
       },
     });
+  });
+});
+
+describe("coverLetterPdfLine", () => {
+  it("turns tabs into spaces and drops control characters the PDF can't draw", () => {
+    expect(coverLetterPdfLine("\tDear Ms. Lee,\u0007")).toBe("    Dear Ms. Lee,");
   });
 });

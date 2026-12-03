@@ -1,11 +1,10 @@
 import { Document, Page, Text } from "@react-pdf/renderer";
 import { createElement as h } from "react";
-import { coverLetterParagraphs, type CoverLetterLayout } from "@/lib/coverLetterFile";
+import { COVER_LETTER_LINE_HEIGHT, coverLetterParagraphs, coverLetterPdfLine, type CoverLetterLayout } from "@/lib/coverLetterFile";
 import { pdfFontFor, registerPdfFonts } from "@/lib/pdfFonts";
 
 const POINTS_PER_INCH = 72;
 const PARAGRAPH_GAP_PT = 12;
-const LINE_HEIGHT = 1.25;
 
 export function CoverLetterPdf({ text, layout }: { text: string; layout: CoverLetterLayout }) {
   registerPdfFonts();
@@ -28,8 +27,8 @@ export function CoverLetterPdf({ text, layout }: { text: string; layout: CoverLe
       ...coverLetterParagraphs(text).map((lines, i) =>
         h(
           Text,
-          { key: i, style: { ...font, fontSize: sizePt, lineHeight: LINE_HEIGHT, marginBottom: PARAGRAPH_GAP_PT } },
-          lines.join("\n"),
+          { key: i, style: { ...font, fontSize: sizePt, lineHeight: COVER_LETTER_LINE_HEIGHT, marginBottom: PARAGRAPH_GAP_PT } },
+          lines.map(coverLetterPdfLine).join("\n"),
         ),
       ),
     ),
