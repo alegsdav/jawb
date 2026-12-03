@@ -9,7 +9,6 @@ import { LoadingState } from "@/components/ui/loading-state";
 export const formatSubmitted = (iso: string) =>
   new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 
-/** Full-screen, read-only view of the resume that was sent with the application. */
 export function SubmittedView({
   resume, submittedAt, fileName, onClose, onReplace,
 }: {
@@ -17,7 +16,6 @@ export function SubmittedView({
   submittedAt: string;
   fileName: string;
   onClose: () => void;
-  /** Re-snapshot from the current tailored copy (asks for confirmation itself). */
   onReplace: () => void;
 }) {
   const [busy, setBusy] = useState(false);

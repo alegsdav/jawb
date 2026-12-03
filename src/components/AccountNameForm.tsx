@@ -6,7 +6,6 @@ import { checkAccountName } from "@/lib/account";
 import { saveProfileName } from "@/lib/profile-name";
 import { LoadingState } from "@/components/ui/loading-state";
 
-/** The account's name (shown in the greeting and the sidebar). Saves to the profile, then refreshes the server layout. */
 export function AccountNameForm({ initialName }: { initialName: string }) {
   const router = useRouter();
   const [name, setName] = useState(initialName);

@@ -7,15 +7,9 @@ import { useFocusTrap } from "@/lib/useFocusTrap";
 
 const ALIGN_LABELS: Record<TabStopAlign, string> = { left: "Left", center: "Center", right: "Right" };
 
-/**
- * Tab stops of the paragraph the caret is in: each stop's position (inches from the text's left edge) and alignment.
- * Apply hands the stops to the caller (null when none are left, which restores the default tabs); Cancel, Escape and a
- * click outside close it without changes.
- */
 export function TabStopsDialog({
   stops, onApply, onClose,
 }: {
-  /** The paragraph's stops as they are now. */
   stops: TabStop[] | null;
   onApply: (stops: TabStop[] | null) => void;
   onClose: () => void;

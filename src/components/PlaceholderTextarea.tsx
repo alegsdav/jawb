@@ -2,7 +2,6 @@
 
 import { useLayoutEffect, useRef } from "react";
 
-/** The text with each [placeholder] wrapped in <mark> (for a highlight layer behind a textarea). */
 export function markPlaceholders(text: string) {
   return text.split(/(\[[^\]\n]+\])/g).map((part, i) => (i % 2 ? <mark key={i}>{part}</mark> : part));
 }
@@ -24,7 +23,7 @@ export function PlaceholderTextarea({
     const el = ref.current;
     if (!el) return;
     el.style.height = "0px";
-    el.style.height = `${el.scrollHeight + 2}px`; // + borders
+    el.style.height = `${el.scrollHeight + 2}px`;
   });
   return (
     <div className="grid w-full min-w-0">

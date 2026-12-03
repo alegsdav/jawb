@@ -3,20 +3,15 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 
-/** Viewport position of the text the link belongs to (from the editor's coordsAtPos). */
 export type LinkAnchor = { top: number; bottom: number; left: number };
 
 type Props = {
   anchor: LinkAnchor;
-  /** "edit": URL box (Apply / Remove). "bubble": the link's URL with Open, Edit and Remove. */
   mode: "edit" | "bubble";
-  /** The link's current href (prefilled in edit mode). */
   href: string;
-  /** Apply the typed address. Returns false (and the box stays open) when the address is refused. */
   onApply: (raw: string) => boolean;
   onRemove: () => void;
   onEdit: () => void;
-  /** Closes the box. refocus: put the caret back in the editor (Escape); false for a click outside. */
   onClose: (refocus: boolean) => void;
 };
 
@@ -38,7 +33,6 @@ export function LinkPopover({ anchor, mode, href, onApply, onRemove, onEdit, onC
     if (mode === "edit") inputRef.current?.focus();
   }, [mode]);
 
-  // A click anywhere else closes the box (without moving the focus the click just gave elsewhere).
   useEffect(() => {
     const onDown = (e: PointerEvent) => {
       if (!rootRef.current?.contains(e.target as Node)) onClose(false);
@@ -48,7 +42,6 @@ export function LinkPopover({ anchor, mode, href, onApply, onRemove, onEdit, onC
   }, [onClose]);
 
   const left = Math.max(8, Math.min(anchor.left, window.innerWidth - WIDTH - 8));
-  // Below the text; above it when there is no room below.
   const below = anchor.bottom + GAP;
   const top = below + 80 > window.innerHeight ? Math.max(8, anchor.top - GAP - 80) : below;
 

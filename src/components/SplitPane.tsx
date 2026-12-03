@@ -19,7 +19,6 @@ function readStored(key: string): string | null {
   try {
     return window.localStorage.getItem(key);
   } catch {
-    // Storage blocked or unavailable: keep the defaults.
     return null;
   }
 }
@@ -28,16 +27,9 @@ function writeStored(key: string, value: string) {
   try {
     window.localStorage.setItem(key, value);
   } catch {
-    // Storage blocked or full: the choice simply isn't remembered.
   }
 }
 
-/**
- * The desktop split of an editor page: the document (left) and the review panel (right), with a draggable divider
- * between them. Takes exactly two children, the editor section then the panel section. On phones and tablets it is
- * the plain stacked layout: the divider is hidden and the panel is shown or hidden by the page's tabs as before.
- * `storageKey` remembers the reviewer's width; the collapsed state is remembered under `${storageKey}:collapsed`.
- */
 export function SplitPane({ storageKey, children }: { storageKey: string; children: ReactNode }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const [fraction, setFraction] = useState(SPLIT_DEFAULT);
@@ -51,7 +43,6 @@ export function SplitPane({ storageKey, children }: { storageKey: string; childr
   const { min, max } = splitLimits(freePx);
 
   // Read the saved choices before paint, so a client navigation doesn't flash the default layout. Track the width
-  // on every window resize, so the reviewer is re-clamped when the window changes.
   useLayoutEffect(() => {
     const saved = parseSplit(readStored(storageKey));
     if (saved !== null) setFraction(saved);
@@ -77,7 +68,6 @@ export function SplitPane({ storageKey, children }: { storageKey: string; childr
     writeStored(`${storageKey}:collapsed`, next ? "1" : "0");
   }, [collapsed, storageKey]);
 
-  /** The reviewer's share for a pointer at this x: the reviewer runs from the divider to the right edge. */
   const shareAt = (clientX: number): number => {
     const el = rootRef.current;
     if (!el) return f;
@@ -88,7 +78,6 @@ export function SplitPane({ storageKey, children }: { storageKey: string; childr
   };
 
   // Dragging moves the columns directly on the element, so the page doesn't re-render on every pointer move; the
-  // final share is committed (state and storage) on release.
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
     e.preventDefault(); // no text selection or focus change in the document while dragging
@@ -119,7 +108,7 @@ export function SplitPane({ storageKey, children }: { storageKey: string; childr
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     let next: number;
-    if (e.key === "ArrowLeft") next = f + SPLIT_STEP; // the divider moves left: the reviewer widens
+    if (e.key === "ArrowLeft") next = f + SPLIT_STEP;
     else if (e.key === "ArrowRight") next = f - SPLIT_STEP;
     else if (e.key === "Home") next = min;
     else if (e.key === "End") next = max;
@@ -172,7 +161,6 @@ export function SplitPane({ storageKey, children }: { storageKey: string; childr
   );
 }
 
-/** The sidebar toggle's look and size (see TOGGLE in Sidebar.tsx): a 32×32 box, muted until hovered. */
 const PANEL_TOGGLE =
   "flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted hover:bg-fg/[0.06] hover:text-fg";
 

@@ -5,8 +5,8 @@ import type { Resume } from "@/lib/types";
 import { postApi } from "@/lib/api";
 import { LoadingState } from "@/components/ui/loading-state";
 
-const MAX_PDF_BYTES = 20 * 1024 * 1024; // read in the browser
-const MAX_DOCX_BYTES = 20 * 1024 * 1024; // read in the browser
+const MAX_PDF_BYTES = 20 * 1024 * 1024;
+const MAX_DOCX_BYTES = 20 * 1024 * 1024;
 const MAX_SERVER_PDF_BYTES = 4 * 1024 * 1024; // the server fallback (its request limit)
 const isPdf = (f: File) => f.type === "application/pdf" || /\.pdf$/i.test(f.name);
 const DOCX_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
@@ -29,10 +29,6 @@ async function readDocxHere(file: File): Promise<{ resume: Resume } | { error: s
   }
 }
 
-/**
- * Reads a PDF in the browser (pdf.js, loaded on demand). Resolves to the resume, to an error message when the PDF
- * has no text, or to null when the browser could not read it at all (then the server tries).
- */
 async function readPdfHere(file: File): Promise<{ resume: Resume } | { error: string } | null> {
   try {
     const { importPdfInBrowser, NoTextError } = await import("@/lib/import/importPdf");
@@ -48,10 +44,8 @@ async function readPdfHere(file: File): Promise<{ resume: Resume } | { error: st
   }
 }
 
-/** Id of the paste box: the file error's "Paste your resume text instead" action focuses it (one paste box per page). */
 const PASTE_BOX_ID = "resume-paste-text";
 
-/** Where an import came from; a file import gets the review banner (a pasted text does not). */
 export type ImportSource = { fileName: string };
 
 export function ResumeImport({
@@ -60,14 +54,12 @@ export function ResumeImport({
   onImported: (r: Resume, source?: ImportSource) => void;
   onCancel?: () => void;
   replaceWarning: boolean;
-  /** "file": only the PDF drop zone; "text": only the paste box (onboarding shows them as separate cards). */
   mode?: "both" | "file" | "text";
 }) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [error, setError] = useState("");
-  /** The error came from a file, so the way forward is pasting the text instead. */
   const [errorFromFile, setErrorFromFile] = useState(false);
   const [busyKind, setBusyKind] = useState<"pdf" | "docx" | "text">("pdf");
 
@@ -123,7 +115,6 @@ export function ResumeImport({
     setError(message);
   }
 
-  /** Scrolls to the paste box (it may sit in another card, in onboarding) and focuses it. */
   function pasteInstead() {
     const box = document.getElementById(PASTE_BOX_ID);
     box?.scrollIntoView({ behavior: "smooth", block: "center" });

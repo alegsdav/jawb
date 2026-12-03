@@ -32,52 +32,28 @@ export { ResumeView } from "./ResumeView";
 
 type Props = {
   value: Resume;
-  /**
-   * Called with the whole resume after every edit made in the document. `origin` is "history" for the editor's own undo
-   * and redo (Ctrl+Z, Ctrl+Shift+Z: prosemirror-history's transactions), and "edit" for anything else.
-   */
   onChange: (r: Resume, origin: "history" | "edit") => void;
-  /** AI feedback per bullet id, already checked against the current text (see bulletFeedback). */
   feedback?: Record<string, BulletFeedback>;
-  /** Draw the AI's rating tints and dots over the text. Default true. */
   showHighlights?: boolean;
-  /** Bullet texts the copy is compared against ("changed from master"): the copy's baseline or the master. */
   baseline?: Map<string, string> | null;
-  /** Whether "Revert to master" is offered on a selected bullet that differs from the baseline. Draws nothing. Default true. */
   showChanges?: boolean;
-  /** Reject a bullet's pending suggestion. */
   onReject?: (bulletId: string) => void;
-  /** Reports page count and roughly how many lines spill past page 1. */
   onMeasure?: (m: { pages: number; overflowLines: number }) => void;
-  /** Element in the page toolbar where the formatting controls render. With no slot, none render. */
   actionsSlot?: HTMLElement | null;
-  /** Element in the side panel where the caret bullet's comment card renders. With no slot, no card renders. */
   commentSlot?: HTMLElement | null;
   /** Put the caret at the end of a paragraph (a bullet's id), scroll to it and show its card. Pass a new object each time. */
   reveal?: { id: string; n: number } | null;
-  /** After the job was marked Applied: no placeholder nags. Suggestions are hidden by passing no `feedback`. */
   quiet?: boolean;
-  /** Called when the selection changes (null when nothing is selected). The coaching panel follows it. */
   onSelectionChange?: (selection: DocSelection | null) => void;
-  /** Master: the student clicked a bullet or entry (the tutor attaches it to the next message). Not fired for a section. */
   onPick?: (selection: DocSelection) => void;
-  /** Master: the student clicked the empty canvas, outside any paragraph (the attached focus is dropped). */
   onEmptyPress?: () => void;
-  /** Filled with the document commands on every render. */
   commandsRef?: React.RefObject<DocCommands | null>;
-  /** Called when the caret's formatting state changes. */
   onFormatStateChange?: (s: FormatState) => void;
   /** Paragraph id to outline in the accent colour: the bullet (or entry's title line) the coaching panel is on. Editor only, never saved or printed. */
   focusId?: string | null;
-  /**
-   * "master" (the master page): no rating colours. The focused paragraph is the tutor's discussing marker (scrolled to),
-   * and `suggestions` (pending, by bullet id) show in the bullet's card with Accept and Reject. Default "job".
-   */
   mode?: "master" | "job";
-  /** Master only: pending rewrites, shown inline and in their bullet's card. Accept / Reject report through onSuggestionsChange. */
   suggestions?: PendingMap;
   onSuggestionsChange?: (next: PendingMap) => void;
-  /** Master only: pending new bullets, shown as rows at the end of their entry. Accept inserts, Reject clears (the page does both). */
   newSuggestions?: PendingNewMap;
   onAcceptNew?: (entryId: string) => void;
   onRejectNew?: (entryId: string) => void;
@@ -90,7 +66,6 @@ type Props = {
 
 export type { TypeInRequest } from "./aiHighlights";
 
-/** Transaction meta: the change came from the page (an accepted rewrite, a pull, an import), not from typing. */
 const EXTERNAL = "docExternal";
 
 type LineBox = { top: number; bottom: number };
@@ -122,10 +97,6 @@ function lineBoxesOf(content: HTMLElement, pageEl: HTMLElement): LineBox[] {
   return mergeLineBoxes(boxes);
 }
 
-/**
- * Merges boxes whose centres are within half the shorter box, which are the same line. Consecutive lines never are, so
- * each line comes out once, as tall as the tallest text on it.
- */
 function mergeLineBoxes(boxes: LineBox[]): LineBox[] {
   const merged: LineBox[] = [];
   for (const b of [...boxes].sort((x, y) => x.top - y.top)) {
@@ -143,13 +114,11 @@ function mergeLineBoxes(boxes: LineBox[]): LineBox[] {
 declare module "@tiptap/core" {
   interface Commands<ReturnType> {
     docShortcuts: {
-      /** Removes text marks and paragraph formatting from the selected paragraphs. */
       clearFormatting: () => ReturnType;
     };
   }
 }
 
-/** Clear formatting (Ctrl/Cmd+\) and its command. */
 const DocShortcuts = Extension.create({
   name: "docShortcuts",
 
@@ -176,7 +145,6 @@ const DocShortcuts = Extension.create({
 
 const EXTENSIONS = [...docExtensions, AiHighlights, DocShortcuts];
 
-/** Every command the toolbar and the menus use, bound to this editor. Each one refocuses the editor. */
 function commandsFor(editor: Editor, openLink: () => void): DocCommands {
   const chain = () => editor.chain().focus();
   const adjust = (key: "spaceBefore" | "spaceAfter", delta: number) => {
@@ -222,10 +190,8 @@ function commandsFor(editor: Editor, openLink: () => void): DocCommands {
       if (!editor.state.selection.empty) {
         chain().setLink({ href: safe }).run();
       } else if (linkHref(editor.state)) {
-        // A caret in a link changes that whole link.
         chain().extendMarkRange("link").setLink({ href: safe }).run();
       } else {
-        // A caret elsewhere: the address itself becomes the linked text.
         chain()
           .insertContent({ type: "text", text: safe, marks: [{ type: "link", attrs: { href: safe } }] })
           .run();
@@ -235,17 +201,13 @@ function commandsFor(editor: Editor, openLink: () => void): DocCommands {
   };
 }
 
-/**
- * Google Docs style horizontal line: an empty paragraph with a bottom border after the caret's block, then an empty
- * normal paragraph under it with the caret in it, so the user keeps typing below the line.
- */
 function insertHorizontalLine(editor: Editor) {
-  const at = editor.state.selection.$from.after(1); // after the top-level block (or list) the caret is in
+  const at = editor.state.selection.$from.after(1);
   editor
     .chain()
     .focus()
     .insertContentAt(at, [{ type: "paragraph", attrs: { borderBottom: true } }, { type: "paragraph" }])
-    .setTextSelection(at + 3) // inside the second paragraph: open + close of the line, then its open token
+    .setTextSelection(at + 3)
     .run();
 }
 
@@ -267,7 +229,6 @@ function applyExternalDoc(editor: Editor, doc: DocJSON, typeIn?: TypeInRequest |
   editor.view.dispatch(closeHistory(editor.state.tr));
 }
 
-/** Replaces the caret paragraph's text as one undoable step (Accept suggestion, the revert arrow). */
 function replaceCaretText(editor: Editor, text: string) {
   const { $from } = editor.state.selection;
   const from = $from.start();
@@ -280,7 +241,6 @@ function replaceCaretText(editor: Editor, text: string) {
   editor.view.dispatch(tr);
 }
 
-/** The position (before the node) of the paragraph with this id, or null. */
 function positionOfParagraph(doc: PMNode, id: string): number | null {
   let at: number | null = null;
   doc.descendants((node, pos) => {
@@ -291,9 +251,7 @@ function positionOfParagraph(doc: PMNode, id: string): number | null {
   return at;
 }
 
-/** The revert arrow's diameter, in px. */
 const REVERT_SIZE = 26;
-/** Where the revert arrow's top-left corner sits, in the page's own px (unscaled), inside the page (position: relative). */
 type RevertSpot = { top: number; left: number };
 
 /**
@@ -323,10 +281,6 @@ function revertSpotAt(editor: Editor, pageEl: HTMLElement): RevertSpot | null {
   };
 }
 
-/**
- * The revert arrow beside the selected bullet: a round button that puts the master's wording back. A tip reading
- * "Revert to master" shows after a short hover or on keyboard focus. Pressing it does not take the focus from the editor.
- */
 function RevertButton({ spot, onRevert }: { spot: RevertSpot; onRevert: () => void }) {
   const [tip, setTip] = useState(false);
   const timer = useRef<number | undefined>(undefined);
@@ -365,7 +319,6 @@ function RevertButton({ spot, onRevert }: { spot: RevertSpot; onRevert: () => vo
 
 type CaretState = { id: string | null; text: string; sel: DocSelection | null };
 const NO_CARET: CaretState = { id: null, text: "", sel: null };
-/** The formatting state before the editor exists (without `active`). */
 const EMPTY_FMT: Omit<FormatState, "active"> = {
   bold: false, italic: false, underline: false, fontFamily: EMPTY_FORMAT_STATE.fontFamily, fontSize: EMPTY_FORMAT_STATE.fontSize,
   align: "left", list: null, lineHeight: EMPTY_FORMAT_STATE.lineHeight, borderBottom: false, tabStops: null, link: null, canUndo: false, canRedo: false,
@@ -386,35 +339,26 @@ export function ResumeDocument({
     }),
     [],
   );
-  // Whether the document counts as selected: on while the editor or its toolbar/card is in use.
   const [selActive, setSelActive] = useState(false);
   const [caret, setCaret] = useState<CaretState>(NO_CARET);
   const [fmt, setFmt] = useState<Omit<FormatState, "active">>(EMPTY_FMT);
-  /** The link box in edit mode, at a document position, with the href it starts from. */
   const [editing, setEditing] = useState<{ pos: number; href: string } | null>(null);
-  /** The link around a caret (shown as a bubble with its URL), or null. */
   const [bubble, setBubble] = useState<{ pos: number; href: string } | null>(null);
-  /** Bumped on scroll and resize so the link box and bubble follow the text. */
   const [, setViewTick] = useState(0);
   const openLinkRef = useRef<() => void>(() => {});
 
   const canvasRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const pageRef = useRef<HTMLDivElement>(null);
-  /** Where page 2 starts, in px from the page's top (null when the resume fits on page 1). */
   const [page2Top, setPage2Top] = useState<number | null>(null);
-  /** The latest resume: the page's value, or the last one this editor emitted. */
   const valueRef = useRef<Resume>(value);
-  /** The last resume this editor emitted or was given; a value prop equal to it is our own echo. */
   const lastEmitted = useRef<Resume>(value);
-  /** The latest type-in request from the page, the last `n` revealed, and the timer that clears the reveal. */
   const typeInRef = useRef<TypeInRequest | null>(null);
   typeInRef.current = typeIn ?? null;
   const typeInSeen = useRef(0);
   const typeInTimer = useRef<number>(0);
   useEffect(() => () => window.clearTimeout(typeInTimer.current), []);
   const caretRef = useRef<CaretState>(NO_CARET);
-  // Latest callbacks for the editor's event handlers (read there, never during render).
   const latest = useRef({ onChange, onSelectionChange, onFormatStateChange });
   latest.current = { onChange, onSelectionChange, onFormatStateChange };
 
@@ -450,7 +394,6 @@ export function ResumeDocument({
     },
   });
 
-  /** The link around a collapsed selection, for the bubble. */
   function syncBubble(ed: Editor) {
     const { selection } = ed.state;
     const mark = selection.empty ? selection.$from.marks().find((m) => m.type.name === "link") : undefined;
@@ -458,7 +401,6 @@ export function ResumeDocument({
     setBubble((prev) => (prev?.pos === next?.pos && prev?.href === next?.href ? prev : next));
   }
 
-  /** Opens the link box at the selection: the link's address, or empty for a new link. */
   function openLink() {
     if (!editor) return;
     setSelActive(true);
@@ -466,7 +408,6 @@ export function ResumeDocument({
   }
   openLinkRef.current = openLink;
 
-  /** Tracks the caret paragraph: its id, text and coaching selection. */
   function syncCaret(ed: Editor, docChanged: boolean) {
     const para = ed.state.selection.$from.parent;
     const id = (para.attrs.id as string | null) ?? null;
@@ -493,7 +434,6 @@ export function ResumeDocument({
     };
   }, [editing, bubble]);
 
-  /** Where the text at a document position is on screen (null when the editor cannot place it). */
   const anchorAt = (pos: number): LinkAnchor | null => {
     if (!editor) return null;
     try {
@@ -504,8 +444,6 @@ export function ResumeDocument({
     }
   };
 
-  // The page's value changed from outside (an accepted rewrite, a pull, an import): apply it as one undoable step.
-  // A type-in request that arrives with it is revealed once (its `n` is new), then cleared on its timer.
   useEffect(() => {
     valueRef.current = value;
     if (!editor || value === lastEmitted.current) return;
@@ -536,7 +474,6 @@ export function ResumeDocument({
     editor.commands.setHighlightOptions(opts);
   }, [editor, feedback, showHighlights, baseline, showChanges, quiet, focusId, mode, suggestions, newSuggestions, pendingActions]);
 
-  // The master's discussing marker: bring its paragraph into view. The caret stays where it is.
   useEffect(() => {
     if (mode !== "master" || !focusId || !editor) return;
     const at = positionOfParagraph(editor.state.doc, focusId);
@@ -544,8 +481,6 @@ export function ResumeDocument({
     (editor.view.nodeDOM(at) as HTMLElement | null)?.scrollIntoView({ block: "center", behavior: "smooth" });
   }, [focusId, mode, editor]);
 
-  // Selection is cleared by a pointer or focus outside the document, its toolbar and the comment card.
-  // Menus and toolbars marked data-doc-keep-selection don't count as outside.
   useEffect(() => {
     const outside = (t: EventTarget | null) => {
       const n = t as Node | null;
@@ -592,7 +527,6 @@ export function ResumeDocument({
     (editor.view.nodeDOM(hit.pos) as HTMLElement | null)?.scrollIntoView({ block: "center", behavior: "smooth" });
   }, [reveal, editor]);
 
-  // Page-length measurement, with the page's own margins.
   useEffect(() => {
     const el = contentRef.current;
     const pageEl = pageRef.current;
@@ -619,7 +553,7 @@ export function ResumeDocument({
     const pageEl = pageRef.current;
     if (!editor || !content || !pageEl) return;
     const measure = () => {
-      if (content.offsetWidth < 600) return setPage2Top(null); // the phone layout reflows: no page breaks there
+      if (content.offsetWidth < 600) return setPage2Top(null);
       const pageBottom = (PAGE_HEIGHT_IN - marginBottom) * PX_PER_IN;
       setPage2Top(firstLineOnNextPage(lineBoxesOf(content, pageEl), pageBottom));
     };
@@ -637,7 +571,6 @@ export function ResumeDocument({
     };
   }, [editor, marginBottom]);
 
-  // The document commands, for the toolbar, the menus and the shortcuts.
   useEffect(() => {
     if (!commandsRef) return;
     commandsRef.current = commands;
@@ -646,7 +579,6 @@ export function ResumeDocument({
     };
   }, [commandsRef, commands]);
 
-  // ---- derived state: only while the document counts as selected ----
   const page: PageSetup = value.page ?? PAGE_DEFAULTS;
   const fmtState = useMemo<FormatState>(() => ({ ...fmt, active: selActive }), [fmt, selActive]);
   const sel = selActive ? caret.sel : null;
@@ -679,7 +611,6 @@ export function ResumeDocument({
     return () => cancelAnimationFrame(frame);
   }, [cardId, editor]);
 
-  // The revert arrow: on the selected bullet only, and only when it differs from the master (never on the master page).
   const revertInfo = cardId && showChanges && !quiet && baseline ? bulletInfo(cardId, caret.text, { baseline }) : null;
   const revertTo = revertInfo?.changed ? revertInfo.original : undefined;
   const revertOn = revertTo !== undefined && !!editor && !!commands;
@@ -734,18 +665,15 @@ export function ResumeDocument({
       ? createPortal(<FormatToolbar fmt={fmtState} commands={commands} />, actionsSlot)
       : null;
 
-  /** Master: the pending suggestion for a bullet is dropped (accepted or rejected). */
   function dropSuggestion(bulletId: string) {
     if (suggestions && onSuggestionsChange) onSuggestionsChange(withoutPending(suggestions, bulletId));
   }
 
-  /** Accept in the card: the rewrite replaces the bullet's text (on the master, the same path, then the suggestion is dropped). */
   function acceptCard(bulletId: string, text: string) {
     if (editor) replaceCaretText(editor, text);
     if (mode === "master") dropSuggestion(bulletId);
   }
 
-  /** Master: Reject a pending rewrite. The document is unchanged. */
   function rejectCard(bulletId: string) {
     dropSuggestion(bulletId);
   }
@@ -772,7 +700,6 @@ export function ResumeDocument({
         )
       : null;
 
-  /** Select a [placeholder] inside the caret's paragraph (char offsets within its text). */
   function selectInCaret(start: number, length: number) {
     if (!editor) return;
     const from = editor.state.selection.$from.start() + start;
@@ -788,18 +715,15 @@ export function ResumeDocument({
         onPointerDownCapture={() => setSelActive(true)}
         onPointerUp={canvasPress}
         onKeyDown={(e) => {
-          // Ctrl/Cmd+K opens the link box.
           if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k") {
             e.preventDefault();
             openLink();
             return;
           }
-          // Escape clears the selection, unless a menu or popover inside the canvas already handled it.
           if (e.key === "Escape" && !e.defaultPrevented && !e.nativeEvent.isComposing) setSelActive(false);
         }}
       >
         <div ref={pageRef} className="doc-page" style={{ padding: `${page.marginTop}in ${page.marginRight}in ${page.marginBottom}in ${page.marginLeft}in` }}>
-          {/* Page-break guide (desktop only): the line where page 2 begins */}
           {page2Top !== null && (
             <div aria-hidden className="doc-pagebreak" style={{ top: page2Top }}>
               <span>Page 2</span>
@@ -814,7 +738,6 @@ export function ResumeDocument({
               onRevert={() => {
                 if (!editor || revertTo === undefined) return;
                 replaceCaretText(editor, revertTo);
-                // The button is about to go: the editor keeps the keyboard, and the caret stays where it was.
                 editor.commands.focus();
               }}
             />

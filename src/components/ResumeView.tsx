@@ -13,7 +13,6 @@ import { EditorCanvas } from "./ZoomFrame";
 const pt = (n: number) => `${n}pt`;
 const RULE_BORDER = "0.75pt solid #000";
 
-/** CSS for one run: its font, size, weight, style and underline. */
 function styleCss(s: RunStyle): CSSProperties {
   return {
     fontFamily: cssFontStack(s.fontFamily),
@@ -24,7 +23,6 @@ function styleCss(s: RunStyle): CSSProperties {
   };
 }
 
-/** Links look like the editor's: blue and underlined. */
 const LINK_STYLE: CSSProperties = { color: "#1155cc", textDecoration: "underline" };
 
 function Runs({ runs }: { runs: Run[] }) {
@@ -49,10 +47,6 @@ function Runs({ runs }: { runs: Run[] }) {
   );
 }
 
-/**
- * The left side of a line. With earlier tabs, each part is a span and a gap span follows it; layoutTabStops sizes the
- * gaps, so the parts start on the editor's 0.5in stops.
- */
 function LeftRuns({ runs }: { runs: Run[] }) {
   const parts = splitAtTabs(runs);
   if (parts.length === 1) return <Runs runs={runs} />;
@@ -68,10 +62,6 @@ function LeftRuns({ runs }: { runs: Run[] }) {
   );
 }
 
-/**
- * One line: the text, or the text before a tab on the left and the text after it on the right margin. A paragraph with
- * tab stops carries them on its line (data-tabs), so layoutTabStops sizes the gaps by them.
- */
 function LineView({ line, stops }: { line: RenderLine; stops: TabStop[] | null }) {
   const tabs = stops ? formatTabStops(stops) : undefined;
   if (!line.right) return <div data-tab-line data-tabs={tabs}><LeftRuns runs={line.left} /></div>;
@@ -108,7 +98,6 @@ function ParagraphView({ p }: { p: RenderParagraph }) {
         // Padding for the space above, so it adds to the space below (margins would collapse), as in the editor and PDF.
         paddingTop: pt(p.spaceBeforePt),
         marginBottom: pt(p.spaceAfterPt),
-        // The line strut: unsized text keeps the default, and each line is as tall as its text (see paragraphStrutPt).
         fontSize: pt(p.strutPt),
         lineHeight: p.lineHeight,
         textAlign: p.align,
@@ -148,7 +137,6 @@ export function ResumeView({ value }: { value: Resume }) {
   const page = pageOf(value);
   const blocks = renderBlocks(resumeDoc(value));
   const contentRef = useRef<HTMLDivElement>(null);
-  // Tab gaps depend on the text's width, which changes when a web font finishes loading.
   useLayoutEffect(() => {
     const el = contentRef.current;
     if (!el) return;
@@ -161,7 +149,6 @@ export function ResumeView({ value }: { value: Resume }) {
   }, [value]);
   return (
     <div className="doc-canvas">
-      {/* Fit (zoom 0) and no grey backdrop: the page sits on the card or dialog that shows it. */}
       <EditorCanvas zoom={0} plain>
         {/* The margins go on the page box, as in the editor (on the content they'd add to .doc-page's own padding). */}
         <div

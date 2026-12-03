@@ -6,7 +6,6 @@ import { cleanTabStops } from "@/lib/doc/model";
 import { DEFAULT_FONT_FAMILY, DEFAULT_FONT_SIZE_PT, DEFAULT_LINE_HEIGHT, type DocJSON } from "@/lib/doc/types";
 import type { Align, FormatState, ListKind, DocSelection } from "./editorTypes";
 
-/** The marks of every text run the selection covers; with a caret, the marks typing would use. */
 function runMarks(state: EditorState): readonly (readonly Mark[])[] {
   const { from, to, empty, $from } = state.selection;
   if (empty) return [state.storedMarks ?? $from.marks()];
@@ -20,18 +19,15 @@ function runMarks(state: EditorState): readonly (readonly Mark[])[] {
 
 const hasMark = (marks: readonly Mark[], name: string) => marks.some((m) => m.type.name === name);
 
-/** The link href on the selection (or at the caret): the one href every text run shares, else null. */
 export function linkHref(state: EditorState): string | null {
   const hrefs = runMarks(state).map((marks) => (marks.find((m) => m.type.name === "link")?.attrs.href as string | undefined) ?? null);
   return sameValue(hrefs);
 }
 
-/** The distinct values across the runs; a single value, or null when they differ. */
 function sameValue<T>(values: T[]): T | null {
   return values.every((v) => v === values[0]) ? values[0] : null;
 }
 
-/** Formatting at the selection, with `active` left for the caller to set. */
 export function formatAt(editor: Editor): Omit<FormatState, "active"> {
   const { state } = editor;
   const runs = runMarks(state);
@@ -65,10 +61,6 @@ export function formatAt(editor: Editor): Omit<FormatState, "active"> {
   };
 }
 
-/**
- * The coaching selection for a paragraph id: the bullet, the entry (item) or the section it belongs to.
- * Null for header paragraphs and anything outside the outline.
- */
 export function selectionFor(doc: DocJSON, id: string): DocSelection | null {
   const { sections } = outlineFromDoc(doc);
   const groups = outlineGroups(doc);

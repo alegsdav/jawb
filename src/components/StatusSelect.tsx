@@ -3,7 +3,6 @@
 import { STATUSES, type Fit, type JobStatus } from "@/lib/types";
 import { FIT_LABEL } from "@/lib/fit";
 
-/** Dot colour per status (the only colour a status gets). */
 export const STATUS_DOT: Record<JobStatus, string> = {
   to_apply: "var(--dot-grey)",
   applied: "var(--dot-blue)",
@@ -13,10 +12,6 @@ export const STATUS_DOT: Record<JobStatus, string> = {
   skipped: "var(--dot-grey)",
 };
 
-/**
- * Status as a dot and a label, still a native select underneath.
- * `form`: fills its parent and matches the job page's date fields (h-8, bordered, 13px). The dashboard table keeps the default.
- */
 export function StatusSelect({ value, onChange, form = false }: { value: JobStatus; onChange: (s: JobStatus) => void; form?: boolean }) {
   return (
     <span className={`relative inline-flex items-center ${form ? "h-full w-full" : ""}`}>

@@ -3,24 +3,15 @@
 import type { ReactElement } from "react";
 import { RATING, type BulletInfo } from "./docDecorations";
 
-/**
- * The coaching card for the bullet the caret is in: plain text, no boxes. Its lines, in order: the rating and its
- * note; while an edit is pending, why it is stronger and Accept / Reject (the new wording is already a tracked
- * change in the document, so it is not repeated here); the placeholders still to fill; short state lines. On
- * desktop it sits in the right panel; below lg it is a bottom sheet over the document, so it keeps its card chrome.
- */
 export function BulletCommentCard(props: {
   bulletId: string;
   info: BulletInfo;
   showChanges: boolean;
   quiet: boolean;
-  /** Replace the bullet's text (Accept suggestion). */
   onAccept: (text: string) => void;
   onReject?: (bulletId: string) => void;
   onClose: () => void;
-  /** Select a [placeholder] in the bullet (char offsets within the bullet text). */
   onSelectPlaceholder: (start: number, length: number) => void;
-  /** Where the card is: the job page's wording, or the master's (no job to apply to). Default "job". */
   context?: "job" | "master";
 }): ReactElement | null {
   const { bulletId, info, showChanges, quiet, onAccept, onReject, onClose, onSelectPlaceholder, context = "job" } = props;
@@ -40,7 +31,6 @@ export function BulletCommentCard(props: {
       onClick={(e) => e.stopPropagation()}
       onFocus={(e) => e.stopPropagation()}
     >
-      {/* Phones only (the sheet): the way to close it. On desktop, clicking elsewhere in the document closes it. */}
       <div className="flex justify-end lg:hidden">
         <button
           type="button"
@@ -67,7 +57,6 @@ export function BulletCommentCard(props: {
 
       {suggestion && (
         <div className="space-y-2 pt-0.5">
-          {/* The new wording, once: the document shows the bullet as it is, so this is the only place it appears. */}
           <p className="text-[14px] leading-relaxed text-fg">{suggestion}</p>
           {why && (
             <p>

@@ -12,7 +12,6 @@ export function FlashToast({
   message: string;
   raised?: boolean;
   onClose?: () => void;
-  /** Optional link-style button, e.g. "See bullet" after filling a placeholder from the Analysis tab. */
   action?: { label: string; onClick: () => void } | null;
   tone?: "good" | "bad";
 }) {

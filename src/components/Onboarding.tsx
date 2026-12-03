@@ -9,10 +9,6 @@ import { LoadingState } from "@/components/ui/loading-state";
 import { readNameSkipped, rememberNameSkipped, saveProfileName } from "@/lib/profile-name";
 import { ResumeImport, type ImportSource } from "./ResumeImport";
 
-/**
- * "What should we call you?": the first onboarding step when the account has no profile name. The name is used in the
- * greeting and the sidebar, and can be changed on the Account page.
- */
 function NameStep({ onSaved, onSkip }: { onSaved: () => void; onSkip: () => void }) {
   const router = useRouter();
   const [name, setName] = useState("");
@@ -76,12 +72,6 @@ function NameStep({ onSaved, onSkip }: { onSaved: () => void; onSkip: () => void
   );
 }
 
-/**
- * First visit with an empty master resume: first asks what to call the user (unless the account already has a name, or
- * they skipped that before), then three ways to start, as cards. Pasting or uploading uses
- * the resume import, which keeps the text and formatting as they are; "I don't have a resume yet" starts the clean
- * template, which the tutor builds with the student (onBuild; the page saves it as the master).
- */
 export function Onboarding({
   onImported, onBuild,
 }: { onImported: (r: Resume, source?: ImportSource) => void; onBuild: () => void }) {

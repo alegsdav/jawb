@@ -20,26 +20,17 @@ import { DISCUSSING_CLASS, RATING, bulletInfo } from "./docDecorations";
  * document, so they are never saved.
  */
 
-/** Accept or reject a pending new bullet (by entry id). The page's handlers; called from the rows in the document. */
 export type PendingActions = { accept(entryId: string): void; reject(entryId: string): void };
 
 export type HighlightOptions = {
   feedback?: Record<string, BulletFeedback>;   // keyed by paragraph id (= derived bullet id)
   showHighlights: boolean;
   baseline?: Map<string, string> | null;        // paragraph id → text in the master at copy time
-  /** Whether "Revert to master" is offered for bullets that differ from the master. Draws nothing itself. */
   showChanges: boolean;
-  quiet: boolean;                               // after Applied: no placeholder tint
-  /** The paragraph the coaching panel is on: drawn with an accent outline (class doc-focus). Not document data. */
+  quiet: boolean;
   focusId?: string | null;
-  /**
-   * "master": no rating tints; the focused paragraph is the tutor's discussing marker (DISCUSSING_CLASS). "job"
-   * (default): the rating tints and the coaching focus, as before.
-   */
   mode?: "master" | "job";
-  /** Master: pending rewrites by bullet id, drawn inline (the card holds Accept and Reject). */
   pending?: PendingMap;
-  /** Master: pending new bullets by entry id, drawn as a row at the end of the entry. */
   pendingNew?: PendingNewMap;
   /** Master: the handlers for the new-bullet rows. Not compared (they always call the page's current ones). */
   pendingActions?: PendingActions;
@@ -48,7 +39,6 @@ export type HighlightOptions = {
 declare module "@tiptap/core" {
   interface Commands<ReturnType> {
     aiHighlights: {
-      /** Replaces the highlight options and redraws the decorations. Not an undoable edit. */
       setHighlightOptions: (opts: HighlightOptions) => ReturnType;
     };
   }
@@ -72,14 +62,11 @@ export function sameOptions(a: HighlightOptions, b: HighlightOptions): boolean {
 
 const LEAF_TEXT: Record<string, string> = { tab: "\t", hardBreak: "\n" };
 
-/** A paragraph's text with the same characters as paragraphText in src/lib/doc/model.ts (tab "\t", break "\n"). */
 export function paragraphPlainText(node: PMNode): string {
   return node.textBetween(0, node.content.size, undefined, (leaf) => LEAF_TEXT[leaf.type.name] ?? "");
 }
 
-/** The accent colour for pending text (the new wording, the new bullet): the same accent as the discussing marker. */
 const PENDING_TEXT_STYLE = "color: var(--accent); text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 2px;";
-/** The old wording of a pending rewrite: struck through, quiet. */
 const STRUCK_STYLE = "text-decoration: line-through; text-decoration-color: var(--muted); color: var(--muted);";
 
 /** An element with text and inline style (for widgets: built when the editor draws them, in the browser only). */
@@ -108,7 +95,6 @@ function actionButton(label: string, onClick: () => void): HTMLElement {
   return b;
 }
 
-/** A pending new bullet as a row: the text in the accent colour, with Accept and Reject. Its why is the tooltip. */
 function newBulletRow(tag: "li" | "div", entryId: string, s: PendingSuggestion, actions?: PendingActions): HTMLElement {
   const row = document.createElement(tag);
   row.setAttribute("contenteditable", "false");
@@ -119,7 +105,6 @@ function newBulletRow(tag: "li" | "div", entryId: string, s: PendingSuggestion, 
   return row;
 }
 
-/** The decorations for one paragraph; `pos` is its position in the document. */
 function paragraphDecorations(node: PMNode, pos: number, opts: HighlightOptions): Decoration[] {
   const out: Decoration[] = [];
   const from = pos + 1;
@@ -133,7 +118,6 @@ function paragraphDecorations(node: PMNode, pos: number, opts: HighlightOptions)
     out.push(Decoration.node(pos, pos + node.nodeSize, { class: master ? DISCUSSING_CLASS : "doc-focus" }));
   }
 
-  // A pending rewrite (master): the old wording struck, the new wording after it.
   const rewrite = master ? opts.pending?.[id] : undefined;
   if (rewrite) {
     if (from < to) out.push(Decoration.inline(from, to, { style: STRUCK_STYLE }));
@@ -159,10 +143,6 @@ function paragraphDecorations(node: PMNode, pos: number, opts: HighlightOptions)
   return out;
 }
 
-/**
- * The rows of pending new bullets: each at the end of its entry's list (after the entry's last bullet), or after the
- * entry's title line when it has no bullets. Only the document's positions are read; nothing is written.
- */
 function pendingNewDecorations(doc: PMNode, pending: PendingNewMap, actions?: PendingActions): Decoration[] {
   const entryIds = Object.keys(pending);
   if (!entryIds.length) return [];
@@ -188,7 +168,6 @@ function pendingNewDecorations(doc: PMNode, pending: PendingNewMap, actions?: Pe
     if (lastBullet) {
       const pos = positions.get(lastBullet.id);
       if (pos === undefined) continue;
-      // Inside the list, after the last bullet's item.
       const end = doc.resolve(pos).after();
       out.push(Decoration.widget(end, () => newBulletRow("li", entryId, s, actions), { side: -1, key }));
     } else if (anchor) {
@@ -200,13 +179,12 @@ function pendingNewDecorations(doc: PMNode, pending: PendingNewMap, actions?: Pe
   return out;
 }
 
-/** All highlight decorations for `doc`. Pure: no DOM, and the document itself is not changed. */
 export function buildHighlights(doc: PMNode, opts: HighlightOptions): DecorationSet {
   const decorations: Decoration[] = [];
   doc.descendants((node, pos) => {
     if (node.type.name !== "paragraph") return true;
     decorations.push(...paragraphDecorations(node, pos, opts));
-    return false; // paragraphs hold only inline content
+    return false;
   });
   if (opts.mode === "master") decorations.push(...pendingNewDecorations(doc, opts.pendingNew ?? {}, opts.pendingActions));
   return DecorationSet.create(doc, decorations);
@@ -225,22 +203,16 @@ function freshState(state: EditorState): HighlightState {
 export type TypeInRequest = {
   /** New per request, so the same paragraphs can be revealed again. */
   n: number;
-  /** The inserted paragraphs (ids in the document after the change). */
   ids: string[];
-  /** Existing paragraphs to flash once (the text next to removed content). */
   flash?: string[];
 };
 
-/** Milliseconds between two words. */
 export const TYPE_IN_WORD_MS = 28;
-/** How long the highlight takes to fade once the last word is in. */
 export const TYPE_IN_FADE_MS = 600;
 
-/** The meta the editor puts on a transaction: a request to reveal, or a clear (the timer, or a user edit). */
 export type TypeInMeta = { request: TypeInRequest } | { clear: true };
 export const TYPE_IN_KEY = new PluginKey<DecorationSet>("typeIn");
 
-/** Paragraphs of a document by id, with their positions. */
 function paragraphsById(doc: PMNode): Map<string, { pos: number; node: PMNode }> {
   const at = new Map<string, { pos: number; node: PMNode }>();
   doc.descendants((node, pos) => {
@@ -251,7 +223,6 @@ function paragraphsById(doc: PMNode): Map<string, { pos: number; node: PMNode }>
   return at;
 }
 
-/** The words of the request's paragraphs as text ranges, in document order (ids that are not in the doc are skipped). */
 function typeInWords(doc: PMNode, ids: string[]): { from: number; to: number }[] {
   const at = paragraphsById(doc);
   const words: { from: number; to: number }[] = [];
@@ -272,13 +243,11 @@ function typeInWords(doc: PMNode, ids: string[]): { from: number; to: number }[]
 
 const reducedMotion = () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
-/** How long the reveal runs for this request in this document; the page clears it after this. */
 export function typeInDurationMs(doc: PMNode, req: TypeInRequest): number {
   if (reducedMotion()) return TYPE_IN_FADE_MS;
   return typeInWords(doc, req.ids).length * TYPE_IN_WORD_MS + TYPE_IN_FADE_MS;
 }
 
-/** The decorations of one request. Each word is revealed at its own delay; all words share the fade's start. */
 export function buildTypeIn(doc: PMNode, req: TypeInRequest): DecorationSet {
   const decos: Decoration[] = [];
   const at = paragraphsById(doc);
@@ -302,7 +271,6 @@ export function buildTypeIn(doc: PMNode, req: TypeInRequest): DecorationSet {
   return DecorationSet.create(doc, decos);
 }
 
-/** The reveal's own plugin: a request is drawn on the document it arrives with; any user edit clears it. */
 export const typeInPlugin = new Plugin<DecorationSet>({
   key: TYPE_IN_KEY,
   state: {

@@ -6,7 +6,6 @@ import { SIDEBAR_COOKIE, SIDEBAR_WIDTH_COOKIE, SIDEBAR_WIDTH_DEFAULT } from "@/l
 type SidebarState = {
   collapsed: boolean;
   setCollapsed: (next: boolean) => void;
-  /** The rail's width in px (the --sidebar-w the rail and the peek use). */
   width: number;
   setWidth: (px: number) => void;
 };
@@ -17,7 +16,6 @@ const SidebarContext = createContext<SidebarState>({
   setWidth: () => {},
 });
 
-/** The desktop sidebar's collapsed state and width, and how to change them. Outside an AppShell it reads as open. */
 export const useSidebar = () => useContext(SidebarContext);
 export const SidebarProvider = SidebarContext.Provider;
 
@@ -29,7 +27,6 @@ export function saveCollapsed(collapsed: boolean) {
   try {
     document.cookie = `${SIDEBAR_COOKIE}=${collapsed ? "1" : "0"}; path=/; max-age=31536000; samesite=lax`;
   } catch {
-    /* blocked cookies */
   }
 }
 
@@ -38,6 +35,5 @@ export function saveSidebarWidth(px: number) {
   try {
     document.cookie = `${SIDEBAR_WIDTH_COOKIE}=${px}; path=/; max-age=31536000; samesite=lax`;
   } catch {
-    /* blocked cookies */
   }
 }

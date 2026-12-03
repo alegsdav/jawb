@@ -11,14 +11,10 @@ import { BriefcaseIcon, CloseIcon, DocIcon, PlusIcon } from "./icons";
 
 const STATUS_LABEL = Object.fromEntries(STATUSES.map((s) => [s.value, s.label])) as Record<JobStatus, string>;
 
-/** How many job rows the dialog shows (recents or matches), so it never needs to scroll. */
 const MAX_JOBS = 8;
-/** A job row's height (h-9), used to work out how many rows fit on a short screen. */
 const ROW_H = 36;
-/** Space kept clear below the dialog. */
 const BOTTOM_GAP = 16;
 
-/** The fixed actions listed under "Actions". Each is hidden while a query doesn't match its label. */
 const ACTIONS: { label: string; path: string; icon: ComponentType<{ className?: string }> }[] = [
   { label: "Add job", path: "/", icon: PlusIcon },
   { label: "Master resume", path: "/resume", icon: DocIcon },
@@ -27,22 +23,11 @@ const ACTIONS: { label: string; path: string; icon: ComponentType<{ className?: 
 type Props = {
   open: boolean;
   onClose: () => void;
-  /** All the user's jobs. */
   jobs: NavJob[];
-  /** Called with a job id when the user picks a job. The modal calls onClose itself after onOpen. */
   onOpen: (id: string) => void;
 };
 
-/**
- * "Search jobs": a command-palette style dialog over a dimmed page, opened from the sidebar. A search field with a
- * close button sits in the header. The body lists up to 8 jobs (under "Recents" with no query, "Results" with one),
- * then the "Actions" (Add job, Master resume), filtered by the query too. Arrow keys move one highlight through all
- * the rows, Enter runs the highlighted one, a click or hover picks a row, and Escape, the X or a click on the dim
- * backdrop closes it. A key-hint footer sits at the bottom. The panel never scrolls: its content is capped to fit.
- * Portalled to document.body, so it sits over the sidebar.
- */
 export function SearchJobsModal({ open, onClose, jobs, onOpen }: Props): ReactNode {
-  // Mounted only while open, so each opening starts with an empty query and the first row highlighted.
   if (!open || typeof document === "undefined") return null;
   return createPortal(<SearchPanel jobs={jobs} onClose={onClose} onOpen={onOpen} />, document.body);
 }
@@ -51,7 +36,6 @@ type Item = {
   key: string;
   label: string;
   icon: ComponentType<{ className?: string }>;
-  /** Shown muted on the right (a job's status). */
   status?: string;
   onPick: () => void;
 };
@@ -61,7 +45,6 @@ function SearchPanel({ jobs, onClose, onOpen }: Omit<Props, "open">) {
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const [entered, setEntered] = useState(false);
-  // How many job rows fit on screen: 8, fewer on a short window (the dialog never scrolls). Measured below.
   const [fit, setFit] = useState(MAX_JOBS);
   // Read before the input takes focus (its autoFocus runs at commit), so close can hand focus back to it.
   const [opener] = useState(() => document.activeElement as HTMLElement | null);
@@ -78,9 +61,6 @@ function SearchPanel({ jobs, onClose, onOpen }: Omit<Props, "open">) {
   const shownJobs = trimmed ? searchJobs(jobs, trimmed, fit) : recentJobs(jobs).slice(0, fit);
   const shownActions = ACTIONS.filter((a) => !trimmed || a.label.toLowerCase().includes(trimmed.toLowerCase()));
 
-  // Fit the job rows to the window: everything but the rows (header, labels, actions, footer) is measured as the
-  // dialog's height minus the rows shown, and the rows get what is left between the dialog's top and the window's
-  // bottom. At least one row always shows. Re-measured on resize and whenever the content changes.
   const rowCount = shownJobs.length;
   useLayoutEffect(() => {
     const el = panel.current;
@@ -107,7 +87,6 @@ function SearchPanel({ jobs, onClose, onOpen }: Omit<Props, "open">) {
     close();
   }
 
-  // Jobs first, then actions: one flat list for the arrow keys and the highlight.
   const items: Item[] = [
     ...shownJobs.map((j) => ({
       key: j.id,
@@ -128,7 +107,6 @@ function SearchPanel({ jobs, onClose, onOpen }: Omit<Props, "open">) {
   ];
   const current = items.length ? Math.min(active, items.length - 1) : -1;
 
-  // Escape closes, wherever focus is.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") close();
@@ -137,13 +115,11 @@ function SearchPanel({ jobs, onClose, onOpen }: Omit<Props, "open">) {
     return () => document.removeEventListener("keydown", onKey);
   }, [close]);
 
-  // Fade and scale in on the next frame (the CSS transition is off under reduced motion).
   useEffect(() => {
     const frame = requestAnimationFrame(() => setEntered(true));
     return () => cancelAnimationFrame(frame);
   }, []);
 
-  // Keep the highlighted row on screen while the arrow keys move it.
   useEffect(() => {
     list.current?.querySelector<HTMLElement>(`[data-idx="${current}"]`)?.scrollIntoView({ block: "nearest" });
   }, [current]);
@@ -154,7 +130,7 @@ function SearchPanel({ jobs, onClose, onOpen }: Omit<Props, "open">) {
       e.preventDefault();
       if (!items.length) return;
       const step = e.key === "ArrowDown" ? 1 : -1;
-      setActive((current + step + items.length) % items.length); // wraps at both ends
+      setActive((current + step + items.length) % items.length);
     } else if (e.key === "Enter") {
       const item = items[current];
       if (!item) return;

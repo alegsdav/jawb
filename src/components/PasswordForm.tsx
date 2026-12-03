@@ -4,7 +4,6 @@ import { useActionState, useId, useState } from "react";
 import { updatePassword } from "@/app/login/actions";
 import { LoadingState } from "@/components/ui/loading-state";
 
-/** Set or change the sign-in password (the `updatePassword` server action). Behind a disclosure button. */
 export function PasswordForm() {
   const [open, setOpen] = useState(false);
   const formId = useId();

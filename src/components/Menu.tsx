@@ -17,17 +17,11 @@ export function Menu({
   children: React.ReactNode;
   buttonClassName?: string;
   disabled?: boolean;
-  /** Accessible name when `label` isn't text (e.g. "⋯"). */
   title?: string;
-  /**
-   * Render the popup in document.body at a fixed position under the button, so a scrolling or clipping container
-   * (the sidebar's job list) can't cut it off. It closes when anything scrolls or the window resizes.
-   */
   portal?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [alignLeft, setAlignLeft] = useState(false);
-  /** Portal mode: where the popup goes, in viewport pixels. */
   const [at, setAt] = useState<{ top?: number; bottom?: number; left: number } | null>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -68,25 +62,19 @@ export function Menu({
 
   function toggle(e: React.MouseEvent) {
     if (open) return setOpen(false);
-    // Open below the trigger, aligned to its left edge when the ~16rem popup fits to the right;
-    // otherwise align to its right edge so it opens toward the room on the left.
     const r = button.current?.getBoundingClientRect();
     const popupWidth = 272;
     setAlignLeft(!r || r.left + popupWidth <= window.innerWidth);
     if (portal && r) {
-      // Under the button (above it when the bottom of the window is too close), starting at its left edge,
-      // pulled back in so the popup stays on screen.
       const left = Math.max(8, Math.min(r.left, window.innerWidth - popupWidth - 8));
       const roomBelow = window.innerHeight - r.bottom;
       setAt(roomBelow < 200 ? { bottom: window.innerHeight - r.top + 4, left } : { top: r.bottom + 4, left });
     }
     setOpen(true);
-    // Keyboard activation (detail 0): move focus into the menu.
     if (e.detail === 0) requestAnimationFrame(() => items()[0]?.focus());
   }
 
   function onListKey(e: React.KeyboardEvent) {
-    // An open menu takes Escape: nothing underneath (the document, a card) also reacts to it.
     if (e.key === "Escape") {
       e.stopPropagation();
       setOpen(false);
@@ -147,7 +135,6 @@ export function Menu({
   );
 }
 
-/** Hairline divider between groups of items in a `Menu`. */
 export function MenuSeparator() {
   return <div role="separator" className="float-sep my-1" />;
 }
@@ -157,11 +144,8 @@ export function MenuItem({
 }: {
   onSelect: () => void;
   children: React.ReactNode;
-  /** Extra classes, e.g. "sm:hidden" for an item that only phones need (desktop has a button for it). */
   className?: string;
-  /** Secondary line under the label. */
   hint?: React.ReactNode;
-  /** Keyboard shortcut shown right-aligned on the same line, e.g. "Ctrl+Z". */
   shortcut?: string;
   danger?: boolean;
   disabled?: boolean;

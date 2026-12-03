@@ -11,9 +11,7 @@ import { AccountProvider } from "./account";
 import type { Account } from "@/lib/account";
 import { clampSidebarWidth } from "@/lib/sidebar";
 
-/** Hovering the expand button this long opens the peek (a pointer just passing by doesn't). */
 const PEEK_OPEN_DELAY = 60;
-/** Leaving the button and the peek this long closes it (time to cross the gap between them). */
 const PEEK_CLOSE_DELAY = 220;
 
 /**
@@ -44,7 +42,6 @@ export function AppShell({
   const asideRef = useRef<HTMLElement>(null);
   const expandRef = useRef<HTMLButtonElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // The pointer is over the expand button or the peek.
   const hovering = useRef(false);
   // Set by collapsing: the pointer may already rest on the button that just appeared, so the peek waits until the
   // pointer has left the button and come back. Cleared when it leaves the button (or moves off it).
@@ -68,8 +65,6 @@ export function AppShell({
     timer.current = null;
   };
 
-  /** Something in the peek is in use: one of its menus is open, the search, a rename or the add-job box has focus,
-   *  or the add-job box is submitting. */
   const peekBusy = () => {
     const aside = asideRef.current;
     if (!aside) return false;
@@ -79,7 +74,6 @@ export function AppShell({
     return !!active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA") && aside.contains(active);
   };
 
-  /** Close once the pointer has been away a moment, unless the peek is in use (then look again shortly). */
   const scheduleClose = (delay = PEEK_CLOSE_DELAY) => {
     clearTimer();
     timer.current = setTimeout(() => {
@@ -134,7 +128,6 @@ export function AppShell({
     return () => window.removeEventListener("pointermove", onMove);
   }, [collapsed]);
 
-  // While open: Escape or a press anywhere outside it (and outside its menus, which sit in document.body) closes it.
   useEffect(() => {
     if (!peek) return;
     const onDown = (e: PointerEvent) => {
@@ -153,7 +146,6 @@ export function AppShell({
     };
   }, [peek]);
 
-  // Picking a page in the peek closes it.
   useEffect(() => {
     setPeek(false);
   }, [path]);
@@ -219,7 +211,6 @@ export function AppShell({
                 </button>
               )}
             </div>
-            {/* Bottom tab bar below lg */}
             <div className="lg:hidden fixed bottom-0 inset-x-0 z-20 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)]">
               <NavLinks mobile />
             </div>

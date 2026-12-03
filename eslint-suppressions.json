@@ -1,67 +1,57 @@
 {
-  "src/components/AccountNameForm.tsx": {
-    "jawb/no-comments": {
-      "count": 1
-    }
-  },
   "src/components/AddJobForm.tsx": {
-    "jawb/no-comments": {
-      "count": 12
-    }
-  },
-  "src/components/AppShell.tsx": {
-    "jawb/no-comments": {
-      "count": 21
-    }
-  },
-  "src/components/AuthShell.tsx": {
-    "jawb/no-comments": {
-      "count": 5
-    }
-  },
-  "src/components/BulletCommentCard.tsx": {
-    "jawb/no-comments": {
-      "count": 7
-    }
-  },
-  "src/components/CoachPanel.tsx": {
-    "jawb/no-comments": {
-      "count": 12
-    }
-  },
-  "src/components/DeadlineField.tsx": {
-    "jawb/no-comments": {
-      "count": 5
-    }
-  },
-  "src/components/DocToolbar.tsx": {
-    "jawb/no-comments": {
-      "count": 30
-    }
-  },
-  "src/components/EditorSkeleton.tsx": {
-    "jawb/no-comments": {
-      "count": 12
-    }
-  },
-  "src/components/FactsPanel.tsx": {
-    "jawb/no-comments": {
-      "count": 4
-    }
-  },
-  "src/components/FlashToast.tsx": {
     "jawb/no-comments": {
       "count": 2
     }
   },
-  "src/components/FlowText.tsx": {
+  "src/components/AppShell.tsx": {
+    "jawb/no-comments": {
+      "count": 13
+    }
+  },
+  "src/components/AuthShell.tsx": {
     "jawb/no-comments": {
       "count": 3
     }
   },
-  "src/components/FormatMenus.tsx": {
+  "src/components/BulletCommentCard.tsx": {
+    "jawb/no-comments": {
+      "count": 1
+    }
+  },
+  "src/components/CoachPanel.tsx": {
     "jawb/no-comments": {
       "count": 3
+    }
+  },
+  "src/components/DocToolbar.tsx": {
+    "jawb/no-comments": {
+      "count": 7
+    }
+  },
+  "src/components/EditorSkeleton.tsx": {
+    "jawb/no-comments": {
+      "count": 3
+    }
+  },
+  "src/components/FactsPanel.tsx": {
+    "jawb/no-comments": {
+      "count": 1
+    }
+  },
+  "src/components/FlashToast.tsx": {
+    "jawb/no-comments": {
+      "count": 1
+    }
+  },
+  "src/components/FlowText.tsx": {
+    "jawb/no-comments": {
+      "count": 1
+    }
+  },
+  "src/components/FormatMenus.tsx": {
+    "jawb/no-comments": {
+      "count": 1
     }
   },
   "src/components/FormatToolbar.tsx": {
@@ -71,182 +61,122 @@
   },
   "src/components/LinkPopover.tsx": {
     "jawb/no-comments": {
-      "count": 8
-    }
-  },
-  "src/components/LoginPreview.tsx": {
-    "jawb/no-comments": {
       "count": 1
     }
   },
   "src/components/Menu.tsx": {
     "jawb/no-comments": {
-      "count": 16
-    }
-  },
-  "src/components/NavLinks.tsx": {
-    "jawb/no-comments": {
-      "count": 1
-    }
-  },
-  "src/components/Onboarding.tsx": {
-    "jawb/no-comments": {
-      "count": 2
-    }
-  },
-  "src/components/PageSetupDialog.tsx": {
-    "jawb/no-comments": {
       "count": 3
-    }
-  },
-  "src/components/PasswordForm.tsx": {
-    "jawb/no-comments": {
-      "count": 1
     }
   },
   "src/components/PlaceholderTextarea.tsx": {
     "jawb/no-comments": {
-      "count": 3
+      "count": 1
     }
   },
   "src/components/PullBanner.tsx": {
     "jawb/no-comments": {
-      "count": 3
+      "count": 2
     }
   },
   "src/components/ReimportDialog.tsx": {
     "jawb/no-comments": {
-      "count": 2
+      "count": 1
     }
   },
   "src/components/ResumeActions.tsx": {
     "jawb/no-comments": {
-      "count": 5
+      "count": 2
     }
   },
   "src/components/ResumeDocument.tsx": {
     "jawb/no-comments": {
-      "count": 93
+      "count": 28
     }
   },
   "src/components/ResumeImport.tsx": {
     "jawb/no-comments": {
-      "count": 11
+      "count": 3
     }
   },
   "src/components/ResumePdf.tsx": {
     "jawb/no-comments": {
-      "count": 13
+      "count": 3
     }
   },
   "src/components/ResumeView.tsx": {
     "jawb/no-comments": {
-      "count": 11
+      "count": 4
     }
   },
   "src/components/SearchJobsModal.tsx": {
     "jawb/no-comments": {
-      "count": 22
+      "count": 4
     }
   },
   "src/components/Sidebar.tsx": {
     "jawb/no-comments": {
-      "count": 53
+      "count": 23
     }
   },
   "src/components/SidebarAddJob.tsx": {
     "jawb/no-comments": {
-      "count": 14
+      "count": 3
     }
   },
   "src/components/SidebarResizeHandle.tsx": {
     "jawb/no-comments": {
-      "count": 5
+      "count": 2
     }
   },
   "src/components/SplitPane.tsx": {
     "jawb/no-comments": {
-      "count": 17
+      "count": 9
     }
   },
   "src/components/StatusSelect.tsx": {
-    "jawb/no-comments": {
-      "count": 3
-    }
-  },
-  "src/components/SubmittedView.tsx": {
-    "jawb/no-comments": {
-      "count": 2
-    }
-  },
-  "src/components/TabStopsDialog.tsx": {
-    "jawb/no-comments": {
-      "count": 2
-    }
-  },
-  "src/components/UndoToast.tsx": {
     "jawb/no-comments": {
       "count": 1
     }
   },
   "src/components/UsageMeter.tsx": {
     "jawb/no-comments": {
-      "count": 8
-    }
-  },
-  "src/components/UsageRing.tsx": {
-    "jawb/no-comments": {
-      "count": 1
+      "count": 3
     }
   },
   "src/components/ZoomFrame.tsx": {
     "jawb/no-comments": {
-      "count": 11
-    }
-  },
-  "src/components/account.tsx": {
-    "jawb/no-comments": {
-      "count": 1
+      "count": 6
     }
   },
   "src/components/aiHighlights.ts": {
     "jawb/no-comments": {
-      "count": 39
+      "count": 11
     }
   },
   "src/components/docDecorations.ts": {
     "jawb/no-comments": {
-      "count": 13
-    }
-  },
-  "src/components/editorState.ts": {
-    "jawb/no-comments": {
-      "count": 5
+      "count": 4
     }
   },
   "src/components/editorTypes.ts": {
     "jawb/no-comments": {
-      "count": 18
-    }
-  },
-  "src/components/icons.tsx": {
-    "jawb/no-comments": {
-      "count": 7
+      "count": 2
     }
   },
   "src/components/pdfDownload.tsx": {
     "jawb/no-comments": {
-      "count": 3
+      "count": 1
     }
   },
   "src/components/sidebarRows.ts": {
     "jawb/no-comments": {
-      "count": 7
+      "count": 3
     }
   },
   "src/components/sidebarState.tsx": {
     "jawb/no-comments": {
-      "count": 6
+      "count": 2
     }
   },
   "src/components/tutor/AboutMe.tsx": {

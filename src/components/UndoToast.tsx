@@ -2,10 +2,6 @@
 
 import { useEffect, useRef } from "react";
 
-/**
- * "Saved 3 facts · Undo": a short confirmation with Undo, fixed above the phone tab bar (bottom center
- * on desktop). Closes itself after `ms`.
- */
 export function UndoToast({
   message, onUndo, onClose, ms = 8000, raised = false,
 }: {
