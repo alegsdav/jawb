@@ -44,11 +44,10 @@ A cosmetic or self-contained shortcut with no realistic way to bite (a "not idea
 
 ## 4. Strip and verify
 
-Write the Decision Records to a keep list, then strip everything else:
+Strip everything except the Decision Records in the report:
 
 ```bash
-grep '"Decision Record"' <scratch>/report.jsonl > <scratch>/keep.jsonl
-node .claude/skills/delete-comment/scripts/comments.mjs strip --keep <scratch>/keep.jsonl <scope>
+node .claude/skills/delete-comment/scripts/comments.mjs strip --keep <scratch>/report.jsonl <scope>
 node .claude/skills/delete-comment/scripts/comments.mjs verify <scope>
 npm run lint:prune
 npm test
@@ -56,7 +55,7 @@ npm run lint
 npx tsc --noEmit
 ```
 
-`strip --keep` skips each listed comment (matched by file and start line) and deletes the rest. `verify` compares each changed file's syntax tree with `HEAD` and fails if anything but comments changed. All must pass. `lint:prune` lowers the baseline in `eslint-suppressions.json` to the new counts; commit it with the deletions.
+`strip --keep` reads the report and keeps each comment whose category is "Decision Record" (matched by file and start line), deleting the rest. If any kept line no longer starts a comment (the files changed since `list`), it stops before writing anything: list and categorize those files again. `verify` compares each changed file's syntax tree with `HEAD` and fails if anything but comments changed. All must pass. `lint:prune` lowers the baseline in `eslint-suppressions.json` to the new counts; commit it with the deletions.
 
 ## 5. Ship
 

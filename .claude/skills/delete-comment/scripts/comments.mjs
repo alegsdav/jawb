@@ -19,7 +19,9 @@ function usage() {
   comments.mjs count  <path...>            comments and the lines stripping would remove, per directory
   comments.mjs strip  [--keep <jsonl>] <path...>
                                            delete every comment in place (comments lint allows are kept);
-                                           --keep skips each comment listed by file and start line
+                                           --keep reads a report and skips each comment listed by file and
+                                           start line whose category is "Decision Record" (or has none);
+                                           it aborts before writing if any entry matches no comment
   comments.mjs verify [--base <ref>] <path...>
                                            check that files differ from <ref> (default HEAD) only by comments`);
   process.exit(2);
@@ -270,16 +272,32 @@ if (cmd === "list" || cmd === "count") {
     if (!rest[1]) usage();
     for (const line of readFileSync(rest[1], "utf8").split("\n")) {
       if (!line.trim()) continue;
-      const { file, start } = JSON.parse(line);
+      const { file, start, category } = JSON.parse(line);
+      if (category !== undefined && category !== "Decision Record") continue;
       if (!keepLines.has(file)) keepLines.set(file, new Set());
       keepLines.get(file).add(start);
     }
     rest.splice(0, 2);
   }
   if (!rest.length) usage();
+  const files = trackedFiles(rest);
+  const unmatched = [];
+  for (const file of files) {
+    const wanted = keepLines.get(file);
+    if (!wanted) continue;
+    const text = readFileSync(file, "utf8");
+    const starts = lineStarts(text);
+    kept = new Set();
+    const found = new Set(comments(parse(file, text)).map((c) => lineOf(starts, c.pos) + 1));
+    for (const line of wanted) if (!found.has(line)) unmatched.push(`${file}:${line}`);
+  }
+  if (unmatched.length) {
+    console.error(`No comment starts at ${unmatched.length} kept line(s); the files changed since the report. Re-run list and categorize them again:\n${unmatched.join("\n")}`);
+    process.exit(1);
+  }
   let changed = 0;
   let keptCount = 0;
-  for (const file of trackedFiles(rest)) {
+  for (const file of files) {
     const text = readFileSync(file, "utf8");
     const starts = lineStarts(text);
     const keepHere = keepLines.get(file);
