@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { useVisualViewport } from "@/lib/useVisualViewport";
+import { TabChips } from "@/components/ui/tab-chips";
 import type { TutorTab } from "./contracts";
 import {
   HEADER_PX, PEEK_PX, clampHeight, composerOffset, scrollDeltaToClear, sheetHeights, snapFromDrag, type SheetSnap,
@@ -177,28 +178,15 @@ export function TutorSheet({ snap, onSnap, tab, onTab, latestLine, children }: P
               <span className="min-w-0 truncate text-muted">{latestLine ?? "Ask about your resume"}</span>
             </p>
           ) : (
-            <div role="tablist" aria-label="Right pane" className="flex min-w-0 flex-1 items-stretch gap-4">
-              {TABS.map((t) => {
-                const active = t.id === tab;
-                return (
-                  <button
-                    key={t.id}
-                    type="button"
-                    role="tab"
-                    id={`sheet-tab-${t.id}`}
-                    aria-selected={active}
-                    aria-controls={`tutor-panel-${t.id}`}
-                    onClick={() => onTab(t.id)}
-                    className={`relative flex min-h-11 shrink-0 items-center px-1 text-sm transition-colors ${
-                      active ? "font-medium text-fg" : "text-muted hover:text-fg"
-                    }`}
-                  >
-                    {t.label}
-                    {active ? <span aria-hidden="true" className="absolute inset-x-1 bottom-0 h-0.5 rounded-full bg-accent" /> : null}
-                  </button>
-                );
-              })}
-            </div>
+            <TabChips
+              ariaLabel="Right pane"
+              className="flex min-w-0 flex-1 items-stretch gap-1"
+              tabClassName="min-h-11 text-sm"
+              activeClassName="font-medium"
+              active={tab}
+              onSelect={onTab}
+              tabs={TABS.map((t) => ({ key: t.id, label: t.label, id: `sheet-tab-${t.id}`, controls: `tutor-panel-${t.id}` }))}
+            />
           )}
           <button
             type="button"
