@@ -12,6 +12,9 @@ import {
   type NavJob, type NavRow, type Visits,
 } from "@/lib/jobNav";
 import { jobLabel } from "@/lib/jobLabel";
+import { UNTITLED, type PendingJob } from "@/lib/pendingJob";
+import { useAddJobFlow } from "./PendingJobProvider";
+import { WORD_MS } from "./FlowText";
 import { useSidebar } from "./sidebarState";
 import { ICON, JOB_MORE_RIGHT, JOB_ROW, ROW, ROW_ACTIVE, ROW_BASE, ROW_IDLE } from "./sidebarRows";
 import { SidebarResizeHandle } from "./SidebarResizeHandle";
@@ -117,6 +120,37 @@ function JobRow({
   );
 }
 
+function PendingRow({ pending, path }: { pending: PendingJob; path: string }) {
+  const id = pending.status === "named" ? pending.id : null;
+  const active = path === "/jobs/new" || (id !== null && path === `/jobs/${id}`);
+  const className = `${JOB_ROW} overflow-hidden ${active ? ROW_ACTIVE : ROW_IDLE}`;
+  const label =
+    pending.status === "named" ? (
+      <span aria-label={pending.label} className="row-fade min-w-0 flex-1 overflow-hidden whitespace-nowrap">
+        {pending.label.split(" ").map((word, i) => (
+          <span key={i} aria-hidden="true" className="ai-fade inline-block whitespace-pre" style={{ animationDelay: `${i * WORD_MS}ms` }}>
+            {i > 0 ? ` ${word}` : word}
+          </span>
+        ))}
+      </span>
+    ) : (
+      <span className="row-fade min-w-0 flex-1 overflow-hidden whitespace-nowrap">{UNTITLED}</span>
+    );
+  return (
+    <li data-job-id={id ?? undefined}>
+      {id ? (
+        <Link href={`/jobs/${id}`} aria-current={active ? "page" : undefined} className={className}>
+          {label}
+        </Link>
+      ) : (
+        <div aria-current={active ? "page" : undefined} className={className}>
+          {label}
+        </div>
+      )}
+    </li>
+  );
+}
+
 const TOGGLE =
   "flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted hover:bg-fg/[0.06] hover:text-fg";
 
@@ -127,6 +161,14 @@ export function Sidebar({ peek = false, onExpand }: { peek?: boolean; onExpand?:
   const path = usePathname();
   const router = useRouter();
   const { setCollapsed } = useSidebar();
+  const { pending } = useAddJobFlow();
+  const [flowedId, setFlowedId] = useState<string | null>(null);
+  const flowingId = pending?.status === "named" ? pending.id : null;
+  useEffect(() => {
+    if (!flowingId) return;
+    const t = setTimeout(() => setFlowedId(flowingId), 1200);
+    return () => clearTimeout(t);
+  }, [flowingId]);
   const [jobs, setJobs] = useState<NavJob[]>([]);
   const [searchOpen, setSearchOpen] = useState(false);
   // The recent jobs list's collapse (the Jobs heading's chevron). Read from storage after mount, so the server and the
@@ -197,7 +239,7 @@ export function Sidebar({ peek = false, onExpand }: { peek?: boolean; onExpand?:
     const skip = clickedId.current;
     clickedId.current = null;
     const m = /^\/jobs\/([^/]+)/.exec(path);
-    if (!m) return;
+    if (!m || m[1] === "new") return;
     const id = decodeURIComponent(m[1]);
     if (skip !== id) recordOpen(id);
   }, [path, recordOpen]);
@@ -275,9 +317,11 @@ export function Sidebar({ peek = false, onExpand }: { peek?: boolean; onExpand?:
     };
     void load();
     window.addEventListener("focus", load);
+    window.addEventListener("jawb:job-added", load);
     return () => {
       alive = false;
       window.removeEventListener("focus", load);
+      window.removeEventListener("jawb:job-added", load);
     };
   }, [supabase, path]);
 
@@ -358,7 +402,11 @@ export function Sidebar({ peek = false, onExpand }: { peek?: boolean; onExpand?:
 
   const actions: RowActions = { open: openJob, pin: togglePin, rename: startRename, endRename, remove: deleteJob };
 
-  const { pinned, recent } = sidebarJobs(jobs, pins);
+  const namedId = pending?.status === "named" ? pending.id : null;
+  const handedOver = namedId !== null && flowedId === namedId && jobs.some((j) => j.id === namedId);
+  const pendingRow = pending && !handedOver ? pending : null;
+  const hiddenId = pendingRow ? namedId : null;
+  const { pinned, recent } = sidebarJobs(hiddenId ? jobs.filter((j) => j.id !== hiddenId) : jobs, pins);
   const pinnedIds = new Set(pins);
 
   const link = (href: string, text: string, active: boolean, icon: React.ReactNode) => (
@@ -450,7 +498,7 @@ export function Sidebar({ peek = false, onExpand }: { peek?: boolean; onExpand?:
                   </ul>
                 </section>
               )}
-              {loaded && recent.length > 0 && (
+              {loaded && (recent.length > 0 || pendingRow) && (
                 <section>
                   <h2 className="overflow-hidden whitespace-nowrap px-2 pt-1 pb-0.5 text-[13px] text-muted">
                     <button
@@ -476,6 +524,7 @@ export function Sidebar({ peek = false, onExpand }: { peek?: boolean; onExpand?:
                     </button>
                   </h2>
                   <ul id={jobsListId} hidden={jobsCollapsed} className="space-y-px" aria-label="Jobs">
+                    {pendingRow && <PendingRow key={pendingRow.key} pending={pendingRow} path={path} />}
                     {recent.map(row)}
                   </ul>
                 </section>

@@ -1,21 +1,13 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { useFocusTrap } from "@/lib/useFocusTrap";
-import { addedOn, isLinkInput, type ExistingJob } from "@/lib/addJob";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useAddJob } from "@/lib/useAddJob";
 import { PlusIcon } from "./icons";
-import { LoadingState } from "@/components/ui/loading-state";
 
-export type { ExistingJob } from "@/lib/addJob";
-
-export function AddJobForm({ existing = [] }: { existing?: readonly ExistingJob[] }) {
-  const router = useRouter();
+export function AddJobForm() {
   const {
-    mode, input, setInput, link, setLink, desc, setDesc, reason, busy, error, setError, dup, setDup,
-    closedMsg, hint, isUrl, submit, send, reset, clear,
-  } = useAddJob({ existing, draftKey: "jawb:addjob:dashboard" });
+    input, setInput, error, setError, hint, submit,
+  } = useAddJob({ draftKey: "jawb:addjob:dashboard" });
   const [dragging, setDragging] = useState(false);
 
   const box = useRef<HTMLTextAreaElement>(null);
@@ -24,57 +16,22 @@ export function AddJobForm({ existing = [] }: { existing?: readonly ExistingJob[
     if (!el) return;
     el.style.height = "auto";
     el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`;
-  }, [input, mode]);
-
-  const closedOpen = closedMsg !== null;
-  const titleId = useId();
-  const panel = useRef<HTMLDivElement>(null);
-  const okRef = useRef<HTMLButtonElement>(null);
-  const restoreFocus = useRef(false);
-  useFocusTrap(panel, closedOpen);
-
-  const closeOops = useCallback(() => {
-    clear();
-    restoreFocus.current = true;
-  }, [clear]);
-
-  useEffect(() => {
-    if (!closedOpen) {
-      if (restoreFocus.current) {
-        restoreFocus.current = false;
-        box.current?.focus();
-      }
-      return;
-    }
-    okRef.current?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") closeOops();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [closedOpen, closeOops]);
+  }, [input]);
 
   async function onDrop(e: React.DragEvent) {
     e.preventDefault();
     setDragging(false);
     const file = e.dataTransfer.files?.[0];
     if (file) {
-      // A PDF can't be read as text in the browser; text files and dropped links/selections can.
       if (!/^text\//.test(file.type) && !/\.(txt|md)$/i.test(file.name)) {
         setError("Drop a link or text; for a PDF, open it and paste the text.");
         return;
       }
-      const text = await file.text();
-      if (mode === "paste") setDesc(text);
-      else setInput(text);
+      setInput(await file.text());
       return;
     }
     const dropped = (e.dataTransfer.getData("text/uri-list") || e.dataTransfer.getData("text/plain")).trim();
-    if (!dropped) return;
-    if (mode === "paste") {
-      if (isLinkInput(dropped)) setLink(dropped);
-      else setDesc(dropped);
-    } else setInput(dropped);
+    if (dropped) setInput(dropped);
   }
 
   return (
@@ -87,142 +44,40 @@ export function AddJobForm({ existing = [] }: { existing?: readonly ExistingJob[
       onDrop={onDrop}
       className={`rounded-xl bg-surface p-4 space-y-3 border text-[13px] ${dragging ? "border-fg/40" : "border-border"}`}
     >
-      <div className="space-y-1">
-        <h2 className="text-[15px] font-semibold">Jobs</h2>
-        {mode === "one" ? null : reason?.site ? (
-          <p className="text-[13px] text-muted">
-            <strong className="text-fg">{reason.site} needs a login</strong>, so the app can&apos;t read that link. Open the
-            posting, copy the job description, and paste it below. The link is kept so you can find it again.
-          </p>
-        ) : reason?.failed ? (
-          <p role="alert" className="text-[13px] text-bad">{reason.failed}</p>
-        ) : (
-          <p className="text-[13px] text-muted">Paste the job description below. The link is kept so you can find it again.</p>
-        )}
+      <h2 className="text-[15px] font-semibold">Jobs</h2>
+
+      <textarea
+        ref={box}
+        rows={1}
+        className="input block w-full resize-none overflow-y-auto rounded-lg text-[13px] leading-5 max-h-24 sm:max-h-28"
+        aria-label="Job link or description"
+        placeholder="Job link or description"
+        value={input}
+        onChange={(e) => {
+          setInput(e.target.value);
+          setError("");
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) submit();
+        }}
+      />
+
+      <div className="space-y-1.5">
+        <button
+          type="button"
+          className="flex h-10 w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-fg text-[13px] font-medium text-surface transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40 motion-reduce:transition-none"
+          disabled={!input.trim()}
+          onClick={submit}
+        >
+          <PlusIcon className="h-4 w-4" />
+          Add job
+        </button>
+        <p role={error ? "alert" : undefined} className={`min-h-4 text-xs leading-4 ${error ? "text-bad" : "text-muted"}`}>
+          {error || hint}
+        </p>
       </div>
 
-      {mode === "one" ? (
-        <textarea
-          ref={box}
-          rows={1}
-          className="input block w-full resize-none overflow-y-auto rounded-lg text-[13px] leading-5 max-h-24 sm:max-h-28"
-          aria-label="Job link or description"
-          placeholder="Job link or description"
-          value={input}
-          onChange={(e) => {
-            setInput(e.target.value);
-            setDup(null);
-            setError("");
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) submit();
-          }}
-        />
-      ) : (
-        <div className="space-y-2">
-          <label className="block space-y-1">
-            <span className="label">Job link</span>
-            <input
-              type="url"
-              inputMode="url"
-              className="input w-full rounded-lg text-[13px]"
-              placeholder="https://www.linkedin.com/jobs/view/…"
-              value={link}
-              onChange={(e) => {
-                setLink(e.target.value);
-                setDup(null);
-                setError("");
-              }}
-            />
-          </label>
-          <label className="block space-y-1">
-            <span className="label">Paste the job description</span>
-            <textarea
-              className="input w-full h-40 sm:h-48 resize-none rounded-lg text-[13px]"
-              placeholder="Select the whole posting on the job site, copy, and paste it here"
-              value={desc}
-              autoFocus
-              onChange={(e) => {
-                setDesc(e.target.value);
-                setError("");
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) submit();
-              }}
-            />
-          </label>
-        </div>
-      )}
-
-      {dup ? (
-        <div role="alert" className="rounded-lg border border-ok/50 bg-ok-bg p-3 space-y-2">
-          <p className="text-[13px]">
-            You already added this job{addedOn(dup.created_at) ? ` (added ${addedOn(dup.created_at)})` : ""}. Open it instead?
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <button className="btn btn-primary py-2 flex-1 sm:flex-none" onClick={() => router.push(`/jobs/${dup.id}`)}>
-              Open it
-            </button>
-            <button className="btn py-2 flex-1 sm:flex-none" disabled={busy} onClick={() => send(dup.body, dup.fromUrl, true)}>
-              Add anyway
-            </button>
-          </div>
-        </div>
-      ) : (
-        <div className="space-y-1.5">
-          <button
-            type="button"
-            className="flex h-10 w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-fg text-[13px] font-medium text-surface transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40 motion-reduce:transition-none"
-            disabled={busy || (mode === "one" ? !input.trim() : !desc.trim())}
-            onClick={submit}
-          >
-            {!busy && <PlusIcon className="h-4 w-4" />}
-            {busy ? (
-              <LoadingState label={isUrl && mode === "one" ? "Reading job" : "Adding"} className="loading-on-fill" />
-            ) : (
-              "Add job"
-            )}
-          </button>
-          {mode === "paste" && (
-            <button type="button" className="h-8 w-full cursor-pointer rounded-lg text-[13px] text-muted hover:bg-surface-2 hover:text-fg disabled:opacity-50" onClick={reset} disabled={busy}>
-              Cancel
-            </button>
-          )}
-          <p role={error ? "alert" : undefined} className={`min-h-4 text-xs leading-4 ${error ? "text-bad" : "text-muted"}`}>
-            {error || (busy ? "" : hint)}
-          </p>
-        </div>
-      )}
-
       <JobMatchesPreview />
-
-      {closedOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby={titleId}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40"
-          onClick={(e) => e.target === e.currentTarget && closeOops()}
-        >
-          <div ref={panel} className="mx-4 w-full max-w-sm space-y-4 rounded-xl border border-border bg-surface p-5 shadow-xl">
-            <div className="space-y-1.5">
-              <h2 id={titleId} className="text-[15px] font-semibold">
-                {/* LISTING_MESSAGE (fetch-job.ts): the link is a list of openings rather than a closed job. */}
-                {closedMsg?.startsWith("That link goes to a list") ? "Oops, that's not one job" : "Oops, this posting is closed"}
-              </h2>
-              <p className="text-[13px] text-muted">{closedMsg}</p>
-            </div>
-            <button
-              ref={okRef}
-              type="button"
-              className="flex h-10 w-full cursor-pointer items-center justify-center rounded-lg bg-fg text-[13px] font-medium text-surface transition-opacity hover:opacity-90 motion-reduce:transition-none"
-              onClick={closeOops}
-            >
-              OK
-            </button>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

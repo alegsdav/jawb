@@ -85,7 +85,7 @@ export async function POST(req: Request) {
           geminiJSON<JobPageCheck>(checkJobPagePrompt(description, f.title), { onUsage: meter.add }),
         ).catch(() => null);
         if (check?.status === "closed") return bad(CLOSED_MESSAGE, 410, { closed: true });
-        if (check?.status === "not_a_posting") return bad(LISTING_MESSAGE, 410, { closed: true });
+        if (check?.status === "not_a_posting") return bad(LISTING_MESSAGE, 410, { closed: true, listing: true });
         if (check) {
           const ai = {
             company: cleanCompany(check.company ?? ""),
@@ -117,7 +117,7 @@ export async function POST(req: Request) {
     console.error("intake failed:", e);
     const message =
       e instanceof JobFetchError ? e.message : "Couldn't read that page. Paste the job description and keep the link.";
-    return bad(message, 422);
+    return bad(message, 422, { unreadable: true });
   }
 
   const sameRole = duplicate({ company: meta.company, title: meta.title });
@@ -126,11 +126,11 @@ export async function POST(req: Request) {
   const { data, error } = await supabase
     .from("jobs")
     .insert({ url, description, ...meta })
-    .select("id")
+    .select("id, company, title")
     .single();
   if (error) {
     console.error("intake insert failed:", error);
     return bad(dbErrorMessage(error, "save"), 500);
   }
-  return NextResponse.json({ id: data.id });
+  return NextResponse.json({ id: data.id, company: String(data.company ?? ""), title: String(data.title ?? "") });
 }

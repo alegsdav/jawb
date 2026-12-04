@@ -154,7 +154,7 @@ export default function TrackerPage() {
         setReady(true);
       });
 
-    (async () => {
+    const loadJobs = async () => {
       const select = (cols: string) => supabase.from("jobs").select(cols).order("created_at", { ascending: false });
       let res = await select(`${BASE_COLS}, ${COLS_0002}, ${COLS_0003}, ${COLS_0006}`);
       let gone: string[] = [];
@@ -190,9 +190,12 @@ export default function TrackerPage() {
         })),
       );
       setLoading(false);
-    })();
+    };
+    void loadJobs();
+    window.addEventListener("jawb:job-added", loadJobs);
     return () => {
       cancelled = true;
+      window.removeEventListener("jawb:job-added", loadJobs);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -330,7 +333,7 @@ export default function TrackerPage() {
 
       <div className="grid gap-6 lg:gap-10 lg:grid-cols-12 lg:items-start">
         <div id="add-job" className="scroll-mt-4 lg:col-span-4 lg:col-start-9 lg:row-start-1">
-          <AddJobForm existing={jobs} />
+          <AddJobForm />
         </div>
 
         <div className="min-w-0 space-y-6 lg:col-span-8 lg:col-start-1 lg:row-start-1">
