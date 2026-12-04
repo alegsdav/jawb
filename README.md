@@ -129,6 +129,14 @@ Versions come from `package.json`.
    (older Node: add `--experimental-strip-types`). To look at or revoke codes, use the `invite_codes` table in Supabase
    (set `max_uses` to `uses` to stop a code).
 
+8. **Preview sample data**: once a Preview Supabase project exists and every migration has run in it, seed it:
+
+   ```bash
+   node --env-file=.env.preview scripts/seed-preview.ts --preview
+   ```
+
+   This creates the test account (confirmed and invited) with a master resume, four jobs in different statuses and five facts. Re-running it resets that account's jobs, resumes and facts to the same sample data. It refuses the production project. `--email`, `--password` or `SEED_PASSWORD` change the account (the default is `testalegs+claudetest@gmail.com`).
+
 **Who can use the app**: accounts created with an invite code (`app_metadata.invited`, read from the session on every
 request with no database call) and emails on `ALLOWED_EMAILS`. Everyone else is signed out with "That account isn't
 allowed to use this app". An empty `ALLOWED_EMAILS` does not let every account in, so put the owner's email there (or set `invited: true` in that user's app metadata).
