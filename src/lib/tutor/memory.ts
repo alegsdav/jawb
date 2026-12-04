@@ -274,7 +274,6 @@ export async function applyPatch(store: MemoryStore, userId: string, patch: Memo
     }
 
     case "bullet.unsave": {
-      // By id: the copy the Undo of bullet.offResume created. Already gone (an Undo sent twice) is not an error.
       if (!isUuid(patch.id)) throw notFound("saved bullet");
       const bullet = await store.getBullet(userId, patch.id);
       if (bullet) await store.deleteBullet(userId, bullet.id);
