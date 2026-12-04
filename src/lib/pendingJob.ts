@@ -49,7 +49,7 @@ export function failureFromIntake(result: ApiResult<IntakeOk>, body: IntakeBody)
       link: body.url,
     };
   }
-  if (body.url && !body.text) {
+  if (result.unreadable && body.url && !body.text) {
     return {
       kind: "unreadable",
       heading: "Couldn't read this page",

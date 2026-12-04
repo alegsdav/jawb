@@ -52,7 +52,10 @@ describe("failureFromIntake", () => {
   });
 
   it("a bare link that cannot be read is unreadable, with the link kept", () => {
-    const f = failureFromIntake({ error: "Couldn't read that page. Paste the job description and keep the link." }, { url: LINK });
+    const f = failureFromIntake(
+      { error: "Couldn't read that page. Paste the job description and keep the link.", unreadable: true },
+      { url: LINK },
+    );
     expect(f).toEqual({
       kind: "unreadable",
       heading: "Couldn't read this page",
@@ -64,6 +67,11 @@ describe("failureFromIntake", () => {
   it("a link with a pasted description that fails with a plain error is other, not unreadable", () => {
     const f = failureFromIntake({ error: "Something broke." }, { url: LINK, text: "Role text" });
     expect(f).toEqual({ kind: "other", heading: "Something went wrong", message: "Something broke." });
+  });
+
+  it("a bare link that fails for another reason (signed out, network, server) is other, not unreadable", () => {
+    const f = failureFromIntake({ error: "You're signed out." }, { url: LINK });
+    expect(f).toEqual({ kind: "other", heading: "Something went wrong", message: "You're signed out." });
   });
 
   it("a failure with no message falls back to the generic message", () => {

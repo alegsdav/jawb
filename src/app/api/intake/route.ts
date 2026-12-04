@@ -117,7 +117,7 @@ export async function POST(req: Request) {
     console.error("intake failed:", e);
     const message =
       e instanceof JobFetchError ? e.message : "Couldn't read that page. Paste the job description and keep the link.";
-    return bad(message, 422);
+    return bad(message, 422, { unreadable: true });
   }
 
   const sameRole = duplicate({ company: meta.company, title: meta.title });

@@ -57,7 +57,7 @@ vi.mock("@/lib/fetch-job", async (orig) => {
 
 import { POST as intake } from "@/app/api/intake/route";
 import { checkJobPagePrompt } from "@/lib/prompts";
-import { CLOSED_MESSAGE, JobClosedError, LISTING_MESSAGE } from "@/lib/fetch-job";
+import { CLOSED_MESSAGE, JobClosedError, JobFetchError, LISTING_MESSAGE } from "@/lib/fetch-job";
 
 const req = (body: unknown) => new Request("http://x/api/intake", { method: "POST", body: JSON.stringify(body) });
 const LINK = "https://jobs.example.com/acme/roles/42";
@@ -106,6 +106,18 @@ describe("POST /api/intake closed postings", () => {
     const res = await intake(req({ url: LINK }));
     expect(res.status).toBe(410);
     expect(await res.json()).toEqual({ error: LISTING_MESSAGE, closed: true, listing: true });
+    expect(h.inserted).toEqual([]);
+  });
+});
+
+describe("POST /api/intake unreadable links", () => {
+  it("a link that can't be fetched answers 422 with unreadable: true and inserts nothing", async () => {
+    h.fetchImpl = async () => {
+      throw new JobFetchError("That page took too long to load.");
+    };
+    const res = await intake(req({ url: LINK }));
+    expect(res.status).toBe(422);
+    expect(await res.json()).toEqual({ error: "That page took too long to load.", unreadable: true });
     expect(h.inserted).toEqual([]);
   });
 });

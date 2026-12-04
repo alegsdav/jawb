@@ -9,6 +9,7 @@ export type ApiResult<T> = {
   duplicate?: { id: string; created_at: string };
   closed?: true;
   listing?: true;
+  unreadable?: true;
 };
 
 export const API_CALLED_EVENT = "jp:api-called";
@@ -63,6 +64,7 @@ async function readApi<T>(res: Response): Promise<ApiResult<T>> {
         ...(dup && typeof dup.id === "string" ? { duplicate: { id: dup.id, created_at: String(dup.created_at ?? "") } } : {}),
         ...(json.closed === true ? { closed: true as const } : {}),
         ...(json.listing === true ? { listing: true as const } : {}),
+        ...(json.unreadable === true ? { unreadable: true as const } : {}),
       };
     }
     if (res.status === 504) return { error: "The AI took too long to respond. Try again in a moment." };

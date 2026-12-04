@@ -29,7 +29,11 @@ export function useAddJob({ draftKey, initial, onSent }: Options = {}) {
     const d = readDraft(draftKey, browserStorage());
     if (d) {
       setMode("one");
-      setInput(d.mode === "paste" ? d.desc || d.link : d.input);
+      if (d.mode !== "paste") setInput(d.input);
+      else if (d.desc.trim()) {
+        setInput(d.desc);
+        setLink(d.link);
+      } else setInput(d.link);
     }
     setRestored(true);
   }, [draftKey]);
@@ -77,7 +81,7 @@ export function useAddJob({ draftKey, initial, onSent }: Options = {}) {
       case "url":
         return go({ url: c.url });
       case "text":
-        return go({ text: c.text });
+        return go(link.trim() ? { url: link.trim(), text: c.text } : { text: c.text });
     }
   }
 

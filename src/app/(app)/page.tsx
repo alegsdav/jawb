@@ -154,7 +154,7 @@ export default function TrackerPage() {
         setReady(true);
       });
 
-    (async () => {
+    const loadJobs = async () => {
       const select = (cols: string) => supabase.from("jobs").select(cols).order("created_at", { ascending: false });
       let res = await select(`${BASE_COLS}, ${COLS_0002}, ${COLS_0003}, ${COLS_0006}`);
       let gone: string[] = [];
@@ -190,9 +190,12 @@ export default function TrackerPage() {
         })),
       );
       setLoading(false);
-    })();
+    };
+    void loadJobs();
+    window.addEventListener("jawb:job-added", loadJobs);
     return () => {
       cancelled = true;
+      window.removeEventListener("jawb:job-added", loadJobs);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

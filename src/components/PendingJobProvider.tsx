@@ -7,7 +7,7 @@ import type { IntakeBody } from "@/lib/addJob";
 import { settle, type IntakeOk, type PendingJob } from "@/lib/pendingJob";
 
 const NEW_JOB_PATH = "/jobs/new";
-const NAMED_HOLD_MS = 2000;
+const NAMED_HOLD_MS = 10000;
 
 type AddJobFlow = {
   pending: PendingJob | null;
@@ -21,6 +21,7 @@ export function PendingJobProvider({ children }: { children: React.ReactNode }) 
   const pathname = usePathname();
   const [pending, setPending] = useState<PendingJob | null>(null);
   const latestKey = useRef<string | null>(null);
+  const seq = useRef(0);
   const pathRef = useRef(pathname);
 
   useEffect(() => {
@@ -29,7 +30,8 @@ export function PendingJobProvider({ children }: { children: React.ReactNode }) 
 
   const start = useCallback(
     (body: IntakeBody, force = false) => {
-      const key = crypto.randomUUID();
+      seq.current += 1;
+      const key = `${Date.now()}-${seq.current}`;
       latestKey.current = key;
       setPending({ key, body, status: "adding" });
       if (pathRef.current !== NEW_JOB_PATH) {
@@ -39,7 +41,7 @@ export function PendingJobProvider({ children }: { children: React.ReactNode }) 
       postApi<IntakeOk>("/api/intake", force ? { ...body, force: true } : body).then((r) => {
         setPending((cur) => settle(cur, key, r));
         if (!r.data?.id) return;
-        window.dispatchEvent(new CustomEvent("jawb:jobs-changed", { detail: { id: r.data.id } }));
+        window.dispatchEvent(new CustomEvent("jawb:job-added", { detail: { id: r.data.id } }));
         if (latestKey.current === key && pathRef.current === NEW_JOB_PATH) router.replace(`/jobs/${r.data.id}`);
       });
     },
@@ -47,7 +49,7 @@ export function PendingJobProvider({ children }: { children: React.ReactNode }) 
   );
 
   useEffect(() => {
-    if (!pending || pathname === NEW_JOB_PATH) return;
+    if (!pending || pathRef.current === NEW_JOB_PATH) return;
     if (pending.status === "failed") {
       setPending(null);
       return;
