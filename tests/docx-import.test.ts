@@ -300,6 +300,26 @@ describe("docxToDoc", () => {
     expect(() => docxToDoc(strToU8("not a word file"))).toThrow(DocxError);
   });
 
+  it("rejects a ZIP64 entry with no ZIP64 extra field instead of hanging", () => {
+    const name = strToU8("word/document.xml");
+    const bytes = new Uint8Array(46 + name.length + 56 + 20 + 22);
+    const v = new DataView(bytes.buffer);
+    v.setUint32(0, 0x02014b50, true);
+    v.setUint32(20, 0xffffffff, true);
+    v.setUint16(28, name.length, true);
+    bytes.set(name, 46);
+    const z64 = 46 + name.length;
+    v.setUint32(z64, 0x06064b50, true);
+    v.setUint32(z64 + 32, 1, true);
+    v.setUint32(z64 + 56, 0x07064b50, true);
+    v.setUint32(z64 + 64, z64, true);
+    const eocd = z64 + 76;
+    v.setUint32(eocd, 0x06054b50, true);
+    v.setUint16(eocd + 8, 0xffff, true);
+    v.setUint32(eocd + 16, 0xffffffff, true);
+    expect(() => docxToDoc(bytes)).toThrow(DocxError);
+  });
+
   it("rejects a zip without a document body", () => {
     const zip = zipSync({ "word/other.xml": strToU8("<x/>") });
     expect(() => docxToDoc(zip)).toThrow(DocxError);
