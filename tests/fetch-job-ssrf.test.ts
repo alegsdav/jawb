@@ -198,6 +198,28 @@ describe("fetchJobFromUrl SSRF protection", () => {
     expect((err as Error).message).toBe(BLOCKED);
   });
 
+  it("resolves only the address family the connection asks for", async () => {
+    lookup.mockResolvedValueOnce([{ address: "93.184.216.34", family: 4 }]);
+    expect(await callLookup({ family: 4 })).toEqual([null, "93.184.216.34", 4]);
+    expect(lookup).toHaveBeenLastCalledWith("rebind.example.com", expect.objectContaining({ all: true, family: 4 }));
+  });
+
+  it("passes a failed connection lookup to the callback", async () => {
+    lookup.mockRejectedValueOnce(Object.assign(new Error("getaddrinfo ENOTFOUND"), { code: "ENOTFOUND" }));
+    const [err] = await callLookup({ all: true });
+    expect((err as Error).message).toBe("getaddrinfo ENOTFOUND");
+  });
+
+  it("explains an unreachable site even when the error's causes loop", async () => {
+    fetchMock.mockImplementationOnce(async () => {
+      const a = new TypeError("fetch failed");
+      const b = new Error("socket", { cause: a });
+      Object.assign(a, { cause: b });
+      throw a;
+    });
+    await expect(fetchJobFromUrl("https://loops.example.com/job")).rejects.toThrow("Couldn't reach that site");
+  });
+
   it("sends the page fetch through a dispatcher so the connection is checked too", async () => {
     fetchMock.mockImplementationOnce(async () => new Response(`<html><body>${LONG}</body></html>`));
     await fetchJobFromUrl("https://example.com/job");

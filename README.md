@@ -8,7 +8,7 @@ Production: https://jawb.vercel.app. What the app does, screen by screen: [docs/
 
 ## Quick start
 
-You need Node 22 (22.18 or newer for the invite script), npm, a Supabase project and a Gemini API key. The Setup section explains how to get the database and keys ready.
+You need Node 22.19 or newer (`undici` requires it), npm, a Supabase project and a Gemini API key. The Setup section explains how to get the database and keys ready.
 
 ```bash
 npm install
@@ -35,6 +35,7 @@ Versions come from `package.json`.
 | PDF output | `@react-pdf/renderer` | ^4.9.0 |
 | PDF input | `pdfjs-dist`, run on the server | 6.4.299 |
 | DOCX input | Word XML parsed by hand from the zip (`fflate`, `src/lib/import/docxToDoc.ts`) | `fflate` 0.8.2 |
+| Job-link fetching | undici `fetch` with an `Agent` that connects only to public addresses (`src/lib/fetch-job.ts`) | `undici` ^8.14.0 |
 | Schemas | `zod` | 4.6.7 |
 | Tests | Vitest, node environment | `vitest` ^4.1.12 |
 | Lint | ESLint 9 with `eslint-config-next` | `eslint` ^9, `eslint-config-next` 15.5.29 |
@@ -202,7 +203,7 @@ These apply to people and AI agents alike.
 - **Secrets**: `SUPABASE_SERVICE_ROLE_KEY` and `GEMINI_API_KEY` are server only. Never prefix either with `NEXT_PUBLIC_`, and never log them or send them to the browser. Only `NEXT_PUBLIC_SUPABASE_URL` and the anon key are public. Never commit `.env*` files (only `.env.example` is tracked).
 - **Row-level security**: user tables have RLS policies that match `auth.uid()`, so students can only read and write their own rows. Tables that only the server writes, such as `invite_codes`, `signup_attempts`, `ai_usage` and `suggestion_choices`, have no client write policies. A new table needs RLS enabled and policies in its migration.
 - **AI calls go through the budget**: every route that calls Gemini runs inside `withAiBudget` (`src/lib/aiBudget.ts`). It reserves the call with `reserve_ai_call` (or `reserve_tutor_call` for the tutor) and records the result with `finish_ai_call`. A failed call is not counted. Do not call Gemini from a route without it.
-- **Job links**: fetch a posting only through `fetchJobFromUrl` in `src/lib/fetch-job.ts`. It runs `assertPublicUrl`, which refuses private, loopback and link-local addresses, and it applies a timeout and a size cap. Do not add a second fetch path.
+- **Job links**: fetch a posting only through `fetchJobFromUrl` in `src/lib/fetch-job.ts`. It runs `assertPublicUrl`, which refuses private, loopback and link-local addresses, connects through `publicAgent` so the socket uses the same checked lookup ([ADR 0023](docs/adr/0023-job-links-connect-only-to-checked-addresses.md)), and applies a timeout and a size cap. Do not add a second fetch path.
 - **Migrations**: add a new numbered file in `supabase/migrations/` and never edit an old one. Write it to be additive and safe to re-run (`if not exists`, `create or replace`). Start its header with what it adds and what the app does without it. When the app reads a column that a migration adds, list it in `OPTIONAL_JOB_COLUMNS` (`src/lib/db.ts`), so the page still works before the migration runs. Some screens show "Database update needed" when a table or column they need is missing.
 - **Specs**: write a spec in `docs/specs/` before building a larger feature. The spec states the goal, the files in scope, the behaviour and the tests.
 - **Tests**: put tests for new logic in `tests/`. Run `npm test`, `npm run lint` and `npx tsc --noEmit` before committing.

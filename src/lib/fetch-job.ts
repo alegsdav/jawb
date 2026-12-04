@@ -74,9 +74,13 @@ export async function readCapped(
   return new TextDecoder().decode(all);
 }
 
+const MAX_CAUSE_DEPTH = 8;
+
 function jobFetchErrorIn(e: unknown): JobFetchError | null {
-  for (let cur: unknown = e; cur; cur = (cur as { cause?: unknown }).cause) {
+  let cur: unknown = e;
+  for (let depth = 0; cur && depth < MAX_CAUSE_DEPTH; depth++) {
     if (cur instanceof JobFetchError) return cur;
+    cur = (cur as { cause?: unknown }).cause;
   }
   return null;
 }
@@ -256,7 +260,6 @@ export function isBlockedIp(ip: string): boolean {
   return false;
 }
 
-/** Throws unless `u` is http(s) and its host is (or resolves only to) public addresses. */
 export async function assertPublicUrl(u: URL): Promise<void> {
   if (!/^https?:$/.test(u.protocol)) throw new JobFetchError("Only http(s) links are supported.");
   const host = u.hostname.replace(/^\[|\]$/g, "").replace(/\.$/, "").toLowerCase();
@@ -274,18 +277,25 @@ export async function assertPublicUrl(u: URL): Promise<void> {
   if (!addrs.length || addrs.some((a) => isBlockedIp(a.address))) throw new JobFetchError(BLOCKED_MESSAGE);
 }
 
+function lookupFamily(family: unknown): 0 | 4 | 6 {
+  if (family === 4 || family === "IPv4") return 4;
+  if (family === 6 || family === "IPv6") return 6;
+  return 0;
+}
+
 export const publicOnlyLookup: LookupFunction = (hostname, options, callback) => {
-  dns.lookup(hostname, { all: true, verbatim: true }).then(
-    (addrs) => {
-      if (!addrs.length || addrs.some((a) => isBlockedIp(a.address))) return callback(new JobFetchError(BLOCKED_MESSAGE), "", 0);
-      if (options.all) return callback(null, addrs);
-      callback(null, addrs[0].address, addrs[0].family);
-    },
-    (err: NodeJS.ErrnoException) => callback(err, "", 0),
+  dns.lookup(hostname, { all: true, verbatim: true, family: lookupFamily(options.family) }).then(
+    (addrs) =>
+      process.nextTick(() => {
+        if (!addrs.length || addrs.some((a) => isBlockedIp(a.address))) return callback(new JobFetchError(BLOCKED_MESSAGE), "", 0);
+        if (options.all) return callback(null, addrs);
+        callback(null, addrs[0].address, addrs[0].family);
+      }),
+    (err: NodeJS.ErrnoException) => process.nextTick(() => callback(err, "", 0)),
   );
 };
 
-const publicAgent = new Agent({ connect: { lookup: publicOnlyLookup } });
+const publicAgent = new Agent({ allowH2: false, connect: { lookup: publicOnlyLookup } });
 
 async function fetchPublic(url: URL, init: UndiciRequestInit, signal: AbortSignal): Promise<{ res: UndiciResponse; url: URL }> {
   let current = url;
