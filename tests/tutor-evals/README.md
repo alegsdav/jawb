@@ -39,8 +39,8 @@ is defined in `tutor.eval.ts`. There is no average score, and no threshold in `v
 - `pipeline.test.ts`, `checks.test.ts`, `guardText.test.ts`: deterministic suite. `guardText.test.ts` checks the number
   rule in `numbers.ts` (what counts as backed) on sample texts.
 - `structural.test.ts`: the v2.5 direct-edit cases (edit intent, injection, cap, ids, reorder). It imports
-  `STRUCTURAL_TYPES` from `actions.ts`, and `mock.ts` imports `isDisplayOnly` from `runtime.ts`, so the harness can't
-  drift from the runtime.
+  `STRUCTURAL_TYPES` from `actions.ts`, and `mock.ts` imports `isDisplayOnly` from `runtime.ts`. `adapter.ts` still
+  lists the tools itself in `actionTools()`: update it when a tool is added or renamed.
 - `judge.ts`: the Gemini judge (`generateObject` from `ai`, `@ai-sdk/google`). Our own helper, on purpose: the built-in
   AI scorers of the earlier eval framework (Evalite, since dropped) bundled an older AI SDK provider than the app's `ai@7`.
 - `tutor.eval.ts`: the live suite, one test per scripted conversation. It skips every case without `GEMINI_API_KEY`.
