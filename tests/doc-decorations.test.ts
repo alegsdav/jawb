@@ -176,21 +176,6 @@ describe("changed vs master", () => {
       ],
     }).child(0);
     expect(paragraphPlainText(node)).toBe("a\tb\nc");
-  });
-
-  it("paragraphPlainText matches paragraphText on the same paragraph", () => {
-    const json = {
-      type: "paragraph" as const,
-      attrs: { id: "x", textAlign: null },
-      content: [
-        { type: "text" as const, text: "a" },
-        { type: "tab" as const },
-        { type: "text" as const, text: "b" },
-        { type: "hardBreak" as const },
-        { type: "text" as const, text: "c" },
-      ],
-    };
-    const node = docFromJSON({ type: "doc", content: [json] }).child(0);
     expect(paragraphPlainText(node)).toBe(paragraphText(node.toJSON() as DocParagraph));
   });
 });

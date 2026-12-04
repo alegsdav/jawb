@@ -11,7 +11,7 @@
  *   bullet                   the bullet id
  */
 import { cleanFormat, DEFAULT_SIZE, joinRich, toRuns, type Rich } from "../richText";
-import { isInlineItem } from "../textStyle";
+import { isInlineItem } from "../item";
 import type { Mark, Para, Resume } from "../types";
 import type { DocBlock, DocInline, DocJSON, DocList, DocListItem, DocMark, DocParagraph, ParagraphAttrs } from "./types";
 

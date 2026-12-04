@@ -1,4 +1,5 @@
-import { effectiveStyle, cleanStyle, isInlineItem } from "./textStyle";
+import { effectiveStyle, cleanStyle } from "./textStyle";
+import { isInlineItem } from "./item";
 import { TEMPLATE } from "./template";
 import { cleanMarks, cleanPara, wholeMarks, type Format } from "./richText";
 import type { Bullet, Item, Resume, Section, TextStyle } from "./types";

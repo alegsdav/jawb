@@ -1,3 +1,4 @@
+import { isInlineItem } from "./item";
 import type { Item, TextStyle } from "./types";
 
 /**
@@ -7,8 +8,6 @@ import type { Item, TextStyle } from "./types";
  */
 
 type StyleField = "name" | "contact" | "sectionTitle" | "title" | "subtitle" | "location" | "dates";
-
-export const isInlineItem = (it: Item) => !it.bullets.length && !it.dates && !it.location;
 
 export function defaultStyle(field: StyleField, item?: Item): Required<TextStyle> {
   switch (field) {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { cleanStyle, defaultStyle, effectiveStyle, isInlineItem } from "@/lib/textStyle";
+import { cleanStyle, defaultStyle, effectiveStyle } from "@/lib/textStyle";
+import { isInlineItem } from "@/lib/item";
 import type { Item } from "@/lib/types";
 
 const normal: Item = {
