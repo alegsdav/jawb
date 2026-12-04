@@ -30,8 +30,8 @@ function ChipBar() {
   return (
     <>
       <span className="absolute inset-x-2 -bottom-1 h-0.5 rounded-full bg-accent" />
-      <span className="absolute -bottom-2.5 left-1/2 h-3 w-10 -translate-x-1/2 rounded-full bg-accent/25 blur-md" />
-      <span className="absolute -bottom-1.5 left-1/2 h-2 w-6 -translate-x-1/2 rounded-full bg-accent/30 blur-sm" />
+      <span className="absolute bottom-0 left-1/2 h-3 w-10 -translate-x-1/2 rounded-full bg-accent/20 blur-sm" />
+      <span className="absolute -bottom-0.5 left-1/2 h-2 w-6 -translate-x-1/2 rounded-full bg-accent/30 blur-[3px]" />
     </>
   );
 }
@@ -49,7 +49,7 @@ export function TabChips<K extends string>({ tabs, active, onSelect, ariaLabel, 
   return (
     <MotionConfig reducedMotion="user" transition={SPRING}>
       <LayoutGroup id={group}>
-        <div role="tablist" aria-label={ariaLabel} className={className}>
+        <motion.div layoutScroll role="tablist" aria-label={ariaLabel} className={className}>
           {tabs.map((t) => {
             const on = t.key === active;
             return (
@@ -70,7 +70,7 @@ export function TabChips<K extends string>({ tabs, active, onSelect, ariaLabel, 
                   .join(" ")}
               >
                 {on ? (
-                  <motion.span layoutId="chip" aria-hidden="true" className={CHIP_CLASS}>
+                  <motion.span layoutId="chip" layoutDependency={active} aria-hidden="true" className={CHIP_CLASS}>
                     <ChipBar />
                   </motion.span>
                 ) : null}
@@ -81,7 +81,7 @@ export function TabChips<K extends string>({ tabs, active, onSelect, ariaLabel, 
               </button>
             );
           })}
-        </div>
+        </motion.div>
       </LayoutGroup>
     </MotionConfig>
   );
