@@ -7,6 +7,7 @@ import { NavLinks } from "./NavLinks";
 import { Sidebar } from "./Sidebar";
 import { SidebarIcon, Wordmark } from "./icons";
 import { SidebarProvider, saveCollapsed, saveSidebarWidth } from "./sidebarState";
+import { PendingJobProvider } from "./PendingJobProvider";
 import { AccountProvider } from "./account";
 import type { Account } from "@/lib/account";
 import { clampSidebarWidth } from "@/lib/sidebar";
@@ -155,67 +156,69 @@ export function AppShell({
   return (
     <AccountProvider value={account}>
       <SidebarProvider value={value}>
-        <div
-          className="min-h-dvh lg:flex lg:h-dvh lg:overflow-hidden"
-          style={{ "--sidebar-w": `${width}px` } as React.CSSProperties}
-        >
-          {/* One element in both states, so the Sidebar inside never remounts: the rail (in flow), or collapsed, the
-              peek (fixed, faded out and inert until hovered). Below lg it is hidden either way. */}
-          <aside
-            ref={asideRef}
-            data-peek={collapsed ? (peek ? "open" : "closed") : undefined}
-            data-instant={collapsed && !armed ? "" : undefined}
-            inert={collapsed && !peek}
-            onPointerEnter={collapsed ? (e) => enter(e, 0) : undefined}
-            onPointerLeave={collapsed ? leave : undefined}
-            className={
-              collapsed
-                ? "sidebar-peek hidden lg:fixed lg:bottom-0 lg:left-0 lg:top-0 lg:z-30 lg:block lg:w-[var(--sidebar-w)]"
-                : "hidden lg:block lg:shrink-0 lg:sticky lg:top-0 lg:z-20 lg:h-dvh"
-            }
+        <PendingJobProvider>
+          <div
+            className="min-h-dvh lg:flex lg:h-dvh lg:overflow-hidden"
+            style={{ "--sidebar-w": `${width}px` } as React.CSSProperties}
           >
-            <Sidebar peek={collapsed} onExpand={expandFromPeek} />
-          </aside>
-          <div className="flex min-w-0 flex-1 flex-col pb-16 lg:pb-0">
-            <header className="lg:hidden border-b border-border bg-surface sticky top-0 z-20">
-              <div className="mx-auto max-w-7xl px-4 h-12 sm:h-14 flex items-center gap-6">
-                <Link href="/" className="flex items-center">
-                  <Wordmark />
-                </Link>
-              </div>
-            </header>
-            {/* The wrapper holds the button that opens a collapsed sidebar: it sits beside <main>, not in it, so it
-                stays put while the page scrolls. <main> is the same white canvas in both states, inset by --chrome-gap
-                on every side it isn't flush against; collapsed, only its left edge moves out to the window's. */}
-            <div className="app-canvas relative flex min-w-0 flex-1 flex-col">
-              <main
-                data-collapsed={collapsed ? "" : undefined}
-                className={`app-main min-w-0 flex-1 bg-surface lg:overflow-y-auto lg:flex-none lg:my-[var(--chrome-gap)] lg:mr-[var(--chrome-gap)] lg:h-[calc(100dvh-2*var(--chrome-gap))] lg:rounded-xl lg:border lg:border-border lg:shadow-[0_1px_3px_rgb(0_0_0/0.04)] ${
-                  collapsed ? "lg:ml-[var(--chrome-gap)]" : ""
-                }`}
-              >
-                {children}
-              </main>
-              {collapsed && (
-                <button
-                  ref={expandRef}
-                  type="button"
-                  onClick={() => setCollapsed(false)}
-                  onPointerEnter={(e) => enter(e, PEEK_OPEN_DELAY)}
-                  onPointerLeave={leave}
-                  aria-label="Expand sidebar"
-                  aria-expanded={false}
-                  className="expand-btn absolute z-20 hidden h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-muted hover:text-fg lg:flex"
+            {/* One element in both states, so the Sidebar inside never remounts: the rail (in flow), or collapsed, the
+                peek (fixed, faded out and inert until hovered). Below lg it is hidden either way. */}
+            <aside
+              ref={asideRef}
+              data-peek={collapsed ? (peek ? "open" : "closed") : undefined}
+              data-instant={collapsed && !armed ? "" : undefined}
+              inert={collapsed && !peek}
+              onPointerEnter={collapsed ? (e) => enter(e, 0) : undefined}
+              onPointerLeave={collapsed ? leave : undefined}
+              className={
+                collapsed
+                  ? "sidebar-peek hidden lg:fixed lg:bottom-0 lg:left-0 lg:top-0 lg:z-30 lg:block lg:w-[var(--sidebar-w)]"
+                  : "hidden lg:block lg:shrink-0 lg:sticky lg:top-0 lg:z-20 lg:h-dvh"
+              }
+            >
+              <Sidebar peek={collapsed} onExpand={expandFromPeek} />
+            </aside>
+            <div className="flex min-w-0 flex-1 flex-col pb-16 lg:pb-0">
+              <header className="lg:hidden border-b border-border bg-surface sticky top-0 z-20">
+                <div className="mx-auto max-w-7xl px-4 h-12 sm:h-14 flex items-center gap-6">
+                  <Link href="/" className="flex items-center">
+                    <Wordmark />
+                  </Link>
+                </div>
+              </header>
+              {/* The wrapper holds the button that opens a collapsed sidebar: it sits beside <main>, not in it, so it
+                  stays put while the page scrolls. <main> is the same white canvas in both states, inset by --chrome-gap
+                  on every side it isn't flush against; collapsed, only its left edge moves out to the window's. */}
+              <div className="app-canvas relative flex min-w-0 flex-1 flex-col">
+                <main
+                  data-collapsed={collapsed ? "" : undefined}
+                  className={`app-main min-w-0 flex-1 bg-surface lg:overflow-y-auto lg:flex-none lg:my-[var(--chrome-gap)] lg:mr-[var(--chrome-gap)] lg:h-[calc(100dvh-2*var(--chrome-gap))] lg:rounded-xl lg:border lg:border-border lg:shadow-[0_1px_3px_rgb(0_0_0/0.04)] ${
+                    collapsed ? "lg:ml-[var(--chrome-gap)]" : ""
+                  }`}
                 >
-                  <SidebarIcon className="h-[18px] w-[18px] shrink-0" />
-                </button>
-              )}
-            </div>
-            <div className="lg:hidden fixed bottom-0 inset-x-0 z-20 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)]">
-              <NavLinks mobile />
+                  {children}
+                </main>
+                {collapsed && (
+                  <button
+                    ref={expandRef}
+                    type="button"
+                    onClick={() => setCollapsed(false)}
+                    onPointerEnter={(e) => enter(e, PEEK_OPEN_DELAY)}
+                    onPointerLeave={leave}
+                    aria-label="Expand sidebar"
+                    aria-expanded={false}
+                    className="expand-btn absolute z-20 hidden h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-muted hover:text-fg lg:flex"
+                  >
+                    <SidebarIcon className="h-[18px] w-[18px] shrink-0" />
+                  </button>
+                )}
+              </div>
+              <div className="lg:hidden fixed bottom-0 inset-x-0 z-20 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)]">
+                <NavLinks mobile />
+              </div>
             </div>
           </div>
-        </div>
+        </PendingJobProvider>
       </SidebarProvider>
     </AccountProvider>
   );

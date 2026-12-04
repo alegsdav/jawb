@@ -330,7 +330,7 @@ export default function TrackerPage() {
 
       <div className="grid gap-6 lg:gap-10 lg:grid-cols-12 lg:items-start">
         <div id="add-job" className="scroll-mt-4 lg:col-span-4 lg:col-start-9 lg:row-start-1">
-          <AddJobForm existing={jobs} />
+          <AddJobForm />
         </div>
 
         <div className="min-w-0 space-y-6 lg:col-span-8 lg:col-start-1 lg:row-start-1">

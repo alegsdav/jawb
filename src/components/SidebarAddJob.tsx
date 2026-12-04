@@ -1,21 +1,14 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { createClient } from "@/lib/supabase/client";
-import { addedOn, type ExistingJob } from "@/lib/addJob";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useAddJob } from "@/lib/useAddJob";
-import { LoadingState } from "@/components/ui/loading-state";
 import { ICON, ROW, ROW_IDLE } from "./sidebarRows";
 import { PlusIcon } from "./icons";
 
 const MAX_FIELD_PX = 8 * 20;
 
 export function SidebarAddJob() {
-  const router = useRouter();
-  const supabase = useMemo(() => createClient(), []);
   const [open, setOpen] = useState(false);
-  const [existing, setExisting] = useState<ExistingJob[]>([]);
   const panelId = useId();
   const rowRef = useRef<HTMLButtonElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
@@ -24,29 +17,9 @@ export function SidebarAddJob() {
   const returnFocus = useRef(false);
 
   const add = useAddJob({
-    existing,
     draftKey: "jawb:addjob:sidebar",
-    onAdded: () => {
-      add.clear();
-      setOpen(false);
-      window.dispatchEvent(new CustomEvent("jawb:jobs-changed"));
-    },
+    onSent: () => setOpen(false),
   });
-
-  useEffect(() => {
-    if (!open) return;
-    let alive = true;
-    (async () => {
-      const { data, error } = await supabase
-        .from("jobs")
-        .select("id, url, company, title, created_at")
-        .order("created_at", { ascending: false });
-      if (alive && !error && data) setExisting(data as unknown as ExistingJob[]);
-    })();
-    return () => {
-      alive = false;
-    };
-  }, [open, supabase]);
 
   useEffect(() => {
     if (open) {
@@ -57,36 +30,22 @@ export function SidebarAddJob() {
     }
   }, [open]);
 
-  const value = add.mode === "paste" ? add.desc : add.input;
-  const paste = add.mode === "paste";
-  const placeholder = paste ? "Paste the description" : "Paste link or JD";
-
   useLayoutEffect(() => {
     if (!open) return;
     const col = column.current;
     const s = sizer.current;
     if (!col || !s) return;
     col.style.height = `${Math.min(s.offsetHeight, MAX_FIELD_PX)}px`;
-  }, [value, paste, open]);
+  }, [add.input, open]);
 
   function collapse() {
     returnFocus.current = true;
     setOpen(false);
   }
 
-  function openDup(id: string) {
-    add.clear();
-    setOpen(false);
-    router.push(`/jobs/${id}`);
-  }
-
-  const dup = add.dup;
-  const notice = add.error || add.closedMsg;
-  const pasteWhy = add.reason?.failed ?? (add.reason?.site ? `${add.reason.site} needs a login. Paste the job description below. The link is kept.` : "Paste the job description below. The link is kept.");
-
   return (
     <div>
-      <div id={panelId} aria-busy={add.busy ? true : undefined}>
+      <div id={panelId}>
         <button
           ref={rowRef}
           type="button"
@@ -113,21 +72,17 @@ export function SidebarAddJob() {
                   aria-hidden="true"
                   className="pointer-events-none invisible absolute inset-x-0 top-0 whitespace-pre-wrap text-[14px] leading-5 [overflow-wrap:break-word]"
                 >
-                  {`${value || placeholder}​`}
+                  {`${add.input || "Paste link or JD"}​`}
                 </div>
                 <textarea
                   ref={box}
                   rows={1}
                   aria-label="Job link or description"
-                  placeholder={placeholder}
-                  value={value}
-                  disabled={add.busy}
+                  placeholder="Paste link or JD"
+                  value={add.input}
                   onChange={(e) => {
-                    if (paste) add.setDesc(e.target.value);
-                    else add.setInput(e.target.value);
-                    add.setDup(null);
+                    add.setInput(e.target.value);
                     add.setError("");
-                    add.setClosedMsg(null);
                   }}
                   onKeyDown={(e) => {
                     if (e.nativeEvent.isComposing) return;
@@ -141,50 +96,14 @@ export function SidebarAddJob() {
                     }
                   }}
                   onBlur={() => {
-                    if (!paste && !add.input.trim() && !add.busy && !add.dup) setOpen(false);
+                    if (!add.input.trim()) setOpen(false);
                   }}
                   className="sidebar-add-box absolute inset-0 block h-full w-full resize-none overflow-y-auto bg-transparent p-0 text-[14px] leading-5 text-fg outline-none placeholder:text-muted disabled:opacity-60 [overflow-wrap:break-word]"
                 />
               </div>
             </div>
 
-            {paste && <p role={add.reason?.failed ? "alert" : undefined} className={`px-2 text-[12px] leading-4 ${add.reason?.failed ? "text-bad" : "text-muted"}`}>{pasteWhy}</p>}
-
-            {dup ? (
-              <div role="alert" className="space-y-2 rounded-lg border border-ok/50 bg-ok-bg p-2.5">
-                <p className="text-[12px] leading-4">
-                  You already added this job{addedOn(dup.created_at) ? ` (added ${addedOn(dup.created_at)})` : ""}. Open it instead?
-                </p>
-                <div className="flex gap-2">
-                  <button type="button" className="btn btn-primary h-7 flex-1 px-2 text-[12px]" onClick={() => openDup(dup.id)}>
-                    Open it
-                  </button>
-                  <button
-                    type="button"
-                    className="btn h-7 flex-1 px-2 text-[12px]"
-                    disabled={add.busy}
-                    onClick={() => add.send(dup.body, dup.fromUrl, true)}
-                  >
-                    Add anyway
-                  </button>
-                </div>
-              </div>
-            ) : add.busy ? (
-              <LoadingState label="Adding" className="px-2" />
-            ) : notice ? (
-              <p role="alert" className="px-2 text-[12px] leading-4 text-bad">{notice}</p>
-            ) : null}
-
-            {paste && (
-              <button
-                type="button"
-                className="px-2 text-[12px] leading-4 text-muted hover:text-fg disabled:opacity-50"
-                onClick={add.reset}
-                disabled={add.busy}
-              >
-                Cancel
-              </button>
-            )}
+            {add.error && <p role="alert" className="px-2 text-[12px] leading-4 text-bad">{add.error}</p>}
           </div>
         )}
       </div>
