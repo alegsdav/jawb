@@ -86,6 +86,7 @@ describe("parseSeedArgs", () => {
     expect(parseSeedArgs(["--preview"], {})).toEqual({
       email: "testalegs+claudetest@gmail.com",
       password: "Helloworld",
+      resetExisting: false,
     });
   });
 
@@ -93,7 +94,16 @@ describe("parseSeedArgs", () => {
     expect(parseSeedArgs(["--preview", "--email", "a@b.co", "--password", "secret1"], {})).toEqual({
       email: "a@b.co",
       password: "secret1",
+      resetExisting: false,
     });
+  });
+
+  it("takes --reset-existing", () => {
+    expect(parseSeedArgs(["--preview", "--reset-existing"], {}).resetExisting).toBe(true);
+  });
+
+  it("takes a --password value that starts with --", () => {
+    expect(parseSeedArgs(["--preview", "--password", "--secret99"], {}).password).toBe("--secret99");
   });
 
   it("uses SEED_PASSWORD when no password flag is given", () => {
@@ -124,6 +134,12 @@ describe("assertPreviewTarget", () => {
 
   it("refuses to run when PRODUCTION_SUPABASE_URL can't be read", () => {
     expect(() => assertPreviewTarget(PREVIEW_URL, { PRODUCTION_SUPABASE_URL: "not a url" })).toThrow(
+      "can't rule out production",
+    );
+  });
+
+  it("refuses to run when PRODUCTION_SUPABASE_URL is a custom domain", () => {
+    expect(() => assertPreviewTarget(PREVIEW_URL, { PRODUCTION_SUPABASE_URL: "https://api.jawb.app" })).toThrow(
       "can't rule out production",
     );
   });
@@ -179,30 +195,48 @@ describe("seedRows", () => {
 });
 
 describe("seed", () => {
-  const args = { email: "Test@Example.com", password: "secret1" };
+  const args = { email: "Test@Example.com", password: "secret1", resetExisting: false };
+  const seeded = { invited: true, seed: true };
 
   it("creates the user when no account matches", async () => {
     const { client, calls, users } = fakeClient();
     const result = await seed(client, args, NOW);
     expect(result).toEqual({ userId: "new-user", created: true });
-    expect(users[0]).toMatchObject({ email: "Test@Example.com", app_metadata: { invited: true } });
+    expect(users[0]).toMatchObject({ email: "Test@Example.com", app_metadata: seeded });
     expect(calls.some((c) => c.startsWith("updateUserById"))).toBe(false);
   });
 
   it("updates the existing user, matching the email case-insensitively", async () => {
     const { client, calls, users } = fakeClient({
-      users: [{ id: "u1", email: "test@example.COM", app_metadata: { provider: "email" } }],
+      users: [{ id: "u1", email: "test@example.COM", app_metadata: { provider: "email", seed: true } }],
     });
     const result = await seed(client, args, NOW);
     expect(result).toEqual({ userId: "u1", created: false });
     expect(calls).not.toContain("createUser");
-    expect(users[0].app_metadata).toEqual({ provider: "email", invited: true });
+    expect(users[0].app_metadata).toEqual({ provider: "email", ...seeded });
+  });
+
+  it("refuses an existing account the script didn't make, before touching it", async () => {
+    const { client, calls } = fakeClient({ users: [{ id: "u1", email: "test@example.com", app_metadata: {} }] });
+    await expect(seed(client, args, NOW)).rejects.toThrow(/wasn't made by this script/);
+    expect(calls.filter((c) => !c.startsWith("listUsers"))).toEqual([]);
+  });
+
+  it("resets an account the script didn't make when --reset-existing is passed", async () => {
+    const { client } = fakeClient({ users: [{ id: "u1", email: "test@example.com" }] });
+    await expect(seed(client, { ...args, resetExisting: true }, NOW)).resolves.toEqual({ userId: "u1", created: false });
+  });
+
+  it("resets the default test account even without the seed marker", async () => {
+    const { client } = fakeClient({ users: [{ id: "u1", email: "testalegs+claudetest@gmail.com" }] });
+    const defaults = { email: "testalegs+claudetest@gmail.com", password: "secret1", resetExisting: false };
+    await expect(seed(client, defaults, NOW)).resolves.toEqual({ userId: "u1", created: false });
   });
 
   it("pages through listUsers until a short page", async () => {
     const filler = Array.from({ length: 1000 }, (_, i) => ({ id: `f${i}`, email: `x${i}@example.com` }));
     const { client, calls } = fakeClient({
-      users: [...filler, { id: "u2", email: "test@example.com" }],
+      users: [...filler, { id: "u2", email: "test@example.com", app_metadata: { seed: true } }],
     });
     const result = await seed(client, args, NOW);
     expect(result).toEqual({ userId: "u2", created: false });
@@ -210,7 +244,7 @@ describe("seed", () => {
   });
 
   it("clears facts, jobs and resumes for the user, then inserts resumes, jobs and facts", async () => {
-    const { client, calls } = fakeClient({ users: [{ id: "u1", email: "test@example.com" }] });
+    const { client, calls } = fakeClient({ users: [{ id: "u1", email: "test@example.com", app_metadata: { seed: true } }] });
     await seed(client, args, NOW);
     expect(calls.filter((c) => !c.startsWith("listUsers"))).toEqual([
       "updateUserById:u1",

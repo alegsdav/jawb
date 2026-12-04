@@ -15,7 +15,7 @@ type AuthUser = { id: string; email?: string; app_metadata?: Record<string, unkn
 type AdminResult<T> = Promise<{ data: T; error: { message: string } | null }>;
 type TableResult = PromiseLike<{ error: { message: string } | null }>;
 
-export type SeedArgs = { email: string; password: string };
+export type SeedArgs = { email: string; password: string; resetExisting: boolean };
 
 export type SeedClient = {
   auth: {
@@ -59,12 +59,17 @@ export function parseSeedArgs(argv: string[], env: Record<string, string | undef
   if (!argv.includes("--preview")) throw new Error("Pass --preview to confirm this is the Preview project.");
   let email = DEFAULT_EMAIL;
   let password = env.SEED_PASSWORD || DEFAULT_PASSWORD;
+  let resetExisting = false;
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "--preview") continue;
+    if (arg === "--reset-existing") {
+      resetExisting = true;
+      continue;
+    }
     if (arg === "--email" || arg === "--password") {
       const value = argv[i + 1];
-      if (value === undefined || value.startsWith("--")) throw new Error(`${arg} needs a value.`);
+      if (value === undefined || (arg === "--email" && value.startsWith("--"))) throw new Error(`${arg} needs a value.`);
       if (arg === "--email") email = value;
       else password = value;
       i++;
@@ -73,15 +78,21 @@ export function parseSeedArgs(argv: string[], env: Record<string, string | undef
     throw new Error(`Unknown argument: ${arg}`);
   }
   if (password.length < 6) throw new Error("The password must be at least 6 characters.");
-  return { email, password };
+  return { email, password, resetExisting };
 }
 
 export function assertPreviewTarget(url: string, env: Record<string, string | undefined>): string {
   const ref = projectRef(url);
   const productionUrl = env.PRODUCTION_SUPABASE_URL;
-  const productionHost = productionUrl ? hostOf(productionUrl) : null;
-  if (productionUrl && !productionHost) throw new Error("PRODUCTION_SUPABASE_URL isn't a URL, so the seed script can't rule out production.");
-  const productionMatches = productionHost?.split(".")[0] === ref;
+  let productionRef: string | null = null;
+  if (productionUrl) {
+    try {
+      productionRef = projectRef(productionUrl);
+    } catch {
+      throw new Error("PRODUCTION_SUPABASE_URL isn't a https://<ref>.supabase.co URL, so the seed script can't rule out production.");
+    }
+  }
+  const productionMatches = productionRef === ref;
   if (ref === PRODUCTION_PROJECT_REF || productionMatches) {
     throw new Error("That is the production project. The seed script only runs against Preview.");
   }
@@ -307,10 +318,16 @@ async function findUser(admin: SeedClient, email: string): Promise<AuthUser | un
 async function ensureUser(admin: SeedClient, args: SeedArgs): Promise<{ userId: string; created: boolean }> {
   const existing = await findUser(admin, args.email);
   if (existing) {
+    const madeBySeed = existing.app_metadata?.seed === true || args.email.toLowerCase() === DEFAULT_EMAIL;
+    if (!madeBySeed && !args.resetExisting) {
+      throw new Error(
+        `${args.email} already exists and wasn't made by this script. Re-running would change its password and delete its jobs, resumes and facts. Pass --reset-existing to do that anyway.`,
+      );
+    }
     const { error } = await admin.auth.admin.updateUserById(existing.id, {
       password: args.password,
       email_confirm: true,
-      app_metadata: { ...(existing.app_metadata ?? {}), invited: true },
+      app_metadata: { ...(existing.app_metadata ?? {}), invited: true, seed: true },
     });
     if (error) throw new Error(`Couldn't update ${args.email}: ${error.message}`);
     return { userId: existing.id, created: false };
@@ -319,7 +336,7 @@ async function ensureUser(admin: SeedClient, args: SeedArgs): Promise<{ userId: 
     email: args.email,
     password: args.password,
     email_confirm: true,
-    app_metadata: { invited: true },
+    app_metadata: { invited: true, seed: true },
   });
   if (error || !data.user) throw new Error(`Couldn't create ${args.email}: ${error?.message ?? "no user returned"}`);
   return { userId: data.user.id, created: true };
@@ -345,7 +362,7 @@ export async function seed(
   ];
   for (const [table, rows] of inserts) {
     const { error } = await admin.from(table).insert(rows);
-    if (error) throw tableError("insert into", table, error.message);
+    if (error) throw new Error(`${tableError("insert into", table, error.message).message} The account's sample data is incomplete until a re-run succeeds.`);
   }
   return { userId, created };
 }

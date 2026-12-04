@@ -55,6 +55,7 @@ Versions come from `package.json`.
 | `npx tsc --noEmit` | Type check |
 | `npm run eval:tutor` | Live tutor evals. Needs `GEMINI_API_KEY`. Without it, every case is skipped |
 | `node --env-file=.env.local scripts/create-invite.ts ...` | Creates an invite code. See Setup, step 7 |
+| `node --env-file=.env.preview scripts/seed-preview.ts --preview` | Seeds a Preview Supabase project with the test account and sample data. See Setup, step 8 |
 | `node scripts/copy-fonts.mjs` | Copies web fonts into `public/fonts`. Run it after upgrading `@fontsource/*` or `computer-modern` |
 
 ## Project layout
@@ -69,7 +70,7 @@ Versions come from `package.json`.
 | `src/lib/` | Logic shared by pages and routes. Notable files: `aiBudget.ts` (AI limits), `gemini.ts` (Gemini REST call), `fetch-job.ts` (job-link fetch and private-address guard), `db.ts` (error messages and migration fallbacks), `analysis.ts` (analysis normalization and merging) and `tailor.ts` (the job's tailored copy). Subfolders: `doc/` (resume document model), `import/` (PDF and DOCX import), `tutor/` (tutor runtime, memory, actions) and `supabase/` (clients and allow-list) |
 | `src/middleware.ts` | Checks the session on every request except static assets, fonts and the public pages (login, signup, auth), and applies the allow-list |
 | `supabase/migrations/` | SQL files `0001` to `0013`. See Setup |
-| `scripts/` | `create-invite.ts` (invite codes) and `copy-fonts.mjs` |
+| `scripts/` | `create-invite.ts` (invite codes), `seed-preview.ts` (Preview sample data) and `copy-fonts.mjs` |
 | `tests/` | Vitest suites (`*.test.ts`), `server-only-stub.ts` and `tutor-evals/` (the tutor evals) |
 | `docs/specs/` | Build specs for larger features: the Resume Tutor (v1 to v2.5) and parked notes on tailoring (v3) |
 | `docs/privacy/` | Draft privacy text, for example for suggestion-choice logging |
@@ -129,13 +130,17 @@ Versions come from `package.json`.
    (older Node: add `--experimental-strip-types`). To look at or revoke codes, use the `invite_codes` table in Supabase
    (set `max_uses` to `uses` to stop a code).
 
-8. **Preview sample data**: once a Preview Supabase project exists and every migration has run in it, seed it:
+8. **Preview sample data**: once a Preview Supabase project exists and every migration has run in it, make a
+   `.env.preview` file (never committed) holding that project's `NEXT_PUBLIC_SUPABASE_URL` and
+   `SUPABASE_SERVICE_ROLE_KEY`, then seed it:
 
    ```bash
    node --env-file=.env.preview scripts/seed-preview.ts --preview
    ```
 
-   This creates the test account (confirmed and invited) with a master resume, four jobs in different statuses and five facts. Re-running it resets that account's jobs, resumes and facts to the same sample data. It refuses the production project. `--email`, `--password` or `SEED_PASSWORD` change the account (the default is `testalegs+claudetest@gmail.com`).
+   This creates the test account (confirmed and invited) with a master resume, four jobs in different statuses and five facts. Re-running it resets that account's jobs, resumes and facts to the same sample data. The tutor's memory and chat for the account are kept. It refuses the production project ([ADR 0026](docs/adr/0026-the-seed-script-refuses-production.md)).
+
+   `--email`, `--password` or `SEED_PASSWORD` change the account (the default is `testalegs+claudetest@gmail.com`). It only resets an existing account that it made itself, or the default test account. For any other existing account it stops, unless you pass `--reset-existing`.
 
 **Who can use the app**: accounts created with an invite code (`app_metadata.invited`, read from the session on every
 request with no database call) and emails on `ALLOWED_EMAILS`. Everyone else is signed out with "That account isn't
@@ -152,6 +157,8 @@ Set these in `.env.local` for local development and in Vercel for production. `.
 | `SUPABASE_SERVICE_ROLE_KEY` | Server only (Supabase → Project Settings → API → service_role / secret key). Used only to redeem invite codes, throttle sign-ups, create invited accounts and write opt-in suggestion choices ([ADR 0011](docs/adr/0011-suggestion-choice-logging-is-decided-on-the-server.md)). Never prefix it with `NEXT_PUBLIC_` |
 | `ALLOWED_EMAILS` | Comma-separated emails allowed in without an invite (for example, the owner's account, made before invites). Invited accounts don't need to be listed |
 | `GEMINI_API_KEY` | Server only. Never commit it |
+| `PRODUCTION_SUPABASE_URL` | Optional, for `scripts/seed-preview.ts` only. The production project's URL, which the script then also refuses |
+| `SEED_PASSWORD` | Optional, for `scripts/seed-preview.ts` only. The test account's password. Defaults to the one in `.claude/skills/jawb-start/SKILL.md` |
 | `GEMINI_MODEL` | Optional. Defaults to `gemini-4-hydrogen` |
 | `AI_HEAVY_PER_DAY` | Optional, default `10`. Analyses, re-analyses, resume imports and the tutor's first-run review per student per rolling 24 hours. Used as the fallback until migration 0008 |
 | `AI_LIGHT_PER_HOUR` | Optional, default `120`. Coaching, fact extraction, cover letters and posting details per student per rolling 60 minutes. Used as the fallback until migration 0008 |
