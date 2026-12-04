@@ -22,13 +22,15 @@ export function AddJobFailure({ failure, body }: { failure: AddFailure; body: In
     failure.kind === "pasteOnly" || failure.kind === "unreadable"
       ? { mode: "paste" as const, link: failure.link ?? "" }
       : failure.kind === "other"
-        ? { mode: "one" as const, input: body.url ?? body.text ?? "" }
+        ? body.url && body.text
+          ? { mode: "paste" as const, link: body.url, desc: body.text }
+          : { mode: "one" as const, input: body.url ?? body.text ?? "" }
         : undefined;
   const add = useAddJob({ initial });
   const pasting = add.mode === "paste";
 
   return (
-    <section role="alert" aria-labelledby={headingId} className="mx-auto w-full max-w-md px-4 pt-[18vh] pb-10 space-y-6">
+    <section aria-labelledby={headingId} className="mx-auto w-full max-w-md px-4 pt-[18vh] pb-10 space-y-6">
       <div className="space-y-2">
         <h1 id={headingId} ref={heading} tabIndex={-1} className="text-2xl font-semibold text-fg">
           {failure.heading}

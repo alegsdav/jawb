@@ -5,7 +5,7 @@ import { useAddJobFlow } from "@/components/PendingJobProvider";
 import { addHint, classifyOneBox, isLinkInput, pasteBody, type IntakeBody } from "@/lib/addJob";
 import { browserStorage, clearDraft, isEmptyDraft, readDraft, writeDraft } from "@/lib/addJobDraft";
 
-type Initial = { mode?: "one" | "paste"; input?: string; link?: string };
+type Initial = { mode?: "one" | "paste"; input?: string; link?: string; desc?: string };
 
 type Options = {
   draftKey?: string;
@@ -18,7 +18,7 @@ export function useAddJob({ draftKey, initial, onSent }: Options = {}) {
   const [mode, setMode] = useState<"one" | "paste">(initial?.mode ?? "one");
   const [input, setInput] = useState(initial?.input ?? "");
   const [link, setLink] = useState(initial?.link ?? "");
-  const [desc, setDesc] = useState("");
+  const [desc, setDesc] = useState(initial?.desc ?? "");
   // False until the stored draft has been read (in an effect, after hydration): nothing is saved before that, so the
   // empty first render can't overwrite the draft.
   const [restored, setRestored] = useState(!draftKey);
@@ -28,10 +28,8 @@ export function useAddJob({ draftKey, initial, onSent }: Options = {}) {
     if (!draftKey) return;
     const d = readDraft(draftKey, browserStorage());
     if (d) {
-      setMode(d.mode);
-      setInput(d.input);
-      setLink(d.link);
-      setDesc(d.desc);
+      setMode("one");
+      setInput(d.mode === "paste" ? d.desc || d.link : d.input);
     }
     setRestored(true);
   }, [draftKey]);

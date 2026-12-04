@@ -32,7 +32,10 @@ export function PendingJobProvider({ children }: { children: React.ReactNode }) 
       const key = crypto.randomUUID();
       latestKey.current = key;
       setPending({ key, body, status: "adding" });
-      if (pathRef.current !== NEW_JOB_PATH) router.push(NEW_JOB_PATH);
+      if (pathRef.current !== NEW_JOB_PATH) {
+        pathRef.current = NEW_JOB_PATH;
+        router.push(NEW_JOB_PATH);
+      }
       postApi<IntakeOk>("/api/intake", force ? { ...body, force: true } : body).then((r) => {
         setPending((cur) => settle(cur, key, r));
         if (!r.data?.id) return;

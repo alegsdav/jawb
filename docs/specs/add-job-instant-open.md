@@ -49,7 +49,7 @@ At `/jobs/new`, in place of the job shell: a centred column, about `max-w-md`, a
 - One sentence under it in `text-muted`.
 - The add box under that, with its button.
 
-Its `<h1>` takes focus when the view appears, so screen readers read it. Its region has `role="alert"`.
+Its `<h1>` takes focus when the view appears, so screen readers read it. The view has no `role="alert"`: the focus already announces it, and an alert would read the whole form too.
 
 | Case | Intake answer | Heading | Sentence | Box |
 | --- | --- | --- | --- | --- |
