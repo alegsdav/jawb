@@ -34,7 +34,7 @@ Versions come from `package.json`.
 | Resume editor | TipTap on ProseMirror | `@tiptap/*` 3.32.2 |
 | PDF output | `@react-pdf/renderer` | ^4.9.0 |
 | PDF input | `pdfjs-dist`, run on the server | 6.4.299 |
-| DOCX input | Word XML parsed by hand from the zip (`fflate`, `src/lib/import/docxToDoc.ts`) | `fflate` 0.8.2 |
+| DOCX input | Word XML parsed by hand from the zip (`fflate`, `src/lib/import/docxToDoc.ts`) | `fflate` 0.8.3 |
 | Job-link fetching | undici `fetch` with an `Agent` that connects only to public addresses (`src/lib/fetch-job.ts`) | `undici` ^8.14.0 |
 | Schemas | `zod` | 4.6.7 |
 | Tests | Vitest, node environment | `vitest` ^4.1.12 |
