@@ -987,7 +987,7 @@ export function docxToDoc(data: Uint8Array): { doc: DocJSON; page: PageSetup } {
     let entries = 0;
     files = unzipSync(data, {
       filter: (f) => {
-        if (++entries > MAX_ZIP_ENTRIES) throw new DocxError(UNREADABLE);
+        if (++entries > MAX_ZIP_ENTRIES) throw new DocxError(TOO_BIG);
         if (!KEEP.has(f.name) && !PART_KEPT.test(f.name)) return false;
         // Sizes come from the zip header, before inflating: refuse a "zip bomb" instead of filling memory.
         unpacked += f.originalSize;

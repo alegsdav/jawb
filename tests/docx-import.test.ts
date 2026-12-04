@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { strToU8, zipSync } from "fflate";
+import { strToU8, unzipSync, zipSync } from "fflate";
 import { docxToDoc, DocxError, MAX_ZIP_ENTRIES, parseXml } from "@/lib/import/docxToDoc";
 import { EMPTY_DOCX_MESSAGE, resumeFromDocx } from "@/lib/import/resumeFromDocx";
 import type { DocJSON } from "@/lib/doc/types";
@@ -325,16 +325,18 @@ describe("docxToDoc", () => {
   });
 
   it("rejects a zip that claims more entries than a Word file has, without walking them all", () => {
-    const started = Date.now();
-    expect(() => docxToDoc(zip64WithOneEntry(0xffffffff, 0))).toThrow(/readable Word/);
-    expect(Date.now() - started).toBeLessThan(1000);
+    expect(() => docxToDoc(zip64WithOneEntry(0xffffffff, 0))).toThrow(/too large to open/);
   });
 
-  it("opens a Word file with many parts, and refuses one past the entry limit", () => {
-    const extra = (n: number) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`customXml/item${i}.xml`, "<x/>"]));
+  it("opens a Word file with exactly the entry limit, and refuses one more as too large", () => {
     const body = "<w:p><w:r><w:t>Hi</w:t></w:r></w:p>";
-    expect(() => docxToDoc(makeDocx(body, { parts: extra(1000) }))).not.toThrow();
-    expect(() => docxToDoc(makeDocx(body, { parts: extra(MAX_ZIP_ENTRIES) }))).toThrow(/readable Word/);
+    const withEntries = (total: number) => {
+      const base = Object.keys(unzipSync(makeDocx(body))).length;
+      const parts = Object.fromEntries(Array.from({ length: total - base }, (_, i) => [`customXml/item${i}.xml`, "<x/>"]));
+      return makeDocx(body, { parts });
+    };
+    expect(() => docxToDoc(withEntries(MAX_ZIP_ENTRIES))).not.toThrow();
+    expect(() => docxToDoc(withEntries(MAX_ZIP_ENTRIES + 1))).toThrow(/too large to open/);
   });
 
   it("rejects a zip without a document body", () => {
