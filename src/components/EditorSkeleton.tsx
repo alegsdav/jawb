@@ -8,6 +8,7 @@ import { REVIEW_SPLIT_KEY, SplitPane } from "./SplitPane";
 import { EMPTY_FORMAT_STATE, NOOP_COMMANDS } from "./editorTypes";
 import { DownloadIcon } from "./icons";
 import { EditorCanvas } from "./ZoomFrame";
+import { OrbDocument } from "./ui/liquid-orb";
 import { CHIP_TAB_CLASS, StaticChip } from "./ui/tab-chips";
 
 export type EditorKind = "job" | "master";
@@ -80,11 +81,12 @@ function SkeletonTabs({
  * Shell of an editor page: the same frame as the real page (document column, panel column), with no data. The job and
  * master pages share it; only the tab lists and the document's zoom key differ, and the zoom key is shared too.
  */
-function SkeletonFrame({ tabs, panelTabs, active, panelActive }: {
+function SkeletonFrame({ tabs, panelTabs, active, panelActive, orb }: {
   tabs: readonly (readonly [string, string])[];
   panelTabs: readonly (readonly [string, string])[];
   active: string;
   panelActive: string;
+  orb: boolean;
 }) {
   const [zoom] = useZoom("doc");
   return (
@@ -123,7 +125,11 @@ function SkeletonFrame({ tabs, panelTabs, active, panelActive }: {
                 </div>
               </EditorToolbar>
             </div>
-            <BlankDocument zoom={zoom} className="min-w-0 flex-1 pb-6 lg:min-h-0 lg:overflow-auto quiet-scroll" />
+            {orb ? (
+              <OrbDocument className="pb-6" />
+            ) : (
+              <BlankDocument zoom={zoom} className="min-w-0 flex-1 pb-6 lg:min-h-0 lg:overflow-auto quiet-scroll" />
+            )}
             <StatusBarFrame />
           </div>
         </section>
@@ -138,11 +144,11 @@ function SkeletonFrame({ tabs, panelTabs, active, panelActive }: {
   );
 }
 
-export function EditorSkeleton({ kind }: { kind: EditorKind }) {
+export function EditorSkeleton({ kind, orb = false }: { kind: EditorKind; orb?: boolean }) {
   const masterTab = useMasterPanelTab();
   return kind === "job" ? (
-    <SkeletonFrame tabs={JOB_TABS} panelTabs={PANEL_TABS} active="resume" panelActive="overview" />
+    <SkeletonFrame tabs={JOB_TABS} panelTabs={PANEL_TABS} active="resume" panelActive="overview" orb={orb} />
   ) : (
-    <SkeletonFrame tabs={MASTER_TABS} panelTabs={MASTER_PANEL_TABS} active="resume" panelActive={masterTab} />
+    <SkeletonFrame tabs={MASTER_TABS} panelTabs={MASTER_PANEL_TABS} active="resume" panelActive={masterTab} orb={false} />
   );
 }

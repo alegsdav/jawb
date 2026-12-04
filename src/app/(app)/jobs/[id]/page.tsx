@@ -52,6 +52,9 @@ import {
 } from "@/components/DocToolbar";
 import { EditorCanvas } from "@/components/ZoomFrame";
 import { BlankDocument, EditorSkeleton, JOB_TABS, PANEL_TABS, StatusBarFrame } from "@/components/EditorSkeleton";
+import { useAddJobFlow } from "@/components/PendingJobProvider";
+import { OrbDocument } from "@/components/ui/liquid-orb";
+import { awaitsFirstAnalysis } from "@/lib/firstRun";
 import { TabChips } from "@/components/ui/tab-chips";
 import { FormatToolbar } from "@/components/FormatToolbar";
 import { MenuItem, MenuSeparator } from "@/components/Menu";
@@ -112,6 +115,7 @@ export default function JobPage() {
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
   const [commentEl, setCommentEl] = useState<HTMLDivElement | null>(null);
   const [zoom, setZoom] = useZoom("doc");
+  const { pending: addPending } = useAddJobFlow();
   useEditorShortcuts({ onPrint: () => window.print(), onSave: () => {} });
   const [error, setError] = useState("");
   const [loadFailed, setLoadFailed] = useState(false);
@@ -141,6 +145,7 @@ export default function JobPage() {
   const [formatState, setFormatState] = useState<FormatState>(EMPTY_FORMAT_STATE);
 
   const autoRan = useRef(false);
+  const [firstRunSettled, setFirstRunSettled] = useState(false);
   const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const jobRef = useRef<Job | null>(null);
   const lastSaved = useRef<Job | null>(null);
@@ -534,6 +539,7 @@ export default function JobPage() {
     const { data, error } = await postApi<{ analysis: Analysis; saved?: boolean }>("/api/analyze", { jobId: id });
     markAnalyzing(id, false);
     setAnalyzing(false);
+    setFirstRunSettled(true);
     if (error || !data?.analysis) return setAnalyzeError(error ?? "The analysis didn't come back. Try again.");
     const carried = carryClientState(jobRef.current?.analysis ?? null, normalizeAnalysis(data.analysis), draftsRef.current);
     setDrafts(carried.drafts);
@@ -575,7 +581,10 @@ export default function JobPage() {
   useEffect(() => {
     if (autoRan.current || !job || !resume) return;
     autoRan.current = true;
-    if (job.analysis || job.submitted_at || !job.description.trim() || isEmptyResume(resume)) return;
+    if (job.analysis || job.submitted_at || !job.description.trim() || isEmptyResume(resume)) {
+      setFirstRunSettled(true);
+      return;
+    }
     const since = analyzingSince(id);
     if (since === null) analyze();
     else void waitForRun(since);
@@ -911,11 +920,12 @@ export default function JobPage() {
       </div>
     );
   }
-  if (!job || job.id !== id) return <EditorSkeleton kind="job" />;
+  if (!job || job.id !== id) return <EditorSkeleton kind="job" orb={addPending?.status === "named" && addPending.id === id} />;
   const showHighlights = showFeedback && !quiet;
   const statusSelect = <StatusSelect value={job.status} onChange={changeStatus} form />;
   const statusQuiet = <StatusSelect value={job.status} onChange={changeStatus} />;
-  const docBar = !!resume && !needsMaster;
+  const firstRun = !firstRunSettled && awaitsFirstAnalysis(job, resume ? isEmptyResume(resume) : null, analyzeError);
+  const docBar = !!resume && !needsMaster && !firstRun;
   const panelTab: Tab = tab === "resume" ? "overview" : tab;
   const quietText = "whitespace-nowrap rounded-md px-2 py-1 text-xs text-muted hover:bg-surface-2 hover:text-fg";
   const questionId = coachTarget?.bulletId ?? null;
@@ -1055,7 +1065,7 @@ export default function JobPage() {
               <div className="shrink-0">
                 <EditorToolbar>
                   <div ref={setSlot} className="flex shrink-0 items-center">
-                    {!resume && <FormatToolbar fmt={EMPTY_FORMAT_STATE} commands={NOOP_COMMANDS} />}
+                    {(!resume || firstRun) && <FormatToolbar fmt={EMPTY_FORMAT_STATE} commands={NOOP_COMMANDS} />}
                   </div>
                   <ToolbarSep />
                   {docBar && !quiet && <Toggle on={showFeedback} onChange={setShowFeedback} label="Highlights" />}
@@ -1088,6 +1098,11 @@ export default function JobPage() {
                 </p>
                 <Link href="/resume" className="btn btn-primary">Import your resume</Link>
               </div>
+            ) : firstRun ? (
+              <>
+                <OrbDocument className="pb-6" />
+                <StatusBarFrame />
+              </>
             ) : !resume ? (
               <>
                 <BlankDocument zoom={zoom} className="min-w-0 flex-1 pb-6 lg:min-h-0 lg:overflow-auto quiet-scroll" />

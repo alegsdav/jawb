@@ -1,5 +1,5 @@
-import { EditorSkeleton } from "@/components/EditorSkeleton";
+import { JobLoading } from "@/components/JobLoading";
 
 export default function Loading() {
-  return <EditorSkeleton kind="job" />;
+  return <JobLoading />;
 }

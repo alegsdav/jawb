@@ -20,3 +20,6 @@ or dashboard boxes, which only report typos they catch before sending.
   always "Untitled".
 - A reload during an add loses the pending page. If the server had already got far enough to save, the job shows up
   in the list on the next load.
+- A new job's document shows a liquid orb (`src/components/ui/liquid-orb.tsx`) from the click until its first analysis is
+  done, then the tailored resume with its highlights in one paint. Jobs that already have an analysis paint as ADR 0017
+  says.
