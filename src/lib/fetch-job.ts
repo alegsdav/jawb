@@ -1,6 +1,7 @@
 import "server-only";
 import { promises as dns } from "node:dns";
-import { isIP } from "node:net";
+import { isIP, type LookupFunction } from "node:net";
+import { Agent, fetch as undiciFetch, type RequestInit as UndiciRequestInit, type Response as UndiciResponse } from "undici";
 import { pasteOnlySite } from "./jobsites";
 
 export type FetchedJob = {
@@ -44,7 +45,10 @@ export function parseJobUrl(raw: string): URL {
   return u;
 }
 
-export async function readCapped(res: Response, max = MAX_RESPONSE_BYTES): Promise<string> {
+export async function readCapped(
+  res: { body: { getReader(): ReadableStreamDefaultReader<Uint8Array> } | null },
+  max = MAX_RESPONSE_BYTES,
+): Promise<string> {
   if (!res.body) return "";
   const reader = res.body.getReader();
   const chunks: Uint8Array[] = [];
@@ -70,15 +74,31 @@ export async function readCapped(res: Response, max = MAX_RESPONSE_BYTES): Promi
   return new TextDecoder().decode(all);
 }
 
-async function timedFetch(url: URL | string, init: RequestInit, signal: AbortSignal): Promise<Response> {
+const MAX_CAUSE_DEPTH = 8;
+
+function jobFetchErrorIn(e: unknown): JobFetchError | null {
+  let cur: unknown = e;
+  for (let depth = 0; cur && depth < MAX_CAUSE_DEPTH; depth++) {
+    if (cur instanceof JobFetchError) return cur;
+    cur = (cur as { cause?: unknown }).cause;
+  }
+  return null;
+}
+
+async function timedFetch<T>(send: () => Promise<T>, signal: AbortSignal): Promise<T> {
   try {
-    return await fetch(url, { ...init, signal });
+    return await send();
   } catch (e) {
+    const job = jobFetchErrorIn(e);
+    if (job) throw job;
     const name = (e as { name?: string })?.name;
     if (signal.aborted || name === "TimeoutError" || name === "AbortError") throw new JobFetchError(TIMEOUT_MESSAGE);
     throw new JobFetchError(UNREACHABLE_MESSAGE);
   }
 }
+
+const BLOCKED_MESSAGE =
+  "That link points to a private or local network address, so it can't be fetched. Paste the job description instead.";
 
 const UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36";
@@ -167,8 +187,6 @@ export function htmlToText(html: string): string {
     .trim();
 }
 
-const BLOCKED_MESSAGE =
-  "That link points to a private or local network address, so it can't be fetched. Paste the job description instead.";
 const MAX_REDIRECTS = 5;
 
 function parseIPv4(s: string): number[] | null {
@@ -242,11 +260,6 @@ export function isBlockedIp(ip: string): boolean {
   return false;
 }
 
-/**
- * Throws unless `u` is http(s) and its host is (or resolves only to) public addresses.
- * Note: the address can still change between this lookup and the fetch's own (DNS rebinding); this
- * blocks plain links to internal hosts, which is what a pasted URL can otherwise reach.
- */
 export async function assertPublicUrl(u: URL): Promise<void> {
   if (!/^https?:$/.test(u.protocol)) throw new JobFetchError("Only http(s) links are supported.");
   const host = u.hostname.replace(/^\[|\]$/g, "").replace(/\.$/, "").toLowerCase();
@@ -264,11 +277,34 @@ export async function assertPublicUrl(u: URL): Promise<void> {
   if (!addrs.length || addrs.some((a) => isBlockedIp(a.address))) throw new JobFetchError(BLOCKED_MESSAGE);
 }
 
-async function fetchPublic(url: URL, init: RequestInit, signal: AbortSignal): Promise<{ res: Response; url: URL }> {
+function lookupFamily(family: unknown): 0 | 4 | 6 {
+  if (family === 4 || family === "IPv4") return 4;
+  if (family === 6 || family === "IPv6") return 6;
+  return 0;
+}
+
+export const publicOnlyLookup: LookupFunction = (hostname, options, callback) => {
+  dns.lookup(hostname, { all: true, verbatim: true, family: lookupFamily(options.family) }).then(
+    (addrs) =>
+      process.nextTick(() => {
+        if (!addrs.length || addrs.some((a) => isBlockedIp(a.address))) return callback(new JobFetchError(BLOCKED_MESSAGE), "", 0);
+        if (options.all) return callback(null, addrs);
+        callback(null, addrs[0].address, addrs[0].family);
+      }),
+    (err: NodeJS.ErrnoException) => process.nextTick(() => callback(err, "", 0)),
+  );
+};
+
+export const publicAgent = new Agent({ allowH2: false, connect: { lookup: publicOnlyLookup } });
+
+async function fetchPublic(url: URL, init: UndiciRequestInit, signal: AbortSignal): Promise<{ res: UndiciResponse; url: URL }> {
   let current = url;
   for (let hop = 0; ; hop++) {
     await assertPublicUrl(current);
-    const res = await timedFetch(current, { ...init, redirect: "manual" }, signal);
+    const res = await timedFetch(
+      () => undiciFetch(current, { ...init, redirect: "manual", signal, dispatcher: publicAgent }),
+      signal,
+    );
     const location = res.status >= 300 && res.status < 400 ? res.headers.get("location") : null;
     if (!location) return { res, url: current };
     await res.body?.cancel().catch(() => {});
@@ -292,9 +328,8 @@ class HttpStatusError extends Error {
   }
 }
 
-/** Fixed public API hosts (Greenhouse, Lever, Ashby): not user-controlled, so no address check. */
 async function getJSON(url: string, signal: AbortSignal) {
-  const r = await timedFetch(url, { headers: { "User-Agent": UA } }, signal);
+  const { res: r } = await fetchPublic(new URL(url), { headers: { "User-Agent": UA } }, signal);
   if (!r.ok) {
     await r.body?.cancel().catch(() => {});
     throw new HttpStatusError(r.status);

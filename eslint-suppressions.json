@@ -321,7 +321,7 @@
   },
   "src/lib/fetch-job.ts": {
     "jawb/no-comments": {
-      "count": 15
+      "count": 13
     }
   },
   "src/lib/gemini.ts": {
