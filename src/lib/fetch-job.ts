@@ -295,7 +295,7 @@ export const publicOnlyLookup: LookupFunction = (hostname, options, callback) =>
   );
 };
 
-const publicAgent = new Agent({ allowH2: false, connect: { lookup: publicOnlyLookup } });
+export const publicAgent = new Agent({ allowH2: false, connect: { lookup: publicOnlyLookup } });
 
 async function fetchPublic(url: URL, init: UndiciRequestInit, signal: AbortSignal): Promise<{ res: UndiciResponse; url: URL }> {
   let current = url;
@@ -329,7 +329,7 @@ class HttpStatusError extends Error {
 }
 
 async function getJSON(url: string, signal: AbortSignal) {
-  const r = await timedFetch(() => undiciFetch(url, { headers: { "User-Agent": UA }, signal, dispatcher: publicAgent }), signal);
+  const { res: r } = await fetchPublic(new URL(url), { headers: { "User-Agent": UA } }, signal);
   if (!r.ok) {
     await r.body?.cancel().catch(() => {});
     throw new HttpStatusError(r.status);

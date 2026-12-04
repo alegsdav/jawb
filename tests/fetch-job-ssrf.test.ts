@@ -7,6 +7,7 @@ import {
   JobFetchError,
   MAX_RESPONSE_BYTES,
   parseJobUrl,
+  publicAgent,
   publicOnlyLookup,
   readCapped,
 } from "@/lib/fetch-job";
@@ -223,14 +224,22 @@ describe("fetchJobFromUrl SSRF protection", () => {
   it("sends the page fetch through a dispatcher so the connection is checked too", async () => {
     fetchMock.mockImplementationOnce(async () => new Response(`<html><body>${LONG}</body></html>`));
     await fetchJobFromUrl("https://example.com/job");
-    expect(fetchMock.mock.calls[0][1]).toHaveProperty("dispatcher", expect.anything());
+    expect(fetchMock.mock.calls[0][1]).toHaveProperty("dispatcher", publicAgent);
   });
 
   it("sends the job-board API calls through the same dispatcher", async () => {
     fetchMock.mockImplementationOnce(async () => Response.json({ title: "Intern", content: "Real", location: { name: "NYC" } }));
     await fetchJobFromUrl("https://boards.greenhouse.io/acme/jobs/1");
     expect(String(fetchMock.mock.calls[0][0])).toContain("boards-api.greenhouse.io");
-    expect(fetchMock.mock.calls[0][1]).toHaveProperty("dispatcher", expect.anything());
+    expect(fetchMock.mock.calls[0][1]).toHaveProperty("dispatcher", publicAgent);
+  });
+
+  it("checks every redirect a job-board API answers with, IP addresses included", async () => {
+    fetchMock.mockImplementationOnce(async () => new Response(null, { status: 302, headers: { Location: "http://169.254.169.254/latest" } }));
+    await fetchJobFromUrl("https://boards.greenhouse.io/acme/jobs/1").catch(() => null);
+    expect(String(fetchMock.mock.calls[0][0])).toContain("boards-api.greenhouse.io");
+    expect(fetchMock.mock.calls[0][1]).toMatchObject({ redirect: "manual" });
+    expect(fetchMock.mock.calls.map(([u]) => String(u)).filter((u) => u.includes("169.254"))).toEqual([]);
   });
 
   it("shows the blocked message when the connection itself is refused as private", async () => {
