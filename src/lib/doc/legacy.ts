@@ -11,7 +11,8 @@
  *   bullet                   the bullet id
  */
 import { cleanFormat, DEFAULT_SIZE, joinRich, toRuns, type Rich } from "../richText";
-import type { Item, Mark, Para, Resume } from "../types";
+import { isInlineItem } from "../item";
+import type { Mark, Para, Resume } from "../types";
 import type { DocBlock, DocInline, DocJSON, DocList, DocListItem, DocMark, DocParagraph, ParagraphAttrs } from "./types";
 
 type Line = { p: DocParagraph; bullet: boolean };
@@ -51,8 +52,6 @@ function line(id: string, left: Rich, right: Rich | undefined, para: Para | unde
   if (para?.spaceBefore) attrs.spaceBefore = para.spaceBefore;
   return content.length ? { type: "paragraph", attrs, content } : { type: "paragraph", attrs };
 }
-
-const isInlineItem = (it: Item) => !it.bullets.length && !it.dates && !it.location;
 
 function group(lines: Line[]): DocBlock[] {
   const out: DocBlock[] = [];

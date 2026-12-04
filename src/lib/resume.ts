@@ -1,4 +1,5 @@
 import { effectiveStyle, cleanStyle } from "./textStyle";
+import { isInlineItem } from "./item";
 import { TEMPLATE } from "./template";
 import { cleanMarks, cleanPara, wholeMarks, type Format } from "./richText";
 import type { Bullet, Item, Resume, Section, TextStyle } from "./types";
@@ -181,8 +182,6 @@ function normalizeBullet(v: unknown, legacy: boolean): Bullet {
   setOpt(bullet, "para", cleanPara(b.para));
   return bullet;
 }
-
-const isInlineItem = (it: Item) => !it.bullets.length && !it.dates && !it.location;
 
 /**
  * Plain-text rendering with bullet ids, used in AI prompts. Plain text only: formatting never reaches the AI.

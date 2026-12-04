@@ -83,12 +83,12 @@ export function emptyDoc(): DocJSON {
   return { type: "doc", content: [paragraph("")] };
 }
 
+export const LEAF_TEXT: Readonly<Record<string, string>> = { tab: "\t", hardBreak: "\n" };
+
 export function paragraphText(p: DocParagraph): string {
   let out = "";
   for (const n of p.content ?? []) {
-    if (n.type === "text") out += n.text;
-    else if (n.type === "tab") out += "\t";
-    else if (n.type === "hardBreak") out += "\n";
+    out += n.type === "text" ? n.text : LEAF_TEXT[n.type] ?? "";
   }
   return out;
 }

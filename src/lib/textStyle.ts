@@ -1,3 +1,4 @@
+import { isInlineItem } from "./item";
 import type { Item, TextStyle } from "./types";
 
 /**
@@ -7,8 +8,6 @@ import type { Item, TextStyle } from "./types";
  */
 
 type StyleField = "name" | "contact" | "sectionTitle" | "title" | "subtitle" | "location" | "dates";
-
-const isInline = (it: Item) => !it.bullets.length && !it.dates && !it.location;
 
 export function defaultStyle(field: StyleField, item?: Item): Required<TextStyle> {
   switch (field) {
@@ -20,10 +19,10 @@ export function defaultStyle(field: StyleField, item?: Item): Required<TextStyle
     case "dates":
       return { bold: false, italic: false };
     case "title":
-      if (item && isInline(item)) return { bold: item.subtitle.trim() !== "", italic: false };
+      if (item && isInlineItem(item)) return { bold: item.subtitle.trim() !== "", italic: false };
       return { bold: true, italic: false };
     case "subtitle":
-      if (item && isInline(item)) return { bold: false, italic: false };
+      if (item && isInlineItem(item)) return { bold: false, italic: false };
       return { bold: false, italic: true };
   }
 }
