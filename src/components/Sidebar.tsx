@@ -140,7 +140,6 @@ export function Sidebar({ peek = false, onExpand }: { peek?: boolean; onExpand?:
   const [loaded, setLoaded] = useState(false);
   // Mirrors renamingId for handlers: Enter unmounts the input, and that blur must not save a second time.
   const renamingRef = useRef<string | null>(null);
-  // True once the account's job_nav has been read. Until then pins and visits stay on this device.
   const navReady = useRef(false);
   const pendingOpens = useRef<Visits>({});
   // Bumped by every write to job_nav, and counted while in flight: a read that overlaps a write can't put back older state.
@@ -222,7 +221,10 @@ export function Sidebar({ peek = false, onExpand }: { peek?: boolean; onExpand?:
         setLoaded(true);
       };
 
-      if (navRes.error) return console.warn("Sidebar: loading the job order failed:", navRes.error.message);
+      if (navRes.error) {
+        console.warn("Sidebar: loading the job order failed:", navRes.error.message);
+        return showJobs();
+      }
 
       navReady.current = true;
       let rows = (navRes.data ?? []) as NavRow[];

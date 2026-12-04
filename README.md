@@ -96,11 +96,11 @@ Versions come from `package.json`.
    | `0006_progress.sql` | `jobs.suggestions_total` and `jobs.suggestions_pending`, for the dashboard's progress bars | The dashboard leaves out these columns and shows no progress bars |
    | `0007_ai_quotas.sql` | The `ai_quotas` table and admin functions for setting a student's AI limits | Nothing the app needs. `0008` works with or without it. `0008` drops the admin functions, so running `0007` after `0008` brings them back: re-run `0008` after it |
    | `0008_ai_quota_counters.sql` | Editable per-student limits in `ai_quotas` (`heavy_*` and `light_*` columns, with refill windows). Replaces `reserve_ai_call` and `finish_ai_call` | Limits use the `0004` rolling count and the `AI_*` environment values. You cannot edit a student's limits in the Table Editor |
-   | `0009_job_nav.sql` | The `job_nav` table for pinned and recently visited jobs, synced across devices. Adds `record_job_visit` and `set_job_pinned` | Pins and recent order stay on each device |
-   | `0010_cached_tokens.sql` | `ai_usage.cached_tokens` and a `p_cached` argument to `finish_ai_call` | Cached-token counts are not stored. AI calls still work |
+   | `0009_job_nav.sql` | The `job_nav` table for pinned and recently visited jobs, synced across devices. Adds `record_job_visit` and `set_job_pinned` | Required. The sidebar keeps pins and recent order on the account only, and without the table it shows no pins |
+   | `0010_cached_tokens.sql` | `ai_usage.cached_tokens` and a `p_cached` argument to `finish_ai_call` | Required. `finish_ai_call` fails, so usage rows stay pending and token counts are not recorded |
    | `0011_master_analysis.sql` | `resumes.analysis`, the column the retired one-time master review wrote to | Nothing. The app no longer reads or writes the column, so it can stay as it is |
-   | `0012_tutor.sql` | Tutor memory: `experiences`, `experience_bullets`, `tutor_profile` and `tutor_messages`. Facts gain `experience_id`, `message_id` and an `embedding` (`halfvec(768)`, HNSW index). Needs pgvector 0.7 or newer | Tutor routes answer 503 with "Run supabase/migrations/0012_tutor.sql first." |
-   | `0013_tutor_v2.sql` | Tutor nudge state, tutor limits (`ai_quotas.tutor_hour_limit` and `tutor_day_limit`), `reserve_tutor_call`, and the anonymous `suggestion_choices` table. Run it after `0004`, `0008` and `0012` | Tutor messages count against the quick-action limit. The usage meter has no tutor line |
+   | `0012_tutor.sql` | Tutor memory: `experiences`, `experience_bullets`, `tutor_profile` and `tutor_messages`. Facts gain `experience_id`, `message_id` and an `embedding` (`halfvec(768)`, HNSW index). Needs pgvector 0.7 or newer | Required. Tutor routes answer 503 with "Run supabase/migrations/0012_tutor.sql first.", and facts can't be read or saved, so analyses and cover letters fail too |
+   | `0013_tutor_v2.sql` | Tutor nudge state, tutor limits (`ai_quotas.tutor_hour_limit` and `tutor_day_limit`), `reserve_tutor_call`, and the anonymous `suggestion_choices` table. Run it after `0004`, `0008` and `0012` | Required. Tutor messages are refused with 503 because `reserve_tutor_call` is missing. The usage meter has no tutor line |
 
 2. **Auth redirect URLs**: under Authentication → URL Configuration, set the Site URL to your deployed URL
    (e.g. `https://your-app.vercel.app`) and add `https://your-app.vercel.app/**` and `http://localhost:3000/**`
@@ -192,7 +192,7 @@ CI (`.github/workflows/ci.yml`) runs the same three on every pull request and on
 - A merge to `main` deploys to production. Every other branch, and so every pull request, gets a preview deployment at its own URL. Preview deployments need the environment variables set for the Preview environment too.
 - Changes reach `main` only through pull requests. The full flow is in [docs/workflow.md](docs/workflow.md).
 - Environment variables live in Vercel → Project → Settings → Environment Variables.
-- Vercel does not run migrations. Run new files in `supabase/migrations/` in the Supabase SQL editor yourself, before or with the deploy that needs them. The app is written to run without the newer migrations (see the table in Setup).
+- Vercel does not run migrations. Run new files in `supabase/migrations/` in the Supabase SQL editor yourself, before or with the deploy that needs them. Migrations 0009 to 0013 are required ([ADR 0024](docs/adr/0024-migrations-through-0013-are-required.md)). The table in Setup says what happens without each one.
 
 ## Conventions and guardrails
 
