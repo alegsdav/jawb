@@ -145,6 +145,7 @@ export default function JobPage() {
   const [formatState, setFormatState] = useState<FormatState>(EMPTY_FORMAT_STATE);
 
   const autoRan = useRef(false);
+  const [firstRunSettled, setFirstRunSettled] = useState(false);
   const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const jobRef = useRef<Job | null>(null);
   const lastSaved = useRef<Job | null>(null);
@@ -538,6 +539,7 @@ export default function JobPage() {
     const { data, error } = await postApi<{ analysis: Analysis; saved?: boolean }>("/api/analyze", { jobId: id });
     markAnalyzing(id, false);
     setAnalyzing(false);
+    setFirstRunSettled(true);
     if (error || !data?.analysis) return setAnalyzeError(error ?? "The analysis didn't come back. Try again.");
     const carried = carryClientState(jobRef.current?.analysis ?? null, normalizeAnalysis(data.analysis), draftsRef.current);
     setDrafts(carried.drafts);
@@ -579,7 +581,10 @@ export default function JobPage() {
   useEffect(() => {
     if (autoRan.current || !job || !resume) return;
     autoRan.current = true;
-    if (job.analysis || job.submitted_at || !job.description.trim() || isEmptyResume(resume)) return;
+    if (job.analysis || job.submitted_at || !job.description.trim() || isEmptyResume(resume)) {
+      setFirstRunSettled(true);
+      return;
+    }
     const since = analyzingSince(id);
     if (since === null) analyze();
     else void waitForRun(since);
@@ -919,7 +924,7 @@ export default function JobPage() {
   const showHighlights = showFeedback && !quiet;
   const statusSelect = <StatusSelect value={job.status} onChange={changeStatus} form />;
   const statusQuiet = <StatusSelect value={job.status} onChange={changeStatus} />;
-  const firstRun = awaitsFirstAnalysis(job, resume ? isEmptyResume(resume) : null, analyzeError);
+  const firstRun = !firstRunSettled && awaitsFirstAnalysis(job, resume ? isEmptyResume(resume) : null, analyzeError);
   const docBar = !!resume && !needsMaster && !firstRun;
   const panelTab: Tab = tab === "resume" ? "overview" : tab;
   const quietText = "whitespace-nowrap rounded-md px-2 py-1 text-xs text-muted hover:bg-surface-2 hover:text-fg";
@@ -1060,7 +1065,7 @@ export default function JobPage() {
               <div className="shrink-0">
                 <EditorToolbar>
                   <div ref={setSlot} className="flex shrink-0 items-center">
-                    {!resume && <FormatToolbar fmt={EMPTY_FORMAT_STATE} commands={NOOP_COMMANDS} />}
+                    {(!resume || firstRun) && <FormatToolbar fmt={EMPTY_FORMAT_STATE} commands={NOOP_COMMANDS} />}
                   </div>
                   <ToolbarSep />
                   {docBar && !quiet && <Toggle on={showFeedback} onChange={setShowFeedback} label="Highlights" />}

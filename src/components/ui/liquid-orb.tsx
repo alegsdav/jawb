@@ -45,7 +45,7 @@ function Wave({ risenY, opacity, xFrom, xTo, xDuration, className, timing, still
   );
 }
 
-export function LiquidOrb({ size = "lg", className }: { size?: "sm" | "md" | "lg"; className?: string }) {
+export function LiquidOrb({ size = "md", className }: { size?: "sm" | "md" | "lg"; className?: string }) {
   const config = sizeConfig[size];
   const clipId = useId();
   const reduceMotion = useReducedMotion() === true;
@@ -58,7 +58,7 @@ export function LiquidOrb({ size = "lg", className }: { size?: "sm" | "md" | "lg
 
   return (
     <div role="status" aria-label="Tailoring your resume" className={className}>
-      <svg viewBox="0 0 500 240" width={config.svgWidth} height={config.svgHeight} aria-hidden="true">
+      <svg viewBox="142 142 215 215" width={config.svgWidth} height={config.svgHeight} aria-hidden="true">
         <defs>
           <clipPath id={clipId}>
             <circle cx="249.5" cy="249.5" r="107.5" />
