@@ -32,6 +32,7 @@ Versions come from `package.json`.
 | AI, most routes | Gemini `generateContent` REST API, called with `fetch` (`src/lib/gemini.ts`) | no SDK |
 | AI, Resume Tutor | Vercel AI SDK with the Google provider and React hooks | `ai` 7.0.173, `@ai-sdk/google` 4.0.121, `@ai-sdk/react` 4.0.177 |
 | Resume editor | TipTap on ProseMirror | `@tiptap/*` 3.32.2 |
+| Animation | The sliding tab chips (`src/components/ui/tab-chips.tsx`), imported from `motion/react` | `motion` 14.14.0 |
 | PDF output | `@react-pdf/renderer` | ^4.9.0 |
 | PDF input | `pdfjs-dist`, run on the server | 6.4.299 |
 | DOCX input | Word XML parsed by hand from the zip (`fflate`, `src/lib/import/docxToDoc.ts`) | `fflate` 0.8.3 |

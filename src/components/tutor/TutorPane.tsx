@@ -15,6 +15,7 @@ import {
 } from "@/lib/tutor/useTutor";
 import { isStructuralAction, type TutorActionResult } from "@/lib/tutor/actions";
 import type { TutorMessage } from "@/lib/tutor/types";
+import { TabChips } from "@/components/ui/tab-chips";
 import { firstLine } from "./sheetMath";
 import { ChipBar } from "./ChipBar";
 import { Composer } from "./Composer";
@@ -166,29 +167,21 @@ export function TutorPane({
     // Fills its column: on phones the page gives the column a definite height, and the thread inside it scrolls.
     <section className="flex min-h-0 flex-1 flex-col bg-surface [container-type:size] lg:h-full">
       {showTabs && (
-        <div role="tablist" aria-label="Right pane" className="hidden shrink-0 gap-1 border-b border-border px-2 lg:flex">
-          {TABS.map((t) => {
-            const active = t.id === tab;
-            return (
-              <button
-                key={t.id}
-                type="button"
-                role="tab"
-                id={`tutor-tab-${t.id}`}
-                aria-selected={active}
-                aria-controls={`tutor-panel-${t.id}`}
-                onClick={() => onTab(t.id)}
-                className={`relative min-h-11 px-3 text-sm transition-colors ${active ? "font-medium text-fg" : "text-muted hover:text-fg"}`}
-              >
-                {t.label}
-                {t.id === "tutor" && unseen ? (
-                  <span role="img" aria-label="New message from the tutor" className="absolute right-1 top-2.5 h-1.5 w-1.5 rounded-full bg-accent" />
-                ) : null}
-                {active ? <span aria-hidden="true" className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-accent" /> : null}
-              </button>
-            );
-          })}
-        </div>
+        <TabChips
+          ariaLabel="Right pane"
+          className="hidden shrink-0 gap-1 border-b border-border px-2 lg:flex"
+          tabClassName="min-h-11 text-sm"
+          activeClassName="font-medium"
+          active={tab}
+          onSelect={onTab}
+          tabs={TABS.map((t) => ({
+            key: t.id,
+            label: t.label,
+            id: `tutor-tab-${t.id}`,
+            controls: `tutor-panel-${t.id}`,
+            extra: t.id === "tutor" && unseen ? <span role="img" aria-label="New message from the tutor" className="h-1.5 w-1.5 rounded-full bg-accent" /> : null,
+          }))}
+        />
       )}
 
       <div

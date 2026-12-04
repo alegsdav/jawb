@@ -57,6 +57,7 @@ import { useFacts } from "@/lib/useFacts";
 import { importedBulletFacts } from "@/lib/facts";
 import { SaveErrorToast, useAutosaveWithRetry } from "@/lib/useAutosave";
 import { LoadingState } from "@/components/ui/loading-state";
+import { TabChips } from "@/components/ui/tab-chips";
 
 const REBUILD_CONFIRM =
   "Rebuild your resume in the app's clean template? Your text is kept; the layout and fonts change. Uses 1 AI analysis.";
@@ -734,29 +735,20 @@ export default function MasterResumePage() {
 
           <TutorSheet snap={sheet} onSnap={setSheet} tab={tutorTab} onTab={pickTutorTab} latestLine={latestLine}>
             <div className="hidden app-bar shrink-0 items-stretch border-b border-border pl-6 pr-1.5 lg:flex">
-              <div role="tablist" aria-label="Right pane" className="flex min-w-0 flex-1 items-stretch gap-4">
-                {DESKTOP_TUTOR_TABS.map(([key, label]) => {
-                  const active = tutorTab === key;
-                  return (
-                    <button
-                      key={key}
-                      type="button"
-                      role="tab"
-                      id={`tutor-tab-${key}`}
-                      aria-selected={active}
-                      aria-controls={`tutor-panel-${key}`}
-                      onClick={() => pickTutorTab(key)}
-                      className={`relative -mb-px flex shrink-0 items-center whitespace-nowrap pb-[1.5px] px-0.5 text-[13px] transition-colors ${
-                        active ? "text-fg" : "text-muted hover:text-fg"
-                      }`}
-                    >
-                      {label}
-                      {key === "tutor" && tutorUnseen ? <span role="img" aria-label="New message from the tutor" className="ml-1.5 h-1.5 w-1.5 rounded-full bg-accent" /> : null}
-                      {active ? <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-accent" /> : null}
-                    </button>
-                  );
-                })}
-              </div>
+              <TabChips
+                ariaLabel="Right pane"
+                className="flex min-w-0 flex-1 items-stretch gap-1"
+                tabClassName="-mb-px text-[13px]"
+                active={tutorTab}
+                onSelect={pickTutorTab}
+                tabs={DESKTOP_TUTOR_TABS.map(([key, label]) => ({
+                  key,
+                  label,
+                  id: `tutor-tab-${key}`,
+                  controls: `tutor-panel-${key}`,
+                  extra: key === "tutor" && tutorUnseen ? <span role="img" aria-label="New message from the tutor" className="h-1.5 w-1.5 rounded-full bg-accent" /> : null,
+                }))}
+              />
               <ReviewPanelToggle placement="panel" />
             </div>
             {notices}

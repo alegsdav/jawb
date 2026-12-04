@@ -8,6 +8,7 @@ import { REVIEW_SPLIT_KEY, SplitPane } from "./SplitPane";
 import { EMPTY_FORMAT_STATE, NOOP_COMMANDS } from "./editorTypes";
 import { DownloadIcon } from "./icons";
 import { EditorCanvas } from "./ZoomFrame";
+import { CHIP_TAB_CLASS, StaticChip } from "./ui/tab-chips";
 
 export type EditorKind = "job" | "master";
 
@@ -66,14 +67,9 @@ function SkeletonTabs({
   return (
     <div className={className}>
       {tabList.map(([key, label]) => (
-        <span
-          key={key}
-          className={`relative -mb-px flex shrink-0 items-center gap-1.5 whitespace-nowrap pb-[1.5px] px-0.5 text-[13px] transition-colors ${
-            key === active ? "text-fg" : "text-muted"
-          }`}
-        >
-          {label}
-          {key === active ? <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-accent" /> : null}
+        <span key={key} className={`${CHIP_TAB_CLASS} -mb-px text-[13px] ${key === active ? "text-fg" : "text-muted"}`}>
+          {key === active ? <StaticChip /> : null}
+          <span className="relative">{label}</span>
         </span>
       ))}
     </div>
@@ -108,7 +104,7 @@ function SkeletonFrame({ tabs, panelTabs, active, panelActive }: {
               <SkeletonTabs
                 tabList={tabs}
                 active={active}
-                className="flex h-full min-w-0 flex-1 items-stretch gap-3 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                className="flex h-full min-w-0 flex-1 items-stretch gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
               />
             </div>
           </div>
@@ -134,7 +130,7 @@ function SkeletonFrame({ tabs, panelTabs, active, panelActive }: {
 
         <section className="hidden min-w-0 flex-col lg:flex lg:min-h-0">
           <div className="app-bar flex shrink-0 items-stretch border-b border-border pl-6 pr-1.5">
-            <SkeletonTabs tabList={panelTabs} active={panelActive} className="flex h-full min-w-0 items-stretch gap-4 overflow-hidden" />
+            <SkeletonTabs tabList={panelTabs} active={panelActive} className="flex h-full min-w-0 items-stretch gap-1 overflow-hidden" />
           </div>
         </section>
       </SplitPane>

@@ -52,6 +52,7 @@ import {
 } from "@/components/DocToolbar";
 import { EditorCanvas } from "@/components/ZoomFrame";
 import { BlankDocument, EditorSkeleton, JOB_TABS, PANEL_TABS, StatusBarFrame } from "@/components/EditorSkeleton";
+import { TabChips } from "@/components/ui/tab-chips";
 import { FormatToolbar } from "@/components/FormatToolbar";
 import { MenuItem, MenuSeparator } from "@/components/Menu";
 import { PageSetupDialog } from "@/components/PageSetupDialog";
@@ -989,24 +990,18 @@ export default function JobPage() {
   );
 
   const tabList = (tabs: readonly (readonly [Tab, string])[], current: Tab, className: string) => (
-    <div role="tablist" aria-label="Job sections" className={className}>
-      {tabs.map(([key, label]) => (
-        <button
-          key={key}
-          type="button"
-          role="tab"
-          aria-selected={current === key}
-          onClick={() => selectTab(key)}
-          className={`relative -mb-px flex shrink-0 items-center gap-1.5 whitespace-nowrap pb-[1.5px] px-0.5 text-[13px] transition-colors ${
-            current === key ? "text-fg" : "text-muted hover:text-fg"
-          }`}
-        >
-          {key === "facts" ? `Facts (${facts.facts.length})` : label}
-          {key === "overview" && analyzeError && !quiet && <span className="text-bad" aria-label="Analysis failed">!</span>}
-          {current === key ? <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-accent" /> : null}
-        </button>
-      ))}
-    </div>
+    <TabChips
+      ariaLabel="Job sections"
+      className={className}
+      tabClassName="-mb-px text-[13px]"
+      active={current}
+      onSelect={selectTab}
+      tabs={tabs.map(([key, label]) => ({
+        key,
+        label: key === "facts" ? `Facts (${facts.facts.length})` : label,
+        extra: key === "overview" && analyzeError && !quiet ? <span className="text-bad" aria-label="Analysis failed">!</span> : null,
+      }))}
+    />
   );
 
   const topBar = (
@@ -1051,7 +1046,7 @@ export default function JobPage() {
           <div className="sticky top-0 z-10 shrink-0">
             {topBar}
             <div className="flex h-9 items-center border-b border-border bg-surface px-3 lg:hidden">
-              {tabList(JOB_TABS, tab, "flex h-full min-w-0 flex-1 items-stretch gap-3 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden")}
+              {tabList(JOB_TABS, tab, "flex h-full min-w-0 flex-1 items-stretch gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden")}
             </div>
           </div>
 
@@ -1137,7 +1132,7 @@ export default function JobPage() {
           }`}
         >
           <div className="hidden app-bar shrink-0 items-stretch border-b border-border pl-6 pr-1.5 lg:flex">
-            {tabList(PANEL_TABS, panelTab, "flex h-full min-w-0 items-stretch gap-4 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden")}
+            {tabList(PANEL_TABS, panelTab, "flex h-full min-w-0 items-stretch gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden")}
             <ReviewPanelToggle placement="panel" />
           </div>
           <div ref={panelScrollRef} className="quiet-scroll min-h-0 flex-1 lg:overflow-y-auto">
