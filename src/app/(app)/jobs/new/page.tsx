@@ -17,5 +17,5 @@ export default function NewJobPage() {
   if (pending?.status === "failed") {
     return <AddJobFailure key={pending.key} failure={pending.failure} body={pending.body} />;
   }
-  return <EditorSkeleton kind="job" />;
+  return <EditorSkeleton kind="job" orb={pending?.status === "adding" || pending?.status === "named"} />;
 }

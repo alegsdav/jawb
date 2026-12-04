@@ -52,6 +52,9 @@ import {
 } from "@/components/DocToolbar";
 import { EditorCanvas } from "@/components/ZoomFrame";
 import { BlankDocument, EditorSkeleton, JOB_TABS, PANEL_TABS, StatusBarFrame } from "@/components/EditorSkeleton";
+import { useAddJobFlow } from "@/components/PendingJobProvider";
+import { OrbDocument } from "@/components/ui/liquid-orb";
+import { awaitsFirstAnalysis } from "@/lib/firstRun";
 import { TabChips } from "@/components/ui/tab-chips";
 import { FormatToolbar } from "@/components/FormatToolbar";
 import { MenuItem, MenuSeparator } from "@/components/Menu";
@@ -112,6 +115,7 @@ export default function JobPage() {
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
   const [commentEl, setCommentEl] = useState<HTMLDivElement | null>(null);
   const [zoom, setZoom] = useZoom("doc");
+  const { pending: addPending } = useAddJobFlow();
   useEditorShortcuts({ onPrint: () => window.print(), onSave: () => {} });
   const [error, setError] = useState("");
   const [loadFailed, setLoadFailed] = useState(false);
@@ -911,11 +915,12 @@ export default function JobPage() {
       </div>
     );
   }
-  if (!job || job.id !== id) return <EditorSkeleton kind="job" />;
+  if (!job || job.id !== id) return <EditorSkeleton kind="job" orb={addPending?.status === "named" && addPending.id === id} />;
   const showHighlights = showFeedback && !quiet;
   const statusSelect = <StatusSelect value={job.status} onChange={changeStatus} form />;
   const statusQuiet = <StatusSelect value={job.status} onChange={changeStatus} />;
-  const docBar = !!resume && !needsMaster;
+  const firstRun = awaitsFirstAnalysis(job, resume ? isEmptyResume(resume) : null, analyzeError);
+  const docBar = !!resume && !needsMaster && !firstRun;
   const panelTab: Tab = tab === "resume" ? "overview" : tab;
   const quietText = "whitespace-nowrap rounded-md px-2 py-1 text-xs text-muted hover:bg-surface-2 hover:text-fg";
   const questionId = coachTarget?.bulletId ?? null;
@@ -1088,6 +1093,11 @@ export default function JobPage() {
                 </p>
                 <Link href="/resume" className="btn btn-primary">Import your resume</Link>
               </div>
+            ) : firstRun ? (
+              <>
+                <OrbDocument className="pb-6" />
+                <StatusBarFrame />
+              </>
             ) : !resume ? (
               <>
                 <BlankDocument zoom={zoom} className="min-w-0 flex-1 pb-6 lg:min-h-0 lg:overflow-auto quiet-scroll" />
