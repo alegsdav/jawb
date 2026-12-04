@@ -23,17 +23,11 @@ type Props<K extends string> = {
 
 const SPRING = { type: "spring", stiffness: 380, damping: 32 } as const;
 
-export const CHIP_CLASS = "absolute inset-x-0 inset-y-1 rounded-md bg-accent-soft";
+export const CHIP_CLASS = "absolute inset-x-0 inset-y-1 rounded-md bg-surface-2";
 export const CHIP_TAB_CLASS = "relative flex shrink-0 items-center whitespace-nowrap px-2.5 transition-colors";
 
 function ChipBar() {
-  return (
-    <>
-      <span className="absolute inset-x-2 -bottom-1 h-0.5 rounded-full bg-accent" />
-      <span className="absolute bottom-0 left-1/2 h-3 w-10 -translate-x-1/2 rounded-full bg-accent/20 blur-sm" />
-      <span className="absolute -bottom-0.5 left-1/2 h-2 w-6 -translate-x-1/2 rounded-full bg-accent/30 blur-[3px]" />
-    </>
-  );
+  return <span className="absolute inset-x-2 -bottom-1 h-0.5 rounded-full bg-accent" />;
 }
 
 export function StaticChip() {
