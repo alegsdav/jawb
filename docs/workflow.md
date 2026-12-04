@@ -58,7 +58,7 @@ Two automatic checks run on every PR. Both must be green before it merges.
 - **CI** (`.github/workflows/ci.yml`): tests, lint and type check.
 - **Vercel preview**: builds the PR to its own URL. The URL appears on the PR. Previews are behind Vercel login, and a cloud session's network doesn't allow preview hosts, so agents can't click through a preview in a browser. They can fetch a preview page's HTML with the Vercel MCP tool `web_fetch_vercel_url` for a quick check. The owner clicks through previews; after the merge, agents confirm the production deploy (step 8).
 
-Previews use whatever the Preview environment variables point at. Until Preview has its own Supabase project and Gemini key, a preview runs unmerged code against the production database and AI quota. So the owner checks previews signed in as the test account, not their own, and a PR that writes or deletes data is Owner tier.
+Previews use the production Supabase project and Gemini key. This is on purpose: there is no separate Preview database. So a preview runs unmerged code against the production database and AI quota. The owner checks previews signed in as the test account, not their own, and a PR that writes or deletes data is Owner tier.
 
 A red check is fixed on the same branch, never skipped or disabled.
 
@@ -119,4 +119,4 @@ These live in GitHub, Linear and Vercel settings, which a cloud session cannot c
 - [ ] **GitHub → Settings → General → Pull Requests**: allow squash merging only (default commit message: pull request title), turn on *Allow auto-merge*, and turn on *Automatically delete head branches*.
 - [ ] **GitHub → Settings → Rules → Rulesets**: a ruleset for `main` that requires a pull request (0 approvals, since one person cannot approve their own PR), requires the `checks` status check and the Vercel preview check (pick both from the list once they have run on a PR), and blocks force pushes and deletion.
 - [ ] **Linear**: create the **Jawb** team (key `JAWB`), then add the GitHub integration (Linear → Settings → Integrations → GitHub) so PRs link to tickets and close them on merge.
-- [ ] **Vercel**: Project `jawb` → Settings → Environment Variables. Every variable the app needs must also be set for **Preview**, or preview builds fail or cannot sign in. Later, point Preview at a separate Supabase project and Gemini key so previews stop touching production data (see step 5).
+- [ ] **Vercel**: Project `jawb` → Settings → Environment Variables. Every variable the app needs must also be set for **Preview**, or preview builds fail or cannot sign in. Preview uses the production Supabase project and Gemini key on purpose (see step 5).
