@@ -561,7 +561,7 @@
   },
   "src/lib/tutor/memory.ts": {
     "jawb/no-comments": {
-      "count": 19
+      "count": 18
     }
   },
   "src/lib/tutor/memoryStore.ts": {

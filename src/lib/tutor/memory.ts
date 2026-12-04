@@ -275,21 +275,9 @@ export async function applyPatch(store: MemoryStore, userId: string, patch: Memo
 
     case "bullet.unsave": {
       // By id: the copy the Undo of bullet.offResume created. Already gone (an Undo sent twice) is not an error.
-      if (patch.id !== undefined) {
-        if (!isUuid(patch.id)) throw notFound("saved bullet");
-        const bullet = await store.getBullet(userId, patch.id);
-        if (bullet) await store.deleteBullet(userId, bullet.id);
-        return {};
-      }
-      // The text form (older clients): every copy of the text under the experience goes.
-      if (!patch.experience_id || patch.text === undefined) throw new MemoryError(400, "That change isn't valid.");
-      const experience = await ownedExperience(store, userId, patch.experience_id);
-      const key = normalizeForDedupe(patch.text);
-      if (!key) return {};
-      const copies = (await store.listBullets(userId)).filter(
-        (b) => b.experience_id === experience.id && normalizeForDedupe(b.text) === key,
-      );
-      for (const b of copies) await store.deleteBullet(userId, b.id);
+      if (!isUuid(patch.id)) throw notFound("saved bullet");
+      const bullet = await store.getBullet(userId, patch.id);
+      if (bullet) await store.deleteBullet(userId, bullet.id);
       return {};
     }
   }

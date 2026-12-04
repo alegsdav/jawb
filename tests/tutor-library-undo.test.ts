@@ -7,7 +7,7 @@
 import { describe, expect, it } from "vitest";
 import { applyDocOp, inverseLibraryUpdates, libraryPatchOps, type DocOpContext, type LibraryUpdate } from "@/lib/tutor/docOps";
 import { applyPatch } from "@/lib/tutor/memory";
-import type { MemoryPatch } from "@/lib/tutor/api-contract";
+import { MemoryPatchSchema, type MemoryPatch } from "@/lib/tutor/api-contract";
 import { paragraph } from "@/lib/doc/model";
 import type { DocBlock, DocJSON } from "@/lib/doc/types";
 import { withDoc } from "@/lib/resume";
@@ -197,11 +197,18 @@ describe("the bullet.unsave ops", () => {
     await expect(apply({ op: "bullet.unsave", id: b.id })).resolves.toEqual({});
   });
 
-  it("the text form (older clients) still removes every copy of the text under the experience", async () => {
+  it("Undo removes only the copy it created, not a separately saved bullet with the same text", async () => {
     const { store, state } = fakeMemoryStore();
     const exp = seedExperience(state, ME, { kind: "work", title: "Engineer", org: "Acme", entry_id: "entry1" });
-    seedBullet(state, ME, exp.id, "Shipped calls");
-    await applyPatch(store, ME, { op: "bullet.unsave", experience_id: exp.id, text: "Shipped calls" }, RESUME);
-    expect(state.bullets).toEqual([]);
+    const kept = seedBullet(state, ME, exp.id, "Shipped calls");
+    const created = seedBullet(state, ME, exp.id, "Shipped calls");
+    await applyPatch(store, ME, { op: "bullet.unsave", id: created.id }, RESUME);
+    expect(state.bullets.map((b) => b.id)).toEqual([kept.id]);
+  });
+
+  it("the request schema refuses the old text form", () => {
+    const exp = "00000000-0000-4000-8000-000000000001";
+    expect(MemoryPatchSchema.safeParse({ op: "bullet.unsave", experience_id: exp, text: "Shipped calls" }).success).toBe(false);
+    expect(MemoryPatchSchema.safeParse({ op: "bullet.unsave", id: exp }).success).toBe(true);
   });
 });
