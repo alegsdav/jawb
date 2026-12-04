@@ -258,6 +258,8 @@ const DEFAULT_TAB_STOP = 720;
 /** Limits on what a .docx may inflate to (a long resume's document.xml is well under 1 MB). */
 const MAX_PART_BYTES = 30 * 1024 * 1024;
 const MAX_UNPACKED_BYTES = 60 * 1024 * 1024;
+export const MAX_ZIP_ENTRIES = 5000;
+const UNREADABLE = "That file isn't a readable Word (.docx) document.";
 const TOO_BIG = "That Word file is too large to open. Save it as PDF, or remove images and try again.";
 const MAX_XML_DEPTH = 1000;
 
@@ -982,8 +984,10 @@ export function docxToDoc(data: Uint8Array): { doc: DocJSON; page: PageSetup } {
   let files: Record<string, Uint8Array>;
   try {
     let unpacked = 0;
+    let entries = 0;
     files = unzipSync(data, {
       filter: (f) => {
+        if (++entries > MAX_ZIP_ENTRIES) throw new DocxError(TOO_BIG);
         if (!KEEP.has(f.name) && !PART_KEPT.test(f.name)) return false;
         // Sizes come from the zip header, before inflating: refuse a "zip bomb" instead of filling memory.
         unpacked += f.originalSize;
@@ -993,7 +997,7 @@ export function docxToDoc(data: Uint8Array): { doc: DocJSON; page: PageSetup } {
     });
   } catch (e) {
     if (e instanceof DocxError) throw e;
-    throw new DocxError("That file isn't a readable Word (.docx) document.");
+    throw new DocxError(UNREADABLE);
   }
   const { ctx, body } = readContext(files);
   const sect = kid(body, "sectPr");

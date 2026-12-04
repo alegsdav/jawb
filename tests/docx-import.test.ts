@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { strToU8, zipSync } from "fflate";
-import { docxToDoc, DocxError, parseXml } from "@/lib/import/docxToDoc";
+import { strToU8, unzipSync, zipSync } from "fflate";
+import { docxToDoc, DocxError, MAX_ZIP_ENTRIES, parseXml } from "@/lib/import/docxToDoc";
 import { EMPTY_DOCX_MESSAGE, resumeFromDocx } from "@/lib/import/resumeFromDocx";
 import type { DocJSON } from "@/lib/doc/types";
 
@@ -298,6 +298,45 @@ describe("docxToDoc", () => {
 
   it("rejects a file that is not a zip", () => {
     expect(() => docxToDoc(strToU8("not a word file"))).toThrow(DocxError);
+  });
+
+  function zip64WithOneEntry(claimedEntries: number, size: number): Uint8Array {
+    const name = strToU8("word/document.xml");
+    const bytes = new Uint8Array(46 + name.length + 56 + 20 + 22);
+    const v = new DataView(bytes.buffer);
+    v.setUint32(0, 0x02014b50, true);
+    v.setUint32(20, size, true);
+    v.setUint16(28, name.length, true);
+    bytes.set(name, 46);
+    const z64 = 46 + name.length;
+    v.setUint32(z64, 0x06064b50, true);
+    v.setUint32(z64 + 32, claimedEntries, true);
+    v.setUint32(z64 + 56, 0x07064b50, true);
+    v.setUint32(z64 + 64, z64, true);
+    const eocd = z64 + 76;
+    v.setUint32(eocd, 0x06054b50, true);
+    v.setUint16(eocd + 8, 0xffff, true);
+    v.setUint32(eocd + 16, 0xffffffff, true);
+    return bytes;
+  }
+
+  it("rejects a ZIP64 entry with no ZIP64 extra field instead of hanging", () => {
+    expect(() => docxToDoc(zip64WithOneEntry(1, 0xffffffff))).toThrow(/readable Word/);
+  });
+
+  it("rejects a zip that claims more entries than a Word file has, without walking them all", () => {
+    expect(() => docxToDoc(zip64WithOneEntry(0xffffffff, 0))).toThrow(/too large to open/);
+  });
+
+  it("opens a Word file with exactly the entry limit, and refuses one more as too large", () => {
+    const body = "<w:p><w:r><w:t>Hi</w:t></w:r></w:p>";
+    const withEntries = (total: number) => {
+      const base = Object.keys(unzipSync(makeDocx(body))).length;
+      const parts = Object.fromEntries(Array.from({ length: total - base }, (_, i) => [`customXml/item${i}.xml`, "<x/>"]));
+      return makeDocx(body, { parts });
+    };
+    expect(() => docxToDoc(withEntries(MAX_ZIP_ENTRIES))).not.toThrow();
+    expect(() => docxToDoc(withEntries(MAX_ZIP_ENTRIES + 1))).toThrow(/too large to open/);
   });
 
   it("rejects a zip without a document body", () => {
