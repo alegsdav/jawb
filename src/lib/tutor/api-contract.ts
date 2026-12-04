@@ -98,7 +98,7 @@ export type MemoryPatch =
   | { op: "experience.offResume"; id: string; bullets?: string[] }
   | { op: "bullet.toResume"; saved_bullet_id: string; entry_id: string }
   | { op: "bullet.offResume"; bullet_id: string; experience_id: string; text: string }
-  | { op: "bullet.unsave"; id?: string; experience_id?: string; text?: string };
+  | { op: "bullet.unsave"; id: string };
 
 const shortList = z.array(z.string().min(1).max(200)).max(50);
 const priorityList = z.preprocess(
@@ -180,9 +180,7 @@ export const MemoryPatchSchema = z.discriminatedUnion("op", [
   }),
   z.object({
     op: z.literal("bullet.unsave"),
-    id: z.uuid().optional(),
-    experience_id: z.uuid().optional(),
-    text: z.string().min(1).max(400).optional(),
+    id: z.uuid(),
   }),
 ]);
 
