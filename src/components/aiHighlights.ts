@@ -4,7 +4,7 @@ import { Plugin, PluginKey, type EditorState } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import type { BulletFeedback } from "@/lib/analysis";
 import type { DocJSON } from "@/lib/doc/types";
-import { flattenDoc } from "@/lib/doc/model";
+import { LEAF_TEXT, flattenDoc } from "@/lib/doc/model";
 import { outlineGroups } from "@/lib/doc/outline";
 import type { PendingMap, PendingNewMap, PendingSuggestion } from "@/lib/tutor/docBridge";
 import { DISCUSSING_CLASS, RATING, bulletInfo } from "./docDecorations";
@@ -59,8 +59,6 @@ export function sameOptions(a: HighlightOptions, b: HighlightOptions): boolean {
     && JSON.stringify(a.feedback ?? null) === JSON.stringify(b.feedback ?? null)
     && JSON.stringify([...(a.baseline ?? [])]) === JSON.stringify([...(b.baseline ?? [])]);
 }
-
-const LEAF_TEXT: Record<string, string> = { tab: "\t", hardBreak: "\n" };
 
 export function paragraphPlainText(node: PMNode): string {
   return node.textBetween(0, node.content.size, undefined, (leaf) => LEAF_TEXT[leaf.type.name] ?? "");

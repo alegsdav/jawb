@@ -1,8 +1,8 @@
 import { describe, it, expect } from "vitest";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import type { Decoration } from "@tiptap/pm/view";
-import type { DocJSON, DocInline } from "../src/lib/doc/types";
-import { paragraph } from "../src/lib/doc/model";
+import type { DocJSON, DocInline, DocParagraph } from "../src/lib/doc/types";
+import { paragraph, paragraphText } from "../src/lib/doc/model";
 import { docFromJSON } from "../src/lib/doc/extensions";
 import type { BulletFeedback } from "../src/lib/analysis";
 import { RATING, bulletInfo } from "../src/components/docDecorations";
@@ -176,6 +176,22 @@ describe("changed vs master", () => {
       ],
     }).child(0);
     expect(paragraphPlainText(node)).toBe("a\tb\nc");
+  });
+
+  it("paragraphPlainText matches paragraphText on the same paragraph", () => {
+    const json = {
+      type: "paragraph" as const,
+      attrs: { id: "x", textAlign: null },
+      content: [
+        { type: "text" as const, text: "a" },
+        { type: "tab" as const },
+        { type: "text" as const, text: "b" },
+        { type: "hardBreak" as const },
+        { type: "text" as const, text: "c" },
+      ],
+    };
+    const node = docFromJSON({ type: "doc", content: [json] }).child(0);
+    expect(paragraphPlainText(node)).toBe(paragraphText(node.toJSON() as DocParagraph));
   });
 });
 

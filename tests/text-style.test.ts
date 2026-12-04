@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanStyle, defaultStyle, effectiveStyle } from "@/lib/textStyle";
+import { cleanStyle, defaultStyle, effectiveStyle, isInlineItem } from "@/lib/textStyle";
 import type { Item } from "@/lib/types";
 
 const normal: Item = {
@@ -23,6 +23,16 @@ describe("defaults", () => {
     expect(defaultStyle("title", inlineLabel)).toEqual({ bold: true, italic: false });
     expect(defaultStyle("title", inline)).toEqual({ bold: false, italic: false });
     expect(defaultStyle("subtitle", inlineLabel)).toEqual({ bold: false, italic: false });
+  });
+});
+
+describe("isInlineItem", () => {
+  it("is true only when the item has no bullets, dates or location", () => {
+    expect(isInlineItem(inline)).toBe(true);
+    expect(isInlineItem(normal)).toBe(false);
+    expect(isInlineItem({ ...inline, bullets: [{ id: "b2", text: "x" }] })).toBe(false);
+    expect(isInlineItem({ ...inline, dates: "2025" })).toBe(false);
+    expect(isInlineItem({ ...inline, location: "Boston" })).toBe(false);
   });
 });
 
