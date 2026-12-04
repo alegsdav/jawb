@@ -23,7 +23,7 @@ function fakeSupabase() {
           let out: unknown;
           if (insert) {
             h.inserted.push(insert);
-            out = { data: { id: "new" }, error: null };
+            out = { data: { id: "new", company: insert.company, title: insert.title }, error: null };
           } else out = { data: [], error: null };
           return Promise.resolve(out).then(res, rej);
         },
@@ -105,7 +105,7 @@ describe("POST /api/intake closed postings", () => {
     h.ai = () => ({ status: "not_a_posting", company: "", title: "", location: "" });
     const res = await intake(req({ url: LINK }));
     expect(res.status).toBe(410);
-    expect(await res.json()).toEqual({ error: LISTING_MESSAGE, closed: true });
+    expect(await res.json()).toEqual({ error: LISTING_MESSAGE, closed: true, listing: true });
     expect(h.inserted).toEqual([]);
   });
 });
@@ -116,7 +116,7 @@ describe("POST /api/intake AI page check", () => {
     h.ai = () => ({ status: "open", company: "Belvedere Trading", title: "Other title", location: "Boston" });
     const res = await intake(req({ url: LINK }));
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ id: "new" });
+    expect(await res.json()).toEqual({ id: "new", company: "Belvedere Trading", title: "Data Analyst Intern" });
     expect(h.inserted).toHaveLength(1);
     expect(h.inserted[0]).toMatchObject({
       url: LINK,
