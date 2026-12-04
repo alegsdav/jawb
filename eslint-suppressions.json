@@ -116,7 +116,7 @@
   },
   "src/components/Sidebar.tsx": {
     "jawb/no-comments": {
-      "count": 23
+      "count": 22
     }
   },
   "src/components/SidebarAddJob.tsx": {
@@ -311,7 +311,7 @@
   },
   "src/lib/factStore.ts": {
     "jawb/no-comments": {
-      "count": 4
+      "count": 3
     }
   },
   "src/lib/facts.ts": {
@@ -670,11 +670,6 @@
     }
   },
   "src/lib/useFocusTrap.ts": {
-    "jawb/no-comments": {
-      "count": 1
-    }
-  },
-  "tests/ai-budget.test.ts": {
     "jawb/no-comments": {
       "count": 1
     }

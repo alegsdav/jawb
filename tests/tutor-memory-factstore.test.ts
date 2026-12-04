@@ -47,7 +47,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("factStore before migration 0012", () => {
+describe("factStore reads the tutor columns (migration 0012)", () => {
   it("reads with the 0012 columns when they exist", async () => {
     vi.resetModules();
     const { loadFacts, FACT_COLS } = await import("@/lib/factStore");
@@ -58,33 +58,26 @@ describe("factStore before migration 0012", () => {
     expect(r.facts).toEqual([ROW]);
   });
 
-  it("retries once with the base columns when the 0012 columns are missing, and reads them as null", async () => {
+  it("returns a missing-column error from the facts select after one select, with no facts", async () => {
     vi.resetModules();
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const { loadFacts, FACT_COLS_BASE } = await import("@/lib/factStore");
+    const { loadFacts } = await import("@/lib/factStore");
     const { supabase, selects } = factsSupabase(false);
-
-    const first = await loadFacts(supabase);
-    expect(first).toEqual({
-      facts: [{ ...ROW, experience_id: null, message_id: null }],
-      missing: false,
-      error: null,
-    });
-    expect(selects).toHaveLength(2);
-    expect(selects[1]).toBe(FACT_COLS_BASE);
-    expect(warn).toHaveBeenCalledTimes(1);
-
-    await loadFacts(supabase);
-    expect(warn).toHaveBeenCalledTimes(1);
+    const r = await loadFacts(supabase);
+    expect(typeof r.error).toBe("string");
+    expect(r.error).not.toBeNull();
+    expect(r.facts).toEqual([]);
+    expect(r.missing).toBe(false);
+    expect(selects).toHaveLength(1);
   });
 
-  it("insertFacts works without the 0012 columns (it selects the base columns)", async () => {
+  it("insertFacts selects the full column list once and returns the rows", async () => {
     vi.resetModules();
-    const { insertFacts } = await import("@/lib/factStore");
-    const { supabase, inserted } = factsSupabase(false);
+    const { insertFacts, FACT_COLS } = await import("@/lib/factStore");
+    const { supabase, inserted, selects } = factsSupabase(true);
     const r = await insertFacts(supabase, [{ text: "Knows Go", source: "manual" }], []);
     expect(r.ok).toBe(true);
     expect(inserted).toHaveLength(1);
-    if (r.ok) expect(r.value[0]).toMatchObject({ text: "Knows Go", experience_id: null, message_id: null });
+    expect(selects).toEqual([FACT_COLS]);
+    if (r.ok) expect(r.value[0]).toMatchObject({ text: "Knows Go" });
   });
 });

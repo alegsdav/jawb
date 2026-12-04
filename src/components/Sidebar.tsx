@@ -4,12 +4,11 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { isMissingRelation } from "@/lib/db";
 import { signOut } from "@/app/login/actions";
 import { STATUSES, type JobStatus } from "@/lib/types";
 import {
-  NAV_JOB_COLS, clearLocalNav, localNavPresent, navJob, navStateFromRows, readPins, readVisits, recordVisit, savePins,
-  saveVisits, sidebarJobs, visitsToUpload, withPin, withVisit, withoutPin, withoutVisit,
+  NAV_JOB_COLS, clearLocalNav, localNavPresent, navJob, navStateFromRows, readPins, readVisits, savePins,
+  saveVisits, sidebarJobs, visitsToUpload, withPin, withoutPin, withoutVisit,
   type NavJob, type NavRow, type Visits,
 } from "@/lib/jobNav";
 import { jobLabel } from "@/lib/jobLabel";
@@ -141,9 +140,8 @@ export function Sidebar({ peek = false, onExpand }: { peek?: boolean; onExpand?:
   const [loaded, setLoaded] = useState(false);
   // Mirrors renamingId for handlers: Enter unmounts the input, and that blur must not save a second time.
   const renamingRef = useRef<string | null>(null);
-  // Which store holds pins and visits: true once the account's job_nav has been read, false when migration
-  // 0009 is missing (this device keeps them, as before), null until the first read.
-  const navMode = useRef<boolean | null>(null);
+  // True once the account's job_nav has been read. Until then pins and visits stay on this device.
+  const navReady = useRef(false);
   const pendingOpens = useRef<Visits>({});
   // Bumped by every write to job_nav, and counted while in flight: a read that overlaps a write can't put back older state.
   const navWrites = useRef(0);
@@ -174,12 +172,8 @@ export function Sidebar({ peek = false, onExpand }: { peek?: boolean; onExpand?:
   const recordOpen = useCallback(
     (id: string) => {
       const now = new Date().toISOString();
-      if (navMode.current === false) {
-        setVisits(recordVisit(id, now));
-        return;
-      }
       setVisits((cur) => ({ ...cur, [id]: now }));
-      if (navMode.current === null) {
+      if (!navReady.current) {
         pendingOpens.current[id] = now;
         return;
       }
@@ -228,22 +222,9 @@ export function Sidebar({ peek = false, onExpand }: { peek?: boolean; onExpand?:
         setLoaded(true);
       };
 
-      if (navRes.error) {
-        if (!isMissingRelation(navRes.error)) return console.warn("Sidebar: loading the job order failed:", navRes.error.message);
-        if (navMode.current !== false) console.info("Sidebar: pins and visit order stay on this device until migration 0009 is run.");
-        navMode.current = false;
-        showJobs();
-        const pending = pendingOpens.current;
-        pendingOpens.current = {};
-        if (Object.keys(pending).length) {
-          let log = readVisits();
-          for (const [id, at] of Object.entries(pending)) log = withVisit(log, id, at);
-          saveVisits(log);
-        }
-        return;
-      }
+      if (navRes.error) return console.warn("Sidebar: loading the job order failed:", navRes.error.message);
 
-      navMode.current = true;
+      navReady.current = true;
       let rows = (navRes.data ?? []) as NavRow[];
       const pending = { ...pendingOpens.current };
       if (!uploadingLocalNav && (localNavPresent() || Object.keys(pending).length)) {
@@ -307,7 +288,7 @@ export function Sidebar({ peek = false, onExpand }: { peek?: boolean; onExpand?:
     const pin = !pins.includes(id);
     const next = pin ? withPin(pins, id) : withoutPin(pins, id);
     setPins(next);
-    if (navMode.current !== true) {
+    if (!navReady.current) {
       savePins(next);
       return;
     }
@@ -365,7 +346,7 @@ export function Sidebar({ peek = false, onExpand }: { peek?: boolean; onExpand?:
     setPins((cur) => withoutPin(cur, j.id));
     setVisits((cur) => withoutVisit(cur, j.id));
     delete pendingOpens.current[j.id];
-    if (navMode.current !== true) {
+    if (!navReady.current) {
       savePins(withoutPin(readPins(), j.id));
       saveVisits(withoutVisit(readVisits(), j.id));
     }

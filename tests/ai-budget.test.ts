@@ -20,7 +20,6 @@ const intervalMs = (i: string) => {
 type FakeOpts = {
   missing?: boolean;
   lock?: boolean;
-  oldFinish?: boolean;
   noTutor?: boolean;
   noTutorColumns?: boolean;
   tutorQuota?: { tutor_hour_limit?: number | null; tutor_day_limit?: number | null };
@@ -79,10 +78,6 @@ function fakeDb(clock: { now: number }, opts: FakeOpts = {}) {
       }
       if (name === "finish_ai_call") {
         finishCalls.push(a);
-        // Before migration 0010 the function has no p_cached argument, so PostgREST can't find that signature.
-        if (opts.oldFinish && "p_cached" in a) {
-          return Promise.resolve({ data: null, error: { code: "PGRST202", message: "Could not find the function public.finish_ai_call in the schema cache" } });
-        }
         const r = rows.find((x) => x.id === a.p_id && x.status === "pending");
         if (r) {
           Object.assign(r, {
@@ -225,24 +220,6 @@ describe("withAiBudget", () => {
     expect(db.finishCalls[0]).toMatchObject({ p_cached: 1400 });
   });
 
-  it("if the database predates migration 0010, retries finish_ai_call without p_cached and still records the call", async () => {
-    const info = vi.spyOn(console, "info").mockImplementation(() => {});
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const db = fakeDb({ now: T0 }, { oldFinish: true });
-    await withAiBudget(asClient(db), { action: "analyze", env }, async (meter) => {
-      meter.add({ promptTokens: 40, outputTokens: 4, totalTokens: 44, cachedTokens: 30 });
-      return "ok";
-    });
-    await withAiBudget(asClient(db), { action: "analyze", env }, async (meter) => {
-      meter.add({ promptTokens: 8, outputTokens: 2, totalTokens: 10, cachedTokens: 0 });
-      return "ok";
-    });
-    expect(db.finishCalls.map((a) => "p_cached" in a)).toEqual([true, false, true, false]);
-    expect(db.rows.map((r) => [r.status, r.total_tokens, r.cached_tokens])).toEqual([["ok", 44, 0], ["ok", 10, 0]]);
-    expect(info.mock.calls.filter((c) => /0010_cached_tokens\.sql/.test(String(c[0]))).length).toBeLessThanOrEqual(1);
-    expect(warn).not.toHaveBeenCalled();
-  });
-
   it("heavy and light have separate caps and windows (24 hours vs 60 minutes)", async () => {
     const clock = { now: T0 };
     const db = fakeDb(clock);
@@ -378,15 +355,14 @@ describe("tutor bucket (migration 0013)", () => {
     await expect(withAiBudget(asClient(db), { action: "tutor_message", env: tenv }, ok)).resolves.toBe("ok");
   });
 
-  it("before migration 0013 tutor calls are counted in the light bucket, with one warning", async () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  it("a tutor call is refused with 503 when reserve_tutor_call is missing, and the light bucket isn't used", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const db = fakeDb({ now: T0 }, { noTutor: true });
-    for (let i = 0; i < 3; i++) await withAiBudget(asClient(db), { action: "tutor_message", env: tenv }, ok);
-    expect(db.rows.map((r) => r.weight)).toEqual(["light", "light", "light"]);
-    await withAiBudget(asClient(db), { action: "tutor_message", env: tenv }, ok);
-    await withAiBudget(asClient(db), { action: "tutor_message", env: tenv }, ok);
-    await expect(withAiBudget(asClient(db), { action: "tutor_message", env: tenv }, ok)).rejects.toMatchObject({ status: 429, weight: "light" });
-    expect(warn.mock.calls.filter((c) => /0013_tutor_v2\.sql/.test(String(c[0]))).length).toBeLessThanOrEqual(1);
+    const err = await withAiBudget(asClient(db), { action: "tutor_message", env: tenv }, ok).catch((e) => e);
+    expect(err).toBeInstanceOf(AiBudgetError);
+    expect(err).toMatchObject({ status: 503, weight: "tutor" });
+    expect(db.rows).toEqual([]);
+    expect(error).toHaveBeenCalledWith("reserve_tutor_call failed:", expect.any(String));
   });
 
   it("the summary has no tutor bucket (the rest still shows) when 0013's columns aren't there", async () => {
@@ -400,11 +376,6 @@ describe("tutor bucket (migration 0013)", () => {
     expect(sum).not.toHaveProperty("tutor");
   });
 
-  it("a tutor call with no database rows at all runs unmetered", async () => {
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    const db = fakeDb({ now: T0 }, { missing: true });
-    await expect(withAiBudget(asClient(db), { action: "tutor_react", env: tenv }, async () => "ran")).resolves.toBe("ran");
-  });
 });
 
 describe("helpers", () => {
