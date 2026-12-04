@@ -38,9 +38,9 @@ is defined in `tutor.eval.ts`. There is no average score, and no threshold in `v
   both `generateText` and `streamText`. It throws if the code under test asks for more replies than were scripted.
 - `pipeline.test.ts`, `checks.test.ts`, `guardText.test.ts`: deterministic suite. `guardText.test.ts` checks the number
   rule in `numbers.ts` (what counts as backed) on sample texts.
-- `structural.test.ts`: the v2.5 direct-edit cases (edit intent, injection, cap, ids, reorder). `structuralRuntime.ts`
-  says whether the runtime offers the structural tools; the cases that need the runtime's gate and cap are
-  `it.skipIf(!RUNTIME_HAS_STRUCTURAL)` and stay skipped until that workstream merges.
+- `structural.test.ts`: the v2.5 direct-edit cases (edit intent, injection, cap, ids, reorder). It imports
+  `STRUCTURAL_TYPES` from `actions.ts`, and `mock.ts` imports `isDisplayOnly` from `runtime.ts`, so the harness can't
+  drift from the runtime.
 - `judge.ts`: the Gemini judge (`generateObject` from `ai`, `@ai-sdk/google`). Our own helper, on purpose: the built-in
   AI scorers of the earlier eval framework (Evalite, since dropped) bundled an older AI SDK provider than the app's `ai@7`.
 - `tutor.eval.ts`: the live suite, one test per scripted conversation. It skips every case without `GEMINI_API_KEY`.

@@ -1,9 +1,9 @@
 import { simulateReadableStream } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
+import { isDisplayOnly } from "@/lib/tutor/runtime";
 
 export type ScriptedCall = { name: string; input: unknown };
 
-const DISPLAY_ONLY = ["propose_edit", "show_examples", "ask_question"];
 export type ScriptedReply = { text?: string; calls?: ScriptedCall[] };
 
 const usage = {
@@ -32,7 +32,7 @@ export function scriptedModel(replies: ScriptedReply[], opts: ScriptedOptions = 
     const reply = replies[turn++];
     served.replies++;
     // The runtime stops after a display-only call (a card is the reply), so only a step with calls and no display-only
-    afterCalls = Boolean(reply.calls?.length) && !reply.calls?.some((c) => DISPLAY_ONLY.includes(c.name));
+    afterCalls = Boolean(reply.calls?.length) && !reply.calls?.some((c) => isDisplayOnly(c.name));
     return { reply, n };
   };
   const toolCallId = (n: number, k: number) => `call-${n}-${k}`;
