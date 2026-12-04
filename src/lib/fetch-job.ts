@@ -328,9 +328,8 @@ class HttpStatusError extends Error {
   }
 }
 
-/** Fixed public API hosts (Greenhouse, Lever, Ashby): not user-controlled, so no address check. */
 async function getJSON(url: string, signal: AbortSignal) {
-  const r = await timedFetch(() => fetch(url, { headers: { "User-Agent": UA }, signal }), signal);
+  const r = await timedFetch(() => undiciFetch(url, { headers: { "User-Agent": UA }, signal, dispatcher: publicAgent }), signal);
   if (!r.ok) {
     await r.body?.cancel().catch(() => {});
     throw new HttpStatusError(r.status);

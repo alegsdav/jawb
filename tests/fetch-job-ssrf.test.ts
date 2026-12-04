@@ -226,6 +226,13 @@ describe("fetchJobFromUrl SSRF protection", () => {
     expect(fetchMock.mock.calls[0][1]).toHaveProperty("dispatcher", expect.anything());
   });
 
+  it("sends the job-board API calls through the same dispatcher", async () => {
+    fetchMock.mockImplementationOnce(async () => Response.json({ title: "Intern", content: "Real", location: { name: "NYC" } }));
+    await fetchJobFromUrl("https://boards.greenhouse.io/acme/jobs/1");
+    expect(String(fetchMock.mock.calls[0][0])).toContain("boards-api.greenhouse.io");
+    expect(fetchMock.mock.calls[0][1]).toHaveProperty("dispatcher", expect.anything());
+  });
+
   it("shows the blocked message when the connection itself is refused as private", async () => {
     fetchMock.mockImplementationOnce(async () => {
       throw new TypeError("fetch failed", { cause: new JobFetchError(BLOCKED) });
