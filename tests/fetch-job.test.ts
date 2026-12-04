@@ -16,6 +16,7 @@ vi.mock("node:dns", () => {
   const promises = { lookup: vi.fn(async () => [{ address: "93.184.216.34", family: 4 }]) };
   return { promises, default: { promises } };
 });
+vi.mock("undici", async (orig) => ({ ...(await orig<typeof import("undici")>()), fetch: (...args: Parameters<typeof fetch>) => globalThis.fetch(...args) }));
 
 type Route = (url: string) => Response | undefined;
 let routes: Route[] = [];

@@ -1,11 +1,22 @@
+import type { LookupFunction } from "node:net";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { assertPublicUrl, fetchJobFromUrl, isBlockedIp, JobFetchError, MAX_RESPONSE_BYTES, parseJobUrl, readCapped } from "@/lib/fetch-job";
+import {
+  assertPublicUrl,
+  fetchJobFromUrl,
+  isBlockedIp,
+  JobFetchError,
+  MAX_RESPONSE_BYTES,
+  parseJobUrl,
+  publicOnlyLookup,
+  readCapped,
+} from "@/lib/fetch-job";
 
 const lookup = vi.hoisted(() => vi.fn());
 vi.mock("node:dns", () => {
   const promises = { lookup };
   return { promises, default: { promises } };
 });
+vi.mock("undici", async (orig) => ({ ...(await orig<typeof import("undici")>()), fetch: (...args: Parameters<typeof fetch>) => globalThis.fetch(...args) }));
 
 describe("isBlockedIp", () => {
   it.each([
@@ -163,6 +174,41 @@ describe("fetchJobFromUrl SSRF protection", () => {
     fetchMock.mockClear();
     expect((await fetchJobFromUrl("https://job-boards.greenhouse.io/acme/jobs/1")).description).toBe("Real");
     fetchMock.mockReset();
+  });
+
+  const callLookup = (options: Parameters<LookupFunction>[1]) =>
+    new Promise<unknown[]>((resolve) => publicOnlyLookup("rebind.example.com", options, (...args) => resolve(args)));
+
+  it("hands connection lookups the addresses only when every one is public", async () => {
+    lookup.mockResolvedValueOnce([{ address: "93.184.216.34", family: 4 }]);
+    expect(await callLookup({ all: true })).toEqual([null, [{ address: "93.184.216.34", family: 4 }]]);
+    lookup.mockResolvedValueOnce([{ address: "93.184.216.34", family: 4 }]);
+    expect(await callLookup({ all: false })).toEqual([null, "93.184.216.34", 4]);
+    lookup.mockResolvedValueOnce([{ address: "93.184.216.34", family: 4 }]);
+    expect(await callLookup({})).toEqual([null, "93.184.216.34", 4]);
+  });
+
+  it("refuses a connection lookup that includes any private address", async () => {
+    lookup.mockResolvedValueOnce([
+      { address: "93.184.216.34", family: 4 },
+      { address: "10.0.0.7", family: 4 },
+    ]);
+    const [err] = await callLookup({ all: true });
+    expect(err).toBeInstanceOf(JobFetchError);
+    expect((err as Error).message).toBe(BLOCKED);
+  });
+
+  it("sends the page fetch through a dispatcher so the connection is checked too", async () => {
+    fetchMock.mockImplementationOnce(async () => new Response(`<html><body>${LONG}</body></html>`));
+    await fetchJobFromUrl("https://example.com/job");
+    expect(fetchMock.mock.calls[0][1]).toHaveProperty("dispatcher", expect.anything());
+  });
+
+  it("shows the blocked message when the connection itself is refused as private", async () => {
+    fetchMock.mockImplementationOnce(async () => {
+      throw new TypeError("fetch failed", { cause: new JobFetchError(BLOCKED) });
+    });
+    await expect(fetchJobFromUrl("https://rebind.example.com/job")).rejects.toThrow(BLOCKED);
   });
 });
 
