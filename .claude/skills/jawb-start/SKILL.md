@@ -60,6 +60,7 @@ Test account (use only this one):
 
 - Email: `testalegs+claudetest@gmail.com`
 - Password: `Helloworld`
+- On a Preview project with its own database, `scripts/seed-preview.ts` creates this account and its sample data (see README Setup step 8).
 
 ## 6. Report
 
