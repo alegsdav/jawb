@@ -15,8 +15,7 @@ export type { UsageBucket, UsageSummary } from "./tutor/api-contract";
  * anyone's limit. Limits are rolling windows (the last 24 hours / the last 60 minutes), not calendar days.
  *
  * The tutor has its own bucket, "tutor" (migration 0013): per hour and per 24 hours, from config
- * (tutorConfig().tutorLimits) with per-user overrides in ai_quotas. If 0013 isn't applied yet, tutor calls
- * are counted in the light bucket instead.
+ * (tutorConfig().tutorLimits) with per-user overrides in ai_quotas.
  */
 
 export type AiWeight = "heavy" | "light" | "tutor";
@@ -180,8 +179,6 @@ const newMeter = (): Meter => {
 };
 
 let warnedMissing = false;
-let warnedNoCached = false;
-let warnedTutorFallback = false;
 
 type FinishArgs = {
   p_id: string;
@@ -193,17 +190,8 @@ type FinishArgs = {
 };
 
 async function recordFinish(supabase: SupabaseClient, args: FinishArgs, cached: number): Promise<void> {
-  const missingFunction = (e: { code?: string; message?: string } | null | undefined) =>
-    !!e && (e.code === "PGRST202" || e.code === "42883" || /could not find the function|function .* does not exist/i.test(e.message ?? ""));
   try {
-    let { error } = await supabase.rpc("finish_ai_call", { ...args, p_cached: cached });
-    if (error && missingFunction(error)) {
-      if (!warnedNoCached) {
-        console.info("Cached Gemini tokens aren't stored until supabase/migrations/0010_cached_tokens.sql is run.");
-      }
-      warnedNoCached = true;
-      ({ error } = await supabase.rpc("finish_ai_call", args));
-    }
+    const { error } = await supabase.rpc("finish_ai_call", { ...args, p_cached: cached });
     if (error) console.warn("finish_ai_call failed:", error.message);
   } catch (e) {
     console.warn("finish_ai_call failed:", e);
@@ -326,13 +314,6 @@ async function reserveTutor(
     p_day_limit: cfg.day,
   });
   if (error) {
-    if (isMissingRelation(error)) {
-      if (!warnedTutorFallback) {
-        console.warn("Tutor limits are counted in the quick-action bucket: run supabase/migrations/0013_tutor_v2.sql.");
-      }
-      warnedTutorFallback = true;
-      return reserveQuota(supabase, action, "light", env, now);
-    }
     console.error("reserve_tutor_call failed:", error.message);
     throw new AiBudgetError(USAGE_CHECK_MESSAGE, 503, "tutor");
   }

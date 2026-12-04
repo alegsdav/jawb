@@ -67,12 +67,6 @@ export function withoutVisit(visits: Visits, id: string): Visits {
   return next;
 }
 
-export function recordVisit(id: string, now?: string): Visits {
-  const next = withVisit(readVisits(), id, now);
-  saveVisits(next);
-  return next;
-}
-
 export function localNavPresent(): boolean {
   try {
     return localStorage.getItem(VISITS_KEY) !== null || localStorage.getItem(PINS_KEY) !== null;

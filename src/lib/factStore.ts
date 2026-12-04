@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Fact, FactSource, Resume } from "./types";
-import { dbErrorMessage, isMissingColumn, isMissingRelation } from "./db";
+import { dbErrorMessage, isMissingRelation } from "./db";
 import { diffFactTexts, factRow, freshFacts, normFact, planMirror, type FactPatch, type MirrorUpdate, type NewFact } from "./facts";
 
 /**
@@ -8,10 +8,7 @@ import { diffFactTexts, factRow, freshFacts, normFact, planMirror, type FactPatc
  * RLS scopes every query to the signed-in student). Errors come back as plain sentences.
  */
 
-export const FACT_COLS_BASE = "id, text, source, active, resume_id, bullet_id, entry_id, created_at, updated_at";
-
-/** Needs migration 0012 (experience_id, message_id). Reads with it fall back to FACT_COLS_BASE when it is missing. */
-export const FACT_COLS = `${FACT_COLS_BASE}, experience_id, message_id`;
+export const FACT_COLS = "id, text, source, active, resume_id, bullet_id, entry_id, created_at, updated_at, experience_id, message_id";
 
 export const FACTS_MIGRATION_HINT =
   "Database update needed: run supabase/migrations/0005_facts.sql in your Supabase SQL editor to save facts.";
@@ -20,26 +17,8 @@ type Result<T> = { ok: true; value: T } | { ok: false; error: string; missing?: 
 
 const asFacts = (data: unknown): Fact[] => (Array.isArray(data) ? (data as Fact[]) : []);
 
-type BaseFact = Omit<Fact, "experience_id" | "message_id">;
-const asBaseFacts = (data: unknown): BaseFact[] => (Array.isArray(data) ? (data as BaseFact[]) : []);
-const withTutorColumns = (rows: BaseFact[]): Fact[] => rows.map((r) => ({ ...r, experience_id: null, message_id: null }));
-
-let warnedNoTutorColumns = false;
-
 export async function loadFacts(supabase: SupabaseClient): Promise<{ facts: Fact[]; missing: boolean; error: string | null }> {
-  const first = await supabase.from("facts").select(FACT_COLS).order("created_at", { ascending: true });
-  let error = first.error;
-  let data: unknown = first.data;
-  if (error && isMissingColumn(error) && !isMissingRelation(error)) {
-    if (!warnedNoTutorColumns) {
-      warnedNoTutorColumns = true;
-      console.warn("facts: migration 0012 (tutor columns) isn't applied; reading facts without them.");
-    }
-    const retry = await supabase.from("facts").select(FACT_COLS_BASE).order("created_at", { ascending: true });
-    error = retry.error;
-    data = retry.data;
-    if (!error) return { facts: withTutorColumns(asBaseFacts(data)), missing: false, error: null };
-  }
+  const { data, error } = await supabase.from("facts").select(FACT_COLS).order("created_at", { ascending: true });
   if (error) {
     if (isMissingRelation(error)) return { facts: [], missing: true, error: null };
     return { facts: [], missing: false, error: dbErrorMessage(error, "load") };
@@ -50,9 +29,9 @@ export async function loadFacts(supabase: SupabaseClient): Promise<{ facts: Fact
 export async function insertFacts(supabase: SupabaseClient, rows: NewFact[], existing: { text: string }[]): Promise<Result<Fact[]>> {
   const fresh = freshFacts(rows, existing);
   if (!fresh.length) return { ok: true, value: [] };
-  const { data, error } = await supabase.from("facts").insert(fresh.map(factRow)).select(FACT_COLS_BASE);
+  const { data, error } = await supabase.from("facts").insert(fresh.map(factRow)).select(FACT_COLS);
   if (error) return { ok: false, error: isMissingRelation(error) ? FACTS_MIGRATION_HINT : dbErrorMessage(error, "save"), missing: isMissingRelation(error) };
-  return { ok: true, value: withTutorColumns(asBaseFacts(data)) };
+  return { ok: true, value: asFacts(data) };
 }
 
 export async function updateFact(supabase: SupabaseClient, id: string, patch: FactPatch): Promise<Result<null>> {

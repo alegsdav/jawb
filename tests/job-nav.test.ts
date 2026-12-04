@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  MAX_VISITS, navJob, navStateFromRows, readPins, readVisits, recentJobs, recordVisit, searchJobs, sidebarJobs, visitsToUpload,
+  MAX_VISITS, navJob, navStateFromRows, readPins, readVisits, recentJobs, saveVisits, searchJobs, sidebarJobs, visitsToUpload,
   withPin, withVisit, withoutPin, withoutVisit,
 } from "@/lib/jobNav";
 
@@ -108,7 +108,7 @@ describe("sidebar jobs", () => {
   it("storage is optional: with no localStorage (node) reads are empty and writes do not throw", () => {
     expect(readVisits()).toEqual({});
     expect(readPins()).toEqual([]);
-    expect(() => recordVisit("a", "2026-01-01T00:00:00.000Z")).not.toThrow();
+    expect(() => saveVisits({ a: "2026-01-01T00:00:00.000Z" })).not.toThrow();
   });
 });
 
