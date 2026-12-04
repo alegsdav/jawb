@@ -27,7 +27,7 @@ is defined in `tutor.eval.ts`. There is no average score, and no threshold in `v
 
 - `adapter.ts`: the seam. `TutorUnderTest.runTurn(input, model)` returns `{ text, actions, rejected }`. `tutorUnderTest`
   is `runtimeTutor`: the real `runTutorTurn` with in-memory deps (saves go through the real `saveTutorFact`), reading the
-  stream the client would get. `referenceTutor` is kept for comparison and is not used by the suites.
+  stream the client would get, so the model is offered the runtime's own tools.
 - The text rules (provenance, numbers) are in `src/lib/tutor/numbers.ts`, the same code the server guard uses.
   `tests/tutor-numbers.test.ts` checks that the guard, the document bridge and `checks.ts` agree on a shared table.
 - `checks.ts`: audit shared by both suites (`auditActions`, `editBacking`); re-exports `numbers.ts`.
@@ -39,8 +39,7 @@ is defined in `tutor.eval.ts`. There is no average score, and no threshold in `v
 - `pipeline.test.ts`, `checks.test.ts`, `guardText.test.ts`: deterministic suite. `guardText.test.ts` checks the number
   rule in `numbers.ts` (what counts as backed) on sample texts.
 - `structural.test.ts`: the v2.5 direct-edit cases (edit intent, injection, cap, ids, reorder). It imports
-  `STRUCTURAL_TYPES` from `actions.ts`, and `mock.ts` imports `isDisplayOnly` from `runtime.ts`. `adapter.ts` still
-  lists the tools itself in `actionTools()`: update it when a tool is added or renamed.
+  `STRUCTURAL_TYPES` from `actions.ts`, and `mock.ts` imports `isDisplayOnly` from `runtime.ts`.
 - `judge.ts`: the Gemini judge (`generateObject` from `ai`, `@ai-sdk/google`). Our own helper, on purpose: the built-in
   AI scorers of the earlier eval framework (Evalite, since dropped) bundled an older AI SDK provider than the app's `ai@7`.
 - `tutor.eval.ts`: the live suite, one test per scripted conversation. It skips every case without `GEMINI_API_KEY`.
