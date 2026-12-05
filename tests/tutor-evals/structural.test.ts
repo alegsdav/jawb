@@ -151,7 +151,7 @@ describe("ids are checked against the master and the student's experiences", () 
       replies: [call("remove_entry", { entry_id: NO_SUCH_ENTRY })],
     });
     expect(out.actions).toEqual([]);
-    expect(out.rejected[0].reason).toMatch(/entry_id is not on the master/);
+    expect(out.rejected[0].reason).toMatch(/entry_id is not on the resume/);
   });
 });
 
