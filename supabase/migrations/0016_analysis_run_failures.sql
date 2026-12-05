@@ -1,7 +1,7 @@
 -- Records a failed job analysis in analysis_runs instead of deleting its row, so other tabs and devices waiting on that run show the error instead of each starting a paid retry. Safe to re-run.
 --
 -- A failed row keeps the job claimed for 3 minutes after the failure. Only a run the student starts by hand (p_retry) takes it over before then; the automatic first analysis and a waiting device don't.
--- Without this file, the page can't record a failure, so a failed run frees the claim and every waiting device starts its own analysis, as before.
+-- Without this file, the page's claim call fails, so it runs its analysis without waiting for another tab or device, and can't record a failure.
 
 alter table public.analysis_runs add column if not exists failed_at timestamptz;
 alter table public.analysis_runs add column if not exists error text;

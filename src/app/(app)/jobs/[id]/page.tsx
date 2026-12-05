@@ -66,12 +66,17 @@ import { confirmPlaceholders, downloadResumePdf, resumeTexts } from "@/component
 import { downloadCoverLetter, type CoverLetterKind } from "@/components/coverLetterDownload";
 import { resumeFileBase } from "@/lib/fileName";
 import { SaveErrorToast, useAutosaveWithRetry, worstStatus } from "@/lib/useAutosave";
-import { ANALYZING_MAX_MS, claimAnalysis, finishAnalysis, runState } from "@/lib/analysisRun";
+import { ANALYZING_MAX_MS, claimAnalysis, failAnalysis, finishAnalysis, runState } from "@/lib/analysisRun";
 
 type Tab = "resume" | "overview" | "job" | "cover" | "facts";
 type Question = Analysis["questions"][number];
 type Flash = { message: string; action?: { label: string; onClick: () => void } | null };
 type Conflict = { server: Resume; serverUpdatedAt: string; conflicts: MergeConflict[] };
+type OtherRun =
+  | { kind: "applied" }
+  | { kind: "idle" }
+  | { kind: "unmounted" }
+  | { kind: "failed"; error: string | null };
 
 const REFRESH_GAP_MS = 1500;
 
@@ -524,7 +529,7 @@ export default function JobPage() {
   }, []);
 
   const waitForOtherRun = useCallback(
-    async (since: number, before: string): Promise<boolean | null> => {
+    async (since: number, before: string): Promise<OtherRun> => {
       const appliedNew = async (): Promise<boolean> => {
         const server = await readJob(supabase, id).catch(() => null);
         if (!mounted.current) return false;
@@ -537,41 +542,49 @@ export default function JobPage() {
       let start = since;
       while (Date.now() - start < ANALYZING_MAX_MS) {
         await sleep(ANALYZING_POLL_MS);
-        if (!mounted.current) return null;
-        if (await appliedNew()) return true;
-        if (!mounted.current) return null;
+        if (!mounted.current) return { kind: "unmounted" };
+        if (await appliedNew()) return { kind: "applied" };
+        if (!mounted.current) return { kind: "unmounted" };
         const state = await runState(supabase, id);
-        if (!mounted.current) return null;
+        if (!mounted.current) return { kind: "unmounted" };
         if (state.kind === "unknown") continue;
         if (state.kind === "running") {
           start = state.since;
           continue;
         }
         const again = await appliedNew();
-        if (!mounted.current) return null;
-        return again;
+        if (!mounted.current) return { kind: "unmounted" };
+        if (again) return { kind: "applied" };
+        return state.kind === "failed" ? { kind: "failed", error: state.error } : { kind: "idle" };
       }
-      return false;
+      return { kind: "idle" };
     },
     [supabase, id, serial, applyServerJob],
   );
 
-  const analyze = useCallback(async () => {
+  const analyze = useCallback(async (retry: boolean) => {
     if (!resume) return;
     setAnalyzing(true);
     setAnalyzeError("");
+    const showFailure = (failure: string | null) => {
+      setAnalyzing(false);
+      setFirstRunSettled(true);
+      setAnalyzeError(failure ?? "The last analysis didn't finish. Try again.");
+    };
     const before = JSON.stringify(jobRef.current?.analysis ?? null);
     let runId: string | null = null;
     for (;;) {
-      const claim = await claimAnalysis(supabase, id, ownRun.current);
+      const claim = await claimAnalysis(supabase, id, ownRun.current, retry);
       if (!mounted.current) return;
+      if (claim.kind === "failed") return showFailure(claim.error);
       if (claim.kind !== "busy") {
         runId = claim.kind === "claimed" ? claim.runId : null;
         break;
       }
       const done = await waitForOtherRun(claim.since, before);
-      if (done === null) return;
-      if (done) {
+      if (done.kind === "unmounted") return;
+      if (done.kind === "failed") return showFailure(done.error);
+      if (done.kind === "applied") {
         setAnalyzing(false);
         setFirstRunSettled(true);
         return;
@@ -580,13 +593,22 @@ export default function JobPage() {
     ownRun.current = runId;
     await persistResume().catch(() => {});
     const { data, error } = await postApi<{ analysis: Analysis; saved?: boolean }>("/api/analyze", { jobId: id });
-    if (runId && (error || !data?.analysis || data.saved)) {
+    if (error || !data?.analysis) {
+      const message = error ?? "The analysis didn't come back. Try again.";
+      if (runId) {
+        ownRun.current = null;
+        void failAnalysis(supabase, id, runId, message);
+      }
+      setAnalyzing(false);
+      setFirstRunSettled(true);
+      return setAnalyzeError(message);
+    }
+    if (runId && data.saved) {
       ownRun.current = null;
       void finishAnalysis(supabase, id, runId);
     }
     setAnalyzing(false);
     setFirstRunSettled(true);
-    if (error || !data?.analysis) return setAnalyzeError(error ?? "The analysis didn't come back. Try again.");
     const carried = carryClientState(jobRef.current?.analysis ?? null, normalizeAnalysis(data.analysis), draftsRef.current);
     setDrafts(carried.drafts);
     updateJob((j) => ({ ...j, analysis: carried.analysis }));
@@ -600,7 +622,7 @@ export default function JobPage() {
       setFirstRunSettled(true);
       return;
     }
-    void analyze();
+    void analyze(false);
   }, [job, resume, analyze]);
 
   function selectTab(t: Tab) {
@@ -824,7 +846,7 @@ export default function JobPage() {
     }
     if (conflictRef.current) return;
     showFlash("Reset to your master resume. Re-analyzing…", 5000);
-    await analyze();
+    await analyze(true);
   }
 
   async function makeMaster() {
@@ -1180,7 +1202,7 @@ export default function JobPage() {
                   statusControl={statusQuiet}
                   onPatch={patch}
                   onDelete={deleteJob}
-                  onAnalyze={analyze}
+                  onAnalyze={() => void analyze(true)}
                   onOpenPosting={() => selectTab("job")}
                   commentSheet={tab === "resume"}
                   onCommentSlot={setCommentEl}
