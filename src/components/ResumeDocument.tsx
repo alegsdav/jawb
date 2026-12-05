@@ -175,7 +175,7 @@ function commandsFor(editor: Editor, openLink: () => void): DocCommands {
     adjustSpaceBefore: (delta) => adjust("spaceBefore", delta),
     adjustSpaceAfter: (delta) => adjust("spaceAfter", delta),
     toggleBorderBottom: () => chain().toggleBorderBottom().run(),
-    insertHorizontalLine: () => insertHorizontalLine(editor),
+    insertHorizontalLine: () => chain().insertHorizontalLine().run(),
     clearFormatting: () => {
       editor.commands.focus();
       editor.commands.clearFormatting();
@@ -199,16 +199,6 @@ function commandsFor(editor: Editor, openLink: () => void): DocCommands {
     },
     openLink,
   };
-}
-
-function insertHorizontalLine(editor: Editor) {
-  const at = editor.state.selection.$from.after(1);
-  editor
-    .chain()
-    .focus()
-    .insertContentAt(at, [{ type: "paragraph", attrs: { borderBottom: true } }, { type: "paragraph" }])
-    .setTextSelection(at + 3)
-    .run();
 }
 
 /**

@@ -20,7 +20,6 @@ template: pasted-text import, resume.ts), src/lib/tailor.ts / jobSync.ts / maste
   A link whose label differs from its URL is placed by proportional width and can be a character or two off.
 - PDF import runs on the server (upload + cold start). Parsing in the browser with pdf.js would make it instant
   (worker via new URL("pdfjs-dist/legacy/build/pdf.worker.min.mjs", import.meta.url), dynamic import on click).
-- A horizontal line inserted from inside a list goes after the whole list.
 
 ## How to verify
 `npx tsc --noEmit -p .`, `npx eslint src tests`, `npx vitest run`, `npm run build`. For UX: a temporary public
