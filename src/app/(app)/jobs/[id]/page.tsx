@@ -232,6 +232,7 @@ export default function JobPage() {
     setRewritten(new Map());
     setLetterError("");
     setLetterBusy(false);
+    setTutorRequest(null);
     letterFor.current = id;
   }, [id]);
 
@@ -638,18 +639,23 @@ export default function JobPage() {
   }, [orbSeen, prep.kind, id]);
 
   function selectTab(t: Tab) {
-    if (tab === "about" && t !== "about") {
-      void facts.reload();
-      window.dispatchEvent(new Event(MEMORY_CHANGED_EVENT));
-    }
     setTab(t);
     setError("");
   }
 
   const openInTutor: AboutMeProps["onOpenInTutor"] = (target) => {
-    requestSeq.current += 1;
-    setTutorRequest({ key: requestSeq.current, ...openInTutorRequest(target) });
+    if (plan) {
+      requestSeq.current += 1;
+      setTutorRequest({ key: requestSeq.current, ...openInTutorRequest(target) });
+    }
     selectTab("tutor");
+  };
+
+  const onMemoryCommitted = () => {
+    void facts.reload();
+    void fetchLibrary().then((fresh) => {
+      if (fresh) libraryRef.current = fresh;
+    });
   };
 
   const patch = (p: Partial<Job>) => updateJob((j) => ({ ...j, ...p }));
@@ -1282,7 +1288,7 @@ export default function JobPage() {
                     onPatch={patch}
                   />
                 )}
-                {panelTab === "about" && <AboutMe onOpenInTutor={openInTutor} master={null} />}
+                {panelTab === "about" && <AboutMe onOpenInTutor={openInTutor} master={master} onCommitted={onMemoryCommitted} />}
               </div>
             </div>
           )}

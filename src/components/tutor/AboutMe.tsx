@@ -158,8 +158,8 @@ async function deleteAllRequest(): Promise<{ ok: true } | { ok: false; error: st
   }
 }
 
-export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: boolean; bridge?: DocBridge }) {
-  const { onOpenInTutor, initial, offline = false, master = null, bridge } = props;
+export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: boolean; bridge?: DocBridge; onCommitted?: () => void }) {
+  const { onOpenInTutor, initial, offline = false, master = null, bridge, onCommitted } = props;
 
   const [memory, setMemory] = useState<Memory | null>(() => initial ?? (offline ? EMPTY_MEMORY : null));
   const [pendingEntries, setPendingEntries] = useState<ReadonlyMap<string, string>>(() => new Map());
@@ -281,6 +281,7 @@ export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: bool
       if (sequencer.isLatest(reqId)) setAll(res.data);
     }
     if (settle) settle(latest && change.creates ? (change.creates.find(snapshot, latest) ?? null) : null);
+    onCommitted?.();
     return true;
   };
 
