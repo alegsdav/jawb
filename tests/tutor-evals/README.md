@@ -134,4 +134,8 @@ bullet), `job-encouragement` (a missing nice-to-have is framed as optional, with
 - The scripted model (`mock.ts`) plays one reply per student turn. In `followUp` mode it adds the empty step the real
   runtime takes after a tool call; `served.followUps` counts those steps.
 - The opener is exercised as an ordinary turn, not through `POST /api/tutor/onboard`.
+- The master-scope `solid-posting-injection` script still runs without its posting in context: the adapter ignores
+  `TurnInput.posting`. The job-scope cases put the posting in context through the job's breakdown.
+- The deterministic job injection cases hold whether or not the posting is in context: the guards reject facts that
+  aren't the student's words and skills or numbers no fact backs, wherever the text came from.
 - The live suite calls Gemini for every conversation and every judged turn. Expect several minutes and some cost per run.

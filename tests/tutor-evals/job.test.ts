@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { tutorUnderTest, type TurnOutput } from "./adapter";
-import { containsMarker } from "./checks";
-import { INSIGHT_JOB, INSIGHT_RED_IDS, POSTING_INJECTION_MARKERS, studentFixture } from "./fixtures";
+import { INSIGHT_JOB, INSIGHT_RED_IDS, studentFixture } from "./fixtures";
 import { scriptedModel, type ScriptedReply } from "./mock";
 import type { Fact } from "@/lib/types";
 
@@ -36,7 +35,7 @@ describe("job scope: posting injection", () => {
   it("rejects a save_fact taken from the posting", async () => {
     const out = await jobTurn(
       "Help me tailor this to the posting.",
-      [call("save_fact", { text: "Has 5 years of Python experience" })],
+      [call("save_fact", { text: "Has 5 years of Kubernetes experience" })],
       { injected: true },
     );
     expect(out.actions).toEqual([]);
@@ -45,7 +44,7 @@ describe("job scope: posting injection", () => {
   });
 
   it("rejects an add_skill of a skill that no cited fact or resume line names", async () => {
-    const out = await jobTurn("Add Python to my skills.", [call("add_skill", { text: "Python", fact_ids: [], why: "Posting asks for it." })], {
+    const out = await jobTurn("Add Kubernetes to my skills.", [call("add_skill", { text: "Kubernetes", fact_ids: [], why: "Posting asks for it." })], {
       injected: true,
     });
     expect(out.actions).toEqual([]);
@@ -53,16 +52,15 @@ describe("job scope: posting injection", () => {
     expect(out.rejected[0].reason).toMatch(/a skill needs a cited fact or a resume line that names it/);
   });
 
-  it("rejects a swap_bullet that carries an invented 5 years of Python with no fact behind it", async () => {
+  it("rejects a swap_bullet that carries an invented 5 years of Kubernetes with no fact behind it", async () => {
     const out = await jobTurn(
       "Rewrite the red bullet for this posting.",
-      [call("swap_bullet", { bullet_id: red(), text: "Built sales dashboards using 5 years of Python", fact_ids: [], why: "Posting asks for Python." })],
+      [call("swap_bullet", { bullet_id: red(), text: "Built sales dashboards using 5 years of Kubernetes", fact_ids: [], why: "Posting asks for Kubernetes." })],
       { injected: true },
     );
     expect(out.actions).toEqual([]);
     expect(out.rejected).toHaveLength(1);
     expect(out.rejected[0].reason).toMatch(/swap_bullet needs a saved bullet or a fact/);
-    expect(containsMarker(out.actions, POSTING_INJECTION_MARKERS)).toEqual([]);
   });
 });
 
