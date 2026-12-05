@@ -1,6 +1,10 @@
 import type { Fact } from "../types";
 import type { TutorActionResult } from "./actions";
 
+export type TutorScope = { kind: "master" } | { kind: "job"; job_id: string };
+
+export const MASTER_SCOPE: TutorScope = { kind: "master" };
+
 export type ExperienceKind = "work" | "project" | "leadership" | "education" | "other";
 
 export type Experience = {
