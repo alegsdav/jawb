@@ -66,6 +66,7 @@ import { confirmPlaceholders, downloadResumePdf, resumeTexts } from "@/component
 import { downloadCoverLetter, type CoverLetterKind } from "@/components/coverLetterDownload";
 import { resumeFileBase } from "@/lib/fileName";
 import { SaveErrorToast, useAutosaveWithRetry, worstStatus } from "@/lib/useAutosave";
+import { ANALYZING_MAX_MS, analyzingSince, markAnalyzing } from "@/lib/analysisRun";
 
 type Tab = "resume" | "overview" | "job" | "cover" | "facts";
 type Question = Analysis["questions"][number];
@@ -74,26 +75,7 @@ type Conflict = { server: Resume; serverUpdatedAt: string; conflicts: MergeConfl
 
 const REFRESH_GAP_MS = 1500;
 
-const analyzingKey = (jobId: string) => `jawb:analyzing:${jobId}`;
-const ANALYZING_MAX_MS = 3 * 60_000;
 const ANALYZING_POLL_MS = 4000;
-
-function analyzingSince(jobId: string): number | null {
-  try {
-    const at = Number(localStorage.getItem(analyzingKey(jobId)));
-    return at > 0 && Date.now() - at < ANALYZING_MAX_MS ? at : null;
-  } catch {
-    return null;
-  }
-}
-
-function markAnalyzing(jobId: string, running: boolean): void {
-  try {
-    if (running) localStorage.setItem(analyzingKey(jobId), String(Date.now()));
-    else localStorage.removeItem(analyzingKey(jobId));
-  } catch {
-  }
-}
 
 export default function JobPage() {
   const { id } = useParams<{ id: string }>();
@@ -534,10 +516,10 @@ export default function JobPage() {
     if (!resume) return;
     setAnalyzing(true);
     setAnalyzeError("");
-    markAnalyzing(id, true);
+    await markAnalyzing(supabase, id, true);
     await persistResume().catch(() => {});
     const { data, error } = await postApi<{ analysis: Analysis; saved?: boolean }>("/api/analyze", { jobId: id });
-    markAnalyzing(id, false);
+    void markAnalyzing(supabase, id, false);
     setAnalyzing(false);
     setFirstRunSettled(true);
     if (error || !data?.analysis) return setAnalyzeError(error ?? "The analysis didn't come back. Try again.");
@@ -545,7 +527,7 @@ export default function JobPage() {
     setDrafts(carried.drafts);
     updateJob((j) => ({ ...j, analysis: carried.analysis }));
     setError("");
-  }, [resume, persistResume, id, setDrafts, updateJob]);
+  }, [resume, persistResume, id, setDrafts, updateJob, supabase]);
 
   const mounted = useRef(true);
   useEffect(() => {
@@ -568,10 +550,11 @@ export default function JobPage() {
           setAnalyzing(false);
           return;
         }
-        if (analyzingSince(id) === null) break;
+        if ((await analyzingSince(supabase, id)) === null) break;
+        if (!mounted.current) return;
       }
       if (!mounted.current) return;
-      markAnalyzing(id, false);
+      void markAnalyzing(supabase, id, false);
       setAnalyzing(false);
       void analyze();
     },
@@ -585,10 +568,12 @@ export default function JobPage() {
       setFirstRunSettled(true);
       return;
     }
-    const since = analyzingSince(id);
-    if (since === null) analyze();
-    else void waitForRun(since);
-  }, [job, resume, analyze, id, waitForRun]);
+    void analyzingSince(supabase, id).then((since) => {
+      if (!mounted.current) return;
+      if (since === null) void analyze();
+      else void waitForRun(since);
+    });
+  }, [job, resume, analyze, id, waitForRun, supabase]);
 
   function selectTab(t: Tab) {
     setTab(t);
