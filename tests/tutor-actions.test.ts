@@ -4,15 +4,20 @@ import {
   FIXTURE_ACTIONS, FIXTURE_EXPERIENCES, FIXTURE_FACTS, FIXTURE_MASTER, FIXTURE_MEMORY,
 } from "@/lib/tutor/fixtures";
 import { masterIdsOf } from "@/lib/tutor/masterIds";
+import { resumeToPlainText } from "@/lib/resume";
 
 const NOT_OWNED = "00000000-0000-4000-8000-0000000fffff";
 
 function ctxFromFixtures(): ValidationContext {
   return {
+    scope: "master",
     ownedFactIds: new Set(FIXTURE_FACTS.map((f) => f.id)),
     ownedExperienceIds: new Set(FIXTURE_EXPERIENCES.map((e) => e.id)),
     ...masterIdsOf(FIXTURE_MASTER),
     factsById: new Map(FIXTURE_FACTS.map((f) => [f.id, f])),
+    requirementIds: new Set(),
+    savedBulletIds: new Set(),
+    docText: resumeToPlainText(FIXTURE_MASTER),
   };
 }
 
@@ -173,6 +178,11 @@ function sampleFor(name: string): Record<string, unknown> {
     remove_bullet: { bullet_id: "bulletl2" },
     reorder_bullets: { entry_id: "entlumen", bullet_ids: ["bulletl3", "bulletl1", "bulletl2"] },
     edit_entry: { entry_id: "entlumen", title: "Data Intern" },
+    swap_bullet: { bullet_id: "bulletl2", text: "Cut the export to 2 minutes", fact_ids: [fact], why: "Stronger" },
+    move_section: { section_id: "secexper", direction: "down" },
+    add_skill: { text: "Python", fact_ids: [fact] },
+    set_headline: { text: "Data intern", why: "Matches the role" },
+    cut: { targets: [{ bullet_id: "bulletl2" }], why: "Page length" },
   };
   return samples[name];
 }

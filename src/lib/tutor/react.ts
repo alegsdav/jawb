@@ -7,7 +7,7 @@ import { withAiBudget, type Meter } from "../aiBudget";
 import type { TokenUsage } from "../gemini";
 import { isMissingColumn } from "../db";
 import { outlineFromDoc } from "../doc/outline";
-import { bulletTextMap, resumeDoc } from "../resume";
+import { bulletTextMap, resumeDoc, resumeToPlainText } from "../resume";
 import type { Fact, Resume } from "../types";
 import { tutorConfig, type NudgeLevel, type TutorConfig } from "./config";
 import type { ReactRequest, ReactResponse } from "./api-contract";
@@ -167,10 +167,14 @@ const newActionId = () => `${NUDGE_ID_PREFIX}${globalThis.crypto.randomUUID()}`;
 
 function guardFor(ctx: ReactContext): GuardContext {
   return {
+    scope: "master",
     ownedFactIds: new Set(ctx.facts.map((f) => f.id)),
     ownedExperienceIds: new Set<string>(),
     ...masterIdsOf(ctx.master),
     factsById: new Map(ctx.facts.map((f) => [f.id, f])),
+    requirementIds: new Set<string>(),
+    savedBulletIds: new Set<string>(),
+    docText: resumeToPlainText(ctx.master),
     bulletTexts: bulletTextMap(ctx.master),
   };
 }

@@ -12,10 +12,14 @@
  */
 import { z } from "zod";
 import type { Fact } from "../types";
-import type { Experience } from "./types";
+import type { Experience, TutorScope } from "./types";
+
+const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 const text = (max: number) => z.string().min(1).max(max);
 const docId = z.string().min(1).max(64);
+const requirementIds = z.array(z.string().min(1).max(16)).max(8).optional();
+const factIds = z.array(z.uuid()).max(4).default([]);
 
 const ExperienceKindSchema = z.enum(["work", "project", "leadership", "education", "other"]);
 
@@ -66,6 +70,7 @@ export const ProposeEditInput = z.object({
   after: text(400),
   why: text(400),
   sources: z.array(SourceSchema),
+  requirement_ids: requirementIds,
 });
 
 export const ShowExamplesInput = z.object({
@@ -73,6 +78,41 @@ export const ShowExamplesInput = z.object({
   bullets: z.array(text(400)).min(2).max(4),
   for_bullet_id: docId.optional(),
   for_entry_id: docId.optional(),
+});
+
+export const SwapBulletInput = z.object({
+  bullet_id: docId,
+  text: text(400),
+  saved_bullet_id: z.uuid().optional(),
+  fact_ids: factIds,
+  why: text(400),
+  requirement_ids: requirementIds,
+});
+
+export const MoveSectionInput = z.object({
+  section_id: docId,
+  direction: z.enum(["up", "down"]),
+  requirement_ids: requirementIds,
+});
+
+export const AddSkillInput = z.object({
+  text: text(60),
+  fact_ids: factIds,
+  requirement_ids: requirementIds,
+});
+
+export const SetHeadlineInput = z.object({
+  text: text(120),
+  why: text(400),
+  requirement_ids: requirementIds,
+});
+
+export const CutInput = z.object({
+  targets: z
+    .array(z.union([z.strictObject({ bullet_id: docId }), z.strictObject({ entry_id: docId })]))
+    .min(1)
+    .max(6),
+  why: text(400),
 });
 
 export const AskQuestionInput = z.object({
@@ -93,6 +133,7 @@ export const AddEntryInput = z.object({
 export const ReplaceEntryInput = z.object({
   entry_id: docId,
   experience_id: z.uuid(),
+  requirement_ids: requirementIds,
 });
 
 export const RemoveEntryInput = z.object({
@@ -102,21 +143,25 @@ export const RemoveEntryInput = z.object({
 export const MoveEntryInput = z.object({
   entry_id: docId,
   direction: z.enum(["up", "down"]),
+  requirement_ids: requirementIds,
 });
 
 export const AddBulletInput = z.object({
   entry_id: docId,
   text: text(400),
   after_bullet_id: docId.optional(),
+  requirement_ids: requirementIds,
 });
 
 export const RemoveBulletInput = z.object({
   bullet_id: docId,
+  requirement_ids: requirementIds,
 });
 
 export const ReorderBulletsInput = z.object({
   entry_id: docId,
   bullet_ids: z.array(docId).min(1).max(30),
+  requirement_ids: requirementIds,
 });
 
 export const EditEntryInput = z.object({
@@ -144,9 +189,24 @@ export const ACTION_TOOL_SCHEMAS = {
   remove_bullet: RemoveBulletInput,
   reorder_bullets: ReorderBulletsInput,
   edit_entry: EditEntryInput,
+  swap_bullet: SwapBulletInput,
+  move_section: MoveSectionInput,
+  add_skill: AddSkillInput,
+  set_headline: SetHeadlineInput,
+  cut: CutInput,
 } as const;
 
 export type ActionName = keyof typeof ACTION_TOOL_SCHEMAS;
+
+export const JOB_ONLY_ACTIONS = ["swap_bullet", "move_section", "add_skill", "set_headline", "cut"] as const;
+export type JobOnlyAction = (typeof JOB_ONLY_ACTIONS)[number];
+
+const JOB_ONLY_SET: ReadonlySet<string> = new Set<string>(JOB_ONLY_ACTIONS);
+
+export function toolNamesFor(scope: TutorScope): ActionName[] {
+  const names = Object.keys(ACTION_TOOL_SCHEMAS) as ActionName[];
+  return scope.kind === "master" ? names.filter((name) => !JOB_ONLY_SET.has(name)) : names;
+}
 
 export const StructuralActionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("add_entry"), ...AddEntryInput.shape }),
@@ -188,6 +248,11 @@ export const TutorActionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("remove_bullet"), ...RemoveBulletInput.shape }),
   z.object({ type: z.literal("reorder_bullets"), ...ReorderBulletsInput.shape }),
   z.object({ type: z.literal("edit_entry"), ...EditEntryInput.shape }),
+  z.object({ type: z.literal("swap_bullet"), ...SwapBulletInput.shape }),
+  z.object({ type: z.literal("move_section"), ...MoveSectionInput.shape }),
+  z.object({ type: z.literal("add_skill"), ...AddSkillInput.shape }),
+  z.object({ type: z.literal("set_headline"), ...SetHeadlineInput.shape }),
+  z.object({ type: z.literal("cut"), ...CutInput.shape }),
 ]);
 
 export type TutorAction = z.infer<typeof TutorActionSchema>;
@@ -200,6 +265,11 @@ export type ProposeEditSource = z.infer<typeof SourceSchema>;
 export type ShowExamples = z.infer<typeof ShowExamplesInput>;
 export type AskQuestion = z.infer<typeof AskQuestionInput>;
 export type SetGoal = z.infer<typeof SetGoalInput>;
+export type SwapBullet = z.infer<typeof SwapBulletInput>;
+export type MoveSection = z.infer<typeof MoveSectionInput>;
+export type AddSkill = z.infer<typeof AddSkillInput>;
+export type SetHeadline = z.infer<typeof SetHeadlineInput>;
+export type Cut = z.infer<typeof CutInput>;
 
 /** One validated action as sent to the client. `id` is stable per action (the same action keeps its id on replay). */
 export type TutorActionResult = {
@@ -222,6 +292,7 @@ export type TutorActionResult = {
 };
 
 export type ValidationContext = {
+  scope: "master" | "job";
   ownedFactIds: Set<string>;
   ownedExperienceIds: Set<string>;
   masterBulletIds: Set<string>;
@@ -229,6 +300,9 @@ export type ValidationContext = {
   masterSectionIds: Set<string>;
   masterBulletsByEntry: Map<string, string[]>;
   factsById: Map<string, Fact>;
+  requirementIds: Set<string>;
+  savedBulletIds: Set<string>;
+  docText: string;
 };
 
 export type ValidationResult = { ok: true; action: TutorAction } | { ok: false; reason: string };
@@ -237,6 +311,11 @@ export function validateAction(action: TutorAction, ctx: ValidationContext): Val
   const bad = (reason: string): ValidationResult => ({ ok: false, reason });
   const ownsExperience = (id: string) => ctx.ownedExperienceIds.has(id);
   const onMasterEntry = (id: string) => ctx.masterEntryIds.has(id);
+  const citesOwnFacts = (ids: string[]) => ids.every((id) => ctx.ownedFactIds.has(id) && ctx.factsById.has(id));
+  if (ctx.scope === "master" && JOB_ONLY_SET.has(action.type)) return bad("only a job's tutor can do that");
+  const requirementIds = "requirement_ids" in action ? action.requirement_ids ?? [] : [];
+  if (ctx.scope === "master" && requirementIds.length > 0) return bad("requirement_ids only apply to a job");
+  if (requirementIds.some((id) => !ctx.requirementIds.has(id))) return bad("a requirement id is not in this posting");
   switch (action.type) {
     case "save_fact":
       if (action.experience_id && !ctx.ownedExperienceIds.has(action.experience_id)) return bad("experience_id is not the student's");
@@ -251,45 +330,45 @@ export function validateAction(action: TutorAction, ctx: ValidationContext): Val
     case "create_experience":
       return { ok: true, action };
     case "propose_edit":
-      if (action.bullet_id && !ctx.masterBulletIds.has(action.bullet_id)) return bad("bullet_id is not on the master");
-      if (action.entry_id && !ctx.masterEntryIds.has(action.entry_id)) return bad("entry_id is not on the master");
+      if (action.bullet_id && !ctx.masterBulletIds.has(action.bullet_id)) return bad("bullet_id is not on the resume");
+      if (action.entry_id && !ctx.masterEntryIds.has(action.entry_id)) return bad("entry_id is not on the resume");
       for (const s of action.sources) {
         if (s.kind !== "fact") continue;
         if (!ctx.ownedFactIds.has(s.fact_id) || !ctx.factsById.has(s.fact_id)) return bad("a cited fact does not exist");
       }
       return { ok: true, action };
     case "show_examples":
-      if (action.for_bullet_id && !ctx.masterBulletIds.has(action.for_bullet_id)) return bad("for_bullet_id is not on the master");
-      if (action.for_entry_id && !ctx.masterEntryIds.has(action.for_entry_id)) return bad("for_entry_id is not on the master");
+      if (action.for_bullet_id && !ctx.masterBulletIds.has(action.for_bullet_id)) return bad("for_bullet_id is not on the resume");
+      if (action.for_entry_id && !ctx.masterEntryIds.has(action.for_entry_id)) return bad("for_entry_id is not on the resume");
       return { ok: true, action };
     case "ask_question":
     case "set_goal":
       return { ok: true, action };
     case "add_entry":
       if (!ownsExperience(action.experience_id)) return bad("experience_id is not the student's");
-      if (!ctx.masterSectionIds.has(action.section_id)) return bad("section_id is not on the master");
-      if (action.after_entry_id && !onMasterEntry(action.after_entry_id)) return bad("after_entry_id is not on the master");
+      if (!ctx.masterSectionIds.has(action.section_id)) return bad("section_id is not on the resume");
+      if (action.after_entry_id && !onMasterEntry(action.after_entry_id)) return bad("after_entry_id is not on the resume");
       return { ok: true, action };
     case "replace_entry":
       if (!ownsExperience(action.experience_id)) return bad("experience_id is not the student's");
-      if (!onMasterEntry(action.entry_id)) return bad("entry_id is not on the master");
+      if (!onMasterEntry(action.entry_id)) return bad("entry_id is not on the resume");
       return { ok: true, action };
     case "remove_entry":
     case "move_entry":
-      if (!onMasterEntry(action.entry_id)) return bad("entry_id is not on the master");
+      if (!onMasterEntry(action.entry_id)) return bad("entry_id is not on the resume");
       return { ok: true, action };
     case "add_bullet": {
       const bullets = ctx.masterBulletsByEntry.get(action.entry_id);
-      if (!bullets) return bad("entry_id is not on the master");
+      if (!bullets) return bad("entry_id is not on the resume");
       if (action.after_bullet_id && !bullets.includes(action.after_bullet_id)) return bad("after_bullet_id is not a bullet of that entry");
       return { ok: true, action };
     }
     case "remove_bullet":
-      if (!ctx.masterBulletIds.has(action.bullet_id)) return bad("bullet_id is not on the master");
+      if (!ctx.masterBulletIds.has(action.bullet_id)) return bad("bullet_id is not on the resume");
       return { ok: true, action };
     case "reorder_bullets": {
       const current = ctx.masterBulletsByEntry.get(action.entry_id);
-      if (!current) return bad("entry_id is not on the master");
+      if (!current) return bad("entry_id is not on the resume");
       const asked = action.bullet_ids;
       if (new Set(asked).size !== asked.length) return bad("bullet_ids repeats a bullet");
       if (asked.length !== current.length || asked.some((id) => !current.includes(id))) {
@@ -299,10 +378,39 @@ export function validateAction(action: TutorAction, ctx: ValidationContext): Val
       return { ok: true, action };
     }
     case "edit_entry":
-      if (!onMasterEntry(action.entry_id)) return bad("entry_id is not on the master");
+      if (!onMasterEntry(action.entry_id)) return bad("entry_id is not on the resume");
       if ([action.title, action.org, action.dates, action.location].every((v) => v === undefined)) {
         return bad("edit_entry changes no field");
       }
       return { ok: true, action };
+    case "swap_bullet":
+      if (!ctx.masterBulletIds.has(action.bullet_id)) return bad("bullet_id is not on the resume");
+      if (action.saved_bullet_id && !ctx.savedBulletIds.has(action.saved_bullet_id)) return bad("saved_bullet_id is not the student's");
+      if (!action.saved_bullet_id && action.fact_ids.length === 0) return bad("swap_bullet needs a saved bullet or a fact");
+      if (!citesOwnFacts(action.fact_ids)) return bad("a cited fact does not exist");
+      return { ok: true, action };
+    case "move_section":
+      if (!ctx.masterSectionIds.has(action.section_id)) return bad("section_id is not on the resume");
+      return { ok: true, action };
+    case "add_skill": {
+      if (!citesOwnFacts(action.fact_ids)) return bad("a cited fact does not exist");
+      const skill = action.text.trim();
+      const onResume = skill.length > 0 && new RegExp(`(?<!\\w)${escapeRegExp(skill)}(?!\\w)`, "i").test(ctx.docText);
+      if (action.fact_ids.length === 0 && !onResume) return bad("a skill needs a fact or text already on the resume");
+      return { ok: true, action };
+    }
+    case "set_headline":
+      return { ok: true, action };
+    case "cut": {
+      const seen = new Set<string>();
+      for (const target of action.targets) {
+        const key = "bullet_id" in target ? `bullet:${target.bullet_id}` : `entry:${target.entry_id}`;
+        if ("bullet_id" in target && !ctx.masterBulletIds.has(target.bullet_id)) return bad("bullet_id is not on the resume");
+        if ("entry_id" in target && !ctx.masterEntryIds.has(target.entry_id)) return bad("entry_id is not on the resume");
+        if (seen.has(key)) return bad("cut repeats a target");
+        seen.add(key);
+      }
+      return { ok: true, action };
+    }
   }
 }
