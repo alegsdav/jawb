@@ -67,6 +67,7 @@ import { downloadCoverLetter, type CoverLetterKind } from "@/components/coverLet
 import { resumeFileBase } from "@/lib/fileName";
 import { SaveErrorToast, useAutosaveWithRetry, worstStatus } from "@/lib/useAutosave";
 import { ANALYZING_MAX_MS, claimAnalysis, failAnalysis, finishAnalysis, runState } from "@/lib/analysisRun";
+import { clearOrbClock, ORB_CLOCK_FRESH_MS, orbClockStart } from "@/lib/orbFill";
 
 type Tab = "resume" | "overview" | "job" | "cover" | "facts";
 type Question = Analysis["questions"][number];
@@ -136,6 +137,10 @@ export default function JobPage() {
   const autoRan = useRef(false);
   const ownRun = useRef<string | null>(null);
   const [firstRunSettled, setFirstRunSettled] = useState(false);
+  const [orbSince, setOrbSince] = useState<number | undefined>(undefined);
+  const [orbStart, setOrbStart] = useState<number | undefined>(undefined);
+  const [orbSeen, setOrbSeen] = useState(false);
+  const [orbFilled, setOrbFilled] = useState(false);
   const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const jobRef = useRef<Job | null>(null);
   const lastSaved = useRef<Job | null>(null);
@@ -581,6 +586,7 @@ export default function JobPage() {
         runId = claim.kind === "claimed" ? claim.runId : null;
         break;
       }
+      setOrbSince(claim.since);
       const done = await waitForOtherRun(claim.since, before);
       if (done.kind === "unmounted") return;
       if (done.kind === "failed") {
@@ -624,6 +630,10 @@ export default function JobPage() {
     }
     void analyze(false);
   }, [job, resume, analyze]);
+
+  useEffect(() => {
+    if (orbSeen && analyzeError) clearOrbClock(id);
+  }, [orbSeen, analyzeError, id]);
 
   function selectTab(t: Tab) {
     setTab(t);
@@ -956,12 +966,20 @@ export default function JobPage() {
       </div>
     );
   }
-  if (!job || job.id !== id) return <EditorSkeleton kind="job" orb={addPending?.status === "named" && addPending.id === id} />;
+  if (!job || job.id !== id) {
+    return <EditorSkeleton kind="job" orb={addPending?.status === "named" && addPending.id === id} orbStartedAt={orbClockStart(id)} />;
+  }
   const showHighlights = showFeedback && !quiet;
   const statusSelect = <StatusSelect value={job.status} onChange={changeStatus} form />;
   const statusQuiet = <StatusSelect value={job.status} onChange={changeStatus} />;
   const firstRun = !firstRunSettled && awaitsFirstAnalysis(job, resume ? isEmptyResume(resume) : null, analyzeError);
-  const docBar = !!resume && !needsMaster && !firstRun;
+  if (firstRun && !orbSeen) {
+    setOrbSeen(true);
+    setOrbStart(orbClockStart(id, ORB_CLOCK_FRESH_MS));
+  }
+  const orbDone = orbSeen && !firstRun && !!job.analysis && !orbFilled;
+  const showOrb = firstRun || orbDone;
+  const docBar = !!resume && !needsMaster && !showOrb;
   const panelTab: Tab = tab === "resume" ? "overview" : tab;
   const quietText = "whitespace-nowrap rounded-md px-2 py-1 text-xs text-muted hover:bg-surface-2 hover:text-fg";
   const questionId = coachTarget?.bulletId ?? null;
@@ -1101,7 +1119,7 @@ export default function JobPage() {
               <div className="shrink-0">
                 <EditorToolbar>
                   <div ref={setSlot} className="flex shrink-0 items-center">
-                    {(!resume || firstRun) && <FormatToolbar fmt={EMPTY_FORMAT_STATE} commands={NOOP_COMMANDS} />}
+                    {(!resume || showOrb) && <FormatToolbar fmt={EMPTY_FORMAT_STATE} commands={NOOP_COMMANDS} />}
                   </div>
                   <ToolbarSep />
                   {docBar && !quiet && <Toggle on={showFeedback} onChange={setShowFeedback} label="Highlights" />}
@@ -1134,9 +1152,17 @@ export default function JobPage() {
                 </p>
                 <Link href="/resume" className="btn btn-primary">Import your resume</Link>
               </div>
-            ) : firstRun ? (
+            ) : showOrb ? (
               <>
-                <OrbDocument className="pb-6" />
+                <OrbDocument
+                  className="pb-6"
+                  startedAt={orbStart ?? orbSince}
+                  done={orbDone}
+                  onFilled={() => {
+                    setOrbFilled(true);
+                    clearOrbClock(id);
+                  }}
+                />
                 <StatusBarFrame />
               </>
             ) : !resume ? (

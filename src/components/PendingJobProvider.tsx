@@ -5,6 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { postApi } from "@/lib/api";
 import type { IntakeBody } from "@/lib/addJob";
 import { settle, type IntakeOk, type PendingJob } from "@/lib/pendingJob";
+import { aliasOrbClock, clearOrbClock, startOrbClock } from "@/lib/orbFill";
 
 const NEW_JOB_PATH = "/jobs/new";
 const NAMED_HOLD_MS = 10000;
@@ -33,6 +34,7 @@ export function PendingJobProvider({ children }: { children: React.ReactNode }) 
       seq.current += 1;
       const key = `${Date.now()}-${seq.current}`;
       latestKey.current = key;
+      startOrbClock(key);
       setPending({ key, body, status: "adding" });
       if (pathRef.current !== NEW_JOB_PATH) {
         pathRef.current = NEW_JOB_PATH;
@@ -40,7 +42,11 @@ export function PendingJobProvider({ children }: { children: React.ReactNode }) 
       }
       postApi<IntakeOk>("/api/intake", force ? { ...body, force: true } : body).then((r) => {
         setPending((cur) => settle(cur, key, r));
-        if (!r.data?.id) return;
+        if (!r.data?.id) {
+          clearOrbClock(key);
+          return;
+        }
+        aliasOrbClock(key, r.data.id);
         window.dispatchEvent(new CustomEvent("jawb:job-added", { detail: { id: r.data.id } }));
         if (latestKey.current === key && pathRef.current === NEW_JOB_PATH) router.replace(`/jobs/${r.data.id}`);
       });
