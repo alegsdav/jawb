@@ -9,3 +9,4 @@ A failed run is recorded on its row instead of deleted (migration 0016). For 3 m
 - Until migration 0014 runs, the page can't see runs from other tabs or devices and may start a second run.
 - A mark left behind by a closed tab expires after 3 minutes.
 - A run is recorded as failed when its own page sees an error, even if the request only dropped on the way back and the server still saves the analysis. Waiting tabs then show the error, and the analysis appears when the job next refreshes.
+- Migration 0016 replaces 0014's claim function with one that takes `p_retry`. Re-running 0014 after 0016 brings back the 3-argument version next to it, and PostgREST then rejects claim calls as ambiguous. Run 0016 again after 0014 if 0014 is ever re-run.

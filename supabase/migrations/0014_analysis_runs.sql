@@ -1,4 +1,4 @@
--- Records that a job analysis is running, so another tab or device waits for it instead of starting a second, paid run. Safe to re-run.
+-- Records that a job analysis is running, so another tab or device waits for it instead of starting a second, paid run. Safe to re-run, but run 0016 again afterwards: 0016 replaces claim_analysis_run and analysis_run_age_ms.
 --
 -- Without this file, the job page can't see a run started on another device or in a private window, and may start a second paid analysis, as it did before.
 --

@@ -583,7 +583,10 @@ export default function JobPage() {
       }
       const done = await waitForOtherRun(claim.since, before);
       if (done.kind === "unmounted") return;
-      if (done.kind === "failed") return showFailure(done.error);
+      if (done.kind === "failed") {
+        if (retry) continue;
+        return showFailure(done.error);
+      }
       if (done.kind === "applied") {
         setAnalyzing(false);
         setFirstRunSettled(true);
@@ -595,10 +598,7 @@ export default function JobPage() {
     const { data, error } = await postApi<{ analysis: Analysis; saved?: boolean }>("/api/analyze", { jobId: id });
     if (error || !data?.analysis) {
       const message = error ?? "The analysis didn't come back. Try again.";
-      if (runId) {
-        ownRun.current = null;
-        void failAnalysis(supabase, id, runId, message);
-      }
+      if (runId) void failAnalysis(supabase, id, runId, message);
       setAnalyzing(false);
       setFirstRunSettled(true);
       return setAnalyzeError(message);
