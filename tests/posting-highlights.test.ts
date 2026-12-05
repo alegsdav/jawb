@@ -123,6 +123,22 @@ describe("matchFeedback with rewritten bullets", () => {
     const out = matchFeedback(map([fit("b1", "red", "Not shown.")]), resume({ b1: "Edited again" }), null, rewritten);
     expect(out.b1).toEqual({ state: "current", rating: "weak", note: "Not shown.", suggestion: "", why: "" });
   });
+
+  it("gives way to a newer fit check of the same wording", () => {
+    const rewritten = new Map([["b1", { text: "New wording", note: "Rewritten for: SQL." }]]);
+    const rated = { ...fit("b1", "red", "Still vague."), text: "New wording" };
+    const out = matchFeedback(map([rated]), resume({ b1: "New wording" }), null, rewritten);
+    expect(out.b1.rating).toBe("weak");
+    expect(out.b1.note).toBe("Still vague.");
+  });
+});
+
+describe("rewriteNote, tidy", () => {
+  it("names a requirement once and trims its text", () => {
+    const reqs = [{ id: "r1", text: " SQL " }, { id: "r2", text: "Build dashboards." }];
+    expect(rewriteNote(["r1", "r1"], reqs)).toBe("Rewritten for: SQL.");
+    expect(rewriteNote(["r2", "r1"], reqs)).toBe("Rewritten for: Build dashboards; SQL.");
+  });
 });
 
 describe("rewriteNote", () => {
@@ -146,6 +162,6 @@ describe("rewriteNote", () => {
   });
 
   it("does not add a second period when the requirement text already ends in punctuation", () => {
-    expect(rewriteNote(["r1"], [{ id: "r1", text: "Build dashboards?" }])).toBe("Rewritten for: Build dashboards?");
+    expect(rewriteNote(["r1"], [{ id: "r1", text: "Build dashboards?" }])).toBe("Rewritten for: Build dashboards.");
   });
 });

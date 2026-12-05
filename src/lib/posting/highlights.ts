@@ -25,12 +25,13 @@ export function matchFeedback(
   const fits = new Map(match.bullets.map((b) => [b.bullet_id, b]));
   const out: Record<string, BulletFeedback> = {};
   for (const [id, text] of bulletTextMap(resume)) {
+    const fit = fits.get(id);
     const done = rewritten?.get(id);
-    if (done && done.text.trim() === text.trim()) {
+    const rated = fit?.text !== undefined && fit.text.trim() === text.trim();
+    if (done && !rated && done.text.trim() === text.trim()) {
       out[id] = { state: "current", rating: "strong", note: done.note, suggestion: "", why: "" };
       continue;
     }
-    const fit = fits.get(id);
     if (!fit) continue;
     const ref = fit.text ?? loaded?.get(id);
     const current = ref === undefined ? !loaded : ref.trim() === text.trim();
@@ -40,9 +41,9 @@ export function matchFeedback(
 }
 
 export function rewriteNote(requirementIds: string[] | undefined, requirements: { id: string; text: string }[]): string {
-  const texts = (requirementIds ?? [])
-    .map((id) => requirements.find((r) => r.id === id)?.text)
-    .filter((t): t is string => t !== undefined)
+  const texts = [...new Set(requirementIds ?? [])]
+    .map((id) => requirements.find((r) => r.id === id)?.text.trim().replace(/[.!?;,:]+$/, ""))
+    .filter((t): t is string => !!t)
     .slice(0, 2);
   if (texts.length === 0) return "Rewritten for this job.";
   const note = `Rewritten for: ${texts.join("; ")}`;

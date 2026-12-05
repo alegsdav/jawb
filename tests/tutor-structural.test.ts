@@ -131,6 +131,13 @@ describe("the client applies each live auto action once (v2.5 §1.4)", () => {
     expect(autoArrivals(fresh).map((r) => r.id)).toEqual(["a", "d"]);
   });
 
+  it("autoArrivals also keeps job-only actions the server marked auto", () => {
+    const swap = { type: "swap_bullet", bullet_id: "b1", text: "New", fact_ids: [], why: "w" } as never;
+    const fresh = [result("j1", swap, { auto: true, note: "Swapped a bullet" }), result("j2", swap)];
+    expect(autoArrivals(fresh).map((r) => r.id)).toEqual(["j1"]);
+    expect(autoArrivals(fresh, false)).toEqual([]);
+  });
+
   it("a remount that re-reads history does not re-apply: history is seen before it is drawn", () => {
     const seen = new Set<string>();
     const history = [uiMessage("h", [result("hist:1", removeEntry, { auto: true, note: "removed" })])];

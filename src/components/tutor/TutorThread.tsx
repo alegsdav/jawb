@@ -406,7 +406,7 @@ function ActionView({
     case "add_skill":
     case "set_headline":
     case "cut":
-      return structural ? (
+      return structural || result.applied?.auto ? (
         <StructuralRow result={result} outcome={structural} onUndo={onStructuralUndo} />
       ) : (
         <ActionNote>{jobActionLine(action)}</ActionNote>

@@ -205,7 +205,7 @@ export function autoArrivals(fresh: TutorActionResult[], turnInFlight = true): T
   // Only while this pane has a turn in flight: an auto action that arrives with no turn of this pane's own (another
   // tab's turn, a stream that outlives a remount) is never applied to the resume by itself.
   if (!turnInFlight) return [];
-  return fresh.filter((r) => r.applied?.auto === true && isStructuralAction(r.action));
+  return fresh.filter((r) => r.applied?.auto === true && (isStructuralAction(r.action) || isJobOnlyAction(r.action.type)));
 }
 
 export type StructuralOutcome = { ok: true; note: string; undo?: () => void; undone?: boolean } | { ok: false; error: string };

@@ -1,4 +1,5 @@
 import "server-only";
+import { jobActionNote, type JobAction } from "./jobOps";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import {
   createUIMessageStream,
@@ -845,6 +846,8 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
                 } else if (isStructuralAction(action)) {
                   // Applied on arrival by the client (v2.5 §1.1). Nothing is written here: the note is what the chat shows.
                   applied = { auto: true, note: structuralNote(action, noteNamesFor(loaded.master, knownExperiences)) };
+                } else if (isJobOnlyAction(action.type)) {
+                  applied = { auto: true, note: jobActionNote(action as JobAction, loaded.master) };
                 }
               } catch (e) {
                 console.error(`tutor: ${action.type} failed:`, e);
