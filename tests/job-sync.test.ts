@@ -8,7 +8,7 @@ import {
 } from "@/lib/jobSync";
 import { buildDoc, flattenDoc, insertParagraphsAfter, paragraph, paragraphText, removeParagraphs, setParagraphText, type FlatEntry } from "@/lib/doc/model";
 import { resumeDoc, withDoc } from "@/lib/resume";
-import { applyPull, cloneForJob, planPull, stripBaseline } from "@/lib/tailor";
+import { applyPull, cloneForJob, planPull, stripBaseline, withBaseline } from "@/lib/tailor";
 import type { DocParagraph } from "@/lib/doc/types";
 import type { Analysis, Job, Resume } from "@/lib/types";
 
@@ -466,6 +466,15 @@ describe("masterReplacedSince", () => {
   it("a copy with no baseline cannot tell, so it is not treated as replaced", () => {
     expect(masterReplacedSince(stripBaseline(cloneForJob(master1())), otherResume())).toBe(false);
   });
+
+  it("restyling most of the master since the copy is an edit, not a replacement", () => {
+    const m1 = master1();
+    const restyled = ["a1", "a2", "a3", "b1", "g1"].reduce(
+      (r, id) => mapPara(r, id, (n) => paragraph(paragraphText(n), { attrs: { id }, marks: [{ type: "bold" }] })),
+      m1,
+    );
+    expect(masterReplacedSince(cloneForJob(m1), restyled)).toBe(false);
+  });
 });
 
 describe("baselineAfterMasterSave", () => {
@@ -617,5 +626,78 @@ describe("writeJobIfUnchanged", () => {
     expect(out).toMatchObject({ kind: "saved", droppedColumns: true, written: { notes: "x" } });
     expect([...missing]).toEqual(["deadline"]);
     expect(db.row.notes).toBe("x");
+  });
+});
+
+describe("formats in the copy's baseline (a master restyled after the copy was made)", () => {
+  const m1 = master1();
+  const styled = (r: Resume, id: string, mark: "bold" | "italic"): Resume =>
+    mapPara(r, id, (n) => paragraph(paragraphText(n), { attrs: { id }, marks: [{ type: mark }] }));
+  const nodeOf = (r: Resume, id: string) => flattenDoc(resumeDoc(r)).find((p) => p.id === id)!;
+  const withoutFormats = (r: Resume): Resume => {
+    const { baselineFormats: _f, ...rest } = r;
+    void _f;
+    return rest;
+  };
+
+  it("a master restyle the copy never touched survives Save as master, and the copy reads as unedited", () => {
+    const copy = cloneForJob(m1);
+    const m2 = mapPara(styled(m1, "a1", "bold"), "ann", (n) => ({ ...n, attrs: { ...n.attrs, textAlign: "center" } }));
+    expect(planSaveAsMaster(copy, m2)).toMatchObject({ edited: 0, conflicts: [] });
+    const merged = applySaveAsMaster(copy, m2, new Set());
+    expect(nodeOf(merged, "a1").node.content).toEqual([{ type: "text", text: "Built a dashboard", marks: [{ type: "bold" }] }]);
+    expect(nodeOf(merged, "ann").node.attrs.textAlign).toBe("center");
+  });
+
+  it("a restyle the copy makes alone still reaches the master", () => {
+    const plan = planSaveAsMaster(styled(cloneForJob(m1), "a2", "bold"), m1);
+    expect(plan.edited).toBe(1);
+    expect(nodeOf(plan.merged, "a2").node.content).toEqual([{ type: "text", text: "Wrote tests", marks: [{ type: "bold" }] }]);
+  });
+
+  it("the master restyles one bullet and the copy restyles another: each keeps its own change", () => {
+    const copy = styled(cloneForJob(m1), "a2", "italic");
+    const m2 = styled(m1, "a1", "bold");
+    const merged = applySaveAsMaster(copy, m2, new Set());
+    expect(nodeOf(merged, "a1").node.content).toEqual([{ type: "text", text: "Built a dashboard", marks: [{ type: "bold" }] }]);
+    expect(nodeOf(merged, "a2").node.content).toEqual([{ type: "text", text: "Wrote tests", marks: [{ type: "italic" }] }]);
+    expect(planSaveAsMaster(copy, m2).edited).toBe(1);
+  });
+
+  it("a copy made before formats were recorded still reads the master's current style as its base, as before", () => {
+    const merged = applySaveAsMaster(withoutFormats(cloneForJob(m1)), styled(m1, "a1", "bold"), new Set());
+    expect(nodeOf(merged, "a1").node.content).toEqual([{ type: "text", text: "Built a dashboard" }]);
+  });
+
+  it("a format that does not parse, or whose text is not the baseline's, falls back to the master's style as before", () => {
+    const m2 = styled(m1, "a1", "bold");
+    const legacyMerge = applySaveAsMaster(withoutFormats(cloneForJob(m1)), m2, new Set());
+    const formats = cloneForJob(m1).baselineFormats;
+    const garbled = { ...cloneForJob(m1), baselineFormats: { ...formats, a1: "{not json" } };
+    const otherText = { ...cloneForJob(m1), baselineFormats: { ...formats, a1: JSON.stringify(paragraph("Something else", { attrs: { id: "a1" } })) } };
+    expect(applySaveAsMaster(garbled, m2, new Set())).toEqual(legacyMerge);
+    expect(applySaveAsMaster(otherText, m2, new Set())).toEqual(legacyMerge);
+  });
+
+  it("after Save as master the copy records the saved formatting, so the next save finds nothing to do", () => {
+    const copy = styled(cloneForJob(m1), "a2", "italic");
+    const saved = applySaveAsMaster(copy, m1, new Set());
+    const after = withBaseline(copy, saved, baselineAfterMasterSave(copy, saved), resumeDoc(copy));
+    expect(after.baselineFormats?.a2).toBe(JSON.stringify(nodeOf(saved, "a2").node));
+    expect(planSaveAsMaster(after, saved)).toMatchObject({ edited: 0, added: 0 });
+  });
+
+  it("mergeTailored merges baselineFormats key by key, and copies without formats get none", () => {
+    const base = cloneForJob(m1);
+    const local = { ...base, baselineFormats: { ...base.baselineFormats, a2: "pulled a2" } };
+    const server = { ...base, baselineFormats: { ...base.baselineFormats, a3: "server a3" } };
+    expect(mergeTailored(base, local, server).merged.baselineFormats).toMatchObject({ a2: "pulled a2", a3: "server a3" });
+    expect(mergeTailored(withoutFormats(base), withoutFormats(local), withoutFormats(server)).merged).not.toHaveProperty("baselineFormats");
+  });
+
+  it("tailoredFromRow keeps baselineFormats and drops values that are not strings", () => {
+    const copy = cloneForJob(m1);
+    expect(tailoredFromRow(clone(copy)).baselineFormats).toEqual(copy.baselineFormats);
+    expect(tailoredFromRow({ ...clone(copy), baselineFormats: { a1: 3, a2: "x" } }).baselineFormats).toEqual({ a2: "x" });
   });
 });

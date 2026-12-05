@@ -9,7 +9,9 @@ import {
 import { normalizeResume, resumeDoc, setOpt, withDoc } from "./resume";
 import { normalizeAnalysis } from "./analysis";
 import { dbErrorMessage, isMissingColumn, OPTIONAL_JOB_COLUMNS } from "./db";
-import { diffFields, JOB_FIELDS, makeBaseline, missingOptionalColumns, omitKeys, readBaseline, stripBaseline } from "./tailor";
+import {
+  diffFields, JOB_FIELDS, makeBaseline, missingOptionalColumns, omitKeys, readBaseline, readBaselineFormats, stripBaseline,
+} from "./tailor";
 
 /**
  * Keeping one job in sync across devices (laptop tab + phone, often open at the same time).
@@ -179,7 +181,8 @@ export const isApplied = (j: Pick<Job, "submitted_at" | "status">) =>
 
 export function tailoredFromRow(content: unknown): Resume {
   const base = readBaseline(content);
-  return { ...normalizeResume(content), ...(base ? { baseline: base } : {}) };
+  const formats = readBaselineFormats(content);
+  return { ...normalizeResume(content), ...(base ? { baseline: base } : {}), ...(formats ? { baselineFormats: formats } : {}) };
 }
 
 export function mergeBaselines(
@@ -205,8 +208,12 @@ export function mergeBaselines(
 export function mergeTailored(base: Resume, local: Resume, server: Resume): MergeResult {
   const { merged, conflicts } = mergeResumes(stripBaseline(base), stripBaseline(local), stripBaseline(server));
   const baseline = mergeBaselines(base.baseline, local.baseline, server.baseline);
+  const baselineFormats = mergeBaselines(base.baselineFormats, local.baselineFormats, server.baselineFormats);
   const body = stripBaseline(merged);
-  return { merged: baseline ? { ...body, baseline } : body, conflicts };
+  return {
+    merged: { ...body, ...(baseline ? { baseline } : {}), ...(baselineFormats ? { baselineFormats } : {}) },
+    conflicts,
+  };
 }
 
 export type RefreshPlan =
@@ -258,6 +265,21 @@ function withText(p: FlatParagraph, text: string): DocParagraph {
   return setParagraphText({ type: "doc", content: [p.node] }, p.id, text).content[0] as DocParagraph;
 }
 
+function baseNode(copy: Resume, id: string, src: FlatParagraph, text: string): DocParagraph {
+  const raw = copy.baselineFormats?.[id];
+  const node = raw === undefined ? null : formatNodeWithText(raw, text);
+  return node ?? withText(src, text);
+}
+
+function formatNodeWithText(raw: string, text: string): DocParagraph | null {
+  try {
+    const node = JSON.parse(raw) as DocParagraph;
+    return node.type === "paragraph" && flattenDoc({ type: "doc", content: [node] })[0]?.text === text ? node : null;
+  } catch {
+    return null;
+  }
+}
+
 function baseEntries(copy: Resume, master: Resume): FlatParagraph[] {
   const baseline = copy.baseline ?? {};
   const copyParas = flattenDoc(resumeDoc(copy));
@@ -275,7 +297,7 @@ function baseEntries(copy: Resume, master: Resume): FlatParagraph[] {
   ).map((id) => {
     const src = masterById.get(id) ?? pool.get(id)!;
     const text = baseline[id];
-    return { ...src, node: withText(src, text), text };
+    return { ...src, node: baseNode(copy, id, src, text), text };
   });
 }
 
@@ -291,7 +313,9 @@ export function baseFromBaseline(copy: Resume, master: Resume): Resume {
  */
 export function masterReplacedSince(copy: Resume, master: Resume): boolean {
   if (!copy.baseline) return false;
-  return isReplacement(baseFromBaseline(copy, master), master);
+  const { baselineFormats: _f, ...text } = copy;
+  void _f;
+  return isReplacement(baseFromBaseline(text, master), master);
 }
 
 function masterRemovals(masterParas: FlatParagraph[], ids: Set<string>): MasterRemoval[] {

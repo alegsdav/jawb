@@ -24,7 +24,7 @@ import { factListWriter, unlinkResumeFacts } from "@/lib/factStore";
 import { useFacts } from "@/lib/useFacts";
 import {
   addAllFromMaster, addFromMaster, applyPull, cloneForJob, compareMap, dismissAdditions, ensureBaseline, planPull,
-  replaceBullet, resolveRemoval, stripBaseline, type PullAddition, type PullRemoval,
+  replaceBullet, resolveRemoval, stripBaseline, withBaseline, type PullAddition, type PullRemoval,
 } from "@/lib/tailor";
 import {
   applySaveAsMaster, baselineAfterMasterSave, carryDrafts, freezesSnapshot, isApplied, jobFromRow, jobPatch, mergeTailored,
@@ -799,8 +799,8 @@ export default function JobPage() {
   }
 
   function onRemoval(r: PullRemoval, choice: "remove" | "keep") {
-    if (!resume) return;
-    setResume(resolveRemoval(resume, r, choice));
+    if (!resume || !master) return;
+    setResume(resolveRemoval(resume, master, r, choice));
     showFlash(choice === "remove" ? "Removed here too (Undo to go back)" : "Kept in this tailored copy");
   }
 
@@ -849,7 +849,8 @@ export default function JobPage() {
       if (!res.ok) return fail(res.error, "Couldn't update your master resume. Try again.");
       setMaster(res.content);
       const cur = docLatest.current ?? copyThen;
-      showDoc({ ...cur, baseline: baselineAfterMasterSave(copyThen, res.content) });
+      const copyNow = { ...cur, baseline: copyThen.baseline, baselineFormats: copyThen.baselineFormats };
+      showDoc(withBaseline(copyNow, res.content, baselineAfterMasterSave(copyThen, res.content)));
       setSaveMaster(null);
       const removed = [...remove].filter((rid) => pendingSave.plan.removals.some((r) => r.id === rid)).length;
       showFlash(

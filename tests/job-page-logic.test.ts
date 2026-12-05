@@ -143,9 +143,9 @@ describe("pull from master: removed content", () => {
   it("'Remove here' deletes from the copy; 'Keep' keeps it as added here; both stop the listing", () => {
     const copy = cloneForJob(master1());
     const [bulletGroup, entryGroup, sectionGroup] = planPull(copy, removedMaster()).removals;
-    let r = resolveRemoval(copy, bulletGroup, "remove");
-    r = resolveRemoval(r, sectionGroup, "remove");
-    r = resolveRemoval(r, entryGroup, "keep");
+    let r = resolveRemoval(copy, removedMaster(), bulletGroup, "remove");
+    r = resolveRemoval(r, removedMaster(), sectionGroup, "remove");
+    r = resolveRemoval(r, removedMaster(), entryGroup, "keep");
     expect(ids(r)).toBe("name contact exp acme b beta c");
     expect(planPull(r, removedMaster()).removals).toEqual([]);
     expect(r.baseline?.a).toBeUndefined();
