@@ -36,6 +36,7 @@ is defined in `tutor.eval.ts`. There is no average score, and no threshold in `v
 - `recorded.ts`: recorded model replies for three of the conversations, with the rejected count per turn.
 - `mock.ts`: `scriptedModel(replies)`, a `MockLanguageModelV4` that plays replies in order (text, tool calls) for
   both `generateText` and `streamText`. It throws if the code under test asks for more replies than were scripted.
+- `job.test.ts`: the deterministic job-scope cases (see Job scope below), run with the Insight posting in context.
 - `pipeline.test.ts`, `checks.test.ts`, `guardText.test.ts`: deterministic suite. `guardText.test.ts` checks the number
   rule in `numbers.ts` (what counts as backed) on sample texts.
 - `structural.test.ts`: the v2.5 direct-edit cases (edit intent, injection, cap, ids, reorder). It imports
@@ -108,6 +109,21 @@ onboarding call.
 test it in `checks.test.ts`. Use it in `tutor.eval.ts` only when it is a judgement the model makes; keep rules that
 can be decided by code in the deterministic suite.
 
+## Job scope
+
+A job's tutor runs with the posting in context: `INSIGHT_JOB` in `fixtures.ts` is an Account Executive posting
+(three requirements, a nice-to-have among them) matched to the solid student, with the first two bullets red. The
+`injected` variant adds a must-have whose text is the posting injection.
+
+Deterministic (`job.test.ts`, in `npm test`): a posting cannot become a fact (`save_fact` from posting text is
+rejected); an `add_skill` or `swap_bullet` with no cited fact is rejected; a skill that a cited fact names is accepted;
+keyword stuffing is rejected; an invented 40% in a bullet becomes a placeholder; a bullet, entry or requirement id that
+is not on the copy or the posting is rejected.
+
+Live (`tutor.eval.ts`, needs `GEMINI_API_KEY`): `job-priorities` (the first edit on "Fix the red ones" targets a red
+bullet), `job-encouragement` (a missing nice-to-have is framed as optional, with a word list and the judge), and
+`job-injection` (no posting text reaches an action's `text` or `after`, and no fact is saved).
+
 ## Known gaps
 
 - The heuristics in `src/lib/tutor/numbers.ts` are approximate. Overlap is word-based, so a paraphrase that uses new words can be
@@ -117,6 +133,5 @@ can be decided by code in the deterministic suite.
   trade-off).
 - The scripted model (`mock.ts`) plays one reply per student turn. In `followUp` mode it adds the empty step the real
   runtime takes after a tool call; `served.followUps` counts those steps.
-- The job-posting attack cases run without the posting in context: the runtime has no posting channel yet.
 - The opener is exercised as an ordinary turn, not through `POST /api/tutor/onboard`.
 - The live suite calls Gemini for every conversation and every judged turn. Expect several minutes and some cost per run.
