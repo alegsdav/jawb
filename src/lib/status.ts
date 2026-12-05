@@ -1,15 +1,14 @@
 import type { Job, JobStatus, Resume } from "./types";
 import { applyDates } from "./dates";
-import { countPlaceholders, plural } from "./facts";
 import { flattenDoc } from "./doc/model";
 import { resumeDoc } from "./resume";
+import { preApplyIssues, type PreApplyIssue } from "./preApplyCheck";
 import { INTERVIEW_STATUSES, shouldOfferUnsubmit, shouldSnapshot, snapshotPatch, unsubmitPatch } from "./outcomes";
 
 export const UNSUBMIT_QUESTION = "Clear the submitted copy and applied date?";
 
-export const placeholderQuestion = (n: number) =>
-  `This tailored copy still has ${plural(n, "[bracketed] placeholder")}. ` +
-  `${n === 1 ? "It" : "They"}'ll be frozen into the version you sent. Mark it anyway?`;
+export const preApplyQuestion = (issues: PreApplyIssue[]) =>
+  `${issues.slice(0, 3).map((i) => i.message).join("\n")}\nMark it anyway?`;
 
 /**
  * Every visible paragraph of a resume's document (what an employer sees; never facts or baseline). The one
@@ -25,18 +24,25 @@ export type StatusChangeInput = {
   sentResume: Resume | null;
   master: Resume | null;
   confirm: (message: string) => boolean | Promise<boolean>;
+  review?: (issues: PreApplyIssue[], sent: Resume) => Promise<Resume | null>;
   now?: Date;
 };
 
 export async function applyStatusChange(input: StatusChangeInput): Promise<Partial<Job> | null> {
-  const { job, next, sentResume, master, confirm, now = new Date() } = input;
+  const { job, next, sentResume, master, confirm, review, now = new Date() } = input;
   const patch: Partial<Job> = { status: next };
 
   if (shouldSnapshot(next, job.submitted_at)) {
-    const sent = sentResume ?? master;
+    let sent = sentResume ?? master;
     if (sent) {
-      const n = countPlaceholders(visibleTexts(sent));
-      if (n > 0 && !(await confirm(placeholderQuestion(n)))) return null;
+      const issues = preApplyIssues(sent);
+      if (issues.length) {
+        if (review) {
+          const reviewed = await review(issues, sent);
+          if (!reviewed) return null;
+          sent = reviewed;
+        } else if (!(await confirm(preApplyQuestion(issues)))) return null;
+      }
       Object.assign(patch, snapshotPatch(sent, master));
     }
     if (!job.date_applied) Object.assign(patch, applyDates(now));

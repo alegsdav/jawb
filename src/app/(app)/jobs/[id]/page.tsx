@@ -15,6 +15,7 @@ import { friendlyError, getApi, postApi } from "@/lib/api";
 import { countPlaceholders, hasPlaceholder, plural } from "@/lib/facts";
 import { snapshotPatch } from "@/lib/outcomes";
 import { applyStatusChange } from "@/lib/status";
+import type { PreApplyIssue } from "@/lib/preApplyCheck";
 import { isMissingRelation, isUniqueViolation, MIGRATION_HINT, OPTIONAL_JOB_COLUMNS } from "@/lib/db";
 import { isMatchMap, matchFeedback, rewriteNote } from "@/lib/posting/highlights";
 import type { PostingBreakdown } from "@/lib/posting/breakdown";
@@ -53,6 +54,7 @@ import { TabChips } from "@/components/ui/tab-chips";
 import { FormatToolbar } from "@/components/FormatToolbar";
 import { MenuItem, MenuSeparator } from "@/components/Menu";
 import { PageSetupDialog } from "@/components/PageSetupDialog";
+import { PreApplyDialog } from "@/components/job/PreApplyDialog";
 import { SubmittedView } from "@/components/SubmittedView";
 import { PullBanner, SaveAsMasterDialog, TailoredConflictBanner } from "@/components/PullBanner";
 import { FlashToast } from "@/components/FlashToast";
@@ -142,6 +144,7 @@ export default function JobPage() {
   const [statusBusy, setStatusBusy] = useState(false);
   const [saveMaster, setSaveMaster] = useState<{ plan: SaveAsMasterPlan; copy: Resume } | null>(null);
   const [saveMasterBusy, setSaveMasterBusy] = useState(false);
+  const [preApply, setPreApply] = useState<{ issues: PreApplyIssue[]; copy: Resume; resolve: (r: Resume | null) => void } | null>(null);
   const [reapply, setReapply] = useState(false);
   const facts = useFacts(supabase);
   const mirrorRef = useRef(facts.mirror);
@@ -844,6 +847,11 @@ export default function JobPage() {
             sentResume: docLatest.current,
             master,
             confirm: async (message) => window.confirm(message),
+            review: async (issues, sent) => {
+              const reviewed = await new Promise<Resume | null>((resolve) => setPreApply({ issues, copy: sent, resolve }));
+              if (reviewed && docLatest.current && !sameJson(reviewed, docLatest.current)) showDoc(reviewed);
+              return reviewed;
+            },
           });
           if (!p) return;
           const snap = freezesSnapshot(p);
@@ -1310,6 +1318,17 @@ export default function JobPage() {
           page={resume.page ?? PAGE_DEFAULTS}
           onApply={(page) => setResume((cur) => (cur ? { ...cur, page } : cur))}
           onClose={() => setPageSetupOpen(false)}
+        />
+      )}
+
+      {preApply && (
+        <PreApplyDialog
+          issues={preApply.issues}
+          copy={preApply.copy}
+          onDone={(result) => {
+            preApply.resolve(result);
+            setPreApply(null);
+          }}
         />
       )}
 
