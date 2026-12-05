@@ -12,8 +12,10 @@ src/lib/import/pdfToDoc.ts (PDF import as is: fonts, sizes, bold/italic, alignme
 template: pasted-text import, resume.ts), src/lib/tailor.ts / jobSync.ts / master.ts (paragraph-level pull, save-as-master, 3-way merge).
 
 ## Known limitations
-- The outline is a heuristic (all-caps / bordered / known heading words). An entry titled with a heading word
-  ("Volunteer") can be read as a section; two short plain lines in a row can be read as one entry.
+- The outline is a heuristic (all-caps / bordered / known heading words). A heading word set in the same style as the
+  headings, or as plain text next to styled headings, can still be read as a section (an entry titled "Volunteer" in
+  bold under plain headings is an entry; a plain "Volunteer" next to bold headings is a section). Two plain lines
+  of the same look and no tab are two entries; a title and subtitle set alike need a tab to stay one entry.
 - "Save as master" keeps formatting the master changed after the copy was made, except a list change (an indent, or
   switching between bulleted, numbered and plain), and except for copies made before this change or last saved by a
   tab still running an older version, which fall back to comparing text only.
