@@ -32,6 +32,7 @@ export const AI_WEIGHTS = {
   extract_facts: "light",
   extract_material: "light",
   posting_breakdown: "light",
+  match_map: "light",
   tutor_message: "tutor",
   tutor_react: "tutor",
   tutor_onboard: "heavy",
