@@ -6,6 +6,7 @@ import { SUBMITTED_STATUSES } from "@/lib/outcomes";
 import { DeadlineField } from "../DeadlineField";
 import { Menu, MenuItem } from "../Menu";
 import { LoadingState } from "@/components/ui/loading-state";
+import type { Coverage } from "@/lib/posting/coverage";
 
 function FitInput({ value, placeholder, onChange }: { value: string; placeholder: string; onChange: (v: string) => void }) {
   return (
@@ -79,6 +80,7 @@ export type OverviewProps = {
   applied: boolean;
   prep: Prep;
   tutorReady: boolean;
+  coverage: Coverage | null;
   disabledReason?: string;
   loadingResume?: boolean;
   notices: ReactNode;
@@ -148,6 +150,19 @@ export function JobOverview(p: OverviewProps) {
           </MenuItem>
         </Menu>
       </div>
+
+      {p.coverage && !p.quiet && (
+        <div className="mt-4">
+          <p className="text-[15px] leading-snug text-fg">{p.coverage.sentence}</p>
+          {p.coverage.reasons.length > 0 && (
+            <ul className="mt-1 space-y-0.5 text-[13px] text-muted">
+              {p.coverage.reasons.map((reason) => (
+                <li key={reason}>{reason}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
 
       <div className="mt-4 space-y-3">
         {p.quiet && (

@@ -1,5 +1,4 @@
-import type { Fit, JobStatus } from "./types";
-import { fitOf } from "./fit";
+import type { JobStatus } from "./types";
 
 export type NavJob = {
   id: string;
@@ -9,15 +8,11 @@ export type NavJob = {
   status: JobStatus;
   updated_at: string;
   created_at: string;
-  fit: Fit | null;
 };
 
-export const NAV_JOB_COLS = "id, title, company, location, status, updated_at, created_at, fit:analysis->>fit, fit_score:analysis->fit_score";
+export const NAV_JOB_COLS = "id, title, company, location, status, updated_at, created_at";
 
-/** A row from NAV_JOB_COLS as a NavJob (old analyses only have a 0-100 fit_score). */
 export function navJob(row: Record<string, unknown>): NavJob {
-  const fitRaw = typeof row.fit === "string" ? row.fit : undefined;
-  const score = typeof row.fit_score === "number" ? row.fit_score : undefined;
   return {
     id: String(row.id ?? ""),
     title: String(row.title ?? ""),
@@ -26,7 +21,6 @@ export function navJob(row: Record<string, unknown>): NavJob {
     status: (row.status as JobStatus) ?? "to_apply",
     updated_at: String(row.updated_at ?? ""),
     created_at: String(row.created_at ?? ""),
-    fit: fitRaw || score !== undefined ? fitOf({ fit: fitRaw as Fit | undefined, fit_score: score }) : null,
   };
 }
 

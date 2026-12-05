@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { STATUSES, type Job, type JobStatus, type Resume } from "@/lib/types";
-import { fitOf } from "@/lib/fit";
 import { isEmptyResume, normalizeResume } from "@/lib/resume";
 import { shouldSnapshot } from "@/lib/outcomes";
 import { dbErrorMessage, isMissingColumn, MIGRATION_0006_COLUMNS, MIGRATION_HINT, OPTIONAL_JOB_COLUMNS } from "@/lib/db";
@@ -13,7 +12,7 @@ import { addDays, localToday, shortDate } from "@/lib/dates";
 import { applyStatusChange } from "@/lib/status";
 import { useJobWrites, type RowSaveState } from "@/lib/jobWrites";
 import { SaveErrorToast } from "@/lib/useAutosave";
-import { FitBadge, StatusSelect } from "@/components/StatusSelect";
+import { StatusSelect } from "@/components/StatusSelect";
 import { AddJobForm } from "@/components/AddJobForm";
 import { deadlineUrgency, isClosingSoon } from "@/components/DeadlineField";
 import { InProgress } from "@/components/dashboard/InProgress";
@@ -300,7 +299,7 @@ export default function TrackerPage() {
   const showDeadline = !needsMigration && shown.some((j) => j.deadline);
   const showApplied = shown.some((j) => j.date_applied);
   const showFollowUp = shown.some((j) => j.follow_up_date);
-  const tableCols = 4 + [showDeadline, showApplied, showFollowUp].filter(Boolean).length;
+  const tableCols = 3 + [showDeadline, showApplied, showFollowUp].filter(Boolean).length;
 
   if (!ready || loading) return null;
 
@@ -320,7 +319,6 @@ export default function TrackerPage() {
     <div role="status" className="card border-ok bg-ok-bg p-3 text-[13px]">
       {MIGRATION_HINT}
       {needsMigration && " Deadlines and application snapshots are off until then."}
-      {!needsMigration && missingCols.has("suggestions_total") && " Progress in In progress shows once it's run."}
     </div>
   );
 
@@ -374,7 +372,6 @@ export default function TrackerPage() {
               ) : (
                 shown.map((j) => {
                   const urgency = deadlineUrgency(j.deadline, j.status, today);
-                  const fit = fitOf(j.analysis);
                   const isDue = followUpDue(j, today);
                   return (
                     <div
@@ -388,7 +385,6 @@ export default function TrackerPage() {
                             {[j.company, j.location].filter(Boolean).join(" · ")}
                           </div>
                         </Link>
-                        {fit && <FitBadge fit={fit} />}
                       </div>
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                         <StatusSelect value={j.status} onChange={(status) => setStatus(j, status)} />
@@ -419,7 +415,6 @@ export default function TrackerPage() {
                   <tr className="border-b border-border">
                     <th className="py-2 pr-4 font-medium">Role</th>
                     <th className="py-2 pr-4 font-medium hidden 2xl:table-cell">Location</th>
-                    <th className="py-2 pr-4 font-medium">Fit</th>
                     <th className="py-2 pr-4 font-medium">Status</th>
                     {showDeadline && <th className="py-2 pr-4 font-medium">Deadline</th>}
                     {showApplied && <th className="py-2 pr-4 font-medium">Applied</th>}
@@ -433,7 +428,6 @@ export default function TrackerPage() {
                     </tr>
                   ) : (
                     shown.map((j) => {
-                      const fit = fitOf(j.analysis);
                       const isDue = followUpDue(j, today);
                       return (
                         <tr key={j.id} className="align-middle">
@@ -446,7 +440,6 @@ export default function TrackerPage() {
                             </div>
                           </td>
                           <td className="py-2.5 pr-4 hidden 2xl:table-cell text-muted">{j.location}</td>
-                          <td className="py-2.5 pr-4">{fit ? <FitBadge fit={fit} /> : <span className="text-muted">–</span>}</td>
                           <td className="py-2.5 pr-4">
                             <div className="flex flex-col items-start gap-1">
                               <StatusSelect value={j.status} onChange={(status) => setStatus(j, status)} />

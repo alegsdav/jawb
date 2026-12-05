@@ -37,7 +37,7 @@ describe("progress", () => {
     expect(inProgress(list).map((j) => j.id)).toEqual(["a"]);
   });
 
-  it("sorts by deadline (none last), closest to completion (not analyzed last), or recently updated", () => {
+  it("sorts by deadline (none last) or recently updated", () => {
     const a = analysis(["x", "y"]);
     const list = [
       job("none", { updated_at: "2026-11-05" }),
@@ -47,7 +47,6 @@ describe("progress", () => {
       job("unknown", { analysis: a, updated_at: "2026-11-04" }),
     ];
     expect(sortInProgress(list, "deadline").map((j) => j.id)).toEqual(["soon", "late", "none", "unknown", "half"]);
-    expect(sortInProgress(list, "completion").map((j) => j.id)).toEqual(["late", "half", "soon", "unknown", "none"]);
     expect(sortInProgress(list, "updated").map((j) => j.id)).toEqual(["none", "unknown", "half", "soon", "late"]);
   });
 

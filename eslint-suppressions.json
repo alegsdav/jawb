@@ -129,11 +129,6 @@
       "count": 9
     }
   },
-  "src/components/StatusSelect.tsx": {
-    "jawb/no-comments": {
-      "count": 1
-    }
-  },
   "src/components/UsageMeter.tsx": {
     "jawb/no-comments": {
       "count": 3
@@ -366,7 +361,7 @@
   },
   "src/lib/jobNav.ts": {
     "jawb/no-comments": {
-      "count": 3
+      "count": 2
     }
   },
   "src/lib/jobSync.ts": {
