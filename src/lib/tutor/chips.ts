@@ -58,7 +58,7 @@ export function pickJobChips(ctx: ChipContext & { plan: { red: number; missingMu
     if (ids.length >= 4) break;
     if (!ids.includes(id)) ids.push(id);
   }
-  if (ctx.showAll) ids = [...ids, ...CHIP_IDS.filter((id) => !ids.includes(id))];
+  if (ctx.showAll) ids = [...ids, ...CHIP_IDS.filter((id) => !ids.includes(id) && id !== "cut")];
   return ids.map((id) => ({ id, label: CHIP_LABELS[id] }));
 }
 

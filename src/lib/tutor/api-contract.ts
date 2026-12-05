@@ -69,6 +69,8 @@ export type ThreadResponse = { messages: TutorMessage[]; has_more: boolean };
 
 export type OnboardResponse = { message: TutorMessage };
 
+export type JobOpenerResponse = { message: TutorMessage | null };
+
 export const UndoFactRequestSchema = z.object({
   previous_text: z.string().min(1).max(300).optional(),
 });

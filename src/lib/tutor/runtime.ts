@@ -41,7 +41,7 @@ import {
   type TutorActionResult,
 } from "./actions";
 import type { SaveTutorFactInput } from "./memory";
-import type { MessageRequest, TutorUIMessage } from "./api-contract";
+import type { ChipId, MessageRequest, TutorUIMessage } from "./api-contract";
 import {
   fullValidate,
   structuralGate,
@@ -54,7 +54,7 @@ import {
   type NoteNames,
 } from "./guard";
 import { asksForEdit } from "./editIntent";
-import { isJobChip } from "./chips";
+import { CHIP_LABELS, JOB_CHIP_IDS, isJobChip } from "./chips";
 import { embedText } from "./embed";
 import { bulletEntryMap, fillTargetFromFocus } from "./targets";
 import { stripTagTokens } from "./richText";
@@ -644,7 +644,11 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
         await deps.setSettings({ build_mode: false });
         profile = { ...profile, settings: { ...profile.settings, build_mode: false } };
       }
-      const chip = !loaded.job && input.chip && isJobChip(input.chip) ? undefined : input.chip;
+      const chip = loaded.job
+        ? (input.chip ?? chipFromLabel(input.text))
+        : input.chip && isJobChip(input.chip)
+          ? undefined
+          : input.chip;
       const history = loaded.history.filter((m) => m.id !== userMsg.id);
       const focus = resolveFocus(input.focus, loaded.master);
       const entryOfBullet = bulletEntryMap(loaded.master);
@@ -1089,30 +1093,46 @@ async function runFirstRun(deps: TutorDeps, model: LanguageModel, ctx: TutorCont
   });
 }
 
-export function jobPlan(job: JobTutorData): JobPlan {
-  const bullets = job.match?.bullets ?? [];
+export function jobPlan(job: JobTutorData, onCopy?: Set<string>): JobPlan {
+  const bullets = (job.match?.bullets ?? []).filter((b) => !onCopy || onCopy.has(b.bullet_id));
   const statusById = new Map((job.match?.requirements ?? []).map((r) => [r.requirement_id, r.status]));
   const requirements = job.breakdown?.requirements ?? [];
   const notShown = (id: string) => (statusById.get(id) ?? "not_shown") === "not_shown";
   const missing = requirements.filter((r) => notShown(r.id));
+  const mustResponsibilities = requirements.filter((r) => r.weight === "must" && r.kind === "responsibility");
   return {
     red: bullets.filter((b) => b.fit === "red").length,
     yellow: bullets.filter((b) => b.fit === "yellow").length,
     missingMust: missing.filter((r) => r.weight === "must").length,
     missingNice: missing.filter((r) => r.weight === "nice").length,
-    mustCovered: requirements.every((r) => r.weight !== "must" || r.kind !== "responsibility" || !notShown(r.id)),
+    mustCovered: mustResponsibilities.length > 0 && mustResponsibilities.every((r) => !notShown(r.id)),
   };
 }
 
-export async function runJobOpener(deps: TutorDeps, model: LanguageModel): Promise<{ message: TutorMessage }> {
+const JobOpenerSchema = z.object({ message: z.string().trim().min(1).max(600) });
+
+export function jobOpenerChips(plan: JobPlan): string[] {
+  const ids: ChipId[] = [];
+  if (plan.red > 0) ids.push("fix_red");
+  if (plan.missingMust > 0) ids.push("cover_must");
+  ids.push("fit_page");
+  if (ids.length < 2) ids.push("top3");
+  return ids.slice(0, 3).map((id) => CHIP_LABELS[id]);
+}
+
+export function chipFromLabel(text: string): ChipId | undefined {
+  const said = text.trim().toLowerCase();
+  return JOB_CHIP_IDS.find((id) => CHIP_LABELS[id].toLowerCase() === said);
+}
+
+export async function runJobOpener(deps: TutorDeps, model: LanguageModel): Promise<{ message: TutorMessage | null }> {
   const ctx = await deps.loadContext();
   if (!ctx.job) throw new TutorInputError("Open the tutor from a job's page to start on it.");
-  const existing = await deps.findOpener();
-  if (existing) return { message: existing };
+  if (ctx.history.length > 0) return { message: null };
   const { job } = ctx;
   const { breakdown, match } = job;
   if (!breakdown || !match) throw new TutorInputError("This job isn't ready yet. Try again in a moment.");
-  const plan = jobPlan(job);
+  const plan = jobPlan(job, masterIdsOf(ctx.master).masterBulletIds);
   const nonce = newNonce();
   return deps.withBudget("tutor_onboard", async (meter) => {
     const opener = await generateText({
@@ -1121,15 +1141,16 @@ export async function runJobOpener(deps: TutorDeps, model: LanguageModel): Promi
       prompt: jobOpenerPrompt({ title: job.title, company: job.company, plan, breakdown, nonce }),
     });
     meter.add(meterUsage(opener.totalUsage));
-    const parsed = OpenerSchema.safeParse(parseJsonLoose(opener.text));
+    const parsed = JobOpenerSchema.safeParse(parseJsonLoose(opener.text));
     if (!parsed.success) throw new Error("The AI returned an opener in the wrong shape. Try again.");
+    if (await deps.findOpener()) return { message: null };
     const message = await deps.saveMessage({
       role: "assistant",
       content: parsed.data.message,
       actions: [
         {
           id: globalThis.crypto.randomUUID(),
-          action: { type: "ask_question", question: "Where should we start?", chips: parsed.data.options },
+          action: { type: "ask_question", question: "Where should we start?", chips: jobOpenerChips(plan) },
         },
       ],
     });

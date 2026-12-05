@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MockLanguageModelV4 } from "ai/test";
 import { masterIdsOf } from "@/lib/tutor/masterIds";
 import { FIXTURE_MASTER, FIXTURE_PROFILE } from "@/lib/tutor/fixtures";
-import { TutorInputError, jobPlan, runJobOpener, type JobTutorData, type TutorContextData, type TutorDeps } from "@/lib/tutor/runtime";
+import { TutorInputError, chipFromLabel, jobOpenerChips, jobPlan, runJobOpener, type JobTutorData, type TutorContextData, type TutorDeps } from "@/lib/tutor/runtime";
 import { jobOpenerPrompt } from "@/lib/tutor/prompt";
 import type { PostingBreakdown } from "@/lib/posting/breakdown";
 import type { MatchMap } from "@/lib/posting/match";
@@ -160,6 +160,14 @@ describe("jobPlan", () => {
   it("ignores a missing qualification when deciding mustCovered", () => {
     expect(jobPlan(JOB).mustCovered).toBe(true);
   });
+
+  it("is not mustCovered when the posting has no must-have responsibility", () => {
+    expect(jobPlan({ ...JOB, breakdown: { ...breakdown, requirements: [] } }).mustCovered).toBe(false);
+  });
+
+  it("counts only bullets still on the job copy when given its bullet ids", () => {
+    expect(jobPlan(JOB, new Set([BULLET_ID]))).toMatchObject({ red: 1, yellow: 0 });
+  });
 });
 
 describe("runJobOpener", () => {
@@ -168,9 +176,13 @@ describe("runJobOpener", () => {
     const model = new MockLanguageModelV4({ doGenerate: [generate(JSON.stringify(opener))] as never });
     const out = await runJobOpener(store.deps, model as never);
     expect(out.message).toMatchObject({ role: "assistant", content: opener.message });
-    expect(out.message.actions).toEqual([
+    expect(out.message?.actions).toEqual([
       expect.objectContaining({
-        action: expect.objectContaining({ type: "ask_question", question: "Where should we start?", chips: opener.options }),
+        action: expect.objectContaining({
+          type: "ask_question",
+          question: "Where should we start?",
+          chips: ["Fix the red ones", "Cover a missing must-have", "Fit to one page"],
+        }),
       }),
     ]);
     expect(store.messages).toHaveLength(1);
@@ -180,15 +192,23 @@ describe("runJobOpener", () => {
     expect(model.doGenerateCalls).toHaveLength(1);
   });
 
-  it("returns the existing opener without calling the model", async () => {
+  it("returns no opener and makes no model call once the thread has a message", async () => {
     const store = jobStore();
-    const existing = await store.raw.saveMessage({ role: "assistant", content: "Earlier.", actions: [] });
-    vi.mocked(store.raw.findOpener).mockResolvedValueOnce(existing as never);
+    await store.raw.saveMessage({ role: "user", content: "Hi.", actions: [] });
     const model = new MockLanguageModelV4({ doGenerate: [] as never });
     const out = await runJobOpener(store.deps, model as never);
-    expect(out.message).toEqual(existing);
+    expect(out.message).toBeNull();
     expect(model.doGenerateCalls).toHaveLength(0);
     expect(store.budgetCalls).toEqual([]);
+  });
+
+  it("saves nothing when another reply landed while the opener was being written", async () => {
+    const store = jobStore();
+    const model = new MockLanguageModelV4({ doGenerate: [generate(JSON.stringify(opener))] as never });
+    vi.mocked(store.raw.findOpener).mockResolvedValueOnce({ id: "x" } as never);
+    const out = await runJobOpener(store.deps, model as never);
+    expect(out.message).toBeNull();
+    expect(store.messages).toHaveLength(0);
   });
 
   it("throws when the job has no breakdown, without calling the model", async () => {
@@ -215,7 +235,7 @@ describe("runJobOpener", () => {
 
   it("fails on a bad shape and saves nothing", async () => {
     const store = jobStore();
-    const model = new MockLanguageModelV4({ doGenerate: [generate(JSON.stringify({ message: "Only a message." }))] as never });
+    const model = new MockLanguageModelV4({ doGenerate: [generate(JSON.stringify({ options: ["No message"] }))] as never });
     await expect(runJobOpener(store.deps, model as never)).rejects.toThrow("The AI returned an opener in the wrong shape. Try again.");
     expect(store.messages).toHaveLength(0);
   });
@@ -228,10 +248,24 @@ describe("runJobOpener", () => {
     expect(systemText(model)).toContain("You are the Resume Tutor");
     const text = promptText(model);
     expect(text).toContain("- red bullets: 1");
-    expect(text).toContain("- yellow bullets: 2");
+    expect(text).toContain("- yellow bullets: 0");
     expect(text).toContain("- missing must-haves: 1");
     expect(text).toContain("- missing nice-to-haves: 1");
     expect(text).toContain("- every must-have responsibility covered: yes");
+  });
+});
+
+describe("jobOpenerChips", () => {
+  it("offers the chips that apply, then fills to two", () => {
+    expect(jobOpenerChips({ red: 0, yellow: 0, missingMust: 0, missingNice: 0, mustCovered: true })).toEqual(["Fit to one page", "What are my top 3 fixes?"]);
+    expect(jobOpenerChips({ red: 2, yellow: 0, missingMust: 0, missingNice: 0, mustCovered: true })).toEqual(["Fix the red ones", "Fit to one page"]);
+  });
+});
+
+describe("chipFromLabel", () => {
+  it("maps a tapped job chip label back to its chip", () => {
+    expect(chipFromLabel(" fix the red ones ")).toBe("fix_red");
+    expect(chipFromLabel("What are my top 3 fixes?")).toBeUndefined();
   });
 });
 

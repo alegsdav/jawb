@@ -352,11 +352,11 @@ function savedBulletLines(job: JobTutorData): string {
 }
 
 export const JOB_OPENER_TASK = `TASK: write the opening message the student sees when they open the tutor for this one job.
-- In at most 3 sentences, say how this posting can be fitted, using ONLY the numbers in PLAN. Name the company. Example, with N standing for a PLAN number: "Here's how to fit this to Insight: N red bullets to fix, N must-haves to cover, and a headline." Never invent a number.
+- In at most 3 sentences, say how this posting can be fitted, using ONLY the numbers in PLAN. Name the company. Example, with N standing for a PLAN number: "Here's how to fit this to Insight: N bullets to strengthen and N must-haves to cover." Leave out a part whose number is 0. Never invent a number.
 - If PLAN says every must-have responsibility is covered, say the student already covers every must-have responsibility, and encourage them to apply even with nice-to-haves missing.
 - No verdict, no score, no red or failing. Do not mention the match map or the PLAN block by name.
-- Options: 2 or 3 short labels for where to start, each 60 characters or fewer. Good labels: "Fix the red ones", "Cover a missing must-have", "Fit to one page".
-Return ONLY JSON: {"message": "the plan sentences", "options": ["label", "label"]}`;
+- End by asking where they want to start. The app adds the buttons.
+Return ONLY JSON: {"message": "the plan sentences"}`;
 
 export function jobOpenerPrompt(args: {
   title: string;

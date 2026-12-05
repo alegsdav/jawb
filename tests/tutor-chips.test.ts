@@ -142,9 +142,9 @@ describe("pickJobChips", () => {
     expect(job({ red: 1, missingMust: 1 }, { pageCount: 2, selection: { bullet_id: "b" } })).toHaveLength(4);
   });
 
-  it("appends every chip not yet in the list under show all", () => {
+  it("appends every chip not yet in the list under show all, except the master's cut", () => {
     const all = job({ red: 1, missingMust: 0 }, { showAll: true });
-    expect(new Set(all)).toEqual(new Set(CHIP_IDS));
+    expect(new Set(all)).toEqual(new Set(CHIP_IDS.filter((id) => id !== "cut")));
     expect(all.slice(0, 2)).toEqual(["fix_red", "top3"]);
   });
 

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/supabase/server";
-import type { OnboardResponse } from "@/lib/tutor/api-contract";
+import type { JobOpenerResponse } from "@/lib/tutor/api-contract";
 import { JobCopyMissingError, JobNotFoundError, assertJobExists, createSupabaseTutorDeps } from "@/lib/tutor/runtimeStore";
 import { runJobOpener, tutorErrorResponse, tutorModel } from "@/lib/tutor/runtime";
 
@@ -15,7 +15,7 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
   if (!UUID.test(id)) return NextResponse.json({ error: "Which job? Reload the page and try again." }, { status: 400 });
   try {
     await assertJobExists(supabase, id);
-    const out: OnboardResponse = await runJobOpener(createSupabaseTutorDeps(supabase, user.id, { kind: "job", job_id: id }), tutorModel());
+    const out: JobOpenerResponse = await runJobOpener(createSupabaseTutorDeps(supabase, user.id, { kind: "job", job_id: id }), tutorModel());
     return NextResponse.json(out);
   } catch (e) {
     if (e instanceof JobNotFoundError) return NextResponse.json({ error: "That job wasn't found." }, { status: 404 });
