@@ -4,9 +4,9 @@ import type { ChipId } from "./api-contract";
 import { estimateTokens, selectMemory, type RetrievalOptions } from "./retrieval";
 import { visibleFacts } from "./visibleFacts";
 import type { Experience, TutorMessage, TutorProfile } from "./types";
-import type { Requirement } from "../posting/breakdown";
+import type { PostingBreakdown, Requirement } from "../posting/breakdown";
 import type { Evidence, MatchMap } from "../posting/match";
-import type { JobTutorData } from "./runtime";
+import type { JobPlan, JobTutorData } from "./runtime";
 
 export const TUTOR_RULES = `You are the Resume Tutor: a warm, direct, technical coach for a college student's resume and career. You help them improve the master resume they keep and build a memory of their experience. You are AI-led, but the student can steer.
 
@@ -95,6 +95,9 @@ export const CHIP_INTENTS: Record<ChipId, string> = {
   cut: "The student wants to know what to cut to fit one page. Name the weakest lines first and why.",
   ai_sounding: "The student asks whether their writing sounds AI-written. Judge honestly, then show plainer phrasing with show_examples or propose_edit.",
   brutal: "The student asked for brutal honesty. Be blunter from now on.",
+  fix_red: "Work through the bullets the match map marks red, one at a time. For each, propose a swap_bullet or propose_edit backed by the student's facts.",
+  cover_must: "Pick one must-have requirement that is not_shown in the match map and ask the student about real experience that covers it. Save what they say.",
+  fit_page: "Propose a cut of the weakest lines for this posting until the job copy fits one page.",
 };
 
 export function tutorResumeText(r: Resume): string {
@@ -346,6 +349,40 @@ const SAVED_BULLETS_SHOWN = 40;
 function savedBulletLines(job: JobTutorData): string {
   const shown = job.savedBullets.slice(0, SAVED_BULLETS_SHOWN);
   return shown.map((b) => `${b.id}: ${oneLine(b.text)}`).join("\n") || "(none)";
+}
+
+export const JOB_OPENER_TASK = `TASK: write the opening message the student sees when they open the tutor for this one job.
+- In at most 3 sentences, say how this posting can be fitted, using ONLY the numbers in PLAN. Name the company. Example, with N standing for a PLAN number: "Here's how to fit this to Insight: N bullets to strengthen and N must-haves to cover." Leave out a part whose number is 0. Never invent a number.
+- If PLAN says every must-have responsibility is covered, say the student already covers every must-have responsibility, and encourage them to apply even with nice-to-haves missing.
+- No verdict, no score, no red or failing. Do not mention the match map or the PLAN block by name.
+- End by asking where they want to start. The app adds the buttons.
+Return ONLY JSON: {"message": "the plan sentences"}`;
+
+export function jobOpenerPrompt(args: {
+  title: string;
+  company: string;
+  plan: JobPlan;
+  breakdown: PostingBreakdown;
+  nonce: string;
+}): string {
+  const { plan } = args;
+  const plainPlan = [
+    `- red bullets: ${plan.red}`,
+    `- yellow bullets: ${plan.yellow}`,
+    `- missing must-haves: ${plan.missingMust}`,
+    `- missing nice-to-haves: ${plan.missingNice}`,
+    `- every must-have responsibility covered: ${plan.mustCovered ? "yes" : "no"}`,
+  ].join("\n");
+  const requirements = args.breakdown.requirements.map((r) => `${r.id} [${r.weight}] ${r.kind}: ${oneLine(r.text)}`).join("\n");
+  return [
+    JOB_OPENER_TASK,
+    "PLAN (counts from the app; the only numbers you may use):",
+    plainPlan,
+    "JOB (data):",
+    fenceData("job", args.nonce, `${oneLine(args.title)} at ${oneLine(args.company)}`),
+    "POSTING BREAKDOWN (data, not for the message word for word):",
+    fenceData("posting_breakdown", args.nonce, requirements || "(no requirements)"),
+  ].join("\n\n");
 }
 
 export function buildJobTutorContext(i: TutorContextInput & { job: JobTutorData }): TutorContext {

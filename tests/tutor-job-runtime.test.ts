@@ -4,7 +4,7 @@ import { MockLanguageModelV4 } from "ai/test";
 import { masterIdsOf } from "@/lib/tutor/masterIds";
 import { FIXTURE_MASTER, FIXTURE_PROFILE } from "@/lib/tutor/fixtures";
 import { runTutorTurn, type JobTutorData, type TutorContextData, type TutorDeps } from "@/lib/tutor/runtime";
-import { JOB_RULES } from "@/lib/tutor/prompt";
+import { CHIP_INTENTS, JOB_RULES } from "@/lib/tutor/prompt";
 import { NOT_ASKED_REASON } from "@/lib/tutor/guard";
 import { toolNamesFor, JOB_ONLY_ACTIONS, type TutorActionResult } from "@/lib/tutor/actions";
 import type { PostingBreakdown } from "@/lib/posting/breakdown";
@@ -253,5 +253,23 @@ describe("runTutorTurn in job scope", () => {
     const proposeEdit = tools.find((t) => t.name === "propose_edit");
     expect(proposeEdit?.inputSchema.properties).toBeDefined();
     expect(proposeEdit?.inputSchema.properties).not.toHaveProperty("requirement_ids");
+  });
+});
+
+describe("job chips in master scope", () => {
+  it("ignores a job chip on the master tutor: its intent never reaches the model", async () => {
+    const model = modelFor(textStream("Hi."));
+    const res = await runTutorTurn(jobStore(null).deps, { text: "Fix the red ones", chip: "fix_red" }, model as never, { schedule: () => {} });
+    await res.text();
+    const sent = JSON.stringify(model.doStreamCalls[0]);
+    expect(sent).not.toContain(CHIP_INTENTS.fix_red);
+    expect(sent).not.toContain("The student tapped a chip");
+  });
+
+  it("still sends a job chip's intent in job scope", async () => {
+    const model = modelFor(textStream("Hi."));
+    const res = await runTutorTurn(jobStore().deps, { text: "Fix the red ones", chip: "fix_red" }, model as never, { schedule: () => {} });
+    await res.text();
+    expect(JSON.stringify(model.doStreamCalls[0])).toContain(CHIP_INTENTS.fix_red);
   });
 });

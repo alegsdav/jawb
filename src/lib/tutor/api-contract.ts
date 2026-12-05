@@ -17,6 +17,9 @@ export const CHIP_IDS = [
   "cut",
   "ai_sounding",
   "brutal",
+  "fix_red",
+  "cover_must",
+  "fit_page",
 ] as const;
 
 export type ChipId = (typeof CHIP_IDS)[number];
@@ -65,6 +68,8 @@ export type ThreadQuery = z.infer<typeof ThreadQuerySchema>;
 export type ThreadResponse = { messages: TutorMessage[]; has_more: boolean };
 
 export type OnboardResponse = { message: TutorMessage };
+
+export type JobOpenerResponse = { message: TutorMessage | null };
 
 export const UndoFactRequestSchema = z.object({
   previous_text: z.string().min(1).max(300).optional(),
