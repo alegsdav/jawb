@@ -1,6 +1,6 @@
 import { type Command, type Extensions, Extension, Node, getSchema, markPasteRule } from "@tiptap/core";
-import type { Node as PMNode } from "@tiptap/pm/model";
-import { type EditorState, Plugin, PluginKey, type Transaction } from "@tiptap/pm/state";
+import { Fragment, type Node as PMNode } from "@tiptap/pm/model";
+import { type EditorState, Plugin, PluginKey, TextSelection, type Transaction } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { FontSize, TextStyle } from "@tiptap/extension-text-style";
 import Link from "@tiptap/extension-link";
@@ -19,6 +19,7 @@ declare module "@tiptap/core" {
       setLineHeight: (multiple: number | null) => ReturnType;
       setTabStops: (stops: TabStop[] | null) => ReturnType;
       toggleBorderBottom: () => ReturnType;
+      insertHorizontalLine: () => ReturnType;
     };
     docFontFamily: {
       setFontFamily: (family: string) => ReturnType;
@@ -139,6 +140,7 @@ const ParagraphFormat = Extension.create({
       // Cleaned here too, so a command can never store stops the schema would not keep.
       setTabStops: (stops) => setParagraphAttrs({ tabStops: stops ? (cleanTabStops(stops) ?? null) : null }),
       toggleBorderBottom: () => toggleParagraphBorder(),
+      insertHorizontalLine: () => insertHorizontalLineAtCursor(),
     };
   },
 
@@ -266,6 +268,46 @@ function setParagraphAttrs(attrs: Record<string, unknown>): Command {
       if (node.type.name === "paragraph") tr.setNodeMarkup(pos, undefined, { ...node.attrs, ...attrs });
       return true;
     });
+    return true;
+  };
+}
+
+function insertHorizontalLineAtCursor(): Command {
+  return ({ tr, dispatch }) => {
+    const { $from } = tr.selection;
+    const paragraph = tr.doc.type.schema.nodes.paragraph;
+    const line = paragraph.create({ borderBottom: true });
+    const blank = paragraph.create();
+    if ($from.depth < 1) {
+      if (dispatch) {
+        const at = tr.selection.to;
+        tr.insert(at, [line, blank]);
+        tr.setSelection(TextSelection.create(tr.doc, at + line.nodeSize + 1));
+        tr.scrollIntoView();
+      }
+      return true;
+    }
+    const top = $from.node(1);
+    const from = $from.before(1);
+    const to = $from.after(1);
+    let pieces: PMNode[] = [top, line, blank];
+    if (isList(top) && $from.depth >= 2) {
+      const split = $from.index(1) + 1;
+      const kept: PMNode[] = [];
+      const moved: PMNode[] = [];
+      top.forEach((item, _offset, i) => (i < split ? kept : moved).push(item));
+      pieces = [top.copy(Fragment.from(kept)), line, blank];
+      if (moved.length) {
+        const attrs = top.type.name === "orderedList" ? { ...top.attrs, start: (top.attrs.start ?? 1) + split } : top.attrs;
+        pieces.push(top.type.create(attrs, Fragment.from(moved)));
+      }
+    }
+    if (dispatch) {
+      tr.replaceWith(from, to, Fragment.from(pieces));
+      const caret = from + pieces[0].nodeSize + line.nodeSize + 1;
+      tr.setSelection(TextSelection.create(tr.doc, caret));
+      tr.scrollIntoView();
+    }
     return true;
   };
 }
