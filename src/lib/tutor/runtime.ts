@@ -685,7 +685,9 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
         pendingLink: pendingLinkFrom(history, loaded.facts),
         buildMode,
       };
-      const built = loaded.job ? buildJobTutorContext({ ...contextInput, job: loaded.job }) : buildTutorContext(contextInput);
+      const built = loaded.job
+        ? buildJobTutorContext({ ...contextInput, job: loaded.job, pages: input.pages })
+        : buildTutorContext(contextInput);
 
       const factTextsFor = (experienceId: string) =>
         [...guard.factsById.values()].filter((f) => f.experience_id === experienceId && f.active).map((f) => f.text);

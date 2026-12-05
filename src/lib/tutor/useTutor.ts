@@ -4,7 +4,7 @@ import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, type UIMessage } from "ai";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { API_CALLED_EVENT, friendlyError, GENERIC_MESSAGE, getApi, NETWORK_MESSAGE, postApi, SERVER_DOWN_MESSAGE, SIGNED_OUT_MESSAGE } from "@/lib/api";
-import type { ChipId, JobOpenerResponse, OkResponse, ThreadResponse, TutorUIMessage } from "./api-contract";
+import { PAGE_COUNT_MAX, type ChipId, type JobOpenerResponse, type OkResponse, type ThreadResponse, type TutorUIMessage } from "./api-contract";
 import { isJobOnlyAction, isStructuralAction, type JobOnlyTutorAction, type TutorAction, type TutorActionResult } from "./actions";
 import type { DocBridge } from "@/components/tutor/contracts";
 import { MEMORY_CHANGED_EVENT } from "./aboutMeTree";
@@ -42,6 +42,18 @@ export function tutorEndpoints(scope: TutorScope): TutorEndpoints {
 
 export type Focus = { bullet_id?: string; entry_id?: string };
 export type SendOptions = { chip?: ChipId; focus?: Focus | null };
+
+export function tutorSendBody(opts: SendOptions, scope: TutorScope, pageCount?: number): Record<string, unknown> {
+  const pages =
+    scope.kind === "job" && pageCount !== undefined && Number.isFinite(pageCount) && pageCount >= 1
+      ? Math.min(Math.floor(pageCount), PAGE_COUNT_MAX)
+      : undefined;
+  return {
+    ...(opts.chip ? { chip: opts.chip } : {}),
+    ...(opts.focus && (opts.focus.bullet_id || opts.focus.entry_id) ? { focus: opts.focus } : {}),
+    ...(pages !== undefined ? { pages } : {}),
+  };
+}
 
 export type UndoEntry = {
   actionId: string;
@@ -424,11 +436,14 @@ export type UseTutorOptions = {
   offline?: { messages: StoredMessage[] };
   onLiveAction?: (result: TutorActionResult) => void;
   scope?: TutorScope;
+  pageCount?: () => number;
 };
 
-export function useTutor({ offline, onLiveAction, scope = MASTER_SCOPE }: UseTutorOptions = {}) {
+export function useTutor({ offline, onLiveAction, scope = MASTER_SCOPE, pageCount }: UseTutorOptions = {}) {
   const onLiveRef = useRef(onLiveAction);
   onLiveRef.current = onLiveAction;
+  const pageCountRef = useRef(pageCount);
+  pageCountRef.current = pageCount;
   const scopeId = openEntryKey(scope);
   const scopeRef = useRef(scope);
   scopeRef.current = scope;
@@ -588,10 +603,7 @@ export function useTutor({ offline, onLiveAction, scope = MASTER_SCOPE }: UseTut
         return;
       }
       clearError();
-      const body = {
-        ...(opts.chip ? { chip: opts.chip } : {}),
-        ...(opts.focus && (opts.focus.bullet_id || opts.focus.entry_id) ? { focus: opts.focus } : {}),
-      };
+      const body = tutorSendBody(opts, scopeRef.current, pageCountRef.current?.());
       void sendMessage({ text: t }, { body });
     },
     [busy, loaded, offline, sendMessage, setMessages, clearError],
