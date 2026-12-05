@@ -1,5 +1,5 @@
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
-import { embed, type EmbeddingModel } from "ai";
+import { embed, embedMany, type EmbeddingModel } from "ai";
 
 export const EMBEDDING_DIMENSIONS = 768;
 
@@ -18,4 +18,19 @@ export async function embedText(text: string, model: EmbeddingModel = defaultEmb
     throw new Error(`Embedding has ${embedding.length} dimensions, expected ${EMBEDDING_DIMENSIONS}.`);
   }
   return embedding;
+}
+
+export async function embedTexts(texts: string[], model: EmbeddingModel = defaultEmbedder()): Promise<number[][]> {
+  if (texts.length === 0) return [];
+  const { embeddings } = await embedMany({
+    model,
+    values: texts,
+    providerOptions: { google: { outputDimensionality: EMBEDDING_DIMENSIONS } },
+  });
+  for (const embedding of embeddings) {
+    if (embedding.length !== EMBEDDING_DIMENSIONS) {
+      throw new Error(`Embedding has ${embedding.length} dimensions, expected ${EMBEDDING_DIMENSIONS}.`);
+    }
+  }
+  return embeddings;
 }
