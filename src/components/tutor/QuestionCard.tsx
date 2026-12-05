@@ -3,6 +3,9 @@
 import { useState } from "react";
 import type { AskQuestion, ProposeEdit } from "@/lib/tutor/actions";
 import { nudgeChipOutcome } from "@/lib/tutor/nudges";
+import { CHECKIN_ID_PREFIX, checkinChipOutcome, checkinSnoozeUntil } from "@/lib/tutor/checkin";
+import { saveTutorSettings } from "@/lib/tutor/nudgeClient";
+import { MEMORY_CHANGED_EVENT } from "@/lib/tutor/aboutMeTree";
 
 export type NudgeQuestion = {
   edit: ProposeEdit | null;
@@ -12,20 +15,48 @@ export type NudgeQuestion = {
 
 export function QuestionCard({
   action,
+  actionId,
   onReply,
   disabled,
   answered = false,
   nudge,
 }: {
   action: AskQuestion;
+  actionId?: string;
   onReply(text: string): void;
   disabled: boolean;
   answered?: boolean;
   nudge?: NudgeQuestion;
 }) {
   const [error, setError] = useState<string | null>(null);
+  const [settled, setSettled] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const isCheckin = actionId?.startsWith(CHECKIN_ID_PREFIX) === true;
+
+  const pickCheckin = async (chip: string) => {
+    const outcome = checkinChipOutcome(chip);
+    if (outcome.kind === "send") {
+      onReply(outcome.text);
+      return;
+    }
+    const snooze = outcome.kind === "snooze";
+    setSaving(true);
+    const ok = await saveTutorSettings(snooze ? { checkin_snoozed_until: checkinSnoozeUntil(new Date()) } : { checkin: "off" });
+    setSaving(false);
+    if (!ok) {
+      setError("Couldn't save that. Try again.");
+      return;
+    }
+    setError(null);
+    window.dispatchEvent(new Event(MEMORY_CHANGED_EVENT));
+    setSettled(snooze ? "Okay, I'll check in next month." : "Okay, no more check-ins.");
+  };
 
   const pick = (chip: string) => {
+    if (isCheckin) {
+      void pickCheckin(chip);
+      return;
+    }
     if (!nudge) {
       onReply(chip);
       return;
@@ -53,7 +84,7 @@ export function QuestionCard({
       {action.chips && action.chips.length > 0 ? (
         <div className="flex flex-wrap gap-2">
           {action.chips.map((chip) => {
-            const inert = answered || (nudge !== undefined && nudgeChipOutcome(chip, nudge.edit).kind === "none");
+            const inert = answered || settled !== null || (nudge !== undefined && nudgeChipOutcome(chip, nudge.edit).kind === "none");
             return inert ? (
               <span
                 key={chip}
@@ -66,7 +97,7 @@ export function QuestionCard({
               <button
                 key={chip}
                 type="button"
-                disabled={disabled}
+                disabled={disabled || saving}
                 onClick={() => pick(chip)}
                 className="min-h-9 rounded-full border border-accent px-3.5 text-sm text-accent hover:bg-accent-soft disabled:opacity-50"
               >
@@ -76,6 +107,7 @@ export function QuestionCard({
           })}
         </div>
       ) : null}
+      {settled ? <p className="text-xs text-muted">{settled}</p> : null}
       {error ? (
         <p role="alert" className="text-xs text-bad">
           {error}

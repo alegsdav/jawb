@@ -302,13 +302,14 @@ export async function runReact(
 
 export function parseNudgeState(raw: unknown): NudgeState {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
-  const r = raw as { last_nudge_at?: unknown; checked?: unknown };
+  const r = raw as { last_nudge_at?: unknown; checkin_last_at?: unknown; checked?: unknown };
   const checked: Record<string, string> = {};
   if (r.checked && typeof r.checked === "object" && !Array.isArray(r.checked)) {
     for (const [k, v] of Object.entries(r.checked as Record<string, unknown>)) if (typeof v === "string") checked[k] = v;
   }
   return {
     ...(typeof r.last_nudge_at === "string" ? { last_nudge_at: r.last_nudge_at } : {}),
+    ...(typeof r.checkin_last_at === "string" ? { checkin_last_at: r.checkin_last_at } : {}),
     checked,
   };
 }

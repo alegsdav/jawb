@@ -18,7 +18,14 @@ export type Experience = {
 /** A bullet the student explicitly saved "for later" under an experience. Never filled in automatically. */
 export type SavedBullet = { id: string; experience_id: string; text: string; created_at: string };
 
-export type TutorSettings = { brutal?: boolean; nudges?: "on" | "low" | "off"; consent_asked?: boolean; build_mode?: boolean };
+export type TutorSettings = {
+  brutal?: boolean;
+  nudges?: "on" | "low" | "off";
+  consent_asked?: boolean;
+  build_mode?: boolean;
+  checkin?: "on" | "off";
+  checkin_snoozed_until?: string;
+};
 
 export type TutorPriorities = {
   strengths: string[];
@@ -65,13 +72,14 @@ export type Memory = {
 };
 
 /**
- * tutor_profile.nudge_state (migration 0013): when the tutor last nudged the student, and a hash of each
- * bullet's text as of its last re-check (so an unchanged bullet isn't re-checked).
+ * tutor_profile.nudge_state (migration 0013): when the tutor last nudged the student, when it last posted a check-in,
+ * and a hash of each bullet's text as of its last re-check (so an unchanged bullet isn't re-checked).
  *
  * Not in About Me on purpose: this is bookkeeping. It is never placed in a prompt. The model reads only the bullet
  * text (the resume) and the facts, and `checked` holds SHA-256 hashes of bullet text, which show the student nothing.
  */
 export type NudgeState = {
   last_nudge_at?: string;
+  checkin_last_at?: string;
   checked?: Record<string, string>;
 };

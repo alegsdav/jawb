@@ -14,6 +14,7 @@ describe("tutorConfig defaults", () => {
       retrievalTopK: 40,
       tutorLimits: { hour: 60, day: 300 },
       prefLogging: false,
+      checkinDays: 90,
     });
     expect(tutorConfig({})).toEqual(TUTOR_CONFIG_DEFAULTS);
   });
@@ -33,6 +34,7 @@ describe("tutorConfig env overrides", () => {
       TUTOR_HOUR_LIMIT: "30",
       TUTOR_DAY_LIMIT: "100",
       TUTOR_PREF_LOGGING: "on",
+      TUTOR_CHECKIN_DAYS: "30",
     });
     expect(c).toMatchObject({
       nudgeMinIntervalMs: { on: 120_000, low: 3_600_000 },
@@ -44,6 +46,7 @@ describe("tutorConfig env overrides", () => {
       retrievalTopK: 12,
       tutorLimits: { hour: 30, day: 100 },
       prefLogging: true,
+      checkinDays: 30,
     });
   });
 

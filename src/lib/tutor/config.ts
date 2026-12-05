@@ -20,6 +20,7 @@ export type TutorConfig = {
   retrievalTopK: number;
   tutorLimits: { hour: number; day: number };
   prefLogging: boolean;
+  checkinDays: number;
 };
 
 export const TUTOR_CONFIG_DEFAULTS: TutorConfig = {
@@ -33,6 +34,7 @@ export const TUTOR_CONFIG_DEFAULTS: TutorConfig = {
   retrievalTopK: 40,
   tutorLimits: { hour: 60, day: 300 },
   prefLogging: false,
+  checkinDays: 90,
 };
 
 const posInt = (raw: string | undefined, fallback: number): number => {
@@ -89,5 +91,6 @@ export function tutorConfig(env: Record<string, string | undefined> = process.en
       day: nonNegInt(env.TUTOR_DAY_LIMIT, d.tutorLimits.day),
     },
     prefLogging: flag(env.TUTOR_PREF_LOGGING, d.prefLogging),
+    checkinDays: posInt(env.TUTOR_CHECKIN_DAYS, d.checkinDays),
   };
 }

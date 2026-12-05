@@ -115,6 +115,8 @@ const SettingsSchema = z.object({
   nudges: z.enum(["on", "low", "off"]).optional(),
   consent_asked: z.boolean().optional(),
   build_mode: z.boolean().optional(),
+  checkin: z.enum(["on", "off"]).optional(),
+  checkin_snoozed_until: z.iso.datetime().optional(),
 });
 
 export const MemoryPatchSchema = z.discriminatedUnion("op", [
