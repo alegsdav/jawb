@@ -49,7 +49,7 @@ describe("normalizeBreakdown", () => {
       ["qualification", "nice", false],
       ["qualification", "nice", false],
     ]);
-    expect(b!.requirements.map((r) => r.order)).toEqual([0, 2, 3]);
+    expect(b!.requirements.map((r) => r.order)).toEqual([0, 1, 2]);
     expect(b!.requirements.map((r) => r.id)).toEqual(["r1", "r2", "r3"]);
     expect(b!.requirements[0].text).toBe("Build and manage your own book of business and own the full sales cycle");
     expect(b!.version).toBe(1);
@@ -86,6 +86,30 @@ describe("normalizeBreakdown", () => {
     expect(new Set(b!.screening_terms.map((t) => t.toLowerCase())).size).toBe(30);
   });
 
+  it("clamps long texts instead of rejecting the breakdown, and renumbers fractional or negative orders", () => {
+    const long = `${"Experience with enterprise sales tools ".repeat(12)}end`;
+    const b = normalizeBreakdown(
+      {
+        overview: "x ".repeat(300),
+        requirements: [
+          { kind: "qualification", text: long, weight: "must", order: 2.5, repeated: false },
+          { kind: "responsibility", text: "Own the sales cycle", weight: "must", order: -1, repeated: false },
+        ],
+        screening_terms: [],
+      },
+      DESCRIPTION,
+      NOW,
+    );
+    expect(b).not.toBeNull();
+    expect(b!.overview.length).toBeLessThanOrEqual(400);
+    expect(b!.requirements.map((r) => [r.text === "Own the sales cycle", r.order])).toEqual([
+      [true, 0],
+      [false, 1],
+    ]);
+    expect(b!.requirements[1].text.length).toBeLessThanOrEqual(300);
+    expect(b!.requirements[1].text.endsWith("…")).toBe(true);
+  });
+
   it("caps requirements at 40", () => {
     const requirements = Array.from({ length: 45 }, (_, i) => ({
       kind: "qualification",
@@ -110,6 +134,8 @@ describe("buildBreakdown", () => {
     const generate = vi.fn().mockResolvedValueOnce({ overview: "" }).mockResolvedValueOnce(insightOutput);
     const b = await buildBreakdown(DESCRIPTION, { generate, now: () => NOW });
     expect(generate).toHaveBeenCalledTimes(2);
+    expect(generate.mock.calls[1][0]).toContain("Your previous answer was not valid");
+    expect(generate.mock.calls[0][0]).not.toContain("Your previous answer was not valid");
     expect(b.requirements).toHaveLength(3);
   });
 

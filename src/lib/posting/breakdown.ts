@@ -10,13 +10,16 @@ const MAX_REQUIREMENTS = 40;
 const MAX_SCREENING_TERMS = 30;
 const MAX_TERM_LENGTH = 60;
 const ATTEMPTS = 2;
+const MAX_REQUIREMENT_LENGTH = 300;
+const MAX_OVERVIEW_LENGTH = 400;
+const RETRY_NOTE = "\n\nYour previous answer was not valid. Return only the JSON object, exactly in the shape above.";
 
 export const TAILORING_MIGRATION_HINT = "Run supabase/migrations/0017_job_tailoring.sql first.";
 
 const requirementSchema = z.object({
   id: z.string().min(1),
   kind: z.enum(["responsibility", "qualification"]),
-  text: z.string().min(1).max(300),
+  text: z.string().min(1).max(MAX_REQUIREMENT_LENGTH),
   weight: z.enum(["must", "nice"]),
   order: z.number().int().min(0),
   repeated: z.boolean(),
@@ -24,7 +27,7 @@ const requirementSchema = z.object({
 
 export const postingBreakdownSchema = z.object({
   version: z.literal(BREAKDOWN_VERSION),
-  overview: z.string().min(1).max(400),
+  overview: z.string().min(1).max(MAX_OVERVIEW_LENGTH),
   requirements: z.array(requirementSchema).min(1).max(MAX_REQUIREMENTS),
   screening_terms: z
     .array(z.string().min(1).max(MAX_TERM_LENGTH))
@@ -58,6 +61,14 @@ export class BreakdownError extends Error {
   }
 }
 
+export function clampText(text: string, max: number): string {
+  const trimmed = text.trim();
+  if (trimmed.length <= max) return trimmed;
+  const cut = trimmed.slice(0, max - 1);
+  const space = cut.lastIndexOf(" ");
+  return `${(space > max * 0.6 ? cut.slice(0, space) : cut).trimEnd()}…`;
+}
+
 export function postingHash(description: string): string {
   return createHash("sha256").update(description.trim()).digest("hex");
 }
@@ -89,7 +100,7 @@ export function normalizeBreakdown(raw: unknown, description: string, now: Date)
   if (!parsed.success) return null;
 
   const requirements = parsed.data.requirements
-    .map((r) => ({ ...r, text: r.text.trim() }))
+    .map((r) => ({ ...r, text: clampText(r.text, MAX_REQUIREMENT_LENGTH) }))
     .filter((r) => r.text.length > 0)
     .sort((a, b) => a.order - b.order)
     .slice(0, MAX_REQUIREMENTS)
@@ -98,7 +109,7 @@ export function normalizeBreakdown(raw: unknown, description: string, now: Date)
       kind: r.kind,
       text: r.text,
       weight: r.weight,
-      order: r.order,
+      order: i,
       repeated: r.repeated,
     }));
 
@@ -114,7 +125,7 @@ export function normalizeBreakdown(raw: unknown, description: string, now: Date)
 
   const checked = postingBreakdownSchema.safeParse({
     version: BREAKDOWN_VERSION,
-    overview: parsed.data.overview.trim(),
+    overview: clampText(parsed.data.overview, MAX_OVERVIEW_LENGTH),
     requirements,
     screening_terms,
     source_hash: postingHash(description),
@@ -130,7 +141,7 @@ export async function buildBreakdown(
   const prompt = breakdownPrompt(description, newNonce());
   const now = deps.now ?? (() => new Date());
   for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
-    const breakdown = normalizeBreakdown(await deps.generate(prompt), description, now());
+    const breakdown = normalizeBreakdown(await deps.generate(attempt === 0 ? prompt : prompt + RETRY_NOTE), description, now());
     if (breakdown) return breakdown;
   }
   throw new BreakdownError("Couldn't read this posting. Try again in a minute.");
