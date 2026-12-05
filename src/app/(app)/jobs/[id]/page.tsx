@@ -638,6 +638,10 @@ export default function JobPage() {
   }, [orbSeen, prep.kind, id]);
 
   function selectTab(t: Tab) {
+    if (tab === "about" && t !== "about") {
+      void facts.reload();
+      window.dispatchEvent(new Event(MEMORY_CHANGED_EVENT));
+    }
     setTab(t);
     setError("");
   }
