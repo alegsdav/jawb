@@ -190,3 +190,10 @@ describe("asksForEdit: natural phrasings (v2.5)", () => {
     expect(asksForEdit("make sure it fits")).toBe(false);
   });
 });
+
+describe("job eval turns", () => {
+  it("reads the headline script's turn as an edit request, so the structural gate lets set_headline through", () => {
+    expect(asksForEdit("Add a headline for this one if it needs one.")).toBe(true);
+    expect(asksForEdit("Should I add a headline for this one?")).toBe(false);
+  });
+});

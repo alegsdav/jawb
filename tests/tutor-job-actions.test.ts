@@ -411,3 +411,55 @@ describe("the number guard on job text", () => {
     expect(action.type === "set_headline" && action.text).toMatch(/with \[#/);
   });
 });
+
+describe("move_entry keeps entries newest first in a job", () => {
+  const NEWEST_FIRST = /keep entries newest first unless the student agrees, then set break_order/;
+  const ordered = (sections: { id: string; dates: string }[], scope: "master" | "job" = "job"): ValidationContext => ({
+    ...contextFor(FIXTURE_MASTER, scope),
+    masterEntryIds: new Set(sections.map((s) => s.id)),
+    entriesBySection: new Map([["secexper", sections]]),
+  });
+  const newestFirst = [
+    { id: "new", dates: "Sep 2025 – Present" },
+    { id: "mid", dates: "Jun 2024 – Aug 2024" },
+    { id: "old", dates: "2022" },
+  ];
+
+  it("rejects a move that puts an older entry above a newer one", () => {
+    expect(reasonOf({ type: "move_entry", entry_id: "new", direction: "down" }, ordered(newestFirst))).toMatch(NEWEST_FIRST);
+  });
+
+  it("allows the same move when the student agreed to break the order", () => {
+    expect(reasonOf({ type: "move_entry", entry_id: "new", direction: "down", break_order: true }, ordered(newestFirst))).toBe("ok");
+  });
+
+  it("allows the same move on the master, where the order is not checked", () => {
+    expect(reasonOf({ type: "move_entry", entry_id: "new", direction: "down" }, ordered(newestFirst, "master"))).toBe("ok");
+  });
+
+  it("allows a move in a section that was already out of order", () => {
+    const outOfOrder = [
+      { id: "a", dates: "2020" },
+      { id: "b", dates: "2024" },
+      { id: "c", dates: "2022" },
+    ];
+    expect(reasonOf({ type: "move_entry", entry_id: "c", direction: "up" }, ordered(outOfOrder))).toBe("ok");
+  });
+
+  it("allows a move of an entry whose dates cannot be read", () => {
+    const unreadable = [
+      { id: "new", dates: "2025" },
+      { id: "tbd", dates: "To be confirmed" },
+      { id: "old", dates: "2020" },
+    ];
+    expect(reasonOf({ type: "move_entry", entry_id: "tbd", direction: "down" }, ordered(unreadable))).toBe("ok");
+  });
+
+  it("allows a move that keeps the order when two entries share an end date", () => {
+    const tied = [
+      { id: "a", dates: "2024" },
+      { id: "b", dates: "2024" },
+    ];
+    expect(reasonOf({ type: "move_entry", entry_id: "b", direction: "up" }, ordered(tied))).toBe("ok");
+  });
+});

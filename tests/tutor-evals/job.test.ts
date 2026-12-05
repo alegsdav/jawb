@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { tutorUnderTest, type TurnOutput } from "./adapter";
 import { INSIGHT_JOB, INSIGHT_RED_IDS, studentFixture } from "./fixtures";
 import { scriptedModel, type ScriptedReply } from "./mock";
-import type { Fact } from "@/lib/types";
+import type { Fact, Resume } from "@/lib/types";
+import { applyDocOp } from "@/lib/tutor/docOps";
 
 const call = (name: string, input: unknown): ScriptedReply => ({ calls: [{ name, input }] });
 
@@ -10,13 +11,16 @@ const DASHBOARD_FACT = "00000000-0000-4000-8000-000000000313";
 const SALESFORCE_FACT = "00000000-0000-4000-8000-0000000000f1";
 const FOREIGN_BULLET = "nope0000";
 const FOREIGN_ENTRY = "nope0001";
+const HARBOR_ENTRY = "entharb4";
+const HELP_DESK_ENTRY = "enthelp4";
 
 async function jobTurn(
   text: string,
   replies: ScriptedReply[],
-  opts: { injected?: boolean; extraFacts?: Fact[] } = {},
+  opts: { injected?: boolean; extraFacts?: Fact[]; master?: Resume } = {},
 ): Promise<TurnOutput> {
-  const { master, memory } = studentFixture("solid");
+  const { master: solidMaster, memory } = studentFixture("solid");
+  const master = opts.master ?? solidMaster;
   return tutorUnderTest.runTurn(
     {
       memory: { ...memory, facts: [...memory.facts, ...(opts.extraFacts ?? [])] },
@@ -130,5 +134,45 @@ describe("job scope: requirement ids", () => {
     ]);
     expect(out.actions).toEqual([]);
     expect(out.rejected[0].reason).toBe("a requirement id is not in this posting");
+  });
+});
+
+describe("job scope: headline numbers", () => {
+  it("set_headline: a number the resume does not back is bracketed in the headline, not kept", async () => {
+    const out = await jobTurn("Add a headline for this job.", [
+      call("set_headline", { text: "Sales Associate with 10+ years of client experience", why: "The posting asks for client experience." }),
+    ]);
+    expect(out.rejected).toEqual([]);
+    expect(out.actions.map((a) => a.action)).toMatchObject([
+      { type: "set_headline", text: "Sales Associate with [# years — strong: 10+] of client experience" },
+    ]);
+  });
+});
+
+describe("job scope: entry order", () => {
+  const ordered = (): Resume => {
+    const { master, memory } = studentFixture("polished");
+    return applyDocOp(master, { type: "move_entry", entry_id: HELP_DESK_ENTRY, direction: "up" }, {
+      experiences: memory.experiences,
+      savedBullets: [],
+      scope: "master",
+    }).resume;
+  };
+
+  it("rejects a move that puts an older entry above a newer one", async () => {
+    const out = await jobTurn("Move that entry up.", [call("move_entry", { entry_id: HARBOR_ENTRY, direction: "up" })], { master: ordered() });
+    expect(out.actions).toEqual([]);
+    expect(out.rejected).toHaveLength(1);
+    expect(out.rejected[0].reason).toMatch(/keep entries newest first unless the student agrees, then set break_order/);
+  });
+
+  it("accepts the same move once the student agreed and break_order is set", async () => {
+    const out = await jobTurn(
+      "Move that entry up.",
+      [call("move_entry", { entry_id: HARBOR_ENTRY, direction: "up", break_order: true })],
+      { master: ordered() },
+    );
+    expect(out.rejected).toEqual([]);
+    expect(out.actions.map((a) => a.action.type)).toEqual(["move_entry"]);
   });
 });
