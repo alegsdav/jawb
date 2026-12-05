@@ -25,7 +25,7 @@ function isAllCaps(text: string): boolean {
   return letters.length >= 3 && letters.join("") === letters.join("").toUpperCase();
 }
 
-function runsOf(p: FlatParagraph): { bold: boolean; italic: boolean; size: number; length: number }[] {
+function runsOf(p: FlatParagraph): { bold: boolean; size: number; length: number }[] {
   return (p.node.content ?? [])
     .filter((n): n is DocText => n.type === "text" && n.text.length > 0)
     .map((n) => {
@@ -33,7 +33,6 @@ function runsOf(p: FlatParagraph): { bold: boolean; italic: boolean; size: numbe
       const pt = style?.type === "textStyle" ? parseFloat(style.attrs.fontSize ?? "") : NaN;
       return {
         bold: (n.marks ?? []).some((m) => m.type === "bold"),
-        italic: (n.marks ?? []).some((m) => m.type === "italic"),
         size: Number.isFinite(pt) ? pt : DEFAULT_FONT_SIZE_PT,
         length: n.text.length,
       };
@@ -91,17 +90,14 @@ function isConfidentHeading(p: FlatParagraph, body: number): boolean {
   return s.rule || (KNOWN_HEADINGS.has(headingKey(p.text)) && (s.caps || s.big));
 }
 
-function majorityHeadingStyle(all: FlatParagraph[], body: number): Style | null {
-  const headings = all.filter((p) => isHeading(p));
-  const groups = new Map<string, { style: Style; count: number }>();
-  for (const p of headings) {
-    const style = styleOf(p, body);
-    const key = styleKey(style);
-    const group = groups.get(key) ?? { style, count: 0 };
-    group.count++;
-    groups.set(key, group);
-  }
-  for (const group of groups.values()) if (group.count >= 2 && group.count * 2 > headings.length) return group.style;
+function majorityBold(all: FlatParagraph[], body: number): boolean | null {
+  const voters = all
+    .filter((p) => isHeading(p) && KNOWN_HEADINGS.has(headingKey(p.text)))
+    .map((p) => styleOf(p, body).bold);
+  if (voters.length < 2) return null;
+  const bold = voters.filter(Boolean).length;
+  if (bold * 2 > voters.length) return true;
+  if ((voters.length - bold) * 2 > voters.length) return false;
   return null;
 }
 
@@ -109,20 +105,19 @@ function majorityHeadingStyle(all: FlatParagraph[], body: number): Style | null 
  * The heading test for one document. A rule always makes a heading. When the document has confident headings, a bold
  * or ALL CAPS line is a heading only if it is set in one of their styles: bold and caps are how entry titles look
  * too, so the document's own look decides ("Volunteer" in entry style stays an entry whatever its name). Every other
- * line gets the isHeading rules. A document with no confident heading also holds its isHeading lines to their
- * majority style, when they have one, as far as bold and caps go: a plain line keeps the isHeading rules.
+ * line, and every line in a document with no confident heading, gets the context-free isHeading rules.
  */
 export function headingPredicate(doc: DocJSON): (p: FlatParagraph) => boolean {
   const all = flattenDoc(doc);
   const body = bodySize(all);
   const styles = new Set(all.filter((p) => isConfidentHeading(p, body)).map((p) => styleKey(styleOf(p, body))));
   if (styles.size === 0) {
-    const heading = majorityHeadingStyle(all, body);
+    const bold = majorityBold(all, body);
     return (p) => {
       if (!isHeading(p)) return false;
-      if (!heading) return true;
+      if (bold === null) return true;
       const s = styleOf(p, body);
-      return s.rule || styleKey(s) === styleKey(heading) || (s.caps && heading.caps) || (!s.bold && !s.caps);
+      return s.rule || !KNOWN_HEADINGS.has(headingKey(p.text)) || s.bold === bold || (!s.bold && !s.caps);
     };
   }
   return (p) => {
@@ -131,22 +126,6 @@ export function headingPredicate(doc: DocJSON): (p: FlatParagraph) => boolean {
     if (s.rule || styles.has(styleKey(s))) return true;
     if (s.bold || s.caps) return false;
     return isHeading(p);
-  };
-}
-
-function joinsEntry(first: FlatParagraph, next: FlatParagraph): boolean {
-  if (splitLine(first.text).tabbed || splitLine(next.text).tabbed) return true;
-  const a = lookOf(first);
-  const b = lookOf(next);
-  return a.bold !== b.bold || a.italic !== b.italic || a.size !== b.size;
-}
-
-function lookOf(p: FlatParagraph): { bold: boolean; italic: boolean; size: number } {
-  const runs = runsOf(p);
-  return {
-    bold: runs.length > 0 && runs.every((r) => r.bold),
-    italic: runs.some((r) => r.italic),
-    size: runs.reduce((most, r) => Math.max(most, r.size), 0),
   };
 }
 
@@ -199,7 +178,7 @@ function analyze(doc: DocJSON): { outline: Outline; groups: Map<string, string[]
   const sections: Section[] = [];
   let section: Section | undefined;
   let item: Item | undefined;
-  let entryOpen: FlatParagraph | undefined;
+  let entryOpen = false;
   let owner: Owner = {};
   let lineIndex = -1;
 
@@ -231,23 +210,24 @@ function analyze(doc: DocJSON): { outline: Outline; groups: Map<string, string[]
       }
       const bullet: Bullet = { id: p.id, text: p.text.trim() };
       item.bullets.push(bullet);
-      entryOpen = undefined;
+      entryOpen = false;
     } else if (isHead(p)) {
       section = { id: p.id, title: p.text.trim(), items: [] };
       sections.push(section);
       item = undefined;
-      entryOpen = undefined;
+      entryOpen = false;
     } else {
       const sec = ensureSection(p);
-      const { left, right, tabbed } = splitLine(p.text);
-      if (item && entryOpen && item.bullets.length === 0 && joinsEntry(entryOpen, p)) {
+      if (item && entryOpen && item.bullets.length === 0) {
+        const { left, right } = splitLine(p.text);
         item.subtitle = left;
         item.dates = right;
-        entryOpen = undefined;
+        entryOpen = false;
       } else {
+        const { left, right, tabbed } = splitLine(p.text);
         item = { id: p.id, title: left, subtitle: "", location: right, dates: "", bullets: [] };
         sec.items.push(item);
-        entryOpen = tabbed || !isLabelLine(p.text) ? p : undefined;
+        entryOpen = tabbed || !isLabelLine(p.text);
       }
     }
     owner = { section: section?.id, item: item?.id };

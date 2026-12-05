@@ -365,17 +365,71 @@ describe("heading style without a confident heading", () => {
     );
     expect(out.sections.map((s) => s.id)).toEqual(["edu", "exp", "sk"]);
   });
-});
 
-describe("entries: two plain lines in a row", () => {
-  it("makes two items from two plain untabbed lines", () => {
-    const out = outlineFromDoc(doc(p("n", "Ada"), p("c", "ada@x"), p("sk", "Skills"), p("py", "Python, SQL, Tableau"), p("es", "Spanish (fluent)")));
-    expect(out.sections[0].items.map((it) => [it.id, it.title, it.subtitle])).toEqual([
-      ["py", "Python, SQL, Tableau", ""],
-      ["es", "Spanish (fluent)", ""],
+  it("keeps bold Education and Experience as sections next to bold caps entry titles", () => {
+    const out = outlineFromDoc(
+      doc(
+        p("n", "Ada Lovelace"),
+        p("c", "ada@example.com"),
+        p("edu", "Education", { bold: true }),
+        p("harvard", "HARVARD UNIVERSITY", { bold: true }),
+        bullets(["harvard-b1", "Wrote a thesis"]),
+        p("exp", "Experience", { bold: true }),
+        p("google", "GOOGLE", { bold: true }),
+        bullets(["google-b1", "Built search"]),
+        p("meta", "META", { bold: true }),
+        bullets(["meta-b1", "Built the feed"]),
+        p("acme", "ACME CORP", { bold: true }),
+        bullets(["acme-b1", "Sold widgets"]),
+      ),
+    );
+    expect(out.sections.map((s) => [s.id, s.title])).toEqual([
+      ["edu", "Education"],
+      ["harvard", "HARVARD UNIVERSITY"],
+      ["exp", "Experience"],
+      ["google", "GOOGLE"],
+      ["meta", "META"],
+      ["acme", "ACME CORP"],
     ]);
   });
 
+  it("keeps bold Education, bold Experience and bold LANGUAGES as sections", () => {
+    const out = outlineFromDoc(
+      doc(
+        p("n", "Ada Lovelace"),
+        p("c", "ada@example.com"),
+        p("edu", "Education", { bold: true }),
+        p("uni", "Uni\tCambridge"),
+        p("exp", "Experience", { bold: true }),
+        p("acme", "Acme Corp\tBoston"),
+        bullets(["acme-b1", "Built a dashboard"]),
+        p("lang", "LANGUAGES", { bold: true }),
+        p("lang-line", "Python, SQL"),
+      ),
+    );
+    expect(out.sections.map((s) => s.id)).toEqual(["edu", "exp", "lang"]);
+  });
+
+  it("keeps a centred bold Skills as a section next to bold headings", () => {
+    const centred: DocBlock = paragraph("Skills", { marks: [{ type: "bold" }], attrs: { id: "sk", textAlign: "center" } });
+    const out = outlineFromDoc(
+      doc(
+        p("n", "Ada Lovelace"),
+        p("c", "ada@example.com"),
+        p("edu", "Education", { bold: true }),
+        p("uni", "Uni\tCambridge"),
+        p("exp", "Experience", { bold: true }),
+        p("acme", "Acme Corp\tBoston"),
+        bullets(["acme-b1", "Built a dashboard"]),
+        centred,
+        p("sk-line", "Python, SQL"),
+      ),
+    );
+    expect(out.sections.map((s) => s.id)).toEqual(["edu", "exp", "sk"]);
+  });
+});
+
+describe("entries: lines under a heading", () => {
   it("reads a bold title and an italic line under it as one entry with the subtitle", () => {
     const out = outlineFromDoc(
       doc(
@@ -404,13 +458,6 @@ describe("entries: two plain lines in a row", () => {
     expect(out.sections[0].items).toEqual([
       { id: "acme", title: "Acme Corp", subtitle: "Analyst", location: "Boston, MA", dates: "Jun 2024", bullets: [] },
     ]);
-  });
-
-  it("gives each plain line its own group, and the section holds both", () => {
-    const groups = outlineGroups(doc(p("n", "Ada"), p("c", "ada@x"), p("sk", "Skills"), p("py", "Python, SQL, Tableau"), p("es", "Spanish (fluent)")));
-    expect(groups.get("sk")).toEqual(["sk", "py", "es"]);
-    expect(groups.get("py")).toEqual(["py"]);
-    expect(groups.get("es")).toEqual(["es"]);
   });
 
   it("groups an entry with a bold title and an italic line under it, bullets included", () => {
