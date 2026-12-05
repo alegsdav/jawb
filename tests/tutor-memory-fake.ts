@@ -104,6 +104,12 @@ export function fakeMemoryStore() {
       state.bullets.push(b);
       return strip(b);
     },
+    async updateBullet(userId, id, text) {
+      const b = state.bullets.find((x) => x.user_id === userId && x.id === id);
+      if (!b) throw new Error("no rows");
+      b.text = text;
+      return strip(b);
+    },
     async deleteBullet(userId, id) {
       state.bullets = state.bullets.filter((b) => !(b.user_id === userId && b.id === id));
     },

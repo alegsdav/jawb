@@ -71,6 +71,7 @@ export interface MemoryStore {
   listBullets(userId: string): Promise<SavedBullet[]>;
   getBullet(userId: string, id: string): Promise<SavedBullet | null>;
   insertBullet(userId: string, experienceId: string, text: string): Promise<SavedBullet>;
+  updateBullet(userId: string, id: string, text: string): Promise<SavedBullet>;
   deleteBullet(userId: string, id: string): Promise<void>;
   deleteAllBullets(userId: string): Promise<void>;
 
@@ -183,6 +184,11 @@ export function supabaseMemoryStore(supabase: SupabaseClient): MemoryStore {
         .insert({ user_id: userId, experience_id: experienceId, text })
         .select("*")
         .single();
+      if (error) fail(error);
+      return data as SavedBullet;
+    },
+    async updateBullet(userId, id, text) {
+      const { data, error } = await t("experience_bullets").update({ text }).eq("user_id", userId).eq("id", id).select("*").single();
       if (error) fail(error);
       return data as SavedBullet;
     },

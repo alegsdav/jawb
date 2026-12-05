@@ -367,10 +367,7 @@ export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: bool
   const saveBullet = (bullet: { id: string; experience_id: string; text: string }, text: string) => {
     void commit({
       optimistic: (m) => ({ ...m, saved_bullets: m.saved_bullets.map((b) => (b.id === bullet.id ? { ...b, text } : b)) }),
-      ops: [
-        { op: "bullet.save", experience_id: bullet.experience_id, text },
-        { op: "bullet.delete", id: bullet.id },
-      ],
+      ops: [{ op: "bullet.update", id: bullet.id, text }],
     });
   };
 

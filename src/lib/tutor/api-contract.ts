@@ -93,6 +93,7 @@ export type MemoryPatch =
   | { op: "fact.upsert"; fact: { id?: string; text: string; experience_id?: string | null } }
   | { op: "fact.delete"; id: string }
   | { op: "bullet.save"; experience_id: string; text: string }
+  | { op: "bullet.update"; id: string; text: string }
   | { op: "bullet.delete"; id: string }
   | { op: "experience.toResume"; id: string; entry_id: string; section_id?: string }
   | { op: "experience.offResume"; id: string; bullets?: string[] }
@@ -155,6 +156,7 @@ export const MemoryPatchSchema = z.discriminatedUnion("op", [
     experience_id: z.uuid(),
     text: z.string().min(1).max(400),
   }),
+  z.object({ op: z.literal("bullet.update"), id: z.uuid(), text: z.string().min(1).max(400) }),
   z.object({ op: z.literal("bullet.delete"), id: z.uuid() }),
   z.object({
     op: z.literal("experience.toResume"),
