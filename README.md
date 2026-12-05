@@ -71,7 +71,7 @@ Versions come from `package.json`.
 | `supabase/migrations/` | SQL files `0001` to `0016`. See Setup |
 | `scripts/` | `create-invite.ts` (invite codes) and `copy-fonts.mjs` |
 | `tests/` | Vitest suites (`*.test.ts`), `server-only-stub.ts` and `tutor-evals/` (the tutor evals) |
-| `docs/specs/` | Build specs for larger features: the Resume Tutor (v1 to v2.5) and parked notes on tailoring (v3) |
+| `docs/specs/` | Build specs for larger features: the Resume Tutor (v1 to v2.5) and tailoring v3, the job tutor |
 | `docs/privacy/` | Draft privacy text, for example for suggestion-choice logging |
 | `docs/features.md` | The full feature list |
 | `docs/workflow.md` | How changes ship: tickets, pull requests, checks, review, merge rules and verification |
