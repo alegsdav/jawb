@@ -21,8 +21,6 @@ template: pasted-text import, resume.ts), src/lib/tailor.ts / jobSync.ts / maste
   measured with a fixed ascent of 0.92em: right for Calibri, Arial and Times to about 0.03pt per point of size
   difference, further off in a font with a much different ascent. A link whose label is in another font is placed by proportional width and can
   be a character or two off (Calibri, Arial and Times are placed by the widths of their metric-compatible faces).
-- PDF import runs on the server (upload + cold start). Parsing in the browser with pdf.js would make it instant
-  (worker via new URL("pdfjs-dist/legacy/build/pdf.worker.min.mjs", import.meta.url), dynamic import on click).
 
 ## How to verify
 `npx tsc --noEmit -p .`, `npx eslint src tests`, `npx vitest run`, `npm run build`. For UX: a temporary public
