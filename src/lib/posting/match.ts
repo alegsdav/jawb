@@ -258,7 +258,8 @@ function requirementMatch(requirementId: string, model: ModelRequirement | undef
   const reason = clampText(model.reason, MAX_REASON_LENGTH);
   const evidence = dedupeEvidence(model.evidence.flatMap(parseEvidence).filter((e) => known[e.kind].has(evidenceId(e))))
     .slice(0, MAX_EVIDENCE);
-  if (model.status === "not_shown" || evidence.length === 0) return notShown(requirementId, reason || NOT_SHOWN_REASON);
+  if (model.status === "not_shown") return notShown(requirementId, reason || NOT_SHOWN_REASON);
+  if (evidence.length === 0) return notShown(requirementId, NOT_SHOWN_REASON);
   return {
     requirement_id: requirementId,
     status: model.status,
@@ -287,12 +288,20 @@ export function normalizeMatch(raw: unknown, input: MatchInput, now: Date, hash:
   const requirements = matches.map(({ match }) => match);
   const infoById = new Map(matches.map(({ req, match }) => [req.id, { weight: req.weight, status: match.status }] as const));
 
+  const backedBy = new Map<string, string[]>();
+  for (const match of requirements) {
+    for (const e of match.evidence) {
+      if (e.kind === "bullet") backedBy.set(e.bullet_id, [...(backedBy.get(e.bullet_id) ?? []), match.requirement_id]);
+    }
+  }
+
   const modelBullets = firstBy(parsed.data.bullets, (b) => b.bullet_id);
   const bullets = [...input.copyBullets.keys()].map((bulletId): BulletFit => {
     const model: ModelBullet | undefined = modelBullets.get(bulletId);
-    if (!model) return { bullet_id: bulletId, fit: "red", requirement_ids: [], reason: NO_FIT_REASON };
-    const requirement_ids = [...new Set(model.requirement_ids)].filter((id) => infoById.has(id));
-    const reason = clampText(model.reason, MAX_REASON_LENGTH) || (requirement_ids.length ? FIT_FALLBACK : NO_FIT_REASON);
+    const fromEvidence = backedBy.get(bulletId) ?? [];
+    if (!model && fromEvidence.length === 0) return { bullet_id: bulletId, fit: "red", requirement_ids: [], reason: NO_FIT_REASON };
+    const requirement_ids = [...new Set([...(model?.requirement_ids ?? []), ...fromEvidence])].filter((id) => infoById.has(id));
+    const reason = clampText(model?.reason ?? "", MAX_REASON_LENGTH) || (requirement_ids.length ? FIT_FALLBACK : NO_FIT_REASON);
     return { bullet_id: bulletId, fit: bulletFit(requirement_ids, infoById), requirement_ids, reason };
   });
 

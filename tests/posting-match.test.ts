@@ -232,10 +232,25 @@ describe("normalizeMatch", () => {
       "h",
     )!;
     expect(map.requirements.map((r) => [r.status, r.evidence, r.reason])).toEqual([
-      ["not_shown", [], "Matches it."],
-      ["not_shown", [], "Related to cold calls."],
-      ["not_shown", [], "Salesforce."],
+      ["not_shown", [], NOT_SHOWN],
+      ["not_shown", [], NOT_SHOWN],
+      ["not_shown", [], NOT_SHOWN],
     ]);
+  });
+
+  it("colours a bullet by the requirements that cite it as evidence, even when its own entry omits them", () => {
+    const map = normalizeMatch(
+      {
+        requirements: [{ requirement_id: "r1", status: "matched", evidence: [{ kind: "bullet", bullet_id: "b2" }], reason: "Matches it." }],
+        bullets: [{ bullet_id: "b2", requirement_ids: [], reason: "Nothing here." }],
+      },
+      input,
+      NOW,
+      "h",
+    )!;
+    const b2 = map.bullets.find((b) => b.bullet_id === "b2")!;
+    expect(b2.requirement_ids).toEqual(["r1"]);
+    expect(b2.fit).toBe(requirements[0].weight === "must" ? "green" : "yellow");
   });
 
   it("fills a missing requirement with not_shown and no evidence", () => {
@@ -279,9 +294,9 @@ describe("normalizeMatch", () => {
     });
     expect(map.bullets[1]).toEqual({
       bullet_id: "b2",
-      fit: "red",
-      requirement_ids: [],
-      reason: "Doesn't touch any requirement in this posting yet.",
+      fit: "green",
+      requirement_ids: ["r3"],
+      reason: "Backs the requirements it lists.",
     });
   });
 
