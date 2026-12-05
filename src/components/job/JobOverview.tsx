@@ -1,15 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type Ref } from "react";
-import type { Analysis, Fit, Job, Resume } from "@/lib/types";
-import { fitOf } from "@/lib/fit";
+import type { ReactNode } from "react";
+import type { Job } from "@/lib/types";
 import { SUBMITTED_STATUSES } from "@/lib/outcomes";
-import { docPlainText } from "@/lib/doc/model";
-import { resumeDoc } from "@/lib/resume";
-import { liveKeywords, meaningMatches } from "@/lib/keywords";
 import { DeadlineField } from "../DeadlineField";
 import { Menu, MenuItem } from "../Menu";
-import { FlowText, flowEndMs } from "../FlowText";
 import { LoadingState } from "@/components/ui/loading-state";
 
 function FitInput({ value, placeholder, onChange }: { value: string; placeholder: string; onChange: (v: string) => void }) {
@@ -74,120 +69,50 @@ function JobHeading({
   );
 }
 
-const LEAD: Record<Fit, string> = {
-  strong: "You're a strong candidate for this role.",
-  possible: "You have a good chance, but you're missing a few important things.",
-  stretch: "Your resume isn't a close fit for this job yet.",
-};
-
-const VERDICT_MS = 300;
-
 const ANALYSIS_LIMIT_RE = /^You've used all \d+ of your analyses for the last 24 hours\b|^AI analyses are turned off for your account\./;
 
-function timeAgo(iso: string, now = Date.now()): string {
-  const secs = Math.round((new Date(iso).getTime() - now) / 1000);
-  const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
-  const units: [Intl.RelativeTimeFormatUnit, number][] = [
-    ["year", 31536000], ["month", 2592000], ["week", 604800], ["day", 86400], ["hour", 3600], ["minute", 60],
-  ];
-  for (const [unit, size] of units) if (Math.abs(secs) >= size) return rtf.format(Math.round(secs / size), unit);
-  return "just now";
-}
-
-const played = new Set<string>();
-
-function useEntrance(key: string | null): boolean {
-  const decided = useRef<{ key: string | null; play: boolean } | null>(null);
-  if (decided.current?.key !== key) decided.current = { key, play: !!key && !played.has(key) };
-  useEffect(() => {
-    if (key) played.add(key);
-  }, [key]);
-  return decided.current.play;
-}
-
-const fadeClass = (play: boolean) => (play ? "ai-fade" : "");
-const fadeStyle = (play: boolean, ms: number): CSSProperties | undefined => (play ? { animationDelay: `${ms}ms` } : undefined);
+export type Prep = { kind: "idle" } | { kind: "running" } | { kind: "ready" } | { kind: "failed"; error: string };
 
 export type OverviewProps = {
   job: Job;
   quiet: boolean;
   applied: boolean;
-  analysis: Analysis | null;
-  analyzing: boolean;
-  analyzeError: string;
+  prep: Prep;
   disabledReason?: string;
   loadingResume?: boolean;
   notices: ReactNode;
   statusControl: ReactNode;
   onPatch: (p: Partial<Job>) => void;
   onDelete: () => void;
-  onAnalyze: () => void;
+  onCheckAgain: () => void;
   onOpenPosting: () => void;
   commentSheet: boolean;
   onCommentSlot: (el: HTMLDivElement | null) => void;
-  bulletAreaRef: Ref<HTMLDivElement>;
-  questions: ReactNode;
-  coach: ReactNode;
-  resume: Resume | null;
 };
 
-const KEYWORD_SCAN_MS = 250;
-
-function useDebouncedText(value: string, ms: number): string {
-  const [shown, setShown] = useState(value);
-  useEffect(() => {
-    if (!shown && value) {
-      setShown(value);
-      return;
-    }
-    const t = setTimeout(() => setShown(value), ms);
-    return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `shown` is only read to spot the first text
-  }, [value, ms]);
-  return shown || value;
-}
-
 export function JobOverview(p: OverviewProps) {
-  const { job, analysis: a } = p;
-  const fit = fitOf(a);
-  const play = useEntrance(a?.analyzed_at ? `${job.id}:${a.analyzed_at}` : null);
-  const verdictEnd = a ? flowEndMs(a.verdict, VERDICT_MS) : 0;
-  const keywordsMs = verdictEnd + 80;
-  const resumeText = useMemo(() => (p.resume ? docPlainText(resumeDoc(p.resume)) : ""), [p.resume]);
-  const scanText = useDebouncedText(resumeText, KEYWORD_SCAN_MS);
-  const hasResume = !!p.resume;
-  const meaningOnly = useMemo(
-    () => meaningMatches(a?.keywords.matched ?? [], resumeText),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- resumeText is read only when the analysis or the resume's arrival changes
-    [a?.keywords, hasResume],
-  );
-  const keywords = useMemo(
-    () => liveKeywords(a?.keywords ?? { missing: [], matched: [] }, scanText, meaningOnly),
-    [a?.keywords, scanText, meaningOnly],
-  );
-  const limit = !!p.analyzeError && ANALYSIS_LIMIT_RE.test(p.analyzeError);
+  const { job, prep } = p;
+  const running = prep.kind === "running";
+  const failed = prep.kind === "failed" && !p.quiet;
+  const limit = failed && ANALYSIS_LIMIT_RE.test(prep.error);
+  const canCheck = !running && !p.quiet && !p.disabledReason && !p.loadingResume;
 
   return (
     <div>
       {p.notices && <div className="space-y-3 empty:hidden pb-8">{p.notices}</div>}
 
-      <div className={fadeClass(play)} style={fadeStyle(play, 0)}>
-        <JobHeading
-          company={job.company}
-          title={job.title}
-          onCompany={(v) => p.onPatch({ company: v })}
-          onTitle={(v) => p.onPatch({ title: v })}
-        />
-      </div>
+      <JobHeading
+        company={job.company}
+        title={job.title}
+        onCompany={(v) => p.onPatch({ company: v })}
+        onTitle={(v) => p.onPatch({ title: v })}
+      />
 
-      <div className={`mt-2 flex min-w-0 flex-wrap items-center gap-x-1 text-[15px] text-muted ${fadeClass(play)}`} style={fadeStyle(play, 60)}>
+      <div className="mt-2 flex min-w-0 flex-wrap items-center gap-x-1 text-[15px] text-muted">
         <FitInput value={job.location} placeholder="Location" onChange={(v) => p.onPatch({ location: v })} />
       </div>
 
-      <div
-        className={`mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px] text-muted ${fadeClass(play)}`}
-        style={fadeStyle(play, 120)}
-      >
+      <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px] text-muted">
         {!p.applied && p.statusControl}
         <div className="[&_input]:border-transparent [&_input]:hover:border-border [&_input]:focus:border-fg/40">
           <DeadlineField compact value={job.deadline ?? null} status={job.status} onChange={(v) => p.onPatch({ deadline: v })} />
@@ -214,8 +139,8 @@ export function JobOverview(p: OverviewProps) {
           title="More actions"
           buttonClassName="-my-1 rounded-md px-1.5 text-[15px] leading-none text-muted hover:bg-surface-2 hover:text-fg"
         >
-          <MenuItem onSelect={p.onAnalyze} disabled={p.analyzing || p.quiet || !!p.disabledReason || !!p.loadingResume}>
-            {p.analyzing ? <LoadingState label="Analyzing" /> : a ? "Re-analyze" : "Analyze fit"}
+          <MenuItem onSelect={p.onCheckAgain} disabled={!canCheck}>
+            {running ? <LoadingState label="Checking" /> : "Check fit again"}
           </MenuItem>
           <MenuItem onSelect={p.onDelete} danger>
             Delete job
@@ -223,77 +148,42 @@ export function JobOverview(p: OverviewProps) {
         </Menu>
       </div>
 
-      <div className="mt-8 space-y-3">
+      <div className="mt-4 space-y-3">
         {p.quiet && (
-          <p className="text-xs text-muted">
-            {a ? "From before you applied. " : "No analysis was run before you applied. "}Turn on &ldquo;Keep editing&rdquo; to tailor this copy again.
+          <p className="text-[13px] text-muted">
+            You&apos;ve applied with this copy. Turn on &ldquo;Keep editing&rdquo; to tailor it again.
           </p>
         )}
-        {p.analyzing && <LoadingState label="Reading the posting against your resume" />}
-        {p.analyzeError && !p.analyzing && !p.quiet && (
+        {running && <LoadingState label="Reading the posting against your resume" />}
+        {failed && (
           <p role="alert" className="text-[13px]">
-            <span className="text-bad">{p.analyzeError}</span>
+            <span className="text-bad">{prep.error}</span>
             {!limit && (
               <>
                 {" "}
-                <button type="button" className="text-fg underline underline-offset-2" onClick={p.onAnalyze} disabled={!!p.disabledReason}>
+                <button type="button" className="text-fg underline underline-offset-2" onClick={p.onCheckAgain} disabled={!!p.disabledReason}>
                   Try again
                 </button>
               </>
             )}
           </p>
         )}
-        {a && fit && (
-          <p className={`text-[17px] font-medium leading-snug text-fg ${fadeClass(play)}`} style={fadeStyle(play, 220)}>
-            {LEAD[fit]}
-          </p>
+        {!p.quiet && !running && p.loadingResume && <LoadingState label="Loading your resume" />}
+        {!p.quiet && !running && !failed && p.disabledReason && (
+          <p className="text-[13px] text-muted">{p.disabledReason}</p>
         )}
-        {a && <FlowText text={a.verdict} animate={play} start={VERDICT_MS} className="text-[15px] leading-relaxed text-fg" />}
-        {a?.analyzed_at && (
-          <p className="text-xs text-muted" title={new Date(a.analyzed_at).toLocaleString()}>
-            Analyzed {timeAgo(a.analyzed_at)}
-          </p>
-        )}
-        {!a && !p.analyzing && !p.analyzeError && !p.quiet && p.loadingResume && <LoadingState label="Loading your resume" />}
-        {!a && !p.analyzing && !p.analyzeError && !p.quiet && p.disabledReason && (
-          <p className="text-[15px] text-muted">{p.disabledReason}</p>
-        )}
-        {!a && !p.analyzing && !p.analyzeError && !p.quiet && !p.disabledReason && !p.loadingResume && !job.description.trim() && (
-          <p className="text-[15px] text-muted">
+        {!p.quiet && !running && !failed && !p.disabledReason && !p.loadingResume && !job.description.trim() && (
+          <p className="text-[13px] text-muted">
             Paste the job description in the{" "}
             <button type="button" className="text-fg underline underline-offset-2" onClick={p.onOpenPosting}>
               Posting tab
             </button>{" "}
-            to get an analysis.
+            to start tailoring.
           </p>
         )}
       </div>
 
-      {a && keywords.length > 0 && (
-        <ul
-          aria-label="Keywords from the posting"
-          className={`mt-6 flex flex-wrap gap-1.5 ${fadeClass(play)}`}
-          style={fadeStyle(play, keywordsMs)}
-        >
-          {keywords.map(({ keyword: k, group, found }) => (
-            <li key={`${group}:${k}`}>
-              {found ? (
-                <span title="On your resume" className="inline-flex items-center rounded-[4px] px-2 py-0.5 text-[13px] text-fg bg-good/[0.07]">
-                  <span className="sr-only">On your resume: </span>
-                  {k}
-                </span>
-              ) : (
-                <span title="Missing from your resume" className="inline-flex items-center rounded-[4px] px-2 py-0.5 text-[13px] text-fg bg-bad/[0.07]">
-                  <span className="sr-only">Missing from your resume: </span>
-                  {k}
-                </span>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-
-      <div ref={p.bulletAreaRef} data-doc-keep-selection className="mt-12 space-y-10">
+      <div data-doc-keep-selection className="mt-6">
         <div
           ref={p.onCommentSlot}
           className={`empty:hidden ${
@@ -302,8 +192,6 @@ export function JobOverview(p: OverviewProps) {
               : ""
           }`}
         />
-        {p.questions}
-        {p.coach}
       </div>
     </div>
   );

@@ -7,26 +7,24 @@ import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import {
-  bulletTextMap, emptyResume, isEmptyResume, normalizeResume, resumeToPlainText, uid,
+  bulletTextMap, emptyResume, isEmptyResume, normalizeResume, resumeDoc, resumeToPlainText, uid, withDoc,
 } from "@/lib/resume";
 import { PAGE_DEFAULTS } from "@/lib/doc/types";
-import type { Analysis, Fact, Job, JobStatus, Resume } from "@/lib/types";
-import { friendlyError, postApi } from "@/lib/api";
+import type { Fact, Job, JobStatus, Resume } from "@/lib/types";
+import { friendlyError, getApi, postApi } from "@/lib/api";
 import { countPlaceholders, hasPlaceholder, plural } from "@/lib/facts";
-import {
-  bulletFeedback, carryClientState, findPlaceholder, missingAnswerFacts, normalizeAnalysis, planFill, saveAnswersInOrder,
-} from "@/lib/analysis";
 import { snapshotPatch } from "@/lib/outcomes";
 import { applyStatusChange } from "@/lib/status";
 import { isMissingRelation, isUniqueViolation, MIGRATION_HINT, OPTIONAL_JOB_COLUMNS } from "@/lib/db";
-import { isMatchMap, matchFeedback } from "@/lib/posting/highlights";
+import { isMatchMap, matchFeedback, rewriteNote } from "@/lib/posting/highlights";
+import type { PostingBreakdown } from "@/lib/posting/breakdown";
 import type { MatchMap } from "@/lib/posting/match";
 import { sameJson, updateMaster, type MergeConflict } from "@/lib/master";
-import { factListWriter, unlinkResumeFacts } from "@/lib/factStore";
+import { unlinkResumeFacts } from "@/lib/factStore";
 import { useFacts } from "@/lib/useFacts";
 import {
   addAllFromMaster, addFromMaster, applyPull, cloneForJob, compareMap, dismissAdditions, ensureBaseline, planPull,
-  replaceBullet, resolveRemoval, stripBaseline, withBaseline, type PullAddition, type PullRemoval,
+  resolveRemoval, stripBaseline, withBaseline, type PullAddition, type PullRemoval,
 } from "@/lib/tailor";
 import {
   applySaveAsMaster, baselineAfterMasterSave, carryDrafts, freezesSnapshot, isApplied, jobFromRow, jobPatch, mergeTailored,
@@ -36,17 +34,13 @@ import {
 import { ResumeDocument } from "@/components/ResumeDocument";
 import { EMPTY_FORMAT_STATE, NOOP_COMMANDS, type DocCommands, type DocSelection, type FormatState } from "@/components/editorTypes";
 import { FormatMenu } from "@/components/FormatMenus";
-import { JobOverview } from "@/components/job/JobOverview";
+import { JobOverview, type Prep } from "@/components/job/JobOverview";
 import { REVIEW_SPLIT_KEY, ReviewPanelToggle, SplitPane } from "@/components/SplitPane";
-import { BulletQuestions } from "@/components/job/BulletQuestions";
 import { AppliedNotice } from "@/components/job/AppliedNotice";
 import { jobLabel } from "@/lib/jobLabel";
 import { CoverLetterTab, PostingTab } from "@/components/job/JobTabs";
-import { CoachPanel } from "@/components/CoachPanel";
 import { FactsPanel } from "@/components/FactsPanel";
 import { UndoToast } from "@/components/UndoToast";
-import { insertCoachedBullet, type CoachTarget } from "@/lib/coaching";
-import { progressFields } from "@/lib/progress";
 import { StatusSelect } from "@/components/StatusSelect";
 import {
   countWords, DocToolbar, EditorToolbar, IconButton, MenuBar, MenuBarMenu, PageCount,
@@ -56,7 +50,6 @@ import { EditorCanvas } from "@/components/ZoomFrame";
 import { BlankDocument, EditorSkeleton, JOB_TABS, PANEL_TABS, StatusBarFrame } from "@/components/EditorSkeleton";
 import { useAddJobFlow } from "@/components/PendingJobProvider";
 import { OrbDocument } from "@/components/ui/liquid-orb";
-import { awaitsFirstAnalysis } from "@/lib/firstRun";
 import { TabChips } from "@/components/ui/tab-chips";
 import { FormatToolbar } from "@/components/FormatToolbar";
 import { MenuItem, MenuSeparator } from "@/components/Menu";
@@ -70,22 +63,34 @@ import { resumeFileBase } from "@/lib/fileName";
 import { SaveErrorToast, useAutosaveWithRetry, worstStatus } from "@/lib/useAutosave";
 import { ANALYZING_MAX_MS, claimAnalysis, failAnalysis, finishAnalysis, runState } from "@/lib/analysisRun";
 import { clearOrbClock, ORB_CLOCK_FRESH_MS, orbClockStart } from "@/lib/orbFill";
+import type { Memory } from "@/lib/tutor/types";
+import { applyPreparedEdit, GONE_BULLET, GONE_ENTRY, prepareEdit } from "@/lib/tutor/docBridge";
+import { applyDocOp, structuralNote, type DocOpContext } from "@/lib/tutor/docOps";
+import { applyJobAction, JobOpError, jobActionNote } from "@/lib/tutor/jobOps";
+import { jobPlan } from "@/lib/tutor/jobPlan";
+import type { DocBridge } from "@/components/tutor/contracts";
+import { TutorPane } from "@/components/tutor/TutorPane";
+import { outlineFromDoc } from "@/lib/doc/outline";
+import { findParagraph, setParagraphText } from "@/lib/doc/model";
 
-type Tab = "resume" | "overview" | "job" | "cover" | "facts";
-type Question = Analysis["questions"][number];
+type Tab = "resume" | "tutor" | "job" | "cover" | "facts";
 type Flash = { message: string; action?: { label: string; onClick: () => void } | null };
 type Conflict = { server: Resume; serverUpdatedAt: string; conflicts: MergeConflict[] };
-type OtherRun =
-  | { kind: "applied" }
-  | { kind: "idle" }
-  | { kind: "unmounted" }
-  | { kind: "failed"; error: string | null };
 
 const REFRESH_GAP_MS = 1500;
 
 const ANALYZING_POLL_MS = 4000;
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+const LOCKED = { ok: false, error: "You've applied with this copy. Turn on “Keep editing” to change it." } as const;
+
+type Selection = { bullet_id?: string; entry_id?: string } | null;
+
+async function fetchLibrary(): Promise<DocOpContext | null> {
+  const res = await getApi<Memory>("/api/tutor/memory");
+  return res.data ? { experiences: res.data.experiences, savedBullets: res.data.saved_bullets, scope: "job" } : null;
+}
 
 export default function JobPage() {
   const { id } = useParams<{ id: string }>();
@@ -99,8 +104,12 @@ export default function JobPage() {
   const [matchMap, setMatchMap] = useState<MatchMap | null>(null);
   const [needsMaster, setNeedsMaster] = useState(false);
   const [tab, setTab] = useState<Tab>("resume");
-  const [analyzing, setAnalyzing] = useState(false);
-  const [analyzeError, setAnalyzeError] = useState("");
+  const [prep, setPrep] = useState<Prep>({ kind: "idle" });
+  const [breakdown, setBreakdown] = useState<PostingBreakdown | null>(null);
+  const [selection, setSelection] = useState<Selection>(null);
+  const [focusMark, setFocusMark] = useState<Selection>(null);
+  const [rewritten, setRewritten] = useState<Map<string, { text: string; note: string }>>(new Map());
+  const libraryRef = useRef<DocOpContext | null>(null);
   const [writing, setWriting] = useState(false);
   const [coverError, setCoverError] = useState("");
   const [showFeedback, setShowFeedback] = useState(true);
@@ -131,15 +140,12 @@ export default function JobPage() {
   const facts = useFacts(supabase);
   const mirrorRef = useRef(facts.mirror);
   mirrorRef.current = facts.mirror;
-  const [coachTarget, setCoachTarget] = useState<CoachTarget | null>(null);
-  const [tailoredId, setTailoredId] = useState<string | null>(null);
   const [factUndo, setFactUndo] = useState<Fact | null>(null);
   const commandsRef = useRef<DocCommands | null>(null);
   const [formatState, setFormatState] = useState<FormatState>(EMPTY_FORMAT_STATE);
 
   const autoRan = useRef(false);
   const ownRun = useRef<string | null>(null);
-  const [firstRunSettled, setFirstRunSettled] = useState(false);
   const [orbSince, setOrbSince] = useState<number | undefined>(undefined);
   const [orbStart, setOrbStart] = useState<number | undefined>(undefined);
   const [orbSeen, setOrbSeen] = useState(false);
@@ -212,6 +218,9 @@ export default function JobPage() {
     docLatest.current = null;
     setResume(null);
     setMatchMap(null);
+    setBreakdown(null);
+    setPrep({ kind: "idle" });
+    setRewritten(new Map());
     setLetterError("");
     setLetterBusy(false);
     letterFor.current = id;
@@ -243,7 +252,6 @@ export default function JobPage() {
 
       const open = async (row: { id: string; content: unknown; updated_at: string }) => {
         resumeIdRef.current = row.id;
-        setTailoredId(row.id);
         const stored = tailoredFromRow(row.content);
         resumeBase.current = { content: stored, updatedAt: row.updated_at };
         let start: Resume;
@@ -494,7 +502,6 @@ export default function JobPage() {
     if (tabTitle) document.title = tabTitle;
   }, [tabTitle]);
 
-  const analysis = job?.analysis ?? null;
   const applied = !!job && isApplied(job);
   const [appliedSeen, setAppliedSeen] = useState(applied);
   if (applied !== appliedSeen) {
@@ -502,6 +509,7 @@ export default function JobPage() {
     setReapply(false);
   }
   const quiet = applied && !reapply;
+  const running = prep.kind === "running";
   const matchFor = useRef(id);
   matchFor.current = id;
   const reloadMatchMap = useCallback(async () => {
@@ -515,35 +523,18 @@ export default function JobPage() {
     void reloadMatchMap();
   }, [reloadMatchMap]);
   const feedback = useMemo(
-    () => (matchMap && resume ? matchFeedback(matchMap, resume, loadedTexts) : bulletFeedback(analysis, resume, loadedTexts)),
-    [matchMap, analysis, resume, loadedTexts],
+    () => (matchMap && resume ? matchFeedback(matchMap, resume, loadedTexts, rewritten) : {}),
+    [matchMap, resume, loadedTexts, rewritten],
   );
-  const pending = useMemo(() => {
-    if (!resume || quiet) return [];
-    return [...bulletTextMap(resume).keys()].filter((bid) => feedback[bid]?.suggestion).map((bid) => ({ id: bid, rewrite: feedback[bid].suggestion }));
-  }, [resume, feedback, quiet]);
+  const plan = useMemo(
+    () => (matchMap ? jobPlan({ breakdown, match: matchMap }, resume ? new Set(bulletTextMap(resume).keys()) : undefined) : undefined),
+    [breakdown, matchMap, resume],
+  );
   const baseline = resume?.baseline;
   const compareTo = useMemo(() => compareMap(baseline, master), [baseline, master]);
   const pull = useMemo(() => planPull(resume, master), [resume, master]);
   const replaced = useMemo(() => !!resume && !!master && masterReplacedSince(resume, master), [resume, master]);
   const placeholderCount = useMemo(() => (resume ? countPlaceholders(resumeTexts(resume)) : 0), [resume]);
-  const factTexts = useMemo(() => facts.facts.map((f) => f.text), [facts.facts]);
-
-  useEffect(() => {
-    if (!job || !resume || quiet || matchMap) return;
-    const next = progressFields(analysis, pending.length);
-    if ((job.suggestions_total ?? null) === next.suggestions_total && (job.suggestions_pending ?? null) === next.suggestions_pending) return;
-    updateJob((j) => ({ ...j, ...next }));
-  }, [job, resume, quiet, matchMap, analysis, pending.length, updateJob]);
-  const missingFacts = useMemo(
-    () =>
-      analysis && facts.status === "ready" ? missingAnswerFacts(analysis.questions, analysis.answers, factTexts, analysis.bullets) : [],
-    [analysis, factTexts, facts.status],
-  );
-
-  const latest = useRef({ analysis, drafts });
-  latest.current = { analysis, drafts };
-
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -552,120 +543,71 @@ export default function JobPage() {
     };
   }, []);
 
-  const waitForOtherRun = useCallback(
-    async (since: number, before: string): Promise<OtherRun> => {
-      const appliedNew = async (): Promise<boolean> => {
-        const server = await readJob(supabase, id).catch(() => null);
-        if (!mounted.current) return false;
-        if (server?.analysis && JSON.stringify(server.analysis) !== before) {
-          await serial(async () => applyServerJob(server));
-          return true;
-        }
-        return false;
-      };
-      let start = since;
-      while (Date.now() - start < ANALYZING_MAX_MS) {
-        await sleep(ANALYZING_POLL_MS);
-        if (!mounted.current) return { kind: "unmounted" };
-        if (await appliedNew()) return { kind: "applied" };
-        if (!mounted.current) return { kind: "unmounted" };
-        const state = await runState(supabase, id);
-        if (!mounted.current) return { kind: "unmounted" };
-        if (state.kind === "unknown") continue;
-        if (state.kind === "running") {
-          start = state.since;
+  const runPrep = useCallback(
+    async (retry: boolean) => {
+      if (!resume) return;
+      setPrep({ kind: "running" });
+      let runId: string | null = null;
+      let again = retry;
+      for (;;) {
+        const claim = await claimAnalysis(supabase, id, ownRun.current, again);
+        if (!mounted.current) return;
+        if (claim.kind === "failed") return setPrep({ kind: "failed", error: claim.error ?? "The last check didn't finish. Try again." });
+        if (claim.kind === "busy") {
+          setOrbSince(claim.since);
+          let since = claim.since;
+          while (Date.now() - since < ANALYZING_MAX_MS) {
+            await sleep(ANALYZING_POLL_MS);
+            if (!mounted.current) return;
+            const state = await runState(supabase, id);
+            if (!mounted.current) return;
+            if (state.kind === "running") since = state.since;
+            else if (state.kind !== "unknown") break;
+          }
+          again = true;
           continue;
         }
-        const again = await appliedNew();
-        if (!mounted.current) return { kind: "unmounted" };
-        if (again) return { kind: "applied" };
-        return state.kind === "failed" ? { kind: "failed", error: state.error } : { kind: "idle" };
-      }
-      return { kind: "idle" };
-    },
-    [supabase, id, serial, applyServerJob],
-  );
-
-  const analyze = useCallback(async (retry: boolean) => {
-    if (!resume) return;
-    setAnalyzing(true);
-    setAnalyzeError("");
-    const showFailure = (failure: string | null) => {
-      setAnalyzing(false);
-      setFirstRunSettled(true);
-      setAnalyzeError(failure ?? "The last analysis didn't finish. Try again.");
-    };
-    const before = JSON.stringify(jobRef.current?.analysis ?? null);
-    let runId: string | null = null;
-    for (;;) {
-      const claim = await claimAnalysis(supabase, id, ownRun.current, retry);
-      if (!mounted.current) return;
-      if (claim.kind === "failed") return showFailure(claim.error);
-      if (claim.kind !== "busy") {
         runId = claim.kind === "claimed" ? claim.runId : null;
         break;
       }
-      setOrbSince(claim.since);
-      const done = await waitForOtherRun(claim.since, before);
-      if (done.kind === "unmounted") return;
-      if (done.kind === "failed") {
-        if (retry) continue;
-        return showFailure(done.error);
+      ownRun.current = runId;
+      await persistResume().catch(() => {});
+      const { data, error } = await postApi<{ breakdown: PostingBreakdown; match_map: MatchMap }>(`/api/jobs/${id}/prep`, {});
+      if (error || !data?.breakdown || !data.match_map) {
+        const message = error ?? "Couldn't get this job ready. Try again.";
+        if (runId) void failAnalysis(supabase, id, runId, message);
+        return setPrep({ kind: "failed", error: message });
       }
-      if (done.kind === "applied") {
-        setAnalyzing(false);
-        setFirstRunSettled(true);
-        return;
+      if (runId) {
+        ownRun.current = null;
+        void finishAnalysis(supabase, id, runId);
       }
-    }
-    ownRun.current = runId;
-    await persistResume().catch(() => {});
-    const { data, error } = await postApi<{ analysis: Analysis; saved?: boolean }>("/api/analyze", { jobId: id });
-    if (error || !data?.analysis) {
-      const message = error ?? "The analysis didn't come back. Try again.";
-      if (runId) void failAnalysis(supabase, id, runId, message);
-      setAnalyzing(false);
-      setFirstRunSettled(true);
-      return setAnalyzeError(message);
-    }
-    if (runId && data.saved) {
-      ownRun.current = null;
-      void finishAnalysis(supabase, id, runId);
-    }
-    setAnalyzing(false);
-    setFirstRunSettled(true);
-    const carried = carryClientState(jobRef.current?.analysis ?? null, normalizeAnalysis(data.analysis), draftsRef.current);
-    setDrafts(carried.drafts);
-    updateJob((j) => ({ ...j, analysis: carried.analysis }));
-    setError("");
-  }, [resume, persistResume, id, setDrafts, updateJob, supabase, waitForOtherRun]);
+      if (matchFor.current !== id) return;
+      setBreakdown(data.breakdown);
+      setMatchMap(data.match_map);
+      setPrep({ kind: "ready" });
+      setError("");
+    },
+    [resume, persistResume, id, supabase],
+  );
 
   useEffect(() => {
     if (autoRan.current || !job || !resume) return;
     autoRan.current = true;
-    if (job.analysis || job.submitted_at || !job.description.trim() || isEmptyResume(resume)) {
-      setFirstRunSettled(true);
-      return;
-    }
-    void analyze(false);
-  }, [job, resume, analyze]);
+    if (!job.description.trim() || isEmptyResume(resume)) return;
+    void runPrep(false);
+  }, [job, resume, runPrep]);
 
   useEffect(() => {
-    if (orbSeen && analyzeError) clearOrbClock(id);
-  }, [orbSeen, analyzeError, id]);
+    if (orbSeen && prep.kind === "failed") clearOrbClock(id);
+  }, [orbSeen, prep.kind, id]);
 
   function selectTab(t: Tab) {
     setTab(t);
     setError("");
   }
 
-  const setAnalysis = (fn: (a: Analysis) => Analysis) => updateJob((j) => (j.analysis ? { ...j, analysis: fn(j.analysis) } : j));
   const patch = (p: Partial<Job>) => updateJob((j) => ({ ...j, ...p }));
-
-  function rejectSuggestion(bulletId: string) {
-    setAnalysis((a) => ({ ...a, dismissed: [...new Set([...(a.dismissed ?? []), bulletId])] }));
-    setError("");
-  }
 
   function showDocument() {
     if (!window.matchMedia("(min-width: 1024px)").matches) selectTab("resume");
@@ -683,39 +625,6 @@ export default function JobPage() {
     if (el.dataset.bullet) setReveal({ id: el.dataset.bullet, n: Date.now() });
   }
 
-  function fillTarget(q: Question): string | null {
-    if (!resume || !q.bullet_id || !q.placeholder) return null;
-    const text = bulletTextMap(resume).get(q.bullet_id);
-    if (text === undefined) return null;
-    const suggestion = feedback[q.bullet_id]?.suggestion ?? "";
-    return findPlaceholder(text, q.placeholder) || (suggestion && findPlaceholder(suggestion, q.placeholder)) ? text : null;
-  }
-
-  function fillAnswer(q: Question, value: string) {
-    const text = fillTarget(q);
-    if (!resume || text === null || !q.bullet_id || !q.placeholder) return;
-    const next = planFill(text, feedback[q.bullet_id]?.suggestion ?? "", q.placeholder, value);
-    if (next === null) return;
-    const bid = q.bullet_id;
-    setResume(replaceBullet(resume, bid, next));
-    const show = () => {
-      showDocument();
-      setReveal({ id: bid, n: Date.now() });
-    };
-    if (tab !== "resume" && !window.matchMedia("(min-width: 1024px)").matches) {
-      showFlash(`Filled ${q.placeholder} in the bullet.`, 6000, {
-        label: "See bullet",
-        onClick: () => {
-          setFlash({ message: "" });
-          show();
-        },
-      });
-      return;
-    }
-    show();
-    showFlash(`Filled ${q.placeholder}. Edit the bullet if it reads oddly.`, 5000);
-  }
-
   async function writeCoverLetter() {
     if (job?.cover_letter && !confirm("Replace the current cover letter?")) return;
     setWriting(true);
@@ -728,55 +637,11 @@ export default function JobPage() {
     setError("");
   }
 
-  async function saveAnswers(answers: Record<string, string>): Promise<{ ok: true; added: number } | { ok: false; error: string }> {
-    const current = latest.current.analysis;
-    if (!current) return { ok: false, error: "Run the analysis first." };
-    const res = await saveAnswersInOrder({
-      analysis: current,
-      answers,
-      writeMaster: factListWriter(supabase, "answer", facts.replace),
-      persist: (next) => setAnalysis((a) => ({ ...a, answers: next.answers })),
-    });
-    if (!res.ok) {
-      console.warn("Saving answers failed at", res.stage, res.error);
-      return {
-        ok: false,
-        error: friendlyError(res.error, "Couldn't save them to your facts. Check your connection, then tap Retry."),
-      };
-    }
-    setError("");
-    return { ok: true, added: res.added };
-  }
-
   const onSelection = useCallback((sel: DocSelection | null) => {
     if (!sel || sel.kind === "section") return;
-    setCoachTarget((cur) => {
-      const next = { sectionId: sel.sectionId, entryId: sel.entryId, bulletId: sel.kind === "bullet" ? sel.bulletId : null };
-      return cur && cur.entryId === next.entryId && cur.bulletId === next.bulletId ? cur : next;
-    });
-    setTab((cur) => (cur === "resume" ? cur : "overview"));
+    setSelection(sel.kind === "bullet" ? { bullet_id: sel.bulletId } : { entry_id: sel.entryId });
+    setTab((cur) => (cur === "resume" ? cur : "tutor"));
   }, []);
-
-  const bulletAreaRef = useRef<HTMLDivElement>(null);
-  const panelScrollRef = useRef<HTMLDivElement>(null);
-  const targetKey = coachTarget ? `${coachTarget.entryId}:${coachTarget.bulletId ?? ""}` : null;
-  useEffect(() => {
-    const box = panelScrollRef.current;
-    const area = bulletAreaRef.current;
-    if (!targetKey || !box || !area || !window.matchMedia("(min-width: 1024px)").matches) return;
-    const top = area.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop - 24;
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    box.scrollTo({ top, behavior: reduce ? "auto" : "smooth" });
-  }, [targetKey]);
-
-  function insertBullet(target: CoachTarget, text: string, mode: "add" | "replace"): string | null {
-    const cur = docLatest.current;
-    if (!cur || !cur.sections.some((sec) => sec.items.some((it) => it.id === target.entryId))) return null;
-    const { resume: next, bulletId } = insertCoachedBullet(cur, target, text, mode, uid());
-    setResume(next);
-    setReveal({ id: bulletId, n: Date.now() });
-    return bulletId;
-  }
 
   async function downloadPdf() {
     if (!resume || !job) return;
@@ -856,11 +721,11 @@ export default function JobPage() {
   }
 
   async function resetToMaster() {
-    if (applied || analyzing) return;
+    if (applied || running) return;
     if (conflictRef.current) return setError("Resolve the save conflict above before resetting to your master resume.");
     if (!confirm(
       "Replace this job's resume with your current master resume (all its text and formatting)? " +
-      "Edits you made for this job are replaced. Then the AI re-analyzes it for this job.",
+      "Edits you made for this job are replaced. Then the fit check runs again for this job.",
     )) return;
     const { data: m, error } = await supabase.from("resumes").select("content").eq("is_master", true).maybeSingle();
     if (error) return fail(error, "Couldn't load your master resume. Try again.");
@@ -874,8 +739,8 @@ export default function JobPage() {
       return fail(e, "Couldn't save the reset resume. Check your connection, then try again.");
     }
     if (conflictRef.current) return;
-    showFlash("Reset to your master resume. Re-analyzing…", 5000);
-    await analyze(true);
+    showFlash("Reset to your master resume. Checking the fit again…", 5000);
+    await runPrep(true);
   }
 
   async function makeMaster() {
@@ -991,45 +856,16 @@ export default function JobPage() {
   const showHighlights = showFeedback && !quiet;
   const statusSelect = <StatusSelect value={job.status} onChange={changeStatus} form />;
   const statusQuiet = <StatusSelect value={job.status} onChange={changeStatus} />;
-  const firstRun = !firstRunSettled && awaitsFirstAnalysis(job, resume ? isEmptyResume(resume) : null, analyzeError);
+  const firstRun = prep.kind === "running" && !matchMap;
   if (firstRun && !orbSeen) {
     setOrbSeen(true);
     setOrbStart(orbClockStart(id, ORB_CLOCK_FRESH_MS));
   }
-  const orbDone = orbSeen && !firstRun && !!job.analysis && !orbFilled;
+  const orbDone = orbSeen && !firstRun && prep.kind === "ready" && !orbFilled;
   const showOrb = firstRun || orbDone;
   const docBar = !!resume && !needsMaster && !showOrb;
-  const panelTab: Tab = tab === "resume" ? "overview" : tab;
+  const panelTab: Tab = tab === "resume" ? "tutor" : tab;
   const quietText = "whitespace-nowrap rounded-md px-2 py-1 text-xs text-muted hover:bg-surface-2 hover:text-fg";
-  const questionId = coachTarget?.bulletId ?? null;
-
-  const questions =
-    analysis && !quiet ? (
-      <BulletQuestions
-        questions={questionId ? analysis.questions.filter((q) => q.bullet_id === questionId && !analysis.answers?.[q.id]?.trim()) : []}
-        analysis={analysis}
-        drafts={drafts}
-        onDraftsChange={setDrafts}
-        onSaveAnswers={saveAnswers}
-        missingFacts={missingFacts}
-        canFill={(q) => fillTarget(q) !== null}
-        onFill={fillAnswer}
-      />
-    ) : null;
-
-  const coach =
-    coachTarget && resume ? (
-      <CoachPanel
-        key={`${coachTarget.entryId}:${coachTarget.bulletId ?? ""}`}
-        resume={resume}
-        resumeId={tailoredId}
-        jobId={id}
-        target={coachTarget}
-        facts={facts}
-        onInsert={insertBullet}
-        disabledReason={quiet ? "You've applied with this copy. Turn on “Keep editing (for a re-apply)” to coach it again." : undefined}
-      />
-    ) : null;
 
   const notices = (
     <>
@@ -1060,7 +896,7 @@ export default function JobPage() {
         <PullBanner
           plan={pull}
           replaced={replaced}
-          resetBusy={analyzing}
+          resetBusy={running}
           onPull={pullFromMaster}
           onAdd={addOne}
           onAddAll={addAll}
@@ -1072,6 +908,111 @@ export default function JobPage() {
     </>
   );
 
+  const bridge: DocBridge = {
+    selection,
+    bulletText: (bid) => bulletTextMap(docLatest.current ?? emptyResume()).get(bid) ?? null,
+    targetText: (t) =>
+      t.bullet_id
+        ? (bulletTextMap(docLatest.current ?? emptyResume()).get(t.bullet_id) ?? null)
+        : t.entry_id
+          ? (findParagraph(resumeDoc(docLatest.current ?? emptyResume()), t.entry_id)?.text ?? null)
+          : null,
+    applyEdit: (edit, opts) => {
+      if (quiet) return LOCKED;
+      const cur = docLatest.current;
+      if (!cur) return { ok: false, error: "The resume isn't loaded yet." };
+      const prepared = prepareEdit(cur, edit, opts.source, facts.facts);
+      if (!prepared.ok) return prepared;
+      const result = applyPreparedEdit(cur, prepared.edit, uid());
+      if (!result) return { ok: false, error: prepared.edit.kind === "rewrite" ? GONE_BULLET : GONE_ENTRY };
+      showDoc(result.resume);
+      setReveal({ id: result.applied.bullet_id, n: Date.now() });
+      return { ok: true };
+    },
+    focus: (target, mode = "mark") => {
+      if (!target) {
+        setSelection(null);
+        setFocusMark(null);
+      } else if (mode === "attach") setSelection(target);
+      else setFocusMark(target);
+    },
+    pageCount: measure.pages,
+    applyStructural: (action) => {
+      const cur = docLatest.current;
+      if (!cur) return { ok: false, error: "The resume isn't loaded yet." };
+      if (quiet) return LOCKED;
+      const ctx = libraryRef.current;
+      if (!ctx) {
+        void fetchLibrary().then((fresh) => {
+          if (fresh) libraryRef.current = fresh;
+        });
+        return { ok: false, error: "Your saved experiences are still loading. Try again in a moment." };
+      }
+      let result: ReturnType<typeof applyDocOp>;
+      try {
+        result = applyDocOp(cur, action, ctx);
+      } catch (e) {
+        return { ok: false, error: e instanceof Error ? e.message : "That edit doesn't fit the resume." };
+      }
+      const note = structuralNote(action, cur, ctx);
+      showDoc(result.resume);
+      if (result.inserted[0]) setReveal({ id: result.inserted[0], n: Date.now() });
+      return { ok: true, note, undo: () => showDoc(cur) };
+    },
+    applyJob: (action) => {
+      const cur = docLatest.current;
+      if (!cur) return { ok: false, error: "The resume isn't loaded yet." };
+      if (quiet) return LOCKED;
+      let res: ReturnType<typeof applyJobAction>;
+      try {
+        res = applyJobAction(cur, action);
+      } catch (e) {
+        return { ok: false, error: e instanceof JobOpError ? e.message : "That edit doesn't fit this copy." };
+      }
+      const note = jobActionNote(action, cur);
+      showDoc(res.resume);
+      if (action.type === "swap_bullet") {
+        const bid = action.bullet_id;
+        setRewritten((m) => new Map(m).set(bid, { text: action.text, note: rewriteNote(action.requirement_ids, breakdown?.requirements ?? []) }));
+        setReveal({ id: bid, n: Date.now() });
+      } else if (res.inserted[0]) setReveal({ id: res.inserted[0], n: Date.now() });
+      return {
+        ok: true,
+        note,
+        undo: () => {
+          showDoc(cur);
+          if (action.type !== "swap_bullet") return;
+          setRewritten((m) => {
+            const next = new Map(m);
+            next.delete(action.bullet_id);
+            return next;
+          });
+        },
+      };
+    },
+    setLineText: (paragraphId, text) => {
+      const cur = docLatest.current;
+      if (!cur || quiet) return false;
+      const doc = resumeDoc(cur);
+      if (!findParagraph(doc, paragraphId)) return false;
+      showDoc(withDoc(cur, setParagraphText(doc, paragraphId, text)));
+      return true;
+    },
+    onResumeIds: () => {
+      const ids = new Set<string>();
+      const cur = docLatest.current;
+      if (!cur) return ids;
+      for (const sec of outlineFromDoc(resumeDoc(cur)).sections) {
+        for (const it of sec.items) {
+          ids.add(it.id);
+          for (const b of it.bullets) ids.add(b.id);
+        }
+      }
+      return ids;
+    },
+    flushSave: () => persistResume(),
+  };
+
   const tabList = (tabs: readonly (readonly [Tab, string])[], current: Tab, className: string) => (
     <TabChips
       ariaLabel="Job sections"
@@ -1082,7 +1023,7 @@ export default function JobPage() {
       tabs={tabs.map(([key, label]) => ({
         key,
         label: key === "facts" ? `Facts (${facts.facts.length})` : label,
-        extra: key === "overview" && analyzeError && !quiet ? <span className="text-bad" aria-label="Analysis failed">!</span> : null,
+        extra: key === "tutor" && prep.kind === "failed" && !quiet ? <span className="text-bad" aria-label="Analysis failed">!</span> : null,
       }))}
     />
   );
@@ -1107,7 +1048,7 @@ export default function JobPage() {
               </MenuItem>
               <MenuItem
                 onSelect={resetToMaster}
-                disabled={applied || analyzing}
+                disabled={applied || running}
                 hint={applied ? "Locked: this job is marked Applied" : undefined}
                 danger
               >
@@ -1145,8 +1086,8 @@ export default function JobPage() {
                   <div className="ml-auto flex shrink-0 items-center gap-1">
                     {docBar && (
                       <>
-                        {!quiet && !analyzing && analyzeError ? (
-                          <button type="button" className={`${quietText} text-bad lg:hidden`} onClick={() => selectTab("overview")}>
+                        {!quiet && prep.kind === "failed" ? (
+                          <button type="button" className={`${quietText} text-bad lg:hidden`} onClick={() => selectTab("tutor")}>
                             Analysis failed
                           </button>
                         ) : null}
@@ -1199,7 +1140,6 @@ export default function JobPage() {
                     showHighlights={showHighlights}
                     baseline={compareTo}
                     showChanges={showHighlights}
-                    onReject={rejectSuggestion}
                     onMeasure={setMeasure}
                     actionsSlot={slot}
                     commentSlot={commentEl}
@@ -1208,7 +1148,7 @@ export default function JobPage() {
                     onSelectionChange={onSelection}
                     commandsRef={commandsRef}
                     onFormatStateChange={setFormatState}
-                    focusId={coachTarget ? (coachTarget.bulletId ?? coachTarget.entryId) : null}
+                    focusId={focusMark?.bullet_id ?? focusMark?.entry_id ?? null}
                   />
                 </EditorCanvas>
                 <StatusBar
@@ -1231,62 +1171,74 @@ export default function JobPage() {
             {tabList(PANEL_TABS, panelTab, "flex h-full min-w-0 items-stretch gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden")}
             <ReviewPanelToggle placement="panel" />
           </div>
-          <div ref={panelScrollRef} className="quiet-scroll min-h-0 flex-1 lg:overflow-y-auto">
-            <div className="mx-auto w-full max-w-[760px] px-4 py-6 sm:px-6">
-              {panelTab === "overview" && (
+          <div className={panelTab === "tutor" ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
+            <div className="shrink-0 px-4 pt-6 pb-3 sm:px-6">
+              <div className="mx-auto w-full max-w-[760px]">
                 <JobOverview
                   job={job}
                   quiet={quiet}
                   applied={applied}
-                  analysis={analysis}
-                  analyzing={analyzing}
-                  analyzeError={analyzeError}
-                  disabledReason={needsMaster ? "Import your resume first, then the analysis runs automatically." : undefined}
+                  prep={prep}
+                  disabledReason={needsMaster ? "Import your resume first, then the fit check runs automatically." : undefined}
                   loadingResume={!needsMaster && !resume}
                   notices={notices}
                   statusControl={statusQuiet}
                   onPatch={patch}
                   onDelete={deleteJob}
-                  onAnalyze={() => void analyze(true)}
+                  onCheckAgain={() => void runPrep(true)}
                   onOpenPosting={() => selectTab("job")}
                   commentSheet={tab === "resume"}
                   onCommentSlot={setCommentEl}
-                  bulletAreaRef={bulletAreaRef}
-                  questions={questions}
-                  coach={coach}
-                  resume={resume}
                 />
-              )}
-              {panelTab === "job" && <PostingTab job={job} onPatch={patch} />}
-              {panelTab === "cover" && (
-                <CoverLetterTab
-                  job={job}
-                  quiet={quiet}
-                  writing={writing}
-                  error={coverError}
-                  canWrite={!!resume}
-                  onWrite={writeCoverLetter}
-                  onCopy={copyCoverLetter}
-                  onDownload={downloadLetter}
-                  downloading={letterBusy}
-                  downloadError={letterError}
-                  onPatch={patch}
-                />
-              )}
-              {panelTab === "facts" && (
-                <FactsPanel
-                  facts={facts.facts}
-                  status={facts.status}
-                  error={facts.error}
-                  onAdd={(lines) => facts.add(lines.map((text) => ({ text, source: "manual" })))}
-                  onEdit={facts.edit}
-                  onDelete={async (f) => {
-                    if (await facts.remove([f.id])) setFactUndo(f);
-                  }}
-                />
-              )}
+              </div>
             </div>
+            {prep.kind === "ready" && plan && (
+              <div className="mx-auto flex min-h-0 w-full max-w-[760px] flex-1 flex-col px-4 pb-4 sm:px-6">
+                <TutorPane
+                  bridge={bridge}
+                  tab="tutor"
+                  onTab={() => {}}
+                  showTabs={false}
+                  scope={{ kind: "job", job_id: id }}
+                  jobPlan={plan}
+                />
+              </div>
+            )}
           </div>
+          {panelTab !== "tutor" && (
+            <div className="quiet-scroll min-h-0 flex-1 lg:overflow-y-auto">
+              <div className="mx-auto w-full max-w-[760px] px-4 py-6 sm:px-6">
+                {panelTab === "job" && <PostingTab job={job} onPatch={patch} />}
+                {panelTab === "cover" && (
+                  <CoverLetterTab
+                    job={job}
+                    quiet={quiet}
+                    writing={writing}
+                    error={coverError}
+                    canWrite={!!resume}
+                    onWrite={writeCoverLetter}
+                    onCopy={copyCoverLetter}
+                    onDownload={downloadLetter}
+                    downloading={letterBusy}
+                    downloadError={letterError}
+                    onPatch={patch}
+                  />
+                )}
+                {panelTab === "facts" && (
+                  <FactsPanel
+                    facts={facts.facts}
+                    status={facts.status}
+                    error={facts.error}
+                    onAdd={(lines) => facts.add(lines.map((text) => ({ text, source: "manual" })))}
+                    onEdit={facts.edit}
+                    onDelete={async (f) => {
+                      if (await facts.remove([f.id])) setFactUndo(f);
+                    }}
+                  />
+                )}
+              </div>
+            </div>
+          )}
         </section>
       </SplitPane>
 

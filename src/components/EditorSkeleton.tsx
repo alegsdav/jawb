@@ -18,7 +18,7 @@ export type EditorKind = "job" | "master";
  * PANEL_TABS is the right-hand panel's row (desktop); JOB_TABS is the phone row, which starts with Resume.
  */
 export const PANEL_TABS = [
-  ["overview", "Overview"],
+  ["tutor", "Tutor"],
   ["job", "Posting"],
   ["cover", "Letter"],
   ["facts", "Facts"],
@@ -148,7 +148,7 @@ function SkeletonFrame({ tabs, panelTabs, active, panelActive, orb, orbStartedAt
 export function EditorSkeleton({ kind, orb = false, orbStartedAt }: { kind: EditorKind; orb?: boolean; orbStartedAt?: number }) {
   const masterTab = useMasterPanelTab();
   return kind === "job" ? (
-    <SkeletonFrame tabs={JOB_TABS} panelTabs={PANEL_TABS} active="resume" panelActive="overview" orb={orb} orbStartedAt={orbStartedAt} />
+    <SkeletonFrame tabs={JOB_TABS} panelTabs={PANEL_TABS} active="resume" panelActive="tutor" orb={orb} orbStartedAt={orbStartedAt} />
   ) : (
     <SkeletonFrame tabs={MASTER_TABS} panelTabs={MASTER_PANEL_TABS} active="resume" panelActive={masterTab} orb={false} />
   );
