@@ -407,6 +407,7 @@ function ActionView({
       return (
         <QuestionCard
           action={action}
+          actionId={result.id}
           onReply={onAsk}
           disabled={busy}
           answered={answered || nudge?.picked === true}

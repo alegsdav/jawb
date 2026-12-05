@@ -18,7 +18,15 @@ export type Experience = {
 /** A bullet the student explicitly saved "for later" under an experience. Never filled in automatically. */
 export type SavedBullet = { id: string; experience_id: string; text: string; created_at: string };
 
-export type TutorSettings = { brutal?: boolean; nudges?: "on" | "low" | "off"; consent_asked?: boolean; build_mode?: boolean };
+export type TutorSettings = {
+  brutal?: boolean;
+  nudges?: "on" | "low" | "off";
+  consent_asked?: boolean;
+  build_mode?: boolean;
+  checkin?: "on" | "off";
+  checkin_snoozed_until?: string;
+  checkin_last_at?: string;
+};
 
 export type TutorPriorities = {
   strengths: string[];

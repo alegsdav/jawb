@@ -328,6 +328,11 @@ export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: bool
     void commit(profileChange({ settings: { ...settings, brutal: on } }));
   };
 
+  const setCheckin = (on: boolean) => {
+    const settings = memoryRef.current?.profile.settings ?? {};
+    void commit(profileChange({ settings: { ...settings, checkin: on ? "on" : "off" } }));
+  };
+
   const saveFact = (fact: Fact, text: string) => {
     void commit({
       optimistic: (m) => ({ ...m, facts: m.facts.map((f) => (f.id === fact.id ? { ...f, text } : f)) }),
@@ -809,6 +814,17 @@ export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: bool
               <span>
                 Help improve Jawb by sharing which suggestions you pick, anonymized. Your facts and resume are never shared.
               </span>
+            </label>
+
+            <label className="flex cursor-pointer items-start gap-2.5 text-[13px] leading-snug">
+              <input
+                type="checkbox"
+                className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--accent)]"
+                checked={(profile?.settings.checkin ?? "on") === "on"}
+                disabled={!memory}
+                onChange={(e) => setCheckin(e.target.checked)}
+              />
+              <span>Check in when my resume hasn&apos;t changed in a while</span>
             </label>
 
             {confirming ? (

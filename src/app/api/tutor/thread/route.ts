@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/supabase/server";
 import { ThreadQuerySchema } from "@/lib/tutor/api-contract";
 import { listThread } from "@/lib/tutor/runtimeStore";
+import { maybePostCheckin } from "@/lib/tutor/checkinServer";
 import { tutorErrorResponse } from "@/lib/tutor/runtime";
 
 export async function GET(req: Request) {
@@ -14,6 +15,7 @@ export async function GET(req: Request) {
   });
   if (!query.success) return NextResponse.json({ error: "Invalid thread query." }, { status: 400 });
   try {
+    if (!query.data.before) await maybePostCheckin(supabase, user.id);
     return NextResponse.json(await listThread(supabase, query.data));
   } catch (e) {
     return tutorErrorResponse(e);

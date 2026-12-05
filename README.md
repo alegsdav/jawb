@@ -157,6 +157,7 @@ Optional tutor tuning. Defaults live in `src/lib/tutor/config.ts` (the thinking 
 | `TUTOR_THINKING_BUDGET` | `512` | Thinking budget for tutor chat turns |
 | `TUTOR_PREF_LOGGING` | off | Set to `on` to allow suggestion-choice rows. Each row is also written only with the student's consent. See `docs/privacy/suggestion-logging.md` (draft) |
 | `TUTOR_NUDGE_ON_INTERVAL_MS` / `TUTOR_NUDGE_LOW_INTERVAL_MS` | 10 minutes / 24 hours | Minimum time between tutor nudges, for the "on" and "low" levels |
+| `TUTOR_CHECKIN_DAYS` | `90` | Days without a change to the master resume, About Me, or their bullets before the tutor asks what's new |
 | `TUTOR_EDIT_IDLE_MS` | `10000` | How long an entry must sit idle after an edit before the tutor re-checks it |
 | `TUTOR_MATERIAL_MIN_WORDS` | `3` | Fewest changed words that count as a material bullet edit |
 | `TUTOR_AUTOLINK_HIGH_COSINE` / `TUTOR_AUTOLINK_MEDIUM_COSINE` | `0.85` / `0.7` | Similarity thresholds for linking a new fact to an experience |

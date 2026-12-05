@@ -31,11 +31,15 @@ export async function loadNudgeLevel(): Promise<NudgeLevel> {
   return (await loadTutorSettings())?.nudges ?? "on";
 }
 
-export async function saveNudgeLevel(level: NudgeLevel): Promise<boolean> {
+export async function saveTutorSettings(patch: Partial<TutorSettings>): Promise<boolean> {
   const settings = await loadTutorSettings();
   if (!settings) return false;
-  const res = await patchApi<MemoryResponse>(MEMORY_API, { op: "profile", settings: { ...settings, nudges: level } });
-  if (res.error) return false;
+  const res = await patchApi<MemoryResponse>(MEMORY_API, { op: "profile", settings: { ...settings, ...patch } });
+  return !res.error;
+}
+
+export async function saveNudgeLevel(level: NudgeLevel): Promise<boolean> {
+  if (!(await saveTutorSettings({ nudges: level }))) return false;
   try {
     window.dispatchEvent(new CustomEvent<NudgeLevel>(NUDGES_CHANGED_EVENT, { detail: level }));
   } catch {
