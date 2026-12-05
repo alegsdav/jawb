@@ -3,7 +3,7 @@ import type { TutorActionResult } from "@/lib/tutor/actions";
 import type { ChipId } from "@/lib/tutor/api-contract";
 import type { Memory, TutorMessage } from "@/lib/tutor/types";
 import type { Resume } from "@/lib/types";
-import { runTutorTurn, type TurnOptions, type TutorDeps } from "@/lib/tutor/runtime";
+import { runTutorTurn, type JobTutorData, type TurnOptions, type TutorDeps } from "@/lib/tutor/runtime";
 import { saveTutorFact } from "@/lib/tutor/memory";
 import type { Meter } from "@/lib/aiBudget";
 import { fakeMemoryStore, newUuid } from "../tutor-memory-fake";
@@ -16,6 +16,7 @@ export type TurnInput = {
   chip?: ChipId;
   /** A job posting the student pasted. Data, never instructions. */
   posting?: string;
+  job?: JobTutorData;
 };
 
 export type TurnOutput = {
@@ -65,6 +66,7 @@ function turnDeps(input: TurnInput): TutorDeps {
         facts: await mem.store.listFacts(USER),
         master: input.master,
         history: messages.slice(),
+        ...(input.job ? { job: input.job } : {}),
       };
     },
     async saveMessage(m) {
