@@ -10,7 +10,7 @@ import {
   bulletTextMap, emptyResume, isEmptyResume, normalizeResume, resumeDoc, resumeToPlainText, uid, withDoc,
 } from "@/lib/resume";
 import { PAGE_DEFAULTS } from "@/lib/doc/types";
-import type { Fact, Job, JobStatus, Resume } from "@/lib/types";
+import type { Job, JobStatus, Resume } from "@/lib/types";
 import { friendlyError, getApi, postApi } from "@/lib/api";
 import { countPlaceholders, hasPlaceholder, plural } from "@/lib/facts";
 import { snapshotPatch } from "@/lib/outcomes";
@@ -40,8 +40,6 @@ import { REVIEW_SPLIT_KEY, ReviewPanelToggle, SplitPane } from "@/components/Spl
 import { AppliedNotice } from "@/components/job/AppliedNotice";
 import { jobLabel } from "@/lib/jobLabel";
 import { CoverLetterTab, PostingTab } from "@/components/job/JobTabs";
-import { FactsPanel } from "@/components/FactsPanel";
-import { UndoToast } from "@/components/UndoToast";
 import { StatusSelect } from "@/components/StatusSelect";
 import {
   countWords, DocToolbar, EditorToolbar, IconButton, MenuBar, MenuBarMenu, PageCount,
@@ -69,13 +67,15 @@ import { applyPreparedEdit, GONE_BULLET, GONE_ENTRY, prepareEdit } from "@/lib/t
 import { applyDocOp, structuralNote, type DocOpContext } from "@/lib/tutor/docOps";
 import { applyJobAction, JobOpError, jobActionNote } from "@/lib/tutor/jobOps";
 import { jobPlan } from "@/lib/tutor/jobPlan";
-import type { DocBridge } from "@/components/tutor/contracts";
+import type { AboutMeProps, DocBridge, TutorRequest } from "@/components/tutor/contracts";
 import { TutorPane } from "@/components/tutor/TutorPane";
+import { AboutMe } from "@/components/tutor/AboutMe";
+import { openInTutorRequest } from "@/lib/tutor/chips";
 import { outlineFromDoc } from "@/lib/doc/outline";
 import { MEMORY_CHANGED_EVENT } from "@/lib/tutor/aboutMeTree";
 import { findParagraph, setParagraphText } from "@/lib/doc/model";
 
-type Tab = "resume" | "tutor" | "job" | "cover" | "facts";
+type Tab = "resume" | "tutor" | "job" | "cover" | "about";
 type Flash = { message: string; action?: { label: string; onClick: () => void } | null };
 type Conflict = { server: Resume; serverUpdatedAt: string; conflicts: MergeConflict[] };
 
@@ -146,7 +146,8 @@ export default function JobPage() {
   const facts = useFacts(supabase);
   const mirrorRef = useRef(facts.mirror);
   mirrorRef.current = facts.mirror;
-  const [factUndo, setFactUndo] = useState<Fact | null>(null);
+  const [tutorRequest, setTutorRequest] = useState<TutorRequest | null>(null);
+  const requestSeq = useRef(0);
   const commandsRef = useRef<DocCommands | null>(null);
   const [formatState, setFormatState] = useState<FormatState>(EMPTY_FORMAT_STATE);
 
@@ -641,6 +642,12 @@ export default function JobPage() {
     setError("");
   }
 
+  const openInTutor: AboutMeProps["onOpenInTutor"] = (target) => {
+    requestSeq.current += 1;
+    setTutorRequest({ key: requestSeq.current, ...openInTutorRequest(target) });
+    selectTab("tutor");
+  };
+
   const patch = (p: Partial<Job>) => updateJob((j) => ({ ...j, ...p }));
 
   function showDocument() {
@@ -1066,7 +1073,7 @@ export default function JobPage() {
       onSelect={selectTab}
       tabs={tabs.map(([key, label]) => ({
         key,
-        label: key === "facts" ? `Facts (${facts.facts.length})` : label,
+        label,
         extra: key === "tutor" && prep.kind === "failed" && !quiet ? <span className="text-bad" aria-label="Analysis failed">!</span> : null,
       }))}
     />
@@ -1247,6 +1254,7 @@ export default function JobPage() {
                   showTabs={false}
                   scope={{ kind: "job", job_id: id }}
                   jobPlan={plan}
+                  request={tutorRequest}
                 />
               </div>
             )}
@@ -1270,18 +1278,7 @@ export default function JobPage() {
                     onPatch={patch}
                   />
                 )}
-                {panelTab === "facts" && (
-                  <FactsPanel
-                    facts={facts.facts}
-                    status={facts.status}
-                    error={facts.error}
-                    onAdd={(lines) => facts.add(lines.map((text) => ({ text, source: "manual" })))}
-                    onEdit={facts.edit}
-                    onDelete={async (f) => {
-                      if (await facts.remove([f.id])) setFactUndo(f);
-                    }}
-                  />
-                )}
+                {panelTab === "about" && <AboutMe onOpenInTutor={openInTutor} master={null} />}
               </div>
             </div>
           )}
@@ -1319,16 +1316,6 @@ export default function JobPage() {
         <TailoredConflictBanner conflicts={conflict.conflicts} busy={resolving} onReload={reloadTheirs} onKeepMine={keepMine} />
       )}
 
-      {factUndo && (
-        <UndoToast
-          message="Fact deleted"
-          onUndo={() => {
-            void facts.restore([factUndo]);
-            setFactUndo(null);
-          }}
-          onClose={() => setFactUndo(null)}
-        />
-      )}
       <FlashToast
         message={flash.message}
         action={flash.action}
