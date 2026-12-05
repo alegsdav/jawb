@@ -229,6 +229,15 @@ export async function applyPatch(store: MemoryStore, userId: string, patch: Memo
       return { bullet: await store.insertBullet(userId, patch.experience_id, text) };
     }
 
+    case "bullet.update": {
+      if (!isUuid(patch.id)) throw notFound("saved bullet");
+      const bullet = await store.getBullet(userId, patch.id);
+      if (!bullet) throw notFound("saved bullet");
+      const text = patch.text.trim();
+      if (!text) throw new MemoryError(400, "Write something first.");
+      return { bullet: await store.updateBullet(userId, patch.id, text) };
+    }
+
     case "bullet.delete": {
       if (!isUuid(patch.id)) throw notFound("saved bullet");
       const bullet = await store.getBullet(userId, patch.id);
