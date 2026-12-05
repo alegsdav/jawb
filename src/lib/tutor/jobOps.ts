@@ -15,6 +15,10 @@ export class JobOpError extends Error {}
 
 const SKILLS_HEADINGS = new Set(["skills", "technical skills", "skills & interests", "skills and interests"]);
 
+const CONTACT_RE = /@|https?:|www\.|linkedin|github|\d{3}\D{0,3}\d{3}\D{0,3}\d{4}|[•|·]/i;
+
+export const looksLikeContact = (text: string): boolean => CONTACT_RE.test(text);
+
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 type Span = { id: string; title: string; start: number; end: number };
@@ -110,7 +114,7 @@ export function applyJobAction(resume: Resume, action: JobAction): JobOpResult {
       const headerEnd = spans[0]?.start ?? flat.length;
       const header = flat.slice(0, headerEnd).filter((p) => p.listType === null && p.text.trim() !== "");
       const last: FlatParagraph | undefined = header[header.length - 1];
-      if (last && header.length >= 3) {
+      if (last && header.length >= 3 && !looksLikeContact(last.text)) {
         return done(setParagraphText(doc, last.id, action.text));
       }
       const node = paragraph(action.text, { attrs: paragraphLike(last) });

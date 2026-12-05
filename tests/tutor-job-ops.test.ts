@@ -179,6 +179,19 @@ describe("set_headline", () => {
     expect(second.inserted).toEqual([]);
   });
 
+  it("never overwrites a second contact line: it inserts the headline after it", () => {
+    const twoContacts = copyOf([
+      line("hname", "Jordan Lee"),
+      line("hcont", "Boston, MA"),
+      line("hcon2", "jordan@example.com | github.com/jlee"),
+      heading("secexp", "EXPERIENCE"),
+      line("entacme", "Acme Corp\tBoston, MA"),
+    ]);
+    const result = applyJobAction(twoContacts, headline("Data analyst"));
+    expect(texts(result.resume).slice(0, 4)).toEqual(["Jordan Lee", "Boston, MA", "jordan@example.com | github.com/jlee", "Data analyst"]);
+    expect(result.inserted).toHaveLength(1);
+  });
+
   it("is named in the chat note", () => {
     expect(jobActionNote(headline("x"), COPY)).toBe("Set the headline");
   });
