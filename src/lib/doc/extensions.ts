@@ -1,6 +1,6 @@
 import { type Command, type Extensions, Extension, Node, getSchema, markPasteRule } from "@tiptap/core";
 import { Fragment, type Node as PMNode, type ResolvedPos } from "@tiptap/pm/model";
-import { type EditorState, Plugin, PluginKey, TextSelection, type Transaction } from "@tiptap/pm/state";
+import { type EditorState, NodeSelection, Plugin, PluginKey, TextSelection, type Transaction } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { FontSize, TextStyle } from "@tiptap/extension-text-style";
 import Link from "@tiptap/extension-link";
@@ -274,21 +274,15 @@ function setParagraphAttrs(attrs: Record<string, unknown>): Command {
 
 function insertHorizontalLineAtCursor(): Command {
   return ({ tr, dispatch }) => {
-    const { $from } = tr.selection;
+    const { selection } = tr;
+    const $from =
+      selection instanceof NodeSelection && selection.node.type.name === "listItem"
+        ? tr.doc.resolve(selection.from + 2)
+        : selection.$from;
     const paragraph = tr.doc.type.schema.nodes.paragraph;
     const line = paragraph.create({ borderBottom: true });
     const blank = paragraph.create();
-    if ($from.depth < 1) {
-      if (dispatch) {
-        const at = tr.selection.to;
-        tr.insert(at, [line, blank]);
-        tr.setSelection(TextSelection.create(tr.doc, at + line.nodeSize + 1));
-        tr.scrollIntoView();
-      }
-      return true;
-    }
-    const parentDepth = nestedItemParentDepth($from);
-    const split = parentDepth ? splitNestedItem($from, parentDepth, line, blank) : splitTopLevel($from, line, blank);
+    const split = $from.depth < 1 ? atPosition(selection.to, line, blank) : lineSplit($from, line, blank);
     if (dispatch) {
       tr.replaceWith(split.from, split.to, Fragment.from(split.pieces));
       tr.setSelection(TextSelection.create(tr.doc, split.from + split.caretOffset));
@@ -298,12 +292,26 @@ function insertHorizontalLineAtCursor(): Command {
   };
 }
 
-function nestedItemParentDepth($from: ResolvedPos): number {
+function atPosition(at: number, line: PMNode, blank: PMNode): LineSplit {
+  return { from: at, to: at, pieces: [line, blank], caretOffset: line.nodeSize + 1 };
+}
+
+function lineSplit($from: ResolvedPos, line: PMNode, blank: PMNode): LineSplit {
+  const item = innermostItemDepth($from);
+  if (item && $from.index(item) > 0) return atPosition($from.after(item + 1), line, blank);
+  const parentDepth = nestedItemParentDepth($from, item);
+  return parentDepth ? splitNestedItem($from, parentDepth, line, blank) : splitTopLevel($from, line, blank);
+}
+
+function innermostItemDepth($from: ResolvedPos): number {
   for (let d = $from.depth; d >= 1; d--) {
-    if ($from.node(d).type.name !== "listItem") continue;
-    return d >= 3 && $from.node(d - 2).type.name === "listItem" ? d - 2 : 0;
+    if ($from.node(d).type.name === "listItem") return d;
   }
   return 0;
+}
+
+function nestedItemParentDepth($from: ResolvedPos, item: number): number {
+  return item >= 3 && $from.node(item - 2).type.name === "listItem" ? item - 2 : 0;
 }
 
 type LineSplit = { from: number; to: number; pieces: PMNode[]; caretOffset: number };

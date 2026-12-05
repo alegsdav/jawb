@@ -49,6 +49,17 @@ function itemShape(item: PMNode): string[] {
   return out;
 }
 
+const lineBlock = (id: string): Block => ({ type: "paragraph", attrs: { id, borderBottom: true } });
+
+function posWhere(editor: Editor, test: (node: PMNode) => boolean): number {
+  let at = -1;
+  editor.state.doc.descendants((node, pos) => {
+    if (at < 0 && test(node)) at = pos;
+    return at < 0;
+  });
+  return at;
+}
+
 const caretParagraphText = (editor: Editor) => editor.state.selection.$from.parent.textContent;
 const caretParagraphIsLine = (editor: Editor) => Boolean(editor.state.selection.$from.parent.attrs.borderBottom);
 
@@ -180,5 +191,64 @@ describe("insertHorizontalLine", () => {
     });
     editor.commands.insertHorizontalLine();
     expect(changes).toBe(1);
+  });
+
+  it("inserting twice from a nested item puts the second line under the first blank paragraph, in the same item", () => {
+    const editor = editorWith(
+      bullets(item("aaaaaaaa", "a", bullets(item("dddddddd", "a1"), item("eeeeeeee", "a2"))), item("bbbbbbbb", "b")),
+    );
+    caretIn(editor, "a1");
+    editor.commands.insertHorizontalLine();
+    editor.view.dispatch(editor.state.tr.insertText("foo"));
+    editor.commands.insertHorizontalLine();
+    expect(shape(editor.state.doc)).toEqual(["bulletList[a,b]"]);
+    expect(itemShape(editor.state.doc.child(0).child(0))).toEqual([
+      "p:a",
+      "bulletList[a1]",
+      "line",
+      "p:foo",
+      "line",
+      "p:",
+      "bulletList[a2]",
+    ]);
+    expect(caretParagraphText(editor)).toBe("");
+    expect(caretParagraphIsLine(editor)).toBe(false);
+  });
+
+  it("with the caret on a line inside a nested parent item, adds the line inside that item", () => {
+    const editor = editorWith(
+      bullets(
+        item("aaaaaaaa", "a", bullets(item("dddddddd", "a1"), item("eeeeeeee", "a2")), lineBlock("llllllll")),
+        item("bbbbbbbb", "b"),
+      ),
+    );
+    editor.commands.setTextSelection(posWhere(editor, (node) => node.type.name === "paragraph" && Boolean(node.attrs.borderBottom)) + 1);
+    editor.commands.insertHorizontalLine();
+    expect(shape(editor.state.doc)).toEqual(["bulletList[a,b]"]);
+    expect(itemShape(editor.state.doc.child(0).child(0))).toEqual(["p:a", "bulletList[a1,a2]", "line", "line", "p:"]);
+    expect(caretParagraphText(editor)).toBe("");
+    expect(caretParagraphIsLine(editor)).toBe(false);
+  });
+
+  it("in a continuation paragraph of a top-level item, adds the line inside that item", () => {
+    const editor = editorWith(bullets(item("aaaaaaaa", "a", para("cccccccc", "more")), item("bbbbbbbb", "b")));
+    caretIn(editor, "more");
+    editor.commands.insertHorizontalLine();
+    expect(shape(editor.state.doc)).toEqual(["bulletList[a,b]"]);
+    expect(itemShape(editor.state.doc.child(0).child(0))).toEqual(["p:a", "p:more", "line", "p:"]);
+    expect(caretParagraphText(editor)).toBe("");
+    expect(caretParagraphIsLine(editor)).toBe(false);
+  });
+
+  it("with a whole nested item selected, puts the line right after that item", () => {
+    const editor = editorWith(
+      bullets(item("aaaaaaaa", "a", bullets(item("dddddddd", "a1"), item("eeeeeeee", "a2"))), item("bbbbbbbb", "b")),
+    );
+    editor.commands.setNodeSelection(posWhere(editor, (node) => node.type.name === "listItem" && node.firstChild?.textContent === "a1"));
+    editor.commands.insertHorizontalLine();
+    expect(shape(editor.state.doc)).toEqual(["bulletList[a,b]"]);
+    expect(itemShape(editor.state.doc.child(0).child(0))).toEqual(["p:a", "bulletList[a1]", "line", "p:", "bulletList[a2]"]);
+    expect(caretParagraphText(editor)).toBe("");
+    expect(caretParagraphIsLine(editor)).toBe(false);
   });
 });
