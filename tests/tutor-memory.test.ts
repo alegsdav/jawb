@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { FIXTURE_MASTER } from "@/lib/tutor/fixtures";
 import { applyPatch, deleteAllMemory, loadMemory, memoryFailure, MemoryError, saveTutorFact, undoFact, updateFactText } from "@/lib/tutor/memory";
 import { MemoryPatchSchema, type MemoryPatch } from "@/lib/tutor/api-contract";
@@ -402,6 +402,22 @@ describe("applyPatch: facts.fromMaterial", () => {
       { text: "Recognized by manager for clear client reporting", source: "material", source_label: "Spring review", experience_id: null, entry_id: null },
     ]);
     expect(state.facts).toHaveLength(2);
+  });
+
+  it("saves the whole batch in one insert, so a failed write leaves no fact behind", async () => {
+    const { store, state } = fakeMemoryStore();
+    const insertFact = vi.spyOn(store, "insertFact");
+    const insertFacts = vi.spyOn(store, "insertFacts").mockRejectedValueOnce(new Error("boom"));
+    await expect(
+      applyPatch(
+        store, ME,
+        { op: "facts.fromMaterial", label: "Review", facts: [{ text: "Built a checker" }, { text: "Led a team" }] },
+        FIXTURE_MASTER,
+      ),
+    ).rejects.toThrow("boom");
+    expect(insertFacts).toHaveBeenCalledTimes(1);
+    expect(insertFact).not.toHaveBeenCalled();
+    expect(state.facts).toHaveLength(0);
   });
 
   it("saves a proposal with a placeholder as a draft (inactive)", async () => {

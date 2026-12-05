@@ -79,6 +79,7 @@ export interface MemoryStore {
   listFacts(userId: string): Promise<Fact[]>;
   getFact(userId: string, id: string): Promise<Fact | null>;
   insertFact(userId: string, row: NewMemoryFact): Promise<Fact>;
+  insertFacts(userId: string, rows: NewMemoryFact[]): Promise<Fact[]>;
   updateFact(userId: string, id: string, patch: FactUpdate): Promise<void>;
   deleteFact(userId: string, id: string): Promise<void>;
   listFactEmbeddings(userId: string): Promise<Map<string, number[]>>;
@@ -99,6 +100,18 @@ export function parseVector(v: unknown): number[] | null {
   const nums = v.replace(/^\[|\]$/g, "").split(",").map((x) => Number(x.trim()));
   return nums.length && nums.every((n) => Number.isFinite(n)) ? nums : null;
 }
+
+const factInsertRow = (userId: string, row: NewMemoryFact) => ({
+  user_id: userId,
+  text: row.text,
+  source: row.source,
+  active: row.active,
+  experience_id: row.experience_id,
+  entry_id: row.entry_id,
+  message_id: row.message_id,
+  source_label: row.source_label ?? null,
+  embedding: row.embedding ?? null,
+});
 
 export function supabaseMemoryStore(supabase: SupabaseClient): MemoryStore {
   const t = (table: string) => supabase.from(table);
@@ -213,22 +226,15 @@ export function supabaseMemoryStore(supabase: SupabaseClient): MemoryStore {
       return (data as Fact | null) ?? null;
     },
     async insertFact(userId, row) {
-      const { data, error } = await t("facts")
-        .insert({
-          user_id: userId,
-          text: row.text,
-          source: row.source,
-          active: row.active,
-          experience_id: row.experience_id,
-          entry_id: row.entry_id,
-          message_id: row.message_id,
-          source_label: row.source_label ?? null,
-          embedding: row.embedding ?? null,
-        })
-        .select(FACT_COLS)
-        .single();
+      const { data, error } = await t("facts").insert(factInsertRow(userId, row)).select(FACT_COLS).single();
       if (error) fail(error);
       return data as Fact;
+    },
+    async insertFacts(userId, rows) {
+      if (!rows.length) return [];
+      const { data, error } = await t("facts").insert(rows.map((row) => factInsertRow(userId, row))).select(FACT_COLS);
+      if (error) fail(error);
+      return (data ?? []) as Fact[];
     },
     async updateFact(userId, id, patch) {
       const { error } = await t("facts").update(patch).eq("user_id", userId).eq("id", id);

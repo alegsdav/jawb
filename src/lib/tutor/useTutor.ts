@@ -7,6 +7,7 @@ import { API_CALLED_EVENT, friendlyError, GENERIC_MESSAGE, getApi, postApi, SERV
 import type { ChipId, OkResponse, ThreadResponse, TutorUIMessage } from "./api-contract";
 import { isStructuralAction, type TutorAction, type TutorActionResult } from "./actions";
 import { MEMORY_CHANGED_EVENT } from "./aboutMeTree";
+import type { FactInfo } from "./factPill";
 import { MEMORY_WRITE, isRejectedSave } from "./honesty";
 import type { TutorMessage, TutorStoredAction } from "./types";
 
@@ -208,17 +209,22 @@ export function undoLabel(entries: UndoEntry[]): string {
   return `${n} changes just now`;
 }
 
-export function factsFromMessages(messages: UIMessage[]): Map<string, { text: string; source?: string; created_at?: string }> {
-  const out = new Map<string, { text: string; source?: string; created_at?: string }>();
+export function factsFromMessages(messages: UIMessage[]): Map<string, FactInfo> {
+  const out = new Map<string, FactInfo>();
   for (const m of messages) {
     for (const p of m.parts) {
       if (p.type !== "data-action") continue;
       const applied = (p.data as TutorActionResult).applied;
       if (applied?.fact) {
-        out.set(applied.fact.id, { text: applied.fact.text, source: applied.fact.source, created_at: applied.fact.created_at });
+        out.set(applied.fact.id, {
+          text: applied.fact.text,
+          source: applied.fact.source,
+          source_label: applied.fact.source_label,
+          created_at: applied.fact.created_at,
+        });
       }
       for (const s of applied?.sources ?? []) {
-        if (!out.has(s.fact_id)) out.set(s.fact_id, { text: s.text, created_at: s.created_at });
+        if (!out.has(s.fact_id)) out.set(s.fact_id, { text: s.text, source: s.source, source_label: s.source_label, created_at: s.created_at });
       }
     }
   }

@@ -37,7 +37,8 @@ export async function POST(req: Request) {
   let label: string;
 
   if ((req.headers.get("content-type") ?? "").includes("multipart/form-data")) {
-    const form = await req.formData();
+    const form = await req.formData().catch(() => null);
+    if (!form) return NextResponse.json({ error: "Couldn't read that upload. Try again." }, { status: 400 });
     const file = form.get("file");
     if (!(file instanceof File)) return NextResponse.json({ error: "No file uploaded." }, { status: 400 });
     if (file.size > MAX_FILE_BYTES) return NextResponse.json({ error: "That file is over 4 MB." }, { status: 413 });

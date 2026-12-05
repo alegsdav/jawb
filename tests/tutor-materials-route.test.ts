@@ -158,6 +158,19 @@ describe("POST /api/tutor/materials", () => {
     expect(res.status).toBe(400);
   });
 
+  it("400 with a plain message when the multipart body is malformed", async () => {
+    const res = await POST(
+      new Request("http://x/api/tutor/materials", {
+        method: "POST",
+        headers: { "content-type": "multipart/form-data; boundary=xyz" },
+        body: "not a form",
+      }),
+    );
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "Couldn't read that upload. Try again." });
+    expect(h.prompt).toBe("");
+  });
+
   it("before migration 0005: the database-update message, and no AI call", async () => {
     h.missing = true;
     const res = await POST(jsonReq({ text: DOC }));

@@ -230,21 +230,21 @@ export async function applyPatch(store: MemoryStore, userId: string, patch: Memo
         }
       }
       const fresh = freshFacts(patch.facts, await store.listFacts(userId));
-      const facts: Fact[] = [];
-      for (const f of fresh) {
-        const experience = typeof f.experience_id === "string" ? experiences.get(f.experience_id) : undefined;
-        facts.push(
-          await store.insertFact(userId, {
+      const facts = await store.insertFacts(
+        userId,
+        fresh.map((f) => {
+          const experience = typeof f.experience_id === "string" ? experiences.get(f.experience_id) : undefined;
+          return {
             text: f.text,
-            source: "material",
+            source: "material" as const,
             source_label: patch.label,
             active: factIsActive(f.text),
             experience_id: experience?.id ?? null,
             entry_id: experience?.entry_id ?? null,
             message_id: null,
-          }),
-        );
-      }
+          };
+        }),
+      );
       return { facts };
     }
 

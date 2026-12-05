@@ -692,7 +692,9 @@ describe("sources on an edit (B8)", () => {
     );
     const { actions } = await turn(store, "Use my 40% number", model);
     expect(actions).toHaveLength(1);
-    expect(actions[0].applied?.sources).toEqual([{ fact_id: FACT_A, text: "Cut build time by 40% on the CI pipeline", created_at: "2026-11-12T10:00:00.000Z" }]);
+    expect(actions[0].applied?.sources).toEqual([
+      { fact_id: FACT_A, text: "Cut build time by 40% on the CI pipeline", created_at: "2026-11-12T10:00:00.000Z", source: "tutor", source_label: null },
+    ]);
   });
 });
 

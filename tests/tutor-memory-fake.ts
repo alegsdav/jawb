@@ -125,14 +125,23 @@ export function fakeMemoryStore() {
       return f ? strip(f) : null;
     },
     async insertFact(userId, row: NewMemoryFact) {
-      const f: Owned<Fact> = {
-        id: newUuid(), user_id: userId, text: row.text, source: row.source, source_label: row.source_label ?? null, active: row.active,
-        resume_id: null, bullet_id: null, entry_id: row.entry_id, experience_id: row.experience_id,
-        message_id: row.message_id, created_at: CREATED, updated_at: CREATED,
-      };
-      state.facts.push(f);
-      if (row.embedding) state.embeddings.set(f.id, row.embedding);
-      return strip(f);
+      const [f] = await store.insertFacts(userId, [row]);
+      return f;
+    },
+    async insertFacts(userId, rows: NewMemoryFact[]) {
+      const added = rows.map((row) => ({
+        row,
+        fact: {
+          id: newUuid(), user_id: userId, text: row.text, source: row.source, source_label: row.source_label ?? null, active: row.active,
+          resume_id: null, bullet_id: null, entry_id: row.entry_id, experience_id: row.experience_id,
+          message_id: row.message_id, created_at: CREATED, updated_at: CREATED,
+        } as Owned<Fact>,
+      }));
+      for (const { row, fact } of added) {
+        state.facts.push(fact);
+        if (row.embedding) state.embeddings.set(fact.id, row.embedding);
+      }
+      return added.map(({ fact }) => strip(fact));
     },
     async updateFact(userId, id, patch: FactUpdate) {
       const f = state.facts.find((x) => x.user_id === userId && x.id === id);

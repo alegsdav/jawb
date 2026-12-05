@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { Experience } from "@/lib/tutor/types";
 import { postApi } from "@/lib/api";
 import { LoadingState } from "@/components/ui/loading-state";
@@ -23,6 +23,7 @@ import {
 const PATH = "/api/tutor/materials";
 const ACCEPT = ".pdf,.docx,.txt,application/pdf,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 const READ_DOCX_FAILED = "Couldn't read that Word file. Save it again as .docx, or export it as PDF.";
+const READ_FILE_FAILED = "Couldn't read that file. Try again, or paste the text.";
 
 type Proposals = { proposed: string[]; dropped: number; label: string };
 type Result = { data?: Proposals; error?: string };
@@ -49,10 +50,10 @@ export function MaterialFactsPanel({
   onKeep: (patch: FromMaterialPatch) => Promise<boolean>;
 }) {
   const baseId = useId();
-  const panelId = `${baseId}-panel`;
   const titleId = `${baseId}-title`;
   const buttonRef = useRef<HTMLButtonElement>(null);
   const session = useRef(0);
+  const wasOpen = useRef(false);
 
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<Mode>("paste");
@@ -65,6 +66,11 @@ export function MaterialFactsPanel({
   const [experienceId, setExperienceId] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (open) wasOpen.current = true;
+    else if (wasOpen.current) buttonRef.current?.focus();
+  }, [open]);
 
   const close = () => {
     session.current += 1;
@@ -79,7 +85,6 @@ export function MaterialFactsPanel({
     setBusy(false);
     setError("");
     setOpen(false);
-    buttonRef.current?.focus();
   };
 
   const chooseFile = (f: File | null) => {
@@ -126,7 +131,12 @@ export function MaterialFactsPanel({
     setError("");
     setBusy(true);
     const current = session.current;
-    const result = await requestProposals();
+    let result: Result;
+    try {
+      result = await requestProposals();
+    } catch {
+      result = { error: READ_FILE_FAILED };
+    }
     if (current !== session.current) return;
     setBusy(false);
     if (!result.data) {
@@ -149,10 +159,7 @@ export function MaterialFactsPanel({
     const ok = await onKeep(patch);
     if (current !== session.current) return;
     if (ok) close();
-    else {
-      setBusy(false);
-      setError("Those facts didn't save. Try again.");
-    }
+    else setBusy(false);
   };
 
   const editReview = (index: number, change: Partial<MaterialFact>) => {
@@ -166,8 +173,6 @@ export function MaterialFactsPanel({
       <button
         ref={buttonRef}
         type="button"
-        aria-expanded={false}
-        aria-controls={panelId}
         className="inline-flex min-h-9 items-center rounded-md px-2 text-[13px] font-medium text-accent hover:bg-surface-2"
         onClick={() => setOpen(true)}
       >
@@ -178,7 +183,6 @@ export function MaterialFactsPanel({
 
   return (
     <section
-      id={panelId}
       role="region"
       aria-labelledby={titleId}
       className="space-y-3 rounded-md border border-border p-3"

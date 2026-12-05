@@ -787,7 +787,7 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
                 } else if (action.type === "propose_edit") {
                   const sources = uniqueSources(action.sources).flatMap((s) => {
                     const f = s.kind === "fact" ? guard.factsById.get(s.fact_id) : undefined;
-                    return f ? [{ fact_id: f.id, text: f.text, created_at: f.created_at }] : [];
+                    return f ? [{ fact_id: f.id, text: f.text, created_at: f.created_at, source: f.source, source_label: f.source_label }] : [];
                   });
                   if (sources.length) applied = { sources };
                 } else if (action.type === "set_goal") {
