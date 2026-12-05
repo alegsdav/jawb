@@ -50,7 +50,7 @@ function prepDeps(supabase: SupabaseClient, userId: string, jobId: string): Prep
           memory.listFacts(userId),
           memory.listExperiences(userId),
           memory.listBullets(userId),
-          memory.listFactEmbeddings(userId),
+          memory.listFactEmbeddings(userId).catch(() => new Map<string, number[]>()),
         ]);
         return { facts, experiences, savedBullets, factVectors };
       } catch (e) {
@@ -73,7 +73,7 @@ function prepDeps(supabase: SupabaseClient, userId: string, jobId: string): Prep
       withAiBudget(supabase, { action: "match_map" }, (meter) =>
         geminiJSON<unknown>(prompt, { temperature: 0, onUsage: meter.add }),
       ),
-    embed: (texts) => withAiBudget(supabase, { action: "match_map" }, () => embedTexts(texts)),
+    embed: (texts) => embedTexts(texts),
   };
 }
 

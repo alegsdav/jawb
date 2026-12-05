@@ -52,4 +52,9 @@ describe("embedTexts", () => {
     h.embeddings = [vector(0.1), [0.1, 0.2]];
     await expect(embedTexts(["a", "b"], model)).rejects.toThrow(`Embedding has 2 dimensions, expected ${EMBEDDING_DIMENSIONS}.`);
   });
+
+  it("throws when the model returns a different number of vectors than texts", async () => {
+    h.embeddings = [vector(0.1)];
+    await expect(embedTexts(["a", "b"], model)).rejects.toThrow();
+  });
 });

@@ -27,6 +27,9 @@ export async function embedTexts(texts: string[], model: EmbeddingModel = defaul
     values: texts,
     providerOptions: { google: { outputDimensionality: EMBEDDING_DIMENSIONS } },
   });
+  if (embeddings.length !== texts.length) {
+    throw new Error(`Got ${embeddings.length} embeddings for ${texts.length} texts.`);
+  }
   for (const embedding of embeddings) {
     if (embedding.length !== EMBEDDING_DIMENSIONS) {
       throw new Error(`Embedding has ${embedding.length} dimensions, expected ${EMBEDDING_DIMENSIONS}.`);

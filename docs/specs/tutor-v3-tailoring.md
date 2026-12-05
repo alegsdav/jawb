@@ -216,9 +216,10 @@ messages; RLS policy text reviewed in the PR.
 
 ### 5.4 The prep run (JAWB-35b)
 
-`POST /api/jobs/[id]/prep` does whatever is missing or stale, in order: breakdown, match map, opener. It reuses the
-per-job claim in `analysis_runs` (ADR 0008, migrations 0014 and 0016), so a second tab waits instead of paying
-twice. It writes only to `job_tailoring`. The job page starts calling it in the switch-over (§4, step 8), in the same
+`POST /api/jobs/[id]/prep` does whatever is missing or stale, in order: breakdown, then match map. The job tutor's
+opener is a separate call (§6.1). The job page takes the per-job claim in `analysis_runs` before calling it, the way
+it does for `/api/analyze` today (ADR 0008, migrations 0014 and 0016), so a second tab waits instead of paying twice.
+Embedding the requirements isn't metered, like the tutor's other embeddings. It writes only to `job_tailoring`. The job page starts calling it in the switch-over (§4, step 8), in the same
 PR that stops the automatic `/api/analyze` call, so the two never compete for the one claim per job. The page calls
 it on open when anything is missing or stale and shows the liquid orb until the breakdown and map are saved. The opener streams into the tutor pane after that.
 
@@ -231,7 +232,8 @@ it on open when anything is missing or stale and shows the liquid orb until the 
 - `buildJobTutorContext` in `src/lib/tutor/prompt.ts`: the tutor rules plus job rules; the fenced posting
   breakdown, the fenced company notes (JAWB-48, when present), the match map, the job copy, and shared memory.
 - Priorities: red bullets first, then must-haves that are `not_shown` and could be covered from the library.
-- Opener: a short plan ("Here's how to fit this to Insight: 3 swaps, 4 keyword rewrites, and a headline."). When
+- Opener: `POST /api/tutor/job/[id]/opener`, called by the page after the prep run when the job thread has no
+  message yet. A short plan ("Here's how to fit this to Insight: 3 swaps, 4 keyword rewrites, and a headline."). When
   every must-have responsibility is matched, it encourages the student to apply even with nice-to-haves missing.
 - Chips: the master chips that make sense on a job, plus "Fix the red ones", "Cover a missing must-have" and
   "Fit to one page".
