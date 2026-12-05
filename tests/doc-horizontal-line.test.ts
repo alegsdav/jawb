@@ -88,6 +88,15 @@ describe("insertHorizontalLine", () => {
     expect(shape(editor.state.doc)).toEqual(["bulletList[a]", "line", "p:", "bulletList[b]"]);
   });
 
+  it("with the whole document selected, adds the line at the end instead of throwing", () => {
+    const editor = editorWith(para("aaaaaaaa", "one"), bullets(item("bbbbbbbb", "b")));
+    editor.commands.selectAll();
+    expect(editor.commands.insertHorizontalLine()).toBe(true);
+    expect(shape(editor.state.doc)).toEqual(["p:one", "bulletList[b]", "line", "p:"]);
+    expect(caretParagraphText(editor)).toBe("");
+    expect(caretParagraphIsLine(editor)).toBe(false);
+  });
+
   it("is one document change, so one undo step removes the line and rejoins the list", () => {
     const editor = editorWith(bullets(item("aaaaaaaa", "a"), item("bbbbbbbb", "b"), item("cccccccc", "c")));
     caretIn(editor, "b");

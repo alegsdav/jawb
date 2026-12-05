@@ -278,6 +278,15 @@ function insertHorizontalLineAtCursor(): Command {
     const paragraph = tr.doc.type.schema.nodes.paragraph;
     const line = paragraph.create({ borderBottom: true });
     const blank = paragraph.create();
+    if ($from.depth < 1) {
+      if (dispatch) {
+        const at = tr.selection.to;
+        tr.insert(at, [line, blank]);
+        tr.setSelection(TextSelection.create(tr.doc, at + line.nodeSize + 1));
+        tr.scrollIntoView();
+      }
+      return true;
+    }
     const top = $from.node(1);
     const from = $from.before(1);
     const to = $from.after(1);
