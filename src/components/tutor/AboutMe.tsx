@@ -28,8 +28,11 @@ const NUDGE_OPTIONS: readonly (readonly [NudgeLevel, string])[] = [
   ["off", "Off"],
 ];
 import type { Fact } from "@/lib/types";
+import { factIsActive } from "@/lib/facts";
+import type { FromMaterialPatch } from "@/lib/tutor/materials";
 import { GENERIC_MESSAGE, NETWORK_MESSAGE, getApi, patchApi } from "@/lib/api";
 import { UndoToast } from "@/components/UndoToast";
+import { MaterialFactsPanel } from "@/components/tutor/MaterialFactsPanel";
 import { LoadingState } from "@/components/ui/loading-state";
 import { AboutMeTree, type Draft, type EditTarget, type TreeActions, type TreeCtx } from "@/components/tutor/AboutMeTree";
 
@@ -346,7 +349,7 @@ export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: bool
     const now = new Date().toISOString();
     const fact: Fact = {
       id: tmpId, text, source: "manual", active: true, resume_id: null, bullet_id: null, entry_id: null,
-      experience_id, message_id: null, created_at: now, updated_at: now,
+      experience_id, source_label: null, message_id: null, created_at: now, updated_at: now,
     };
     void commit({
       optimistic: (m) => ({ ...m, facts: [...m.facts, fact] }),
@@ -356,6 +359,29 @@ export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: bool
         find: (before, after) =>
           after.facts.find((f) => !before.facts.some((b) => b.id === f.id) && f.text === text)?.id,
       },
+    });
+  };
+
+  const keepMaterialFacts = (patch: FromMaterialPatch): Promise<boolean> => {
+    const m = memoryRef.current;
+    const now = new Date().toISOString();
+    const shown: Fact[] = patch.facts.map((f) => ({
+      id: tempId(),
+      text: f.text,
+      source: "material",
+      active: factIsActive(f.text),
+      resume_id: null,
+      bullet_id: null,
+      entry_id: m?.experiences.find((e) => e.id === f.experience_id)?.entry_id ?? null,
+      experience_id: f.experience_id ?? null,
+      source_label: patch.label,
+      message_id: null,
+      created_at: now,
+      updated_at: now,
+    }));
+    return commit({
+      optimistic: (cur) => ({ ...cur, facts: [...cur.facts, ...shown] }),
+      ops: [patch],
     });
   };
 
@@ -763,6 +789,10 @@ export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: bool
                 + Add experience
               </button>
             )}
+          </div>
+
+          <div className="space-y-2">
+            <MaterialFactsPanel experiences={memory.experiences} onKeep={keepMaterialFacts} />
           </div>
 
           <AboutMeTree nodes={tree} ctx={ctx} />

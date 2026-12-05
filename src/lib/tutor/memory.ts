@@ -4,7 +4,7 @@
  * tests run on a fake. Every id that comes from the client or the model is checked against the student's own rows
  * (and entry ids against the master) before anything is written; a foreign or missing id is a 404.
  */
-import { factIsActive } from "../facts";
+import { factIsActive, freshFacts } from "../facts";
 import { isMissingColumn, isMissingRelation, isUniqueViolation } from "../db";
 import type { Fact, Resume } from "../types";
 import { masterEntryIds } from "./backfill";
@@ -104,7 +104,7 @@ export { normalizeForDedupe };
  * `created_bullet_ids`: the saved bullets this change created (a text that was already saved under the experience is
  * reused, not created). The client records them so the Undo of the change removes only its own copies.
  */
-export type PatchResult = { experience?: Experience; fact?: Fact; bullet?: SavedBullet; created_bullet_ids?: string[] };
+export type PatchResult = { experience?: Experience; fact?: Fact; facts?: Fact[]; bullet?: SavedBullet; created_bullet_ids?: string[] };
 
 async function ownedExperience(store: MemoryStore, userId: string, id: string): Promise<Experience> {
   if (!isUuid(id)) throw notFound("experience");
@@ -220,6 +220,32 @@ export async function applyPatch(store: MemoryStore, userId: string, patch: Memo
       await ownedFact(store, userId, patch.id);
       await store.deleteFact(userId, patch.id);
       return {};
+    }
+
+    case "facts.fromMaterial": {
+      const experiences = new Map<string, Experience>();
+      for (const f of patch.facts) {
+        if (typeof f.experience_id === "string" && !experiences.has(f.experience_id)) {
+          experiences.set(f.experience_id, await ownedExperience(store, userId, f.experience_id));
+        }
+      }
+      const fresh = freshFacts(patch.facts, await store.listFacts(userId));
+      const facts = await store.insertFacts(
+        userId,
+        fresh.map((f) => {
+          const experience = typeof f.experience_id === "string" ? experiences.get(f.experience_id) : undefined;
+          return {
+            text: f.text,
+            source: "material" as const,
+            source_label: patch.label,
+            active: factIsActive(f.text),
+            experience_id: experience?.id ?? null,
+            entry_id: experience?.entry_id ?? null,
+            message_id: null,
+          };
+        }),
+      );
+      return { facts };
     }
 
     case "bullet.save": {

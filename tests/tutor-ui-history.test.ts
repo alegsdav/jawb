@@ -174,7 +174,7 @@ describe("undo entries", () => {
         parts: [{ type: "data-action", id: "x:0", data: { id: "x:0", action: { type: "save_fact", text: FIXTURE_FACTS[0].text }, applied: { fact: FIXTURE_FACTS[0] } } }],
       },
     ]);
-    expect(facts.get(FIXTURE_FACTS[0].id)).toEqual({ text: FIXTURE_FACTS[0].text, source: "tutor", created_at: FIXTURE_FACTS[0].created_at });
+    expect(facts.get(FIXTURE_FACTS[0].id)).toEqual({ text: FIXTURE_FACTS[0].text, source: "tutor", source_label: null, created_at: FIXTURE_FACTS[0].created_at });
   });
 });
 

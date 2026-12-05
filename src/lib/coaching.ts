@@ -13,10 +13,10 @@ import type { DocText, FlatParagraph } from "./doc/types";
 
 const MAX_EXTRACTED = 6;
 
-export function checkExtractedFacts(raw: unknown, answer: string): { kept: string[]; dropped: number } {
+export function checkExtractedFacts(raw: unknown, source: string, max = MAX_EXTRACTED): { kept: string[]; dropped: number } {
   const r = raw as { facts?: unknown } | unknown[] | null;
   const list = Array.isArray(r) ? r : Array.isArray((r as { facts?: unknown } | null)?.facts) ? ((r as { facts: unknown[] }).facts) : [];
-  const known = knownNumbers([answer]);
+  const known = knownNumbers([source]);
   const kept: string[] = [];
   let dropped = 0;
   for (const item of list) {
@@ -29,7 +29,7 @@ export function checkExtractedFacts(raw: unknown, answer: string): { kept: strin
     }
     kept.push(t);
   }
-  return { kept: freshFacts(kept.map((text) => ({ text })), []).map((f) => f.text).slice(0, MAX_EXTRACTED), dropped };
+  return { kept: freshFacts(kept.map((text) => ({ text })), []).map((f) => f.text).slice(0, max), dropped };
 }
 
 export type AnatomyPart = "verb" | "scope" | "tool" | "result";

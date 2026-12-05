@@ -33,7 +33,7 @@ const EXP_OTHER_USER = uid(0x904);
 
 const fact = (id: string, text: string, over: Partial<Fact> = {}): Fact => ({
   id, text, source: "tutor", active: true, resume_id: null, bullet_id: null, entry_id: null,
-  experience_id: null, message_id: null, created_at: "2026-11-12T10:00:00.000Z", updated_at: "2026-11-12T10:00:00.000Z", ...over,
+  experience_id: null, source_label: null, message_id: null, created_at: "2026-11-12T10:00:00.000Z", updated_at: "2026-11-12T10:00:00.000Z", ...over,
 });
 
 const EXPERIENCE: Experience = {
@@ -692,7 +692,9 @@ describe("sources on an edit (B8)", () => {
     );
     const { actions } = await turn(store, "Use my 40% number", model);
     expect(actions).toHaveLength(1);
-    expect(actions[0].applied?.sources).toEqual([{ fact_id: FACT_A, text: "Cut build time by 40% on the CI pipeline", created_at: "2026-11-12T10:00:00.000Z" }]);
+    expect(actions[0].applied?.sources).toEqual([
+      { fact_id: FACT_A, text: "Cut build time by 40% on the CI pipeline", created_at: "2026-11-12T10:00:00.000Z", source: "tutor", source_label: null },
+    ]);
   });
 });
 

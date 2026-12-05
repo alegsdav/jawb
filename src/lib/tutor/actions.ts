@@ -210,7 +210,7 @@ export type TutorActionResult = {
     previous_text?: string;
     experience?: Experience;
     duplicate?: true;
-    sources?: { fact_id: string; text: string; created_at: string }[];
+    sources?: { fact_id: string; text: string; created_at: string; source?: string; source_label?: string | null }[];
     /**
      * The ask_question that follows an auto-link "ask": the experiences the fact may belong to. Stored with the reply,
      * so the next turn can see the open question (autolink.ts pendingLinkFrom) and link_fact the student's answer.

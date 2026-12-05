@@ -398,7 +398,7 @@ function ActionView({
     case "propose_edit": {
       // The cited facts' text and date come with the action (applied.sources), so the card works after a reload too.
       const sourceFacts = new Map(facts);
-      for (const s of applied?.sources ?? []) sourceFacts.set(s.fact_id, { text: s.text, created_at: s.created_at });
+      for (const s of applied?.sources ?? []) sourceFacts.set(s.fact_id, { text: s.text, source: s.source, source_label: s.source_label, created_at: s.created_at });
       return <EditCard edit={action} bridge={bridge} facts={sourceFacts} applied={nudge?.picked} onApplied={nudge?.onPicked} />;
     }
     case "show_examples":

@@ -30,6 +30,7 @@ export const AI_WEIGHTS = {
   coach_examples: "light",
   coach_questions: "light",
   extract_facts: "light",
+  extract_material: "light",
   tutor_message: "tutor",
   tutor_react: "tutor",
   tutor_onboard: "heavy",

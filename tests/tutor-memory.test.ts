@@ -1,7 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { FIXTURE_MASTER } from "@/lib/tutor/fixtures";
 import { applyPatch, deleteAllMemory, loadMemory, memoryFailure, MemoryError, saveTutorFact, undoFact, updateFactText } from "@/lib/tutor/memory";
-import type { MemoryPatch } from "@/lib/tutor/api-contract";
+import { MemoryPatchSchema, type MemoryPatch } from "@/lib/tutor/api-contract";
 import { fakeMemoryStore, seedBullet, seedExperience, seedFact, seedMessage } from "./tutor-memory-fake";
 
 const ME = "11111111-1111-4111-8111-111111111111";
@@ -378,5 +378,108 @@ describe("memoryFailure", () => {
     expect(memoryFailure(new MemoryError(404, "x"))).toEqual({ status: 404, error: "x" });
     expect(memoryFailure({ code: "23505", message: "dup" })?.status).toBe(409);
     expect(memoryFailure(new Error("boom"))).toBeNull();
+  });
+});
+
+describe("applyPatch: facts.fromMaterial", () => {
+  it("saves each proposal as a material fact with the document's label, linked to an owned experience", async () => {
+    const { store, state } = fakeMemoryStore();
+    const e = seedExperience(state, ME, { kind: "work", title: "Lumen", entry_id: "entlumen" });
+    const r = await applyPatch(
+      store, ME,
+      {
+        op: "facts.fromMaterial",
+        label: "Spring review",
+        facts: [
+          { text: "Cut ETL time by 40%", experience_id: e.id },
+          { text: "Recognized by manager for clear client reporting", experience_id: null },
+        ],
+      },
+      FIXTURE_MASTER,
+    );
+    expect(r.facts).toMatchObject([
+      { text: "Cut ETL time by 40%", source: "material", source_label: "Spring review", active: true, experience_id: e.id, entry_id: "entlumen" },
+      { text: "Recognized by manager for clear client reporting", source: "material", source_label: "Spring review", experience_id: null, entry_id: null },
+    ]);
+    expect(state.facts).toHaveLength(2);
+  });
+
+  it("saves the whole batch in one insert, so a failed write leaves no fact behind", async () => {
+    const { store, state } = fakeMemoryStore();
+    const insertFact = vi.spyOn(store, "insertFact");
+    const insertFacts = vi.spyOn(store, "insertFacts").mockRejectedValueOnce(new Error("boom"));
+    await expect(
+      applyPatch(
+        store, ME,
+        { op: "facts.fromMaterial", label: "Review", facts: [{ text: "Built a checker" }, { text: "Led a team" }] },
+        FIXTURE_MASTER,
+      ),
+    ).rejects.toThrow("boom");
+    expect(insertFacts).toHaveBeenCalledTimes(1);
+    expect(insertFact).not.toHaveBeenCalled();
+    expect(state.facts).toHaveLength(0);
+  });
+
+  it("saves a proposal with a placeholder as a draft (inactive)", async () => {
+    const { store } = fakeMemoryStore();
+    const r = await applyPatch(store, ME, { op: "facts.fromMaterial", label: "Review", facts: [{ text: "Cut latency by [N]%" }] }, FIXTURE_MASTER);
+    expect(r.facts?.[0]).toMatchObject({ active: false });
+  });
+
+  it("skips blank texts, texts the student already has (normalized) and repeats within the batch", async () => {
+    const { store, state } = fakeMemoryStore();
+    seedFact(state, ME, { text: "Knows SQL", source: "manual" });
+    const r = await applyPatch(
+      store, ME,
+      {
+        op: "facts.fromMaterial",
+        label: "Review",
+        facts: [
+          { text: "   " },
+          { text: "knows   sql" },
+          { text: "Built a checker" },
+          { text: "built a checker" },
+        ],
+      },
+      FIXTURE_MASTER,
+    );
+    expect(r.facts?.map((f) => f.text)).toEqual(["Built a checker"]);
+    expect(state.facts.map((f) => f.text)).toEqual(["Knows SQL", "Built a checker"]);
+  });
+
+  it("refuses another student's experience (404) and saves nothing, even for the other facts", async () => {
+    const { store, state } = fakeMemoryStore();
+    const theirs = seedExperience(state, OTHER, { kind: "work", title: "Theirs" });
+    await expectStatus(
+      applyPatch(store, ME, { op: "facts.fromMaterial", label: "Review", facts: [{ text: "Built a checker" }, { text: "Led a team", experience_id: theirs.id }] }, FIXTURE_MASTER),
+      404,
+    );
+    expect(state.facts).toHaveLength(0);
+  });
+});
+
+describe("MemoryPatchSchema: facts.fromMaterial limits", () => {
+  const fact = (text = "Built a checker") => ({ text });
+  const parse = (over: Record<string, unknown>) =>
+    MemoryPatchSchema.safeParse({ op: "facts.fromMaterial", label: "Review", facts: [fact()], ...over });
+
+  it("accepts a label of 1 to 80 characters and 1 to 12 facts", () => {
+    expect(parse({ label: "x".repeat(80) }).success).toBe(true);
+    expect(parse({ facts: Array.from({ length: 12 }, (_, i) => fact(`Fact ${i}`)) }).success).toBe(true);
+  });
+
+  it("refuses an empty or over-long label, and zero or 13 facts", () => {
+    expect(parse({ label: "" }).success).toBe(false);
+    expect(parse({ label: "   " }).success).toBe(false);
+    expect(parse({ label: "x".repeat(81) }).success).toBe(false);
+    expect(parse({ facts: [] }).success).toBe(false);
+    expect(parse({ facts: Array.from({ length: 13 }, (_, i) => fact(`Fact ${i}`)) }).success).toBe(false);
+  });
+
+  it("refuses an empty or over-long fact text (400 chars), and a bad experience id", () => {
+    expect(parse({ facts: [fact("")] }).success).toBe(false);
+    expect(parse({ facts: [fact("x".repeat(401))] }).success).toBe(false);
+    expect(parse({ facts: [{ text: "Built a checker", experience_id: "not-a-uuid" }] }).success).toBe(false);
+    expect(parse({ facts: [{ text: "Built a checker", experience_id: null }] }).success).toBe(true);
   });
 });

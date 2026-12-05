@@ -43,6 +43,7 @@ export const FACT_SOURCE_LABEL: Record<FactSource, string> = {
   extracted: "From your answer",
   legacy: "Saved earlier",
   tutor: "From the tutor",
+  material: "From a document",
 };
 
 export function freshFacts<T extends { text: string }>(candidates: T[], existing: { text: string }[]): T[] {

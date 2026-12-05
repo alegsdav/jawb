@@ -42,7 +42,7 @@ const EXPERIENCE: Experience = {
 
 const fact = (id: string, text: string, over: Partial<Fact> = {}): Fact => ({
   id, text, source: "manual", active: true, resume_id: null, bullet_id: null, entry_id: null,
-  experience_id: null, message_id: null, created_at: "2026-11-01T00:00:00.000Z", updated_at: "2026-11-01T00:00:00.000Z",
+  experience_id: null, source_label: null, message_id: null, created_at: "2026-11-01T00:00:00.000Z", updated_at: "2026-11-01T00:00:00.000Z",
   ...over,
 });
 

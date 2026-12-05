@@ -18,7 +18,7 @@ const asExperiences = (ids: string[]): Experience[] =>
   }));
 
 const fact = (over: Partial<Fact> & { id: string; text: string }): Fact => ({
-  source: "manual", active: true, resume_id: null, bullet_id: null, entry_id: null, experience_id: null, message_id: null,
+  source: "manual", active: true, resume_id: null, bullet_id: null, entry_id: null, experience_id: null, source_label: null, message_id: null,
   created_at: "", updated_at: "", ...over,
 });
 

@@ -37,6 +37,16 @@ describe("factPillLabel: two facts from one day read differently", () => {
     expect(factPillLabel({ text: "Built a parser", source: "resume", created_at: NOV_20 })).toBe("From your resume · Nov 20: “Built a parser”");
   });
 
+  it("names the document a material fact came from", () => {
+    expect(
+      factPillLabel({ text: "Cut ETL time by 40%", source: "material", source_label: "Spring review", created_at: NOV_20 }),
+    ).toBe("From Spring review · Nov 20: “Cut ETL time by 40%”");
+  });
+
+  it("says 'From a document' for a material fact with no label", () => {
+    expect(factPillLabel({ text: "Led a team", source: "material", source_label: null })).toBe("From a document: “Led a team”");
+  });
+
   it("falls back to the source alone when the fact is unknown", () => {
     expect(factPillLabel(undefined)).toBe("From what you said");
   });

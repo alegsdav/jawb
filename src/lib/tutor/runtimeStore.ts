@@ -2,6 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { withAiBudget } from "../aiBudget";
 import { isMissingColumn, isMissingRelation } from "../db";
+import { FACT_COLS } from "../factStore";
 import { normalizeResume, emptyResume } from "../resume";
 import type { Fact, Resume } from "../types";
 import type { CreateExperience, TutorActionResult } from "./actions";
@@ -18,7 +19,6 @@ import type { Experience, TutorMessage, TutorPriorities, TutorProfile, TutorSett
  * TutorSchemaMissingError (the routes answer 503 with the migration to run).
  */
 
-const FACT_COLS = "id, text, source, active, resume_id, bullet_id, entry_id, experience_id, message_id, created_at, updated_at";
 const EXPERIENCE_COLS = "id, kind, title, org, dates, location, entry_id, created_at, updated_at";
 const MESSAGE_COLS = "id, role, content, actions, created_at";
 const PROFILE_COLS = "summary, goals, avoid, skills, settings, priorities, data_consent, onboarded_at, day_summary";

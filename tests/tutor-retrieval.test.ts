@@ -15,7 +15,7 @@ const experience = (n: number, title: string, entry_id: string | null): Experien
 
 const fact = (n: number, over: Partial<Fact> = {}): Fact => ({
   id: id(0x1000 + n), text: `Fact number ${n}: ${"detail ".repeat(30)}`, source: "tutor", active: true, resume_id: null,
-  bullet_id: null, entry_id: null, experience_id: null, message_id: null,
+  bullet_id: null, entry_id: null, experience_id: null, source_label: null, message_id: null,
   created_at: new Date(Date.UTC(2026, 10, 1, 0, n)).toISOString(), updated_at: "2026-11-01T00:00:00.000Z", ...over,
 });
 
