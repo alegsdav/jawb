@@ -21,7 +21,7 @@ export const PANEL_TABS = [
   ["tutor", "Tutor"],
   ["job", "Posting"],
   ["cover", "Letter"],
-  ["facts", "Facts"],
+  ["about", "About Me"],
 ] as const;
 export const JOB_TABS = [["resume", "Resume"], ...PANEL_TABS] as const;
 export const MASTER_PANEL_TABS = [
