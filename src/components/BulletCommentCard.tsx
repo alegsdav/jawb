@@ -52,8 +52,8 @@ export function BulletCommentCard(props: {
         </p>
       )}
 
-      {view?.state === "updated" && <p className={muted}>Updated. Re-analyze to rate the new wording.</p>}
-      {view?.state === "stale" && <p className={muted}>Edited since the last analysis. Re-analyze for feedback on this wording.</p>}
+      {view?.state === "updated" && <p className={muted}>Updated. The fit check rates the new wording next time you open this job.</p>}
+      {view?.state === "stale" && <p className={muted}>Edited since the fit check. It&apos;s rated again next time you open this job.</p>}
 
       {suggestion && (
         <div className="space-y-2 pt-0.5">

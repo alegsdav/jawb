@@ -144,7 +144,7 @@ export default function JobPage() {
   const commandsRef = useRef<DocCommands | null>(null);
   const [formatState, setFormatState] = useState<FormatState>(EMPTY_FORMAT_STATE);
 
-  const autoRan = useRef(false);
+  const autoRanFor = useRef<string | null>(null);
   const ownRun = useRef<string | null>(null);
   const [orbSince, setOrbSince] = useState<number | undefined>(undefined);
   const [orbStart, setOrbStart] = useState<number | undefined>(undefined);
@@ -592,11 +592,17 @@ export default function JobPage() {
   );
 
   useEffect(() => {
-    if (autoRan.current || !job || !resume) return;
-    autoRan.current = true;
+    if (autoRanFor.current === id || !job || job.id !== id || !resume || quiet) return;
+    autoRanFor.current = id;
     if (!job.description.trim() || isEmptyResume(resume)) return;
     void runPrep(false);
-  }, [job, resume, runPrep]);
+  }, [id, job, resume, quiet, runPrep]);
+
+  useEffect(() => {
+    void fetchLibrary().then((fresh) => {
+      if (fresh) libraryRef.current = fresh;
+    });
+  }, []);
 
   useEffect(() => {
     if (orbSeen && prep.kind === "failed") clearOrbClock(id);
