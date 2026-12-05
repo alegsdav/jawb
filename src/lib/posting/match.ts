@@ -44,6 +44,7 @@ const bulletFitSchema = z.object({
   fit: z.enum(["red", "yellow", "green"]),
   requirement_ids: z.array(z.string().min(1)),
   reason: z.string().min(1).max(MAX_REASON_LENGTH),
+  text: z.string().optional(),
 });
 
 export const matchMapSchema = z.object({
@@ -306,10 +307,11 @@ export function normalizeMatch(raw: unknown, input: MatchInput, now: Date, hash:
   const bullets = [...input.copyBullets.keys()].map((bulletId): BulletFit => {
     const model: ModelBullet | undefined = modelBullets.get(bulletId);
     const fromEvidence = backedBy.get(bulletId) ?? [];
-    if (!model && fromEvidence.length === 0) return { bullet_id: bulletId, fit: "red", requirement_ids: [], reason: NO_FIT_REASON };
+    const text = input.copyBullets.get(bulletId);
+    if (!model && fromEvidence.length === 0) return { bullet_id: bulletId, fit: "red", requirement_ids: [], reason: NO_FIT_REASON, text };
     const requirement_ids = [...new Set([...(model?.requirement_ids ?? []), ...fromEvidence])].filter((id) => infoById.has(id));
     const reason = clampText(model?.reason ?? "", MAX_REASON_LENGTH) || (requirement_ids.length ? FIT_FALLBACK : NO_FIT_REASON);
-    return { bullet_id: bulletId, fit: bulletFit(requirement_ids, infoById), requirement_ids, reason };
+    return { bullet_id: bulletId, fit: bulletFit(requirement_ids, infoById), requirement_ids, reason, text };
   });
 
   const checked = matchMapSchema.safeParse({

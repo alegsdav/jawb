@@ -312,12 +312,14 @@ describe("normalizeMatch", () => {
       fit: "green",
       requirement_ids: ["r1"],
       reason: "Backs the full sales cycle.",
+      text: input.copyBullets.get("b1"),
     });
     expect(map.bullets[1]).toEqual({
       bullet_id: "b2",
       fit: "green",
       requirement_ids: ["r3"],
       reason: "Backs the requirements it lists.",
+      text: input.copyBullets.get("b2"),
     });
   });
 
@@ -329,6 +331,7 @@ describe("normalizeMatch", () => {
         fit: "red",
         requirement_ids: [],
         reason: "Doesn't touch any requirement in this posting yet.",
+        text: input.copyBullets.get(id),
       })),
     );
   });

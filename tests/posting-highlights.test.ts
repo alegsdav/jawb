@@ -99,4 +99,14 @@ describe("isMatchMap", () => {
     expect(isMatchMap({ bullets: [] })).toBe(false);
     expect(isMatchMap({ ...valid, bullets: [{ ...valid.bullets[0], bullet_id: 7 }] })).toBe(false);
   });
+  it("judges staleness against the text the map was built from when it has one", () => {
+    const built = { ...fit("b1", "red", "Not shown."), text: "Old wording" };
+    const loaded = new Map([["b1", "New wording"]]);
+    expect(matchFeedback(map([built]), resume({ b1: "New wording" }), loaded).b1.state).toBe("stale");
+    expect(matchFeedback(map([built]), resume({ b1: " Old wording " }), loaded).b1.state).toBe("current");
+  });
+
+  it("rejects a map of another version", () => {
+    expect(isMatchMap({ ...map([fit("b1", "green")]), version: 2 })).toBe(false);
+  });
 });

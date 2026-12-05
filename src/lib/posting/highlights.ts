@@ -13,7 +13,7 @@ function isBulletFit(v: unknown): v is BulletFit {
 }
 
 export function isMatchMap(value: unknown): value is MatchMap {
-  return isRecord(value) && Array.isArray(value.requirements) && Array.isArray(value.bullets) && value.bullets.every(isBulletFit);
+  return isRecord(value) && value.version === 1 && Array.isArray(value.requirements) && Array.isArray(value.bullets) && value.bullets.every(isBulletFit);
 }
 
 export function matchFeedback(match: MatchMap, resume: Resume, loaded?: Map<string, string> | null): Record<string, BulletFeedback> {
@@ -22,7 +22,8 @@ export function matchFeedback(match: MatchMap, resume: Resume, loaded?: Map<stri
   for (const [id, text] of bulletTextMap(resume)) {
     const fit = fits.get(id);
     if (!fit) continue;
-    const current = !loaded || loaded.get(id)?.trim() === text.trim();
+    const ref = fit.text ?? loaded?.get(id);
+    const current = ref === undefined ? !loaded : ref.trim() === text.trim();
     out[id] = { state: current ? "current" : "stale", rating: RATING_OF[fit.fit], note: fit.reason, suggestion: "", why: "" };
   }
   return out;

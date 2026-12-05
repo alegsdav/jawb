@@ -530,11 +530,11 @@ export default function JobPage() {
   const factTexts = useMemo(() => facts.facts.map((f) => f.text), [facts.facts]);
 
   useEffect(() => {
-    if (!job || !resume || quiet) return;
+    if (!job || !resume || quiet || matchMap) return;
     const next = progressFields(analysis, pending.length);
     if ((job.suggestions_total ?? null) === next.suggestions_total && (job.suggestions_pending ?? null) === next.suggestions_pending) return;
     updateJob((j) => ({ ...j, ...next }));
-  }, [job, resume, quiet, analysis, pending.length, updateJob]);
+  }, [job, resume, quiet, matchMap, analysis, pending.length, updateJob]);
   const missingFacts = useMemo(
     () =>
       analysis && facts.status === "ready" ? missingAnswerFacts(analysis.questions, analysis.answers, factTexts, analysis.bullets) : [],
