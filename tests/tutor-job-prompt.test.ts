@@ -81,7 +81,7 @@ describe("buildJobTutorContext", () => {
     expect(ctx.nonce).toBe(NONCE);
     expect(ctx.system).toContain(JOB_RULES);
     expect(fenceBody(ctx.system, "posting_breakdown")).toBe(
-      "JOB: Account Executive at Insight\nr1 [must] qualification: 1-3 years of sales experience\nr2 [nice] responsibility: Cold calling",
+      "JOB: Account Executive at Insight\nOverview: Sales role at a software company.\nScreening terms: Salesforce\nr1 [must] qualification: 1-3 years of sales experience\nr2 [nice] responsibility: Cold calling",
     );
     const matchBody = fenceBody(ctx.system, "match_map")!;
     expect(matchBody).toContain("r1 not_shown on_page=no evidence: fact 00000000-0000-4000-8000-000000000001. Ran outreach.");
@@ -93,7 +93,7 @@ describe("buildJobTutorContext", () => {
 
   it("keeps the shared tutor context: the job copy is the RESUME and the prompt holds the message", () => {
     const ctx = buildJobTutorContext(input(jobData()));
-    expect(ctx.system).toContain("RESUME (the master document");
+    expect(ctx.system).toContain("RESUME (this job's copy, not the master");
     expect(ctx.prompt).toContain("The student's new message:\nWhere do I start?");
   });
 
@@ -122,5 +122,19 @@ describe("buildJobTutorContext", () => {
     const ctx = buildJobTutorContext(input(jobData({ breakdown: null, match: null })));
     expect(fenceBody(ctx.system, "posting_breakdown")).toBe("JOB: Account Executive at Insight\n(not built yet)");
     expect(fenceBody(ctx.system, "match_map")).toBe("(not built yet)");
+  });
+  it("shows the saved bullets, the overview and the screening terms", () => {
+    const ctx = buildJobTutorContext(input(jobData()));
+    expect(fenceBody(ctx.system, "saved_bullets")).toBe("sb-1: Saved bullet");
+    const posting = fenceBody(ctx.system, "posting_breakdown") ?? "";
+    expect(posting).toContain(`Overview: ${breakdown().overview}`);
+    expect(posting).toContain("Screening terms:");
+  });
+
+  it("labels the resume as the job copy and the summary as this job's chat", () => {
+    const ctx = buildJobTutorContext({ ...input(jobData()), daySummary: "Talked about SQL." });
+    expect(ctx.system).toContain("RESUME (this job's copy, not the master; data;");
+    expect(ctx.system).toContain("Earlier in this job's chat: Talked about SQL.");
+    expect(ctx.system).not.toContain("Today so far");
   });
 });

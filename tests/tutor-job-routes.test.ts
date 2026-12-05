@@ -7,8 +7,15 @@ const h = vi.hoisted(() => {
       this.name = "JobNotFoundError";
     }
   }
+  class JobCopyMissingError extends Error {
+    constructor() {
+      super("This job's resume isn't set up yet. Reload the job page and try again.");
+      this.name = "JobCopyMissingError";
+    }
+  }
   return {
     JobNotFoundError,
+    JobCopyMissingError,
     user: { id: "11111111-1111-4111-8111-111111111111" } as { id: string } | null,
     assertJobExists: vi.fn(async () => {}),
     createDeps: vi.fn(() => ({})),
@@ -23,6 +30,7 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 vi.mock("@/lib/tutor/runtimeStore", () => ({
   JobNotFoundError: h.JobNotFoundError,
+  JobCopyMissingError: h.JobCopyMissingError,
   assertJobExists: h.assertJobExists,
   createSupabaseTutorDeps: h.createDeps,
   listThread: h.listThread,
@@ -77,6 +85,16 @@ describe("POST /api/tutor/job/[id]/message", () => {
     const res = await post(JOB_ID, { text: "hi" });
     expect(res.status).toBe(404);
     expect(await res.json()).toEqual({ error: "That job wasn't found." });
+    expect(h.runTutorTurn).not.toHaveBeenCalled();
+  });
+
+  it("answers 409 before saving anything when the job has no copy yet", async () => {
+    h.assertJobExists.mockImplementation(async () => {
+      throw new h.JobCopyMissingError();
+    });
+    const res = await post(JOB_ID, { text: "hi" });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: "This job's resume isn't set up yet. Reload the job page and try again." });
     expect(h.runTutorTurn).not.toHaveBeenCalled();
   });
 

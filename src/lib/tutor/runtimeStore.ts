@@ -67,10 +67,22 @@ export class JobNotFoundError extends Error {
   }
 }
 
+export class JobCopyMissingError extends Error {
+  constructor() {
+    super("This job's resume isn't set up yet. Reload the job page and try again.");
+    this.name = "JobCopyMissingError";
+  }
+}
+
 export async function assertJobExists(supabase: SupabaseClient, jobId: string): Promise<void> {
-  const { data, error } = await supabase.from("jobs").select("id").eq("id", jobId).maybeSingle();
-  check(error, "load the job");
-  if (!data) throw new JobNotFoundError();
+  const [job, copy] = await Promise.all([
+    supabase.from("jobs").select("id").eq("id", jobId).maybeSingle(),
+    supabase.from("resumes").select("id").eq("job_id", jobId).maybeSingle(),
+  ]);
+  check(job.error, "load the job");
+  check(copy.error, "load the job's resume");
+  if (!job.data) throw new JobNotFoundError();
+  if (!copy.data) throw new JobCopyMissingError();
 }
 
 async function loadJobTutorData(supabase: SupabaseClient, userId: string, jobId: string): Promise<{ job: JobTutorData; tutorSummary: string }> {
@@ -131,7 +143,9 @@ export function createSupabaseTutorDeps(supabase: SupabaseClient, userId: string
           scope,
         ),
         scopeThread(
-          supabase.from("tutor_messages").select("id", { count: "exact", head: true }).eq("role", "user").gte("created_at", startOfUtcDay()),
+          scope.kind === "job"
+            ? supabase.from("tutor_messages").select("id", { count: "exact", head: true }).eq("role", "user")
+            : supabase.from("tutor_messages").select("id", { count: "exact", head: true }).eq("role", "user").gte("created_at", startOfUtcDay()),
           scope,
         ),
         scope.kind === "job" ? loadJobTutorData(supabase, userId, scope.job_id) : Promise.resolve(null),

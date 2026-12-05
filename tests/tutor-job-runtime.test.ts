@@ -161,7 +161,7 @@ describe("runTutorTurn in job scope", () => {
     await turn(jobStore(), "Help me", model);
     const system = systemText(model);
     expect(system).toContain(JOB_RULES);
-    expect(system).toMatch(/<posting_breakdown nonce="[^"]+">\nJOB: Data Analyst Intern at Lumen\nr1 \[must\] qualification: SQL for reporting/);
+    expect(system).toMatch(/<posting_breakdown nonce="[^"]+">\nJOB: Data Analyst Intern at Lumen\nOverview: [^\n]+\nScreening terms: [^\n]+\nr1 \[must\] qualification: SQL for reporting/);
     expect(system).toMatch(/<match_map nonce="[^"]+">\nr1 not_shown/);
   });
 

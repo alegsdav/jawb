@@ -2,7 +2,7 @@ import { after } from "next/server";
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/supabase/server";
 import { MessageRequestSchema, messageRequestError } from "@/lib/tutor/api-contract";
-import { JobNotFoundError, assertJobExists, createSupabaseTutorDeps } from "@/lib/tutor/runtimeStore";
+import { JobCopyMissingError, JobNotFoundError, assertJobExists, createSupabaseTutorDeps } from "@/lib/tutor/runtimeStore";
 import { runTutorTurn, tutorErrorResponse, tutorModel } from "@/lib/tutor/runtime";
 
 export const maxDuration = 120;
@@ -24,6 +24,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     });
   } catch (e) {
     if (e instanceof JobNotFoundError) return NextResponse.json({ error: "That job wasn't found." }, { status: 404 });
+    if (e instanceof JobCopyMissingError) return NextResponse.json({ error: e.message }, { status: 409 });
     return tutorErrorResponse(e);
   }
 }

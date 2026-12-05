@@ -906,7 +906,7 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
             meter.add(meterUsage(await result.totalUsage));
             // Honesty (honesty.ts): a reply that says it saved something must follow an accepted memory write or a
             // structural edit this turn. If not, a note is appended to the reply, streamed and stored.
-            const wrote = accepted.some((a) => isMemoryWrite(a.action.type) || isStructuralAction(a.action));
+            const wrote = accepted.some((a) => isMemoryWrite(a.action.type) || isStructuralAction(a.action) || isJobOnlyAction(a.action.type));
             if (!wrote && claimsSave(text)) {
               // The note goes after the model's text, so wait until that text has been streamed.
               await Promise.race([modelStreamed.promise, new Promise<void>((r) => setTimeout(r, 1000))]);
