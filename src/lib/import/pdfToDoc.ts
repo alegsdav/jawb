@@ -10,6 +10,7 @@ import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
 import type { PDFPageProxy } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { buildDoc, newId, normalizeDoc, type FlatEntry } from "@/lib/doc/model";
 import { clampIndentPt } from "@/lib/doc/types";
+import { glyphWidthsUnits, hasMeasuredWidths } from "@/lib/pdfTextWidths";
 import type {
   DocInline,
   DocJSON,
@@ -45,6 +46,7 @@ const WRAP_FILL = 0.85;
 const MAX_SPACE_BEFORE = 24;
 const DEFAULT_LINE_RATIO = 1.15; // the editor's own line height: no lineHeight is written for a paragraph at this ratio
 const LINE_RATIO_SLACK = 0.01;
+const BASELINE_ASCENT = 0.92;
 const MIN_LINE_RATIO = 1.0;
 const MAX_LINE_RATIO = 1.6;
 const MIN_WRAPPED_GAPS = 3;
@@ -218,10 +220,23 @@ function occurrences(text: string, needle: string): [number, number][] {
   return out;
 }
 
+function charEdges(p: Piece): number[] {
+  const n = p.text.length;
+  const weights = hasMeasuredWidths(p.style.family)
+    ? glyphWidthsUnits(p.text, p.style.family ?? null, p.style.bold, p.style.italic)
+    : Array.from({ length: n }, () => 1);
+  const total = weights.reduce((sum, w) => sum + w, 0);
+  const scale = total ? p.w / total : 0;
+  const edges = [p.x];
+  for (const w of weights) edges.push(edges[edges.length - 1] + w * scale);
+  return edges;
+}
+
 function hrefsOf(p: Piece, line: Line, links: LinkBox[]): (string | undefined)[] {
   const n = p.text.length;
   const out: (string | undefined)[] = Array.from({ length: n }, () => undefined);
-  const center = (s: number, e: number) => p.x + (((s + e) / 2) / n) * p.w;
+  const edges = charEdges(p);
+  const center = (s: number, e: number) => (edges[s] + edges[e]) / 2;
   for (const l of links) {
     if (!onLine(l, line)) continue;
     const found = shownForms(l.href)
@@ -232,7 +247,7 @@ function hrefsOf(p: Piece, line: Line, links: LinkBox[]): (string | undefined)[]
       continue;
     }
     for (let i = 0; i < n; i++) {
-      const x = p.w === 0 ? p.x : p.x + ((i + 0.5) / n) * p.w;
+      const x = center(i, i + 1);
       const inBox = p.w === 0 ? x > l.x0 + 0.5 && x < l.x1 - 0.5 : x >= l.x0 && x <= l.x1;
       if (inBox) out[i] ??= l.href;
     }
@@ -276,14 +291,15 @@ function splitByHref(pieces: Piece[], hrefs: (string | undefined)[]): Piece[] {
       out.push(own[0] ? { ...p, href: own[0] } : p);
       continue;
     }
+    const edges = charEdges(p);
     let start = 0;
     for (let i = 1; i <= n; i++) {
       if (i < n && own[i] === own[start]) continue;
       const piece: Piece = {
         text: p.text.slice(start, i),
         style: p.style,
-        x: p.x + (start / n) * p.w,
-        w: (p.w * (i - start)) / n,
+        x: edges[start],
+        w: edges[i] - edges[start],
       };
       if (own[start]) piece.href = own[start];
       out.push(piece);
@@ -322,8 +338,9 @@ function underlineLines(lines: Line[], rules: Rule[]): Line[] {
 function underlinedPieces(p: Piece, rules: Rule[]): Piece[] {
   if (p.text === "\t" || p.href) return [p];
   const n = p.text.length;
+  const edges = charEdges(p);
   const flags = Array.from({ length: n }, (_, i) => {
-    const x = p.w === 0 ? p.x : p.x + ((i + 0.5) / n) * p.w;
+    const x = (edges[i] + edges[i + 1]) / 2;
     return rules.some((r) => x >= r.x0 - UNDERLINE_SLACK && x <= r.x1 + UNDERLINE_SLACK);
   });
   trimEdgeSpaces(p.text, flags);
@@ -335,8 +352,8 @@ function underlinedPieces(p: Piece, rules: Rule[]): Piece[] {
     out.push({
       text: p.text.slice(start, i),
       style: p.style,
-      x: p.x + (start / n) * p.w,
-      w: (p.w * (i - start)) / n,
+      x: edges[start],
+      w: edges[i] - edges[start],
       ...(p.href ? { href: p.href } : {}),
       ...(flags[start] ? { underline: true } : {}),
     });
@@ -678,11 +695,10 @@ function alignOf(line: Line, left: number, right: number): ParagraphAttrs["textA
   return undefined;
 }
 
-function spaceBeforeOf(prev: Para | undefined, para: Para, ratio: number): number | undefined {
-  if (!prev) return undefined;
+function spaceBeforeOf(prev: Para, para: Para, prevRatio: number): number | undefined {
   const last = prev.lines[prev.lines.length - 1];
   const first = para.lines[0];
-  const extra = first.y - last.y - ratio * Math.max(last.size, first.size);
+  const extra = first.y - last.y - (prevRatio - BASELINE_ASCENT) * last.size - BASELINE_ASCENT * first.size;
   return extra >= 2 ? Math.min(MAX_SPACE_BEFORE, Math.round(extra * 2) / 2) : undefined;
 }
 
@@ -756,7 +772,7 @@ function pageItems({ page, left, right, width, paras }: Laid, ratio: number): It
     const own = paraRatio(para, ratio);
     const node = nodeOf(para, {
       align: para.bullet ? undefined : alignOf(para.lines[0], left, right),
-      spaceBefore: spaceBeforeOf(paras[i - 1], para, own),
+      spaceBefore: i > 0 ? spaceBeforeOf(paras[i - 1], para, paraRatio(paras[i - 1], ratio)) : undefined,
       lineHeight: lineHeightOf(own),
       border: borders.has(para),
       tabStops: tabStopsOf(para, origin),

@@ -1,14 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { createElement as h } from "react";
 import { Document, Page, Text, renderToBuffer } from "@react-pdf/renderer";
-import { flattenDoc, paragraphText } from "@/lib/doc/model";
+import { flattenDoc, paragraph, paragraphText } from "@/lib/doc/model";
 import { isValidDoc } from "@/lib/doc/extensions";
-import type { DocInline, DocJSON, DocList, DocMark, DocParagraph, DocText } from "@/lib/doc/types";
+import type { DocInline, DocJSON, DocList, DocMark, DocParagraph, DocText, ParagraphAttrs } from "@/lib/doc/types";
 import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
+import { ResumePdf } from "@/components/ResumePdf";
+import { emptyResume, withDoc } from "@/lib/resume";
 import { NO_TEXT_MESSAGE, NoTextError, fontInfo, pdfToDoc, rulesSafely } from "@/lib/import/pdfToDoc";
 import {
   PAD_SIDES, PAD_TOP_BOTTOM, embeddedFontPdf, hangingBulletPdf, harvardPdf, helveticaPdf, imageOnlyPdf, linkedPdf, ruledPdf,
-  columnsPdf, indentedBulletPdf, labelledLinesPdf, linkSeparatorsPdf, pagedPdf, shortLinesPdf, underlinePdf, wrappedPdf,
+  columnsPdf, indentedBulletPdf, labelledLinesPdf, linkSeparatorsPdf, narrowLabelLinkPdf, pagedPdf, shortLinesPdf, underlinePdf, wrappedPdf,
 } from "./import-fixtures";
 
 const bytes = (b: Buffer) => new Uint8Array(b);
@@ -288,6 +290,15 @@ describe("pdfToDoc: link text is exactly the label, not the separators around it
   });
 });
 
+describe("pdfToDoc: a link whose label differs from its URL is placed by the label's glyph widths", () => {
+  it("links only the wide letters, not the narrow ones before them in the same run", async () => {
+    const { doc } = await pdfToDoc(bytes(await narrowLabelLinkPdf()));
+    const nodes = (paraNamed(doc, "Portfolio").content ?? []).filter((n): n is DocText => n.type === "text");
+    expect(nodes.filter((n) => linkOf(n)).map((n) => [n.text, linkOf(n)])).toEqual([["WWMM", "https://example.com/work"]]);
+    expect(nodes.filter((n) => !linkOf(n)).map((n) => n.text).join("").trim()).toBe("Portfolio: lll iiii");
+  });
+});
+
 describe("pdfToDoc: underline", () => {
   it("underlines the text a thin rule runs under, and not the text around it", async () => {
     const { doc } = await pdfToDoc(bytes(await underlinePdf()));
@@ -497,5 +508,45 @@ describe("pdfToDoc: the line pitch is measured from the source", () => {
     const [first, second] = doc.content.filter((b): b is DocParagraph => b.type === "paragraph");
     expect(first.attrs.lineHeight).toBeUndefined();
     expect(second.attrs.lineHeight).toBe(1.5);
+  });
+});
+
+describe("pdfToDoc: the space above a paragraph comes back from the app's PDF export", () => {
+  const BODY =
+    "Built a forecasting model for regional housing prices using twelve years of county records, cutting the mean " +
+    "error of the quarterly estimates by a third and presenting the method to the planning committee each spring.";
+
+  const sized = (text: string, attrs: Partial<ParagraphAttrs> = {}, fontSize?: string): DocParagraph =>
+    paragraph(text, { attrs, marks: fontSize ? [{ type: "textStyle", attrs: { fontSize, fontFamily: null } }] : [] });
+
+  async function exported(content: DocParagraph[]) {
+    const buffer = await renderToBuffer(ResumePdf({ resume: withDoc(emptyResume(), { type: "doc", content }) }));
+    const { doc } = await pdfToDoc(bytes(buffer));
+    return (text: string) => paraNamed(doc, text).attrs.spaceBefore;
+  }
+
+  const within = (value: number | null | undefined, target: number) =>
+    expect(Math.abs((value ?? NaN) - target)).toBeLessThanOrEqual(0.5);
+
+  it("gives back 6 and 12 above paragraphs at the body size", async () => {
+    const spaceBefore = await exported([
+      sized(BODY),
+      sized("Second paragraph.", { spaceBefore: 6 }),
+      sized(BODY),
+      sized("Third paragraph.", { spaceBefore: 12 }),
+    ]);
+    within(spaceBefore("Second paragraph."), 6);
+    within(spaceBefore("Third paragraph."), 12);
+  });
+
+  it("gives back 12 and 6 above headings set larger than the text above them", async () => {
+    const spaceBefore = await exported([
+      sized(BODY, {}, "10pt"),
+      sized("FIRST HEADING", { spaceBefore: 12 }, "16pt"),
+      sized(BODY, {}, "10pt"),
+      sized("SECOND HEADING", { spaceBefore: 6 }, "16pt"),
+    ]);
+    within(spaceBefore("FIRST HEADING"), 12);
+    within(spaceBefore("SECOND HEADING"), 6);
   });
 });

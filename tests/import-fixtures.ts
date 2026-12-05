@@ -189,6 +189,20 @@ export function linkSeparatorsPdf(): Promise<Buffer> {
   );
 }
 
+export function narrowLabelLinkPdf(): Promise<Buffer> {
+  return renderToBuffer(
+    h(
+      Document,
+      null,
+      h(
+        Page,
+        { size: "LETTER", style: { paddingTop: PAD_TOP_BOTTOM, paddingLeft: PAD_SIDES, paddingRight: PAD_SIDES, fontFamily: "Helvetica", fontSize: 11 } },
+        h(Text, null, "Portfolio: lll iiii ", h(Link, { src: "https://example.com/work" }, "WWMM")),
+      ),
+    ),
+  );
+}
+
 export function underlinePdf(): Promise<Buffer> {
   return renderToBuffer(
     h(

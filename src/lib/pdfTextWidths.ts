@@ -58,3 +58,14 @@ export function textWidthPt(text: string, family: string | null, bold: boolean, 
   for (const ch of text) units += widthOf(table, ch.codePointAt(0) ?? 0);
   return (units / 1000) * sizePt;
 }
+
+const MEASURED_FAMILIES = new Set(["arial", "calibri", "carlito", "helvetica", "times", "times new roman"]);
+
+export function hasMeasuredWidths(family: string | null | undefined): boolean {
+  return MEASURED_FAMILIES.has((family ?? "").trim().toLowerCase());
+}
+
+export function glyphWidthsUnits(text: string, family: string | null, bold: boolean, italic: boolean): number[] {
+  const table = WIDTHS[faceOf(family, bold, italic)];
+  return text.split("").map((ch) => widthOf(table, ch.charCodeAt(0)));
+}
