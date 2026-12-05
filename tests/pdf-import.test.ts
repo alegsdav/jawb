@@ -1,14 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { createElement as h } from "react";
 import { Document, Page, Text, renderToBuffer } from "@react-pdf/renderer";
-import { flattenDoc, paragraphText } from "@/lib/doc/model";
+import { flattenDoc, paragraph, paragraphText } from "@/lib/doc/model";
 import { isValidDoc } from "@/lib/doc/extensions";
-import type { DocInline, DocJSON, DocList, DocMark, DocParagraph, DocText } from "@/lib/doc/types";
+import type { DocInline, DocJSON, DocList, DocMark, DocParagraph, DocText, ParagraphAttrs } from "@/lib/doc/types";
 import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
+import { ResumePdf } from "@/components/ResumePdf";
+import { emptyResume, withDoc } from "@/lib/resume";
 import { NO_TEXT_MESSAGE, NoTextError, fontInfo, pdfToDoc, rulesSafely } from "@/lib/import/pdfToDoc";
 import {
   PAD_SIDES, PAD_TOP_BOTTOM, embeddedFontPdf, hangingBulletPdf, harvardPdf, helveticaPdf, imageOnlyPdf, linkedPdf, ruledPdf,
-  columnsPdf, indentedBulletPdf, labelledLinesPdf, linkSeparatorsPdf, pagedPdf, shortLinesPdf, underlinePdf, wrappedPdf,
+  columnsPdf, helveticaBoldItalicLinkPdf, indentedBulletPdf, labelledLinesPdf, linkSeparatorsPdf, narrowLabelLinkPdf, pagedPdf, shortLinesPdf, underlinePdf, wrappedPdf,
 } from "./import-fixtures";
 
 const bytes = (b: Buffer) => new Uint8Array(b);
@@ -288,6 +290,23 @@ describe("pdfToDoc: link text is exactly the label, not the separators around it
   });
 });
 
+describe("pdfToDoc: a link whose label differs from its URL is placed by the label's glyph widths", () => {
+  it("links only the wide letters, not the narrow ones before them in the same run", async () => {
+    const { doc } = await pdfToDoc(bytes(await narrowLabelLinkPdf()));
+    const nodes = (paraNamed(doc, "Portfolio").content ?? []).filter((n): n is DocText => n.type === "text");
+    expect(nodes.filter((n) => linkOf(n)).map((n) => [n.text, linkOf(n)])).toEqual([["WWMM", "https://example.com/work"]]);
+    expect(nodes.filter((n) => !linkOf(n)).map((n) => n.text).join("").trim()).toBe("Portfolio: lll iiii");
+  });
+});
+
+describe("pdfToDoc: Helvetica bold italic, which has no width table of its own", () => {
+  it("imports a bold italic Helvetica line with a link, and links exactly the label", async () => {
+    const { doc } = await pdfToDoc(bytes(await helveticaBoldItalicLinkPdf()));
+    const nodes = (paraNamed(doc, "Portfolio").content ?? []).filter((n): n is DocText => n.type === "text");
+    expect(nodes.filter((n) => linkOf(n)).map((n) => [n.text, linkOf(n)])).toEqual([["example.com/work", "https://example.com/work"]]);
+  });
+});
+
 describe("pdfToDoc: underline", () => {
   it("underlines the text a thin rule runs under, and not the text around it", async () => {
     const { doc } = await pdfToDoc(bytes(await underlinePdf()));
@@ -497,5 +516,113 @@ describe("pdfToDoc: the line pitch is measured from the source", () => {
     const [first, second] = doc.content.filter((b): b is DocParagraph => b.type === "paragraph");
     expect(first.attrs.lineHeight).toBeUndefined();
     expect(second.attrs.lineHeight).toBe(1.5);
+  });
+});
+
+describe("pdfToDoc: the space above a paragraph comes back from the app's PDF export", () => {
+  const BODY =
+    "Built a forecasting model for regional housing prices using twelve years of county records, cutting the mean " +
+    "error of the quarterly estimates by a third and presenting the method to the planning committee each spring.";
+
+  const sized = (text: string, attrs: Partial<ParagraphAttrs> = {}, fontSize?: string): DocParagraph =>
+    paragraph(text, { attrs, marks: fontSize ? [{ type: "textStyle", attrs: { fontSize, fontFamily: null } }] : [] });
+
+  async function exported(content: DocParagraph[]) {
+    const buffer = await renderToBuffer(ResumePdf({ resume: withDoc(emptyResume(), { type: "doc", content }) }));
+    const { doc } = await pdfToDoc(bytes(buffer));
+    return (text: string) => paraNamed(doc, text).attrs.spaceBefore;
+  }
+
+  const within = (value: number | null | undefined, target: number) =>
+    expect(Math.abs((value ?? NaN) - target)).toBeLessThanOrEqual(0.5);
+
+  it("gives back 6 and 12 above paragraphs at the body size", async () => {
+    const spaceBefore = await exported([
+      sized(BODY),
+      sized("Second paragraph.", { spaceBefore: 6 }),
+      sized(BODY),
+      sized("Third paragraph.", { spaceBefore: 12 }),
+    ]);
+    within(spaceBefore("Second paragraph."), 6);
+    within(spaceBefore("Third paragraph."), 12);
+  });
+
+  it("gives back 12 and 6 above headings set larger than the text above them", async () => {
+    const spaceBefore = await exported([
+      sized(BODY, {}, "10pt"),
+      sized("FIRST HEADING", { spaceBefore: 12 }, "16pt"),
+      sized(BODY, {}, "10pt"),
+      sized("SECOND HEADING", { spaceBefore: 6 }, "16pt"),
+    ]);
+    within(spaceBefore("FIRST HEADING"), 12);
+    within(spaceBefore("SECOND HEADING"), 6);
+  });
+
+  async function baselines(buffer: Buffer): Promise<number[]> {
+    const pdf = await pdfjs.getDocument({ data: bytes(buffer), useWorkerFetch: false, disableFontFace: true, verbosity: pdfjs.VerbosityLevel.ERRORS }).promise;
+    const out: number[] = [];
+    for (let i = 1; i <= pdf.numPages; i++) {
+      const content = await (await pdf.getPage(i)).getTextContent();
+      const ys = content.items
+        .filter((it): it is Extract<typeof it, { str: string }> => "str" in it && it.str.trim() !== "")
+        .map((it) => it.transform[5])
+        .sort((a, b) => b - a);
+      const lines: number[] = [];
+      for (const y of ys) if (!lines.length || lines[lines.length - 1] - y > 0.5) lines.push(y);
+      out.push(...lines.map((y) => i * 10000 - y));
+    }
+    return out;
+  }
+
+  it("re-exports a default-pitch heading in a 1.5-pitch document with every baseline in place, and gives back the spaces", async () => {
+    const original = await renderToBuffer(
+      ResumePdf({
+        resume: withDoc(emptyResume(), {
+          type: "doc",
+          content: [
+            sized(BODY, { lineHeight: 1.5 }),
+            sized(BODY, { lineHeight: 1.5 }),
+            sized(BODY, { lineHeight: 1.5 }),
+            sized("Heading line", { spaceBefore: 12 }, "16pt"),
+            sized("Last paragraph.", { spaceBefore: 6 }),
+          ],
+        }),
+      }),
+    );
+    const { doc, page } = await pdfToDoc(bytes(original));
+    const again = await renderToBuffer(ResumePdf({ resume: { ...withDoc(emptyResume(), doc), page } }));
+    const before = await baselines(original);
+    const after = await baselines(again);
+    expect(after).toHaveLength(before.length);
+    const drift = Math.max(...before.map((y, i) => Math.abs(after[i] - y)));
+    expect(drift).toBeLessThanOrEqual(0.5);
+    within(paraNamed(doc, "Heading line").attrs.spaceBefore, 12);
+    within(paraNamed(doc, "Last paragraph.").attrs.spaceBefore, 6);
+  });
+  it("keeps the 1.5 line height of one-line paragraphs at body size, with no space between them", async () => {
+    const items = ["Item one.", "Item two.", "Item three.", "Item four."];
+    const original = await renderToBuffer(
+      ResumePdf({
+        resume: withDoc(emptyResume(), {
+          type: "doc",
+          content: [
+            sized(BODY, { lineHeight: 1.5 }),
+            sized(BODY, { lineHeight: 1.5 }),
+            sized(BODY, { lineHeight: 1.5 }),
+            ...items.map((text) => sized(text, { lineHeight: 1.5 })),
+          ],
+        }),
+      }),
+    );
+    const { doc, page } = await pdfToDoc(bytes(original));
+    const again = await renderToBuffer(ResumePdf({ resume: { ...withDoc(emptyResume(), doc), page } }));
+    for (const text of items) {
+      expect(paraNamed(doc, text).attrs.lineHeight).toBe(1.5);
+      expect(paraNamed(doc, text).attrs.spaceBefore).toBeUndefined();
+    }
+    const before = await baselines(original);
+    const after = await baselines(again);
+    expect(after).toHaveLength(before.length);
+    expect(Math.max(...before.map((y, i) => Math.abs(after[i] - y)))).toBeLessThanOrEqual(0.5);
   });
 });

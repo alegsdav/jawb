@@ -17,10 +17,10 @@ template: pasted-text import, resume.ts), src/lib/tailor.ts / jobSync.ts / maste
 - "Save as master" keeps formatting the master changed after the copy was made, except a list change (an indent, or
   switching between bulleted, numbered and plain), and except for copies made before this change or last saved by a
   tab still running an older version, which fall back to comparing text only.
-- PDF import: underline isn't detected; spacing above paragraphs comes back about 1pt smaller; scanned PDFs need text.
-  A link whose label differs from its URL is placed by proportional width and can be a character or two off.
-- PDF import runs on the server (upload + cold start). Parsing in the browser with pdf.js would make it instant
-  (worker via new URL("pdfjs-dist/legacy/build/pdf.worker.min.mjs", import.meta.url), dynamic import on click).
+- PDF import: scanned PDFs need text. The space above a paragraph whose text differs in size from the text above it is
+  measured with a fixed ascent of 0.92em: right for Calibri, Arial and Times to about 0.03pt per point of size
+  difference, further off in a font with a much different ascent. A link whose label is in another font is placed by proportional width and can
+  be a character or two off (Calibri, Arial and Times are placed by the widths of their metric-compatible faces).
 
 ## How to verify
 `npx tsc --noEmit -p .`, `npx eslint src tests`, `npx vitest run`, `npm run build`. For UX: a temporary public

@@ -189,6 +189,20 @@ export function linkSeparatorsPdf(): Promise<Buffer> {
   );
 }
 
+export function narrowLabelLinkPdf(): Promise<Buffer> {
+  return renderToBuffer(
+    h(
+      Document,
+      null,
+      h(
+        Page,
+        { size: "LETTER", style: { paddingTop: PAD_TOP_BOTTOM, paddingLeft: PAD_SIDES, paddingRight: PAD_SIDES, fontFamily: "Helvetica", fontSize: 11 } },
+        h(Text, null, "Portfolio: lll iiii ", h(Link, { src: "https://example.com/work" }, "WWMM")),
+      ),
+    ),
+  );
+}
+
 export function underlinePdf(): Promise<Buffer> {
   return renderToBuffer(
     h(
@@ -342,6 +356,25 @@ export function columnsPdf(): Promise<Buffer> {
           h(Text, { style: { flex: 1, textAlign: "right" } }, "*****"),
         ),
         h(View, { style: { ...row, justifyContent: "space-between" } }, h(Text, null, "Company"), h(Text, null, "City, ST")),
+      ),
+    ),
+  );
+}
+
+export function helveticaBoldItalicLinkPdf(): Promise<Buffer> {
+  return renderToBuffer(
+    h(
+      Document,
+      null,
+      h(
+        Page,
+        { size: "LETTER", style: { paddingTop: 36, paddingLeft: 43, paddingRight: 43, fontFamily: "Helvetica", fontSize: 11 } },
+        h(
+          Text,
+          { style: { fontWeight: "bold", fontStyle: "italic" } },
+          "Portfolio: ",
+          h(Link, { src: "https://example.com/work" }, "example.com/work"),
+        ),
       ),
     ),
   );
