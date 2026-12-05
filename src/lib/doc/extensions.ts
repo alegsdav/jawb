@@ -1,6 +1,6 @@
 import { type Command, type Extensions, Extension, Node, getSchema, markPasteRule } from "@tiptap/core";
-import { Fragment, type Node as PMNode } from "@tiptap/pm/model";
-import { type EditorState, Plugin, PluginKey, TextSelection, type Transaction } from "@tiptap/pm/state";
+import { Fragment, type Node as PMNode, type ResolvedPos } from "@tiptap/pm/model";
+import { type EditorState, NodeSelection, Plugin, PluginKey, TextSelection, type Transaction } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { FontSize, TextStyle } from "@tiptap/extension-text-style";
 import Link from "@tiptap/extension-link";
@@ -274,41 +274,96 @@ function setParagraphAttrs(attrs: Record<string, unknown>): Command {
 
 function insertHorizontalLineAtCursor(): Command {
   return ({ tr, dispatch }) => {
-    const { $from } = tr.selection;
+    const { selection } = tr;
+    const $from =
+      selection instanceof NodeSelection && selection.node.type.name === "listItem"
+        ? tr.doc.resolve(selection.from + 2)
+        : selection.$from;
     const paragraph = tr.doc.type.schema.nodes.paragraph;
     const line = paragraph.create({ borderBottom: true });
     const blank = paragraph.create();
-    if ($from.depth < 1) {
-      if (dispatch) {
-        const at = tr.selection.to;
-        tr.insert(at, [line, blank]);
-        tr.setSelection(TextSelection.create(tr.doc, at + line.nodeSize + 1));
-        tr.scrollIntoView();
-      }
-      return true;
-    }
-    const top = $from.node(1);
-    const from = $from.before(1);
-    const to = $from.after(1);
-    let pieces: PMNode[] = [top, line, blank];
-    if (isList(top) && $from.depth >= 2) {
-      const split = $from.index(1) + 1;
-      const kept: PMNode[] = [];
-      const moved: PMNode[] = [];
-      top.forEach((item, _offset, i) => (i < split ? kept : moved).push(item));
-      pieces = [top.copy(Fragment.from(kept)), line, blank];
-      if (moved.length) {
-        const attrs = top.type.name === "orderedList" ? { ...top.attrs, start: (top.attrs.start ?? 1) + split } : top.attrs;
-        pieces.push(top.type.create(attrs, Fragment.from(moved)));
-      }
-    }
+    const split = $from.depth < 1 ? atPosition(selection.to, line, blank) : lineSplit($from, line, blank);
     if (dispatch) {
-      tr.replaceWith(from, to, Fragment.from(pieces));
-      const caret = from + pieces[0].nodeSize + line.nodeSize + 1;
-      tr.setSelection(TextSelection.create(tr.doc, caret));
+      tr.replaceWith(split.from, split.to, Fragment.from(split.pieces));
+      tr.setSelection(TextSelection.create(tr.doc, split.from + split.caretOffset));
       tr.scrollIntoView();
     }
     return true;
+  };
+}
+
+function atPosition(at: number, line: PMNode, blank: PMNode): LineSplit {
+  return { from: at, to: at, pieces: [line, blank], caretOffset: line.nodeSize + 1 };
+}
+
+function lineSplit($from: ResolvedPos, line: PMNode, blank: PMNode): LineSplit {
+  const item = innermostItemDepth($from);
+  if (item && $from.index(item) > 0) return atPosition($from.after(item + 1), line, blank);
+  const parentDepth = nestedItemParentDepth($from, item);
+  return parentDepth ? splitNestedItem($from, parentDepth, line, blank) : splitTopLevel($from, line, blank);
+}
+
+function innermostItemDepth($from: ResolvedPos): number {
+  for (let d = $from.depth; d >= 1; d--) {
+    if ($from.node(d).type.name === "listItem") return d;
+  }
+  return 0;
+}
+
+function nestedItemParentDepth($from: ResolvedPos, item: number): number {
+  return item >= 3 && $from.node(item - 2).type.name === "listItem" ? item - 2 : 0;
+}
+
+type LineSplit = { from: number; to: number; pieces: PMNode[]; caretOffset: number };
+
+function splitTopLevel($from: ResolvedPos, line: PMNode, blank: PMNode): LineSplit {
+  const top = $from.node(1);
+  const from = $from.before(1);
+  const to = $from.after(1);
+  let pieces: PMNode[] = [top, line, blank];
+  if (isList(top) && $from.depth >= 2) {
+    const split = $from.index(1) + 1;
+    const kept: PMNode[] = [];
+    const moved: PMNode[] = [];
+    top.forEach((item, _offset, i) => (i < split ? kept : moved).push(item));
+    pieces = [top.copy(Fragment.from(kept)), line, blank];
+    if (moved.length) {
+      const attrs = top.type.name === "orderedList" ? { ...top.attrs, start: (top.attrs.start ?? 1) + split } : top.attrs;
+      pieces.push(top.type.create(attrs, Fragment.from(moved)));
+    }
+  }
+  return { from, to, pieces, caretOffset: pieces[0].nodeSize + line.nodeSize + 1 };
+}
+
+function splitNestedItem($from: ResolvedPos, parentDepth: number, line: PMNode, blank: PMNode): LineSplit {
+  const parent = $from.node(parentDepth);
+  const listIndex = $from.index(parentDepth);
+  const list = parent.child(listIndex);
+  const itemIndex = $from.index(parentDepth + 1);
+  const kept: PMNode[] = [];
+  const moved: PMNode[] = [];
+  list.forEach((item, _offset, i) => (i <= itemIndex ? kept : moved).push(item));
+  const before: PMNode[] = [];
+  const after: PMNode[] = [];
+  parent.forEach((child, _offset, i) => {
+    if (i < listIndex) before.push(child);
+    else if (i > listIndex) after.push(child);
+  });
+  const keptList = list.copy(Fragment.from(kept));
+  const head = [...before, keptList];
+  const tail: PMNode[] = [];
+  if (moved.length) {
+    const attrs = list.type.name === "orderedList" ? { ...list.attrs, start: (list.attrs.start ?? 1) + kept.length } : list.attrs;
+    tail.push(list.type.create(attrs, Fragment.from(moved)));
+  }
+  tail.push(...after);
+  const item = parent.type.create(parent.attrs, Fragment.from([...head, line, blank, ...tail]));
+  const headSize = head.reduce((size, node) => size + node.nodeSize, 0);
+  return {
+    from: $from.before(parentDepth),
+    to: $from.after(parentDepth),
+    pieces: [item],
+    caretOffset: 1 + headSize + line.nodeSize + 1,
   };
 }
 
