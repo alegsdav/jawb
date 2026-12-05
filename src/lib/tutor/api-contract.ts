@@ -43,6 +43,13 @@ export const MessageRequestSchema = z.object({
 
 export type MessageRequest = z.infer<typeof MessageRequestSchema>;
 
+export function messageRequestError(body: unknown): string {
+  const text = body && typeof body === "object" ? (body as { text?: unknown }).text : undefined;
+  if (text === undefined || (typeof text === "string" && text.trim() === "")) return "Write a message first.";
+  if (typeof text === "string" && text.length > 2000) return "That message is too long (2,000 characters max).";
+  return "That request isn't valid.";
+}
+
 export const ThreadQuerySchema = z.object({
   // Stored timestamps carry a numeric offset ("+00:00"). A raw "+" in a query string decodes to a space, so a space
   // before the offset is read back as "+" (the client encodes it, so this is only a safety net).

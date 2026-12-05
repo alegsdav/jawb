@@ -1,0 +1,257 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { simulateReadableStream } from "ai";
+import { MockLanguageModelV4 } from "ai/test";
+import { masterIdsOf } from "@/lib/tutor/masterIds";
+import { FIXTURE_MASTER, FIXTURE_PROFILE } from "@/lib/tutor/fixtures";
+import { runTutorTurn, type JobTutorData, type TutorContextData, type TutorDeps } from "@/lib/tutor/runtime";
+import { JOB_RULES } from "@/lib/tutor/prompt";
+import { NOT_ASKED_REASON } from "@/lib/tutor/guard";
+import { toolNamesFor, JOB_ONLY_ACTIONS, type TutorActionResult } from "@/lib/tutor/actions";
+import type { PostingBreakdown } from "@/lib/posting/breakdown";
+import type { MatchMap } from "@/lib/posting/match";
+import type { TutorMessage, TutorProfile } from "@/lib/tutor/types";
+
+const uid = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
+const SAVED_BULLET = uid(0x970);
+const JOB_ID = "6f1c2a4e-9b3d-4e8a-8c1f-2d5e7a9b0c11";
+const BULLET_ID = [...masterIdsOf(FIXTURE_MASTER).masterBulletIds][0];
+
+const breakdown: PostingBreakdown = {
+  version: 1,
+  overview: "Data analyst intern.",
+  requirements: [
+    { id: "r1", kind: "qualification", text: "SQL for reporting", weight: "must", order: 0, repeated: false },
+    { id: "r2", kind: "responsibility", text: "Dashboards for managers", weight: "nice", order: 1, repeated: false },
+  ],
+  screening_terms: ["SQL"],
+  source_hash: "hash",
+  created_at: "2026-12-01T10:00:00.000Z",
+};
+
+const match: MatchMap = {
+  version: 1,
+  requirements: [
+    { requirement_id: "r1", status: "not_shown", evidence: [], on_page: false, reason: "No SQL on the copy." },
+    { requirement_id: "r2", status: "partial", evidence: [], on_page: false, reason: "Dashboards only in passing." },
+  ],
+  bullets: [{ bullet_id: BULLET_ID, fit: "red", requirement_ids: [], reason: "Backs nothing in this posting." }],
+  inputs_hash: "inputs",
+  created_at: "2026-12-01T10:00:00.000Z",
+};
+
+const JOB: JobTutorData = {
+  id: JOB_ID,
+  title: "Data Analyst Intern",
+  company: "Lumen",
+  breakdown,
+  match,
+  savedBullets: [{ id: SAVED_BULLET, text: "Saved bullet" }],
+};
+
+function jobStore(job: JobTutorData | null = JOB) {
+  const messages: TutorMessage[] = [];
+  let n = 0;
+  const profile = { ...FIXTURE_PROFILE, onboarded_at: "2026-11-01T09:00:00.000Z", settings: {} } as TutorProfile;
+  const context = (): TutorContextData => ({
+    profile,
+    daySummary: "",
+    todayUserTurns: 1,
+    experiences: [],
+    facts: [],
+    master: FIXTURE_MASTER,
+    history: messages.slice(),
+    ...(job ? { job } : {}),
+  });
+  const meter = { add: vi.fn(), usage: {} as never };
+  const deps = {
+    loadContext: vi.fn(async () => context()),
+    saveMessage: vi.fn(async (m: { role: "user" | "assistant"; content: string; actions: TutorMessage["actions"] }) => {
+      const row: TutorMessage = { id: uid(0x800 + ++n), created_at: new Date(Date.UTC(2026, 11, 1, 9, n)).toISOString(), ...m };
+      messages.push(row);
+      return row;
+    }),
+    findOpener: vi.fn(async () => null),
+    setDaySummary: vi.fn(async () => {}),
+    setSettings: vi.fn(async () => {}),
+    withBudget: vi.fn(async <T,>(_action: string, fn: (m: typeof meter) => Promise<T>): Promise<T> => fn(meter)),
+  };
+  return { deps: deps as unknown as TutorDeps, raw: deps, messages };
+}
+
+const usage = {
+  inputTokens: { total: 20, noCache: 20, cacheRead: undefined, cacheWrite: undefined },
+  outputTokens: { total: 10, text: 10, reasoning: undefined },
+};
+
+const textStream = (text: string) => ({
+  stream: simulateReadableStream({
+    chunks: [
+      { type: "text-start", id: "t1" },
+      { type: "text-delta", id: "t1", delta: text },
+      { type: "text-end", id: "t1" },
+      { type: "finish", finishReason: { unified: "stop", raw: undefined }, logprobs: undefined, usage },
+    ] as never[],
+  }),
+});
+
+const callStream = (toolName: string, input: unknown, toolCallId = "call-1") => ({
+  stream: simulateReadableStream({
+    chunks: [
+      { type: "tool-call", toolCallId, toolName, input: JSON.stringify(input) },
+      { type: "finish", finishReason: { unified: "tool-calls", raw: undefined }, logprobs: undefined, usage },
+    ] as never[],
+  }),
+});
+
+const modelFor = (...steps: ReturnType<typeof textStream>[]) => new MockLanguageModelV4({ doStream: steps as never });
+
+async function readActions(res: Response): Promise<TutorActionResult[]> {
+  const body = await res.text();
+  return body
+    .split("\n\n")
+    .map((frame) => frame.replace(/^data: /, "").trim())
+    .filter((frame) => frame.startsWith("{"))
+    .map((frame) => JSON.parse(frame) as { type: string; data?: unknown })
+    .filter((part) => part.type === "data-action")
+    .map((part) => part.data as TutorActionResult);
+}
+
+async function turn(store: ReturnType<typeof jobStore>, text: string, model: MockLanguageModelV4, opts: { onRejected?: () => void } = {}) {
+  const res = await runTutorTurn(store.deps, { text }, model as never, { schedule: () => {}, onRejected: opts.onRejected });
+  return readActions(res);
+}
+
+const offeredNames = (model: MockLanguageModelV4): string[] =>
+  ((model.doStreamCalls[0] as unknown as { tools?: { name: string }[] }).tools ?? []).map((t) => t.name);
+
+const systemText = (model: MockLanguageModelV4): string => {
+  const prompt = (model.doStreamCalls[0] as unknown as { prompt: Array<{ role: string; content: unknown }> }).prompt;
+  return prompt
+    .filter((m) => m.role === "system")
+    .map((m) => (typeof m.content === "string" ? m.content : JSON.stringify(m.content)))
+    .join("\n");
+};
+
+beforeEach(() => {
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  vi.spyOn(console, "error").mockImplementation(() => {});
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe("runTutorTurn in job scope", () => {
+  it("offers the job-only tools in job scope, and only the master tools in master scope", async () => {
+    const jobModel = modelFor(textStream("Hi."));
+    await turn(jobStore(), "Help me", jobModel);
+    const jobNames = offeredNames(jobModel);
+    for (const name of JOB_ONLY_ACTIONS) expect(jobNames).toContain(name);
+    expect(jobNames).toEqual(toolNamesFor({ kind: "job", job_id: JOB_ID }));
+
+    const masterModel = modelFor(textStream("Hi."));
+    await turn(jobStore(null), "Help me", masterModel);
+    const masterNames = offeredNames(masterModel);
+    for (const name of JOB_ONLY_ACTIONS) expect(masterNames).not.toContain(name);
+    expect(masterNames).toEqual(toolNamesFor({ kind: "master" }));
+    expect(masterNames).toContain("propose_edit");
+  });
+
+  it("puts the posting breakdown and JOB_RULES in the system prompt", async () => {
+    const model = modelFor(textStream("Hi."));
+    await turn(jobStore(), "Help me", model);
+    const system = systemText(model);
+    expect(system).toContain(JOB_RULES);
+    expect(system).toMatch(/<posting_breakdown nonce="[^"]+">\nJOB: Data Analyst Intern at Lumen\nr1 \[must\] qualification: SQL for reporting/);
+    expect(system).toMatch(/<match_map nonce="[^"]+">\nr1 not_shown/);
+  });
+
+  it("a swap_bullet on the job copy that cites a known requirement reaches the client", async () => {
+    const model = modelFor(
+      callStream("swap_bullet", {
+        bullet_id: BULLET_ID,
+        text: "Built SQL reports for weekly manager reviews",
+        saved_bullet_id: SAVED_BULLET,
+        fact_ids: [],
+        why: "Shows SQL reporting for r1.",
+        requirement_ids: ["r1"],
+      }),
+      textStream("Swapped it in."),
+    );
+    const actions = await turn(jobStore(), "Swap the weak bullet", model);
+    expect(actions).toHaveLength(1);
+    expect(actions[0].action).toMatchObject({ type: "swap_bullet", bullet_id: BULLET_ID, requirement_ids: ["r1"] });
+  });
+
+  it("a swap_bullet that cites an unknown requirement id is rejected and never reaches the client", async () => {
+    const onRejected = vi.fn();
+    const model = modelFor(
+      callStream("swap_bullet", {
+        bullet_id: BULLET_ID,
+        text: "Built SQL reports",
+        saved_bullet_id: SAVED_BULLET,
+        fact_ids: [],
+        why: "Shows SQL.",
+        requirement_ids: ["r99"],
+      }),
+      textStream("Okay."),
+    );
+    const actions = await turn(jobStore(), "Swap it", model, { onRejected });
+    expect(actions).toEqual([]);
+    expect(onRejected).toHaveBeenCalledWith(expect.objectContaining({ reason: "a requirement id is not in this posting" }));
+  });
+
+  it("a job without a breakdown has no requirement ids to cite", async () => {
+    const onRejected = vi.fn();
+    const model = modelFor(
+      callStream("swap_bullet", {
+        bullet_id: BULLET_ID,
+        text: "Built SQL reports",
+        saved_bullet_id: SAVED_BULLET,
+        fact_ids: [],
+        why: "Shows SQL.",
+        requirement_ids: ["r1"],
+      }),
+      textStream("Okay."),
+    );
+    const actions = await turn(jobStore({ ...JOB, breakdown: null, match: null }), "Swap it", model, { onRejected });
+    expect(actions).toEqual([]);
+    expect(onRejected).toHaveBeenCalledWith(expect.objectContaining({ reason: "a requirement id is not in this posting" }));
+  });
+  it("takes a saved bullet's text from the library, not the model", async () => {
+    const model = modelFor(
+      callStream("swap_bullet", { bullet_id: BULLET_ID, text: "Invented text", saved_bullet_id: SAVED_BULLET, fact_ids: [], why: "Fits r1." }),
+      textStream("Swapped it in."),
+    );
+    const actions = await turn(jobStore(), "Swap the weak bullet", model);
+    expect(actions[0].action).toMatchObject({ type: "swap_bullet", text: "Saved bullet" });
+  });
+
+  it("refuses a job edit the student didn't ask for", async () => {
+    const onRejected = vi.fn();
+    const model = modelFor(callStream("cut", { targets: [{ bullet_id: BULLET_ID }], why: "One page." }), textStream("Okay."));
+    const actions = await turn(jobStore(), "What do you think of this posting?", model, { onRejected });
+    expect(actions).toEqual([]);
+    expect(onRejected).toHaveBeenCalledWith(expect.objectContaining({ reason: NOT_ASKED_REASON }));
+  });
+
+  it("refuses a job edit on a bullet a cut removed earlier in the turn", async () => {
+    const onRejected = vi.fn();
+    const model = modelFor(
+      callStream("cut", { targets: [{ bullet_id: BULLET_ID }], why: "One page." }, "call-1"),
+      callStream("swap_bullet", { bullet_id: BULLET_ID, text: "x", saved_bullet_id: SAVED_BULLET, fact_ids: [], why: "Fits." }, "call-2"),
+      textStream("Done."),
+    );
+    const actions = await turn(jobStore(), "Cut that bullet and swap it", model, { onRejected });
+    expect(actions.map((a) => a.action.type)).toEqual(["cut"]);
+    expect(onRejected).toHaveBeenCalledWith(expect.objectContaining({ reason: `${BULLET_ID} was removed earlier in this turn` }));
+  });
+
+  it("does not offer requirement_ids to the master tutor", async () => {
+    const model = modelFor(textStream("Hi."));
+    await turn(jobStore(null), "Hi", model);
+    const tools = (model.doStreamCalls[0] as unknown as { tools?: { name: string; inputSchema: { properties?: Record<string, unknown> } }[] }).tools ?? [];
+    const proposeEdit = tools.find((t) => t.name === "propose_edit");
+    expect(proposeEdit?.inputSchema.properties).toBeDefined();
+    expect(proposeEdit?.inputSchema.properties).not.toHaveProperty("requirement_ids");
+  });
+});

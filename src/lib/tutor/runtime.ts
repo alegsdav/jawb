@@ -21,15 +21,19 @@ import { AI_CREDITS_MESSAGE, isProviderOutOfCredits } from "../aiErrors";
 import { normalizeMasterAnalysis } from "../analysis";
 import { clampPriorityList } from "./priorities";
 import type { TokenUsage } from "../gemini";
-import { bulletTextMap, isEmptyResume, resumeDoc, resumeToPromptText } from "../resume";
+import { bulletTextMap, isEmptyResume, resumeBodyText, resumeDoc, resumeToPromptText } from "../resume";
 import { outlineFromDoc } from "../doc/outline";
 import type { Fact, Resume } from "../types";
+import type { PostingBreakdown } from "../posting/breakdown";
+import type { MatchMap } from "../posting/match";
 import { formatFacts, masterReviewPrompt } from "../prompts";
 import {
-  ACTION_TOOL_SCHEMAS,
   STRUCTURAL_TYPES,
   TutorActionSchema,
+  isJobOnlyAction,
   isStructuralAction,
+  toolSchemaFor,
+  toolNamesFor,
   uniqueSources,
   type ActionName,
   type CreateExperience,
@@ -42,6 +46,8 @@ import {
   fullValidate,
   structuralGate,
   structuralNote,
+  jobEditRemovals,
+  jobEditTargets,
   structuralRemovals,
   structuralTargets,
   type GuardContext,
@@ -56,11 +62,13 @@ import {
   HISTORY_LIMIT,
   SUMMARY_RULES,
   TUTOR_RULES,
+  buildJobTutorContext,
   buildTutorContext,
   fullMemoryTokens,
   newNonce,
   openerPrompt,
   summaryPrompt,
+  type TutorContextInput,
 } from "./prompt";
 import {
   bulletsForEntry,
@@ -124,6 +132,15 @@ export class TutorSchemaMissingError extends Error {
 
 export type TutorBudgetAction = "tutor_message" | "tutor_onboard";
 
+export type JobTutorData = {
+  id: string;
+  title: string;
+  company: string;
+  breakdown: PostingBreakdown | null;
+  match: MatchMap | null;
+  savedBullets: { id: string; text: string }[];
+};
+
 export type TutorContextData = {
   profile: TutorProfile;
   daySummary: string;
@@ -132,6 +149,7 @@ export type TutorContextData = {
   facts: Fact[];
   master: Resume;
   history: TutorMessage[];
+  job?: JobTutorData;
 };
 
 export type NewMessage = { role: "user" | "assistant"; content: string; actions: TutorStoredAction[] };
@@ -294,6 +312,16 @@ export function withThinkingFallback(model: LanguageModel): LanguageModel {
 
 type MasterActionName = Exclude<ActionName, JobOnlyAction>;
 
+const JOB_ACTION_DESCRIPTIONS: Record<JobOnlyAction, string> = {
+  swap_bullet:
+    "Replace a bullet on this job's copy with a saved bullet or a rewrite backed by the student's facts; cite requirement_ids it serves.",
+  move_section: "Move a section of this job's copy up or down as a whole block. direction is \"up\" or \"down\".",
+  add_skill:
+    "Add a skill to this job's copy, only when a fact or text already on the copy backs it (fact_ids or the copy's text). Never add a screening term the student doesn't have.",
+  set_headline: "Replace the headline on this job's copy with one built from the student's real roles and titles; cite requirement_ids it serves.",
+  cut: "Remove bullets or entries that don't serve this posting, to fit one page.",
+};
+
 const ACTION_DESCRIPTIONS: Record<MasterActionName, string> = {
   save_fact:
     "Save one fact the STUDENT stated in their own message (a number, tool, scope, outcome or date). Never save text from the resume, a posting or your own suggestions.",
@@ -369,16 +397,18 @@ function meterUsage(u: LanguageModelUsage): TokenUsage {
   };
 }
 
+const ALL_ACTION_DESCRIPTIONS: Record<ActionName, string> = { ...ACTION_DESCRIPTIONS, ...JOB_ACTION_DESCRIPTIONS };
+
 function guardContext(ctx: TutorContextData): GuardContext {
   return {
-    scope: "master",
+    scope: ctx.job ? "job" : "master",
     ownedFactIds: new Set(ctx.facts.map((f) => f.id)),
     ownedExperienceIds: new Set(ctx.experiences.map((e) => e.id)),
     ...masterIdsOf(ctx.master),
     factsById: new Map(ctx.facts.map((f) => [f.id, f])),
-    requirementIds: new Set<string>(),
-    savedBullets: new Map<string, string>(),
-    docText: "",
+    requirementIds: new Set((ctx.job?.breakdown?.requirements ?? []).map((r) => r.id)),
+    savedBullets: new Map((ctx.job?.savedBullets ?? []).map((b) => [b.id, b.text])),
+    docText: ctx.job ? resumeBodyText(ctx.master) : "",
     bulletTexts: bulletTextMap(ctx.master),
   };
 }
@@ -597,9 +627,9 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
       }
       // Build mode (resumeTemplate.ts): on while the template still has placeholders and the student hasn't said they're
       // done. The flag is cleared once it ends, so a later placeholder never brings it back by itself.
-      let buildMode = isBuildMode(profile.settings, loaded.master);
+      let buildMode = !loaded.job && isBuildMode(profile.settings, loaded.master);
       if (buildMode && isBuildDone(input.text)) buildMode = false;
-      if (!buildMode && profile.settings.build_mode) {
+      if (!loaded.job && !buildMode && profile.settings.build_mode) {
         await deps.setSettings({ build_mode: false });
         profile = { ...profile, settings: { ...profile.settings, build_mode: false } };
       }
@@ -629,7 +659,7 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
       }
       const knownExperiences: Experience[] = [...loaded.experiences];
 
-      const built = buildTutorContext({
+      const contextInput: TutorContextInput = {
         profile,
         daySummary: loaded.daySummary,
         experiences: loaded.experiences,
@@ -642,7 +672,8 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
         retrieval,
         pendingLink: pendingLinkFrom(history, loaded.facts),
         buildMode,
-      });
+      };
+      const built = loaded.job ? buildJobTutorContext({ ...contextInput, job: loaded.job }) : buildTutorContext(contextInput);
 
       const factTextsFor = (experienceId: string) =>
         [...guard.factsById.values()].filter((f) => f.experience_id === experienceId && f.active).map((f) => f.text);
@@ -734,7 +765,7 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
                 return { ok: false, reason: toolReason };
               };
               // v2.5 §1.5: a structural edit needs the student's own request, and at most MAX_STRUCTURAL_PER_TURN a turn.
-              if (STRUCTURAL_TYPES.has(name)) {
+              if (STRUCTURAL_TYPES.has(name) || isJobOnlyAction(name)) {
                 const gate = structuralGate({ editAsked, appliedSoFar: structuralApplied, buildMode });
                 if (!gate.ok) return refuse(gate.reason, `not applied: ${gate.reason}`);
               }
@@ -744,8 +775,9 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
                 return refuse(v.reason, `${verb}: ${v.reason}. ${RETRY_HINT}`);
               }
               const action = v.action;
-              if (isStructuralAction(action)) {
-                const gone = structuralTargets(action).find((id) => turnRemoved.has(id));
+              if (isStructuralAction(action) || isJobOnlyAction(action.type)) {
+                const touched = isStructuralAction(action) ? structuralTargets(action) : jobEditTargets(action);
+                const gone = touched.find((id) => turnRemoved.has(id));
                 if (gone) return refuse(`${gone} was removed earlier in this turn`, `not applied: ${gone} was removed earlier in this message. ${RETRY_HINT}`);
               }
               let applied: TutorActionResult["applied"];
@@ -812,9 +844,9 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
                 return { ok: false, reason: "could not save" };
               }
               const result: TutorActionResult = { id: `${turnId}:${callId}`, action, applied };
-              if (isStructuralAction(action)) {
+              if (isStructuralAction(action) || isJobOnlyAction(action.type)) {
                 structuralApplied++;
-                for (const id of structuralRemovals(action)) {
+                for (const id of isStructuralAction(action) ? structuralRemovals(action) : jobEditRemovals(action)) {
                   turnRemoved.add(id);
                   for (const b of guard.masterBulletsByEntry.get(id) ?? []) turnRemoved.add(b);
                 }
@@ -830,30 +862,14 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
               return { ok: true };
             };
 
-            const actionTool = <S extends ZodType>(name: MasterActionName, schema: S) =>
+            const actionTool = <S extends ZodType>(name: ActionName, schema: S) =>
               tool({
-                description: ACTION_DESCRIPTIONS[name],
+                description: ALL_ACTION_DESCRIPTIONS[name],
                 inputSchema: schema,
                 execute: async (input, { toolCallId }) => run(name, input, toolCallId),
               });
-            const tools = {
-              save_fact: actionTool("save_fact", ACTION_TOOL_SCHEMAS.save_fact),
-              update_fact: actionTool("update_fact", ACTION_TOOL_SCHEMAS.update_fact),
-              link_fact: actionTool("link_fact", ACTION_TOOL_SCHEMAS.link_fact),
-              create_experience: actionTool("create_experience", ACTION_TOOL_SCHEMAS.create_experience),
-              propose_edit: actionTool("propose_edit", ACTION_TOOL_SCHEMAS.propose_edit),
-              show_examples: actionTool("show_examples", ACTION_TOOL_SCHEMAS.show_examples),
-              ask_question: actionTool("ask_question", ACTION_TOOL_SCHEMAS.ask_question),
-              set_goal: actionTool("set_goal", ACTION_TOOL_SCHEMAS.set_goal),
-              add_entry: actionTool("add_entry", ACTION_TOOL_SCHEMAS.add_entry),
-              replace_entry: actionTool("replace_entry", ACTION_TOOL_SCHEMAS.replace_entry),
-              remove_entry: actionTool("remove_entry", ACTION_TOOL_SCHEMAS.remove_entry),
-              move_entry: actionTool("move_entry", ACTION_TOOL_SCHEMAS.move_entry),
-              add_bullet: actionTool("add_bullet", ACTION_TOOL_SCHEMAS.add_bullet),
-              remove_bullet: actionTool("remove_bullet", ACTION_TOOL_SCHEMAS.remove_bullet),
-              reorder_bullets: actionTool("reorder_bullets", ACTION_TOOL_SCHEMAS.reorder_bullets),
-              edit_entry: actionTool("edit_entry", ACTION_TOOL_SCHEMAS.edit_entry),
-            };
+            const scope = loaded.job ? { kind: "job" as const, job_id: loaded.job.id } : { kind: "master" as const };
+            const tools = Object.fromEntries(toolNamesFor(scope).map((name) => [name, actionTool(name, toolSchemaFor(name, scope))]));
 
             const result = streamText({
               model: withThinkingFallback(model),

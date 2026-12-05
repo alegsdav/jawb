@@ -46,7 +46,7 @@ const bulletFitSchema = z.object({
   reason: z.string().min(1).max(MAX_REASON_LENGTH),
 });
 
-const matchMapSchema = z.object({
+export const matchMapSchema = z.object({
   version: z.literal(MATCH_VERSION),
   requirements: z.array(requirementMatchSchema),
   bullets: z.array(bulletFitSchema),
