@@ -126,6 +126,10 @@ describe("asksForEdit: the edit chips", () => {
   it("treats the chips that propose a bullet edit as edit requests, whatever the text", () => {
     expect(EDIT_CHIPS.has("hit_harder")).toBe(true);
     expect(EDIT_CHIPS.has("numbers")).toBe(true);
+    expect(EDIT_CHIPS.has("fix_red")).toBe(true);
+    expect(EDIT_CHIPS.has("cover_must")).toBe(true);
+    expect(EDIT_CHIPS.has("fit_page")).toBe(true);
+    expect(asksForEdit("Fix the red ones")).toBe(true);
     expect(asksForEdit("make it stronger", "hit_harder")).toBe(true);
     expect(asksForEdit("", "numbers")).toBe(true);
   });

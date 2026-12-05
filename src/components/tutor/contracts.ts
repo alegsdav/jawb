@@ -12,11 +12,11 @@ export type DocBridge = {
   applyStructural(
     action: StructuralAction,
     opts: { auto: boolean },
-  ): { ok: true; note: string; undo?: () => void; entry_id?: string } | { ok: false; error: string };
+  ): { ok: true; note: string; undo?: () => void | boolean; entry_id?: string } | { ok: false; error: string };
   applyJob?(
     action: JobOnlyTutorAction,
     opts: { auto: boolean },
-  ): { ok: true; note: string; undo?: () => void } | { ok: false; error: string };
+  ): { ok: true; note: string; undo?: () => void | boolean } | { ok: false; error: string };
   flushSave?: () => Promise<void>;
   setLineText(paragraph_id: string, text: string): boolean;
   onResumeIds(): Set<string>;
