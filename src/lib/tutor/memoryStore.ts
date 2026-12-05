@@ -45,6 +45,7 @@ export type NewMemoryFact = {
   experience_id: string | null;
   entry_id: string | null;
   message_id: string | null;
+  source_label?: string | null;
   embedding?: number[] | null;
 };
 
@@ -221,6 +222,7 @@ export function supabaseMemoryStore(supabase: SupabaseClient): MemoryStore {
           experience_id: row.experience_id,
           entry_id: row.entry_id,
           message_id: row.message_id,
+          source_label: row.source_label ?? null,
           embedding: row.embedding ?? null,
         })
         .select(FACT_COLS)

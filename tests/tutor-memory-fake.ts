@@ -126,7 +126,7 @@ export function fakeMemoryStore() {
     },
     async insertFact(userId, row: NewMemoryFact) {
       const f: Owned<Fact> = {
-        id: newUuid(), user_id: userId, text: row.text, source: row.source, active: row.active,
+        id: newUuid(), user_id: userId, text: row.text, source: row.source, source_label: row.source_label ?? null, active: row.active,
         resume_id: null, bullet_id: null, entry_id: row.entry_id, experience_id: row.experience_id,
         message_id: row.message_id, created_at: CREATED, updated_at: CREATED,
       };
@@ -184,7 +184,7 @@ export function seedFact(
   const { embedding, ...rest } = over;
   const f: Owned<Fact> = {
     id: newUuid(), user_id: userId, active: !/\[[^\]\n]+\]/.test(rest.text), resume_id: null, bullet_id: null,
-    entry_id: null, experience_id: null, message_id: null, created_at: CREATED, updated_at: CREATED, ...rest,
+    entry_id: null, experience_id: null, source_label: null, message_id: null, created_at: CREATED, updated_at: CREATED, ...rest,
   };
   state.facts.push(f);
   if (embedding) state.embeddings.set(f.id, embedding);

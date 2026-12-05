@@ -135,6 +135,7 @@ const fact = (id: string, text: string, source: FactSource, opts: {
   entry_id: opts.entry_id ?? null,
   experience_id: opts.experience_id ?? null,
   message_id: opts.message_id ?? null,
+  source_label: null,
   created_at: CREATED,
   updated_at: CREATED,
 });

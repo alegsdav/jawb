@@ -89,6 +89,7 @@ const fact = (
   entry_id: null,
   experience_id: null,
   message_id: null,
+  source_label: null,
   created_at: CREATED,
   updated_at: UPDATED,
   ...over,

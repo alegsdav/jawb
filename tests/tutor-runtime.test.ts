@@ -33,7 +33,7 @@ const EXP_OTHER_USER = uid(0x904);
 
 const fact = (id: string, text: string, over: Partial<Fact> = {}): Fact => ({
   id, text, source: "tutor", active: true, resume_id: null, bullet_id: null, entry_id: null,
-  experience_id: null, message_id: null, created_at: "2026-11-12T10:00:00.000Z", updated_at: "2026-11-12T10:00:00.000Z", ...over,
+  experience_id: null, source_label: null, message_id: null, created_at: "2026-11-12T10:00:00.000Z", updated_at: "2026-11-12T10:00:00.000Z", ...over,
 });
 
 const EXPERIENCE: Experience = {

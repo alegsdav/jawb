@@ -9,7 +9,7 @@ import type { Experience } from "@/lib/tutor/types";
 
 const fact = (over: Partial<Fact> = {}): Fact => ({
   id: "deleted-fact-id", text: "Built a checker", source: "manual", active: true, resume_id: null, bullet_id: null,
-  entry_id: null, experience_id: "exp-1", message_id: null, created_at: "", updated_at: "", ...over,
+  entry_id: null, experience_id: "exp-1", source_label: null, message_id: null, created_at: "", updated_at: "", ...over,
 });
 
 const exp: Experience = {

@@ -162,7 +162,7 @@ describe("ensureExperienceVectors", () => {
 describe("pendingLinkFrom", () => {
   const fact = (over: Partial<Fact> = {}): Fact => ({
     id: "f1", text: "Mentored 3 interns", source: "tutor", active: true, resume_id: null, bullet_id: null, entry_id: null,
-    experience_id: null, message_id: null, created_at: "2026-11-30T10:00:00.000Z", updated_at: "2026-11-30T10:00:00.000Z", ...over,
+    experience_id: null, source_label: null, message_id: null, created_at: "2026-11-30T10:00:00.000Z", updated_at: "2026-11-30T10:00:00.000Z", ...over,
   });
   const assistant = (actions: TutorMessage["actions"]): TutorMessage => ({
     id: "m2", role: "assistant", content: "Is this from your Campus IT?", actions, created_at: "2026-11-30T10:00:01.000Z",

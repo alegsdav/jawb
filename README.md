@@ -68,7 +68,7 @@ Versions come from `package.json`.
 | `src/components/` | UI. `tutor/` (the tutor pane, chat and cards), `dashboard/`, `job/` and `ui/` |
 | `src/lib/` | Logic shared by pages and routes. Notable files: `aiBudget.ts` (AI limits), `gemini.ts` (Gemini REST call), `fetch-job.ts` (job-link fetch and private-address guard), `db.ts` (error messages and migration fallbacks), `analysis.ts` (analysis normalization and merging) and `tailor.ts` (the job's tailored copy). Subfolders: `doc/` (resume document model), `import/` (PDF and DOCX import), `tutor/` (tutor runtime, memory, actions) and `supabase/` (clients and allow-list) |
 | `src/middleware.ts` | Checks the session on every request except static assets, fonts and the public pages (login, signup, auth), and applies the allow-list |
-| `supabase/migrations/` | SQL files `0001` to `0014`. See Setup |
+| `supabase/migrations/` | SQL files `0001` to `0015`. See Setup |
 | `scripts/` | `create-invite.ts` (invite codes) and `copy-fonts.mjs` |
 | `tests/` | Vitest suites (`*.test.ts`), `server-only-stub.ts` and `tutor-evals/` (the tutor evals) |
 | `docs/specs/` | Build specs for larger features: the Resume Tutor (v1 to v2.5) and parked notes on tailoring (v3) |
@@ -103,6 +103,7 @@ Versions come from `package.json`.
    | `0012_tutor.sql` | Tutor memory: `experiences`, `experience_bullets`, `tutor_profile` and `tutor_messages`. Facts gain `experience_id`, `message_id` and an `embedding` (`halfvec(768)`, HNSW index). Needs pgvector 0.7 or newer | Required. Tutor routes answer 503 with "Run supabase/migrations/0012_tutor.sql first.", and facts can't be read or saved, so analyses and cover letters fail too |
    | `0013_tutor_v2.sql` | Tutor nudge state, tutor limits (`ai_quotas.tutor_hour_limit` and `tutor_day_limit`), `reserve_tutor_call`, and the anonymous `suggestion_choices` table. Run it after `0004`, `0008` and `0012` | Required. Tutor messages are refused with 503 because `reserve_tutor_call` is missing. The usage meter has no tutor line |
    | `0014_analysis_runs.sql` | Records a job analysis that is running (`analysis_runs`), so another tab or device waits for it instead of starting a second, paid run | Recommended. Without it, the job page sees no running analysis, so reopening a job mid-run starts a second, paid one |
+   | `0015_fact_sources.sql` | `facts.source_label`, the name of the document a fact came from, and the `material` source. Facts from a shared document keep their document's name | Required. About Me can't load facts, because the app reads `source_label` |
 
 2. **Auth redirect URLs**: under Authentication → URL Configuration, set the Site URL to your deployed URL
    (e.g. `https://your-app.vercel.app`) and add `https://your-app.vercel.app/**` and `http://localhost:3000/**`
@@ -195,7 +196,7 @@ CI (`.github/workflows/ci.yml`) runs the same three on every pull request and on
 - A merge to `main` deploys to production. Every other branch, and so every pull request, gets a preview deployment at its own URL. Preview deployments need the environment variables set for the Preview environment too.
 - Changes reach `main` only through pull requests. The full flow is in [docs/workflow.md](docs/workflow.md).
 - Environment variables live in Vercel → Project → Settings → Environment Variables.
-- Vercel does not run migrations. Run new files in `supabase/migrations/` in the Supabase SQL editor yourself, before or with the deploy that needs them. Migrations 0009, 0010, 0012 and 0013 are required ([ADR 0024](docs/adr/0024-migrations-0009-to-0013-are-required.md)). The table in Setup says what happens without each one.
+- Vercel does not run migrations. Run new files in `supabase/migrations/` in the Supabase SQL editor yourself, before or with the deploy that needs them. Migrations 0009, 0010, 0012, 0013 and 0015 are required ([ADR 0024](docs/adr/0024-migrations-0009-to-0013-are-required.md)). The table in Setup says what happens without each one.
 
 ## Conventions and guardrails
 

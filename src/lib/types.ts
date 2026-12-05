@@ -81,7 +81,7 @@ export type Resume = {
   baselineFormats?: Record<string, string>;
 };
 
-export type FactSource = "resume" | "builder" | "answer" | "coaching" | "manual" | "extracted" | "legacy" | "tutor";
+export type FactSource = "resume" | "builder" | "answer" | "coaching" | "manual" | "extracted" | "legacy" | "tutor" | "material";
 
 /**
  * One true thing about the student (migration 0005), fed to the AI so it doesn't re-ask. Never printed,
@@ -94,6 +94,7 @@ export type Fact = {
   id: string;
   text: string;
   source: FactSource;
+  source_label: string | null;
   active: boolean;
   resume_id: string | null;
   bullet_id: string | null;

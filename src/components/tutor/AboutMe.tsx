@@ -346,7 +346,7 @@ export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: bool
     const now = new Date().toISOString();
     const fact: Fact = {
       id: tmpId, text, source: "manual", active: true, resume_id: null, bullet_id: null, entry_id: null,
-      experience_id, message_id: null, created_at: now, updated_at: now,
+      experience_id, source_label: null, message_id: null, created_at: now, updated_at: now,
     };
     void commit({
       optimistic: (m) => ({ ...m, facts: [...m.facts, fact] }),

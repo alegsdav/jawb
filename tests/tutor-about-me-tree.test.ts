@@ -21,7 +21,7 @@ const exp = (over: Partial<Experience> & Pick<Experience, "id" | "kind" | "title
 const fact = (id: string, over: Partial<Fact> = {}): Fact => ({
   id,
   text: `fact ${id}`,
-  source: "manual",
+  source: "manual", source_label: null,
   active: true,
   resume_id: null,
   bullet_id: null,
