@@ -19,13 +19,13 @@ import type { ChipId } from "./api-contract";
 
 export const EDIT_VERBS: ReadonlySet<string> = new Set([
   "replace", "swap", "switch", "add", "put", "insert", "remove", "delete", "drop", "cut", "move", "reorder",
-  "rewrite", "change", "update", "edit", "rename", "use", "apply", "make",
+  "rewrite", "change", "update", "edit", "rename", "use", "apply", "make", "fix",
 ]);
 
 /** "make sure ..." and "make certain ..." ask for a check, not an edit. */
 const NOT_AN_EDIT = /^make (?:sure|certain)\b/;
 
-export const EDIT_CHIPS: ReadonlySet<ChipId> = new Set<ChipId>(["hit_harder", "numbers"]);
+export const EDIT_CHIPS: ReadonlySet<ChipId> = new Set<ChipId>(["hit_harder", "numbers", "fix_red", "cover_must", "fit_page"]);
 
 const FILLER = /^(?:ok(?:ay)?|yes|yeah|yep|sure|so|and|but|then|now|also|just|hey|thanks|thank you|please|pls|plz)\b[\s,]*/;
 const POLITE =

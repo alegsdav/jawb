@@ -208,7 +208,7 @@ export function autoArrivals(fresh: TutorActionResult[], turnInFlight = true): T
   return fresh.filter((r) => r.applied?.auto === true && (isStructuralAction(r.action) || isJobOnlyAction(r.action.type)));
 }
 
-export type StructuralOutcome = { ok: true; note: string; undo?: () => void; undone?: boolean } | { ok: false; error: string };
+export type StructuralOutcome = { ok: true; note: string; undo?: () => void | boolean; undone?: boolean } | { ok: false; error: string };
 
 export function structuralLine(applied: TutorActionResult["applied"], outcome?: StructuralOutcome, copy = false): string {
   const doc = copy ? "this copy" : "your resume";

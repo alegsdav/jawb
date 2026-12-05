@@ -78,6 +78,7 @@ export type OverviewProps = {
   quiet: boolean;
   applied: boolean;
   prep: Prep;
+  tutorReady: boolean;
   disabledReason?: string;
   loadingResume?: boolean;
   notices: ReactNode;
@@ -179,6 +180,14 @@ export function JobOverview(p: OverviewProps) {
               Posting tab
             </button>{" "}
             to start tailoring.
+          </p>
+        )}
+        {!p.quiet && prep.kind === "idle" && !p.tutorReady && !p.disabledReason && !p.loadingResume && !!job.description.trim() && (
+          <p className="text-[13px] text-muted">
+            The tutor starts once the posting is read against your resume.{" "}
+            <button type="button" className="text-fg underline underline-offset-2" onClick={p.onCheckAgain}>
+              Start tailoring
+            </button>
           </p>
         )}
       </div>

@@ -71,6 +71,7 @@ import { jobPlan } from "@/lib/tutor/jobPlan";
 import type { DocBridge } from "@/components/tutor/contracts";
 import { TutorPane } from "@/components/tutor/TutorPane";
 import { outlineFromDoc } from "@/lib/doc/outline";
+import { MEMORY_CHANGED_EVENT } from "@/lib/tutor/aboutMeTree";
 import { findParagraph, setParagraphText } from "@/lib/doc/model";
 
 type Tab = "resume" | "tutor" | "job" | "cover" | "facts";
@@ -87,6 +88,9 @@ const LOCKED = { ok: false, error: "You've applied with this copy. Turn on “Ke
 
 type Selection = { bullet_id?: string; entry_id?: string } | null;
 
+const looksLikeBreakdown = (v: unknown): v is PostingBreakdown =>
+  typeof v === "object" && v !== null && Array.isArray((v as { requirements?: unknown }).requirements);
+
 async function fetchLibrary(): Promise<DocOpContext | null> {
   const res = await getApi<Memory>("/api/tutor/memory");
   return res.data ? { experiences: res.data.experiences, savedBullets: res.data.saved_bullets, scope: "job" } : null;
@@ -102,6 +106,7 @@ export default function JobPage() {
   const [master, setMaster] = useState<Resume | null>(null);
   const [loadedTexts, setLoadedTexts] = useState<Map<string, string> | null>(null);
   const [matchMap, setMatchMap] = useState<MatchMap | null>(null);
+  const [mapLoaded, setMapLoaded] = useState(false);
   const [needsMaster, setNeedsMaster] = useState(false);
   const [tab, setTab] = useState<Tab>("resume");
   const [prep, setPrep] = useState<Prep>({ kind: "idle" });
@@ -218,7 +223,9 @@ export default function JobPage() {
     docLatest.current = null;
     setResume(null);
     setMatchMap(null);
+    setMapLoaded(false);
     setBreakdown(null);
+    ownRun.current = null;
     setPrep({ kind: "idle" });
     setRewritten(new Map());
     setLetterError("");
@@ -513,11 +520,17 @@ export default function JobPage() {
   const matchFor = useRef(id);
   matchFor.current = id;
   const reloadMatchMap = useCallback(async () => {
-    const { data, error } = await supabase.from("job_tailoring").select("match_map").eq("job_id", id).maybeSingle();
+    const { data, error } = await supabase.from("job_tailoring").select("match_map, posting_breakdown").eq("job_id", id).maybeSingle();
     if (matchFor.current !== id) return;
     if (error && !isMissingRelation(error)) console.warn("Couldn't load the match map:", error);
-    const row = data as { match_map: unknown } | null;
-    setMatchMap(!error && isMatchMap(row?.match_map) ? row.match_map : null);
+    const row = data as { match_map: unknown; posting_breakdown: unknown } | null;
+    const map = !error && isMatchMap(row?.match_map) ? row.match_map : null;
+    setMatchMap((cur) => cur ?? map);
+    if (map && looksLikeBreakdown(row?.posting_breakdown)) {
+      const stored = row.posting_breakdown;
+      setBreakdown((cur) => cur ?? stored);
+    }
+    setMapLoaded(true);
   }, [supabase, id]);
   useEffect(() => {
     void reloadMatchMap();
@@ -546,25 +559,29 @@ export default function JobPage() {
   const runPrep = useCallback(
     async (retry: boolean) => {
       if (!resume) return;
+      const forId = id;
+      const live = () => mounted.current && matchFor.current === forId;
       setPrep({ kind: "running" });
       let runId: string | null = null;
-      let again = retry;
       for (;;) {
-        const claim = await claimAnalysis(supabase, id, ownRun.current, again);
-        if (!mounted.current) return;
+        const claim = await claimAnalysis(supabase, forId, ownRun.current, retry);
+        if (!live()) return;
         if (claim.kind === "failed") return setPrep({ kind: "failed", error: claim.error ?? "The last check didn't finish. Try again." });
         if (claim.kind === "busy") {
           setOrbSince(claim.since);
           let since = claim.since;
+          let ended: Awaited<ReturnType<typeof runState>> = { kind: "unknown" };
           while (Date.now() - since < ANALYZING_MAX_MS) {
             await sleep(ANALYZING_POLL_MS);
-            if (!mounted.current) return;
-            const state = await runState(supabase, id);
-            if (!mounted.current) return;
-            if (state.kind === "running") since = state.since;
-            else if (state.kind !== "unknown") break;
+            if (!live()) return;
+            ended = await runState(supabase, forId);
+            if (!live()) return;
+            if (ended.kind === "running") since = ended.since;
+            else if (ended.kind !== "unknown") break;
           }
-          again = true;
+          if (ended.kind === "failed" && !retry) {
+            return setPrep({ kind: "failed", error: ended.error ?? "The last check didn't finish. Try again." });
+          }
           continue;
         }
         runId = claim.kind === "claimed" ? claim.runId : null;
@@ -572,17 +589,18 @@ export default function JobPage() {
       }
       ownRun.current = runId;
       await persistResume().catch(() => {});
-      const { data, error } = await postApi<{ breakdown: PostingBreakdown; match_map: MatchMap }>(`/api/jobs/${id}/prep`, {});
+      const { data, error } = await postApi<{ breakdown: PostingBreakdown; match_map: MatchMap }>(`/api/jobs/${forId}/prep`, {});
       if (error || !data?.breakdown || !data.match_map) {
         const message = error ?? "Couldn't get this job ready. Try again.";
-        if (runId) void failAnalysis(supabase, id, runId, message);
-        return setPrep({ kind: "failed", error: message });
+        if (runId) void failAnalysis(supabase, forId, runId, message);
+        if (live()) setPrep({ kind: "failed", error: message });
+        return;
       }
       if (runId) {
-        ownRun.current = null;
-        void finishAnalysis(supabase, id, runId);
+        if (ownRun.current === runId) ownRun.current = null;
+        void finishAnalysis(supabase, forId, runId);
       }
-      if (matchFor.current !== id) return;
+      if (!live()) return;
       setBreakdown(data.breakdown);
       setMatchMap(data.match_map);
       setPrep({ kind: "ready" });
@@ -599,9 +617,17 @@ export default function JobPage() {
   }, [id, job, resume, quiet, runPrep]);
 
   useEffect(() => {
-    void fetchLibrary().then((fresh) => {
-      if (fresh) libraryRef.current = fresh;
-    });
+    const load = () =>
+      void fetchLibrary().then((fresh) => {
+        if (fresh) libraryRef.current = fresh;
+      });
+    load();
+    window.addEventListener(MEMORY_CHANGED_EVENT, load);
+    window.addEventListener("focus", load);
+    return () => {
+      window.removeEventListener(MEMORY_CHANGED_EVENT, load);
+      window.removeEventListener("focus", load);
+    };
   }, []);
 
   useEffect(() => {
@@ -862,7 +888,7 @@ export default function JobPage() {
   const showHighlights = showFeedback && !quiet;
   const statusSelect = <StatusSelect value={job.status} onChange={changeStatus} form />;
   const statusQuiet = <StatusSelect value={job.status} onChange={changeStatus} />;
-  const firstRun = prep.kind === "running" && !matchMap;
+  const firstRun = prep.kind === "running" && mapLoaded && !matchMap;
   if (firstRun && !orbSeen) {
     setOrbSeen(true);
     setOrbStart(orbClockStart(id, ORB_CLOCK_FRESH_MS));
@@ -914,6 +940,15 @@ export default function JobPage() {
     </>
   );
 
+  const undoTo = (before: Resume, after: Resume): boolean => {
+    if (!sameJson(docLatest.current, after)) {
+      showFlash("That can't be undone now: the copy has changed since. Edit it by hand instead.", 5000);
+      return false;
+    }
+    showDoc(before);
+    return true;
+  };
+
   const bridge: DocBridge = {
     selection,
     bulletText: (bid) => bulletTextMap(docLatest.current ?? emptyResume()).get(bid) ?? null,
@@ -963,7 +998,7 @@ export default function JobPage() {
       const note = structuralNote(action, cur, ctx);
       showDoc(result.resume);
       if (result.inserted[0]) setReveal({ id: result.inserted[0], n: Date.now() });
-      return { ok: true, note, undo: () => showDoc(cur) };
+      return { ok: true, note, undo: () => undoTo(cur, result.resume) };
     },
     applyJob: (action) => {
       const cur = docLatest.current;
@@ -986,13 +1021,14 @@ export default function JobPage() {
         ok: true,
         note,
         undo: () => {
-          showDoc(cur);
-          if (action.type !== "swap_bullet") return;
+          if (!undoTo(cur, res.resume)) return false;
+          if (action.type !== "swap_bullet") return true;
           setRewritten((m) => {
             const next = new Map(m);
             next.delete(action.bullet_id);
             return next;
           });
+          return true;
         },
       };
     },
@@ -1185,6 +1221,7 @@ export default function JobPage() {
                   quiet={quiet}
                   applied={applied}
                   prep={prep}
+                  tutorReady={!!plan}
                   disabledReason={needsMaster ? "Import your resume first, then the fit check runs automatically." : undefined}
                   loadingResume={!needsMaster && !resume}
                   notices={notices}
@@ -1198,7 +1235,7 @@ export default function JobPage() {
                 />
               </div>
             </div>
-            {prep.kind === "ready" && plan && (
+            {plan && (
               <div className="mx-auto flex min-h-0 w-full max-w-[760px] flex-1 flex-col px-4 pb-4 sm:px-6">
                 <TutorPane
                   bridge={bridge}

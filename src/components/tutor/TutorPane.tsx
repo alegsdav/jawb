@@ -91,7 +91,7 @@ function TutorPaneBody({
   const undoStructural = (actionId: string) => {
     const o = structural[actionId];
     if (!o || !o.ok || !o.undo || o.undone) return;
-    o.undo();
+    if (o.undo() === false) return;
     setStructural((prev) => ({ ...prev, [actionId]: { ...o, undone: true } }));
   };
   const chat = useTutor({ offline, onLiveAction: applyLive, scope });
