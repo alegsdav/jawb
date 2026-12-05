@@ -23,7 +23,7 @@ async function lastChangeAt(supabase: SupabaseClient): Promise<Date | null> {
 function hasOpenQuestion(latest: { role: string; actions: unknown } | null): boolean {
   if (!latest || latest.role !== "assistant" || !Array.isArray(latest.actions)) return false;
   return (latest.actions as TutorStoredAction[]).some((a) => {
-    if (isRejectedSave(a)) return false;
+    if (isRejectedSave(a) || a.id.startsWith(CHECKIN_ID_PREFIX)) return false;
     return a.action?.type === "ask_question" || (a.applied?.link_candidates?.length ?? 0) > 0;
   });
 }

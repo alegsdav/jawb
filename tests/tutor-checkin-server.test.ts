@@ -245,6 +245,26 @@ describe("maybePostCheckin", () => {
     expect(store.writes.filter((w) => w.table === "tutor_messages")).toHaveLength(1);
   });
 
+  it("posts a new check-in after an earlier check-in was snoozed, even though it is still the newest message", async () => {
+    const later = new Date("2027-01-10T12:00:00.000Z");
+    store.tables.tutor_profile = profile({
+      settings: { checkin_snoozed_until: "2027-01-04T12:00:00.000Z" },
+      nudge_state: { checkin_last_at: "2026-12-05T12:00:00.000Z" },
+    });
+    store.tables.resumes = { updated_at: changedAt(120, later) };
+    store.tables.tutor_messages = {
+      role: "assistant",
+      actions: [
+        {
+          id: "checkin:earlier",
+          action: { type: "ask_question", question: "Anything new since August? A project, a role, a result?", chips: ["Remind me next month"] },
+        },
+      ],
+    };
+    await maybePostCheckin(fakeSupabase(store), USER, later);
+    expect(store.writes.filter((w) => w.table === "tutor_messages")).toHaveLength(1);
+  });
+
   it("posts when the newest message is the student's, even after an old question", async () => {
     store.tables.tutor_messages = { role: "user", actions: [questionAction("Which role?")] };
     await maybePostCheckin(fakeSupabase(store), USER, now);
