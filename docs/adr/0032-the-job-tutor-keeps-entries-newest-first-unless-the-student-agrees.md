@@ -9,3 +9,5 @@ So in job scope, `validateAction` refuses a `move_entry` that turns a section th
 - A section already out of order on the copy can be reordered freely.
 - Bullets and whole sections have no dates, so `reorder_bullets` and `move_section` are unaffected.
 - On the master, `move_entry` is unchanged.
+- Several moves in one message are checked one after another: the runtime updates the section order after each accepted move or removal (`recordEntryMove`, `recordEntryRemoval`), and a `break_order` in the same message as a refused move is refused, so the tutor has to ask first.
+- `add_entry` and `replace_entry` can still place an entry out of date order; only moves are checked.

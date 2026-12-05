@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   ACTION_TOOL_SCHEMAS, JOB_ONLY_ACTIONS, TutorActionSchema, toolNamesFor, validateAction,
   type TutorAction, type ValidationContext,
+  recordEntryMove,
+  recordEntryRemoval,
 } from "@/lib/tutor/actions";
 import { applyDocOp, type DocOpContext } from "@/lib/tutor/docOps";
 import { FIXTURE_EXPERIENCES, FIXTURE_FACTS, FIXTURE_MASTER } from "@/lib/tutor/fixtures";
@@ -413,7 +415,7 @@ describe("the number guard on job text", () => {
 });
 
 describe("move_entry keeps entries newest first in a job", () => {
-  const NEWEST_FIRST = /keep entries newest first unless the student agrees, then set break_order/;
+  const NEWEST_FIRST = /Keep entries newest first: ask the student, and set break_order only after they agree in a later message/;
   const ordered = (sections: { id: string; dates: string }[], scope: "master" | "job" = "job"): ValidationContext => ({
     ...contextFor(FIXTURE_MASTER, scope),
     masterEntryIds: new Set(sections.map((s) => s.id)),
@@ -453,6 +455,24 @@ describe("move_entry keeps entries newest first in a job", () => {
       { id: "old", dates: "2020" },
     ];
     expect(reasonOf({ type: "move_entry", entry_id: "tbd", direction: "down" }, ordered(unreadable))).toBe("ok");
+  });
+
+  it("checks a second move in the same message against the order the first one left", () => {
+    const ctx = ordered([
+      { id: "a", dates: "Sep 2025 – Present" },
+      { id: "b", dates: "May 23 – Aug 23" },
+      { id: "c", dates: "2022" },
+    ]);
+    expect(reasonOf({ type: "move_entry", entry_id: "c", direction: "up" }, ctx)).toBe("ok");
+    recordEntryMove(ctx.entriesBySection, "c", "up");
+    expect(reasonOf({ type: "move_entry", entry_id: "c", direction: "up" }, ctx)).toMatch(NEWEST_FIRST);
+  });
+
+  it("forgets an entry removed earlier in the message", () => {
+    const ctx = ordered(newestFirst);
+    recordEntryRemoval(ctx.entriesBySection, "mid");
+    expect(ctx.entriesBySection.get("secexper")?.map((e) => e.id)).toEqual(["new", "old"]);
+    expect(reasonOf({ type: "move_entry", entry_id: "old", direction: "up" }, ctx)).toMatch(NEWEST_FIRST);
   });
 
   it("allows a move that keeps the order when two entries share an end date", () => {

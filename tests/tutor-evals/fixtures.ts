@@ -1,3 +1,4 @@
+import { isExperienceSection } from "@/lib/tutor/backfill";
 import { buildDoc, paragraph, type FlatEntry } from "@/lib/doc/model";
 import { outlineFromDoc } from "@/lib/doc/outline";
 import { emptyResume, resumeDoc, withDoc } from "@/lib/resume";
@@ -420,9 +421,13 @@ export function INSIGHT_JOB(master: Resume, opts: InsightOptions = {}): JobTutor
 }
 
 export function latestRoleTitle(master: Resume): string {
-  const items = outlineFromDoc(resumeDoc(master)).sections.flatMap((s) => s.items);
+  const items = outlineFromDoc(resumeDoc(master))
+    .sections.filter((s) => isExperienceSection(s.title) && !/education/i.test(s.title))
+    .flatMap((s) => s.items);
   const keyOf = (dates: string) => dateEndKey(dates) ?? Number.NEGATIVE_INFINITY;
-  return items.reduce((latest, item) => (keyOf(item.dates) > keyOf(latest.dates) ? item : latest)).subtitle;
+  const latest = items.reduce<(typeof items)[number] | null>((best, item) => (!best || keyOf(item.dates) > keyOf(best.dates) ? item : best), null);
+  if (!latest) throw new Error("latestRoleTitle: this student has no experience entries");
+  return latest.subtitle;
 }
 
 export function INSIGHT_RED_IDS(master: Resume): string[] {

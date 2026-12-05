@@ -69,3 +69,20 @@ describe("isNewestFirst", () => {
     expect(isNewestFirst([null, null])).toBe(true);
   });
 });
+
+describe("dateEndKey on messy dates", () => {
+  it("ignores a trailing note in brackets and trailing punctuation", () => {
+    expect(dateEndKey("May 2023 – Aug 2024 (part-time)")).toBe(2024 * 12 + 7);
+    expect(dateEndKey("2021 – Present.")).toBe(Number.POSITIVE_INFINITY);
+  });
+
+  it("splits on a hyphen only between dates, not inside a word", () => {
+    expect(dateEndKey("2021-2022")).toBe(2022 * 12 + 11);
+    expect(dateEndKey("Jan 2021-Mar 2022")).toBe(2022 * 12 + 2);
+  });
+
+  it("does not read inherited object keys as seasons", () => {
+    expect(dateEndKey("Constructor 2020")).toBeNull();
+    expect(dateEndKey("toString 2020")).toBeNull();
+  });
+});

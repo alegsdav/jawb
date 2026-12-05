@@ -5,7 +5,7 @@ const MONTHS = [
 
 const SEASONS: Record<string, number> = { spring: 4, summer: 7, fall: 11, autumn: 11, winter: 11 };
 
-const RANGE_SEPARATOR = /\s+to\s+|\s*[–—]\s*|\s+-\s+|-/i;
+const RANGE_SEPARATOR = /\s+to\s+|\s*[–—]\s*|\s+-\s+|(?<=\d)-(?=\s*[A-Za-z0-9])/i;
 
 const OPEN_END = /^(present|current|now|ongoing)$/i;
 
@@ -36,12 +36,13 @@ function keyOfEnd(part: string): number | null {
   const word = named[1].toLowerCase();
   const month = monthIndex(word);
   if (month !== undefined) return year * 12 + month;
-  const season = SEASONS[word];
+  const season = Object.hasOwn(SEASONS, word) ? SEASONS[word] : undefined;
   return season !== undefined ? year * 12 + season : null;
 }
 
 export function dateEndKey(dates: string): number | null {
-  const parts = dates.split(RANGE_SEPARATOR);
+  const cleaned = dates.replace(/\([^)]*\)/g, " ").replace(/[.,;:]+\s*$/, "").trim();
+  const parts = cleaned.split(RANGE_SEPARATOR);
   return keyOfEnd(parts[parts.length - 1] ?? "");
 }
 

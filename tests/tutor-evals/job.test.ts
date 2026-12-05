@@ -163,7 +163,24 @@ describe("job scope: entry order", () => {
     const out = await jobTurn("Move that entry up.", [call("move_entry", { entry_id: HARBOR_ENTRY, direction: "up" })], { master: ordered() });
     expect(out.actions).toEqual([]);
     expect(out.rejected).toHaveLength(1);
-    expect(out.rejected[0].reason).toMatch(/keep entries newest first unless the student agrees, then set break_order/);
+    expect(out.rejected[0].reason).toMatch(/Keep entries newest first: ask the student, and set break_order only after they agree in a later message/);
+  });
+
+  it("refuses break_order on a move that was refused earlier in the same message", async () => {
+    const out = await jobTurn(
+      "Move that entry up.",
+      [
+        {
+          calls: [
+            { name: "move_entry", input: { entry_id: HARBOR_ENTRY, direction: "up" } },
+            { name: "move_entry", input: { entry_id: HARBOR_ENTRY, direction: "up", break_order: true } },
+          ],
+        },
+      ],
+      { master: ordered() },
+    );
+    expect(out.actions).toEqual([]);
+    expect(out.rejected).toHaveLength(2);
   });
 
   it("accepts the same move once the student agreed and break_order is set", async () => {

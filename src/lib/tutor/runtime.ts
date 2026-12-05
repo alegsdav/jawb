@@ -37,6 +37,9 @@ import {
   toolSchemaFor,
   toolNamesFor,
   uniqueSources,
+  NEWEST_FIRST_BROKEN,
+  recordEntryMove,
+  recordEntryRemoval,
   type ActionName,
   type CreateExperience,
   type JobOnlyAction,
@@ -746,6 +749,7 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
       // Build mode: the student's answers are the request, so structural edits need no ask (the cap still applies).
       let structuralApplied = 0;
       const turnRemoved = new Set<string>();
+      const orderRefused = new Set<string>();
 
       const stream = createUIMessageStream<TutorUIMessage>({
         onError: tutorStreamErrorText,
@@ -783,8 +787,17 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
                 const gate = structuralGate({ editAsked, appliedSoFar: structuralApplied, buildMode });
                 if (!gate.ok) return refuse(gate.reason, `not applied: ${gate.reason}`);
               }
+              const moveTarget =
+                name === "move_entry" && raw && typeof raw === "object" ? (raw as { entry_id?: unknown; break_order?: unknown }) : null;
+              if (moveTarget?.break_order === true && typeof moveTarget.entry_id === "string" && orderRefused.has(moveTarget.entry_id)) {
+                return refuse("break_order set in the turn its move was refused", `not applied: ${NEWEST_FIRST_BROKEN}.`);
+              }
               const v = fullValidate({ toolName: name, input: raw }, guard);
               if (!v.ok) {
+                if (v.reason === NEWEST_FIRST_BROKEN && typeof moveTarget?.entry_id === "string") {
+                  orderRefused.add(moveTarget.entry_id);
+                  return refuse(v.reason, `not applied: ${v.reason}.`);
+                }
                 const verb = isDisplayOnly(name) ? "not shown" : "not applied";
                 return refuse(v.reason, `${verb}: ${v.reason}. ${RETRY_HINT}`);
               }
@@ -862,7 +875,9 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
               const result: TutorActionResult = { id: `${turnId}:${callId}`, action, applied };
               if (isStructuralAction(action) || isJobOnlyAction(action.type)) {
                 structuralApplied++;
+                if (action.type === "move_entry") recordEntryMove(guard.entriesBySection, action.entry_id, action.direction);
                 for (const id of isStructuralAction(action) ? structuralRemovals(action) : jobEditRemovals(action)) {
+                  recordEntryRemoval(guard.entriesBySection, id);
                   turnRemoved.add(id);
                   for (const b of guard.masterBulletsByEntry.get(id) ?? []) turnRemoved.add(b);
                 }
