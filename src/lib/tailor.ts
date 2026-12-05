@@ -32,10 +32,7 @@ export function stripBaseline(r: Resume): Resume {
   return rest;
 }
 
-/**
- * A job's tailored copy: the master without its facts (facts never go to employers), plus its baseline and the
- * master's formatting per paragraph (`baselineFormats`).
- */
+/** A job's tailored copy: the master without its facts (facts never go to employers), plus its baseline. */
 export function cloneForJob(master: Resume): Resume {
   const { facts: _facts, baseline: _b, baselineFormats: _f, ...body } = master;
   void _facts;
@@ -67,6 +64,15 @@ export function ensureBaseline(copy: Resume, master: Resume): { resume: Resume; 
   return { resume: { ...copy, baseline: makeBaseline(master), baselineFormats: makeFormats(master) }, added: true };
 }
 
+function recordedAttrs(raw: string | undefined): DocParagraph["attrs"] | undefined {
+  if (raw === undefined) return undefined;
+  try {
+    return (JSON.parse(raw) as DocParagraph).attrs;
+  } catch {
+    return undefined;
+  }
+}
+
 function nextFormats(copy: Resume, master: Resume, next: Record<string, string>, after: Resume): Record<string, string> {
   const oldBase = copy.baseline ?? {};
   const oldFormats = copy.baselineFormats ?? {};
@@ -78,7 +84,10 @@ function nextFormats(copy: Resume, master: Resume, next: Record<string, string>,
     const a = aById.get(id);
     if (m && m.text === text && a && sameParagraph(a, m)) out[id] = JSON.stringify(m.node);
     else if (oldBase[id] === text && oldFormats[id] !== undefined) out[id] = oldFormats[id];
-    else if (m && m.text === text) out[id] = JSON.stringify(m.node);
+    else if (m && m.text === text) {
+      const attrs = recordedAttrs(oldFormats[id]) ?? a?.node.attrs;
+      out[id] = JSON.stringify(attrs ? { ...m.node, attrs } : m.node);
+    }
   }
   return out;
 }

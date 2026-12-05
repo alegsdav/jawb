@@ -687,6 +687,17 @@ describe("formats in the copy's baseline (a master restyled after the copy was m
     expect(planSaveAsMaster(after, saved)).toMatchObject({ edited: 0, added: 0 });
   });
 
+  it("a pulled line keeps the copy's paragraph attrs in the base, so the master's alignment survives Save as master", () => {
+    const copy = cloneForJob(m1);
+    const m2 = mapPara(withText(m1, "a1", "Built a new dashboard"), "a1", (n) => ({ ...n, attrs: { ...n.attrs, textAlign: "center" } }));
+    const pulled = applyPull(copy, m2).resume;
+    expect(textOf(pulled, "a1")).toBe("Built a new dashboard");
+    expect(planSaveAsMaster(pulled, m2)).toMatchObject({ edited: 0, conflicts: [] });
+    const merged = applySaveAsMaster(pulled, m2, new Set());
+    expect(nodeOf(merged, "a1").node.attrs.textAlign).toBe("center");
+    expect(nodeOf(merged, "a1").text).toBe("Built a new dashboard");
+  });
+
   it("mergeTailored merges baselineFormats key by key, and copies without formats get none", () => {
     const base = cloneForJob(m1);
     const local = { ...base, baselineFormats: { ...base.baselineFormats, a2: "pulled a2" } };

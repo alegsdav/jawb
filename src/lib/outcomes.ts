@@ -13,7 +13,7 @@ export const shouldSnapshot = (status: string, submittedAt: string | null | unde
 
 /**
  * Fields to store on a job when it's marked Applied: a frozen copy of exactly what was sent. Master-only
- * `facts` (never sent to employers) and a tailored copy's `baseline` and `baselineFormats` (bookkeeping) are stripped.
+ * `facts` (never sent to employers) and a tailored copy's `baseline` (bookkeeping) are stripped.
  */
 export function snapshotPatch(resume: Resume, master: Resume | null) {
   const { facts: _facts, baseline: _baseline, baselineFormats: _formats, ...sent } = resume;

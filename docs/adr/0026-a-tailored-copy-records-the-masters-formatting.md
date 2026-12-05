@@ -10,4 +10,6 @@ The formats are written wherever the baseline is written: making the copy, pulli
 
 - Copies made before this change have no recorded formatting. They keep the old behaviour, where a master restyle reads as the copy's edit, until they are reset to the master resume.
 - The stored copy is larger: each paragraph's node is stored a second time, as a JSON string.
+- The recorded node doesn't include a paragraph's list position, so a list change the master makes later can still be carried back.
+- A tab still running the version before this change drops the recorded formatting when it saves, after which that copy compares text only.
 - Whether a master line was replaced (`masterReplacedSince`) still compares against the text baseline with the master's current formatting, so restyling the master never makes the job page offer "Reset to master resume" in place of a pull.
