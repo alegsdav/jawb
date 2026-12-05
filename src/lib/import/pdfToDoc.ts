@@ -750,6 +750,7 @@ function writtenRatio(paras: Para[], i: number, documentRatio: number): number {
   const para = paras[i];
   const next = paras[i + 1];
   if (para.lines.length > 1 || !next) return paraRatio(para, documentRatio);
+  if (Math.abs(para.lines[0].size - next.lines[0].size) <= 0.5) return paraRatio(para, documentRatio);
   const fits = (ratio: number) => gapBelow(para, next, ratio) >= 2;
   return !fits(documentRatio) && fits(DEFAULT_LINE_RATIO) ? DEFAULT_LINE_RATIO : documentRatio;
 }

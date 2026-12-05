@@ -599,4 +599,30 @@ describe("pdfToDoc: the space above a paragraph comes back from the app's PDF ex
     within(paraNamed(doc, "Heading line").attrs.spaceBefore, 12);
     within(paraNamed(doc, "Last paragraph.").attrs.spaceBefore, 6);
   });
+  it("keeps the 1.5 line height of one-line paragraphs at body size, with no space between them", async () => {
+    const items = ["Item one.", "Item two.", "Item three.", "Item four."];
+    const original = await renderToBuffer(
+      ResumePdf({
+        resume: withDoc(emptyResume(), {
+          type: "doc",
+          content: [
+            sized(BODY, { lineHeight: 1.5 }),
+            sized(BODY, { lineHeight: 1.5 }),
+            sized(BODY, { lineHeight: 1.5 }),
+            ...items.map((text) => sized(text, { lineHeight: 1.5 })),
+          ],
+        }),
+      }),
+    );
+    const { doc, page } = await pdfToDoc(bytes(original));
+    const again = await renderToBuffer(ResumePdf({ resume: { ...withDoc(emptyResume(), doc), page } }));
+    for (const text of items) {
+      expect(paraNamed(doc, text).attrs.lineHeight).toBe(1.5);
+      expect(paraNamed(doc, text).attrs.spaceBefore).toBeUndefined();
+    }
+    const before = await baselines(original);
+    const after = await baselines(again);
+    expect(after).toHaveLength(before.length);
+    expect(Math.max(...before.map((y, i) => Math.abs(after[i] - y)))).toBeLessThanOrEqual(0.5);
+  });
 });
