@@ -294,6 +294,10 @@ describe("add_skill", () => {
     expect(reasonOf({ type: "add_skill", text: "Haskell", fact_ids: [] }, jobCtx)).toBe("a skill needs a fact or text already on the resume");
   });
 
+  it("matches a skill on the resume as a whole word, not inside another word", () => {
+    expect(reasonOf({ type: "add_skill", text: "Pyth", fact_ids: [] }, jobCtx)).toBe("a skill needs a fact or text already on the resume");
+  });
+
   it("refuses a blank skill even though a blank string is in every text", () => {
     expect(reasonOf({ type: "add_skill", text: "   ", fact_ids: [] }, jobCtx)).toBe("a skill needs a fact or text already on the resume");
   });

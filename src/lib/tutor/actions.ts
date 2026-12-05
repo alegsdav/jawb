@@ -14,6 +14,8 @@ import { z } from "zod";
 import type { Fact } from "../types";
 import type { Experience, TutorScope } from "./types";
 
+const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 const text = (max: number) => z.string().min(1).max(max);
 const docId = z.string().min(1).max(64);
 const requirementIds = z.array(z.string().min(1).max(16)).max(8).optional();
@@ -392,8 +394,8 @@ export function validateAction(action: TutorAction, ctx: ValidationContext): Val
       return { ok: true, action };
     case "add_skill": {
       if (!citesOwnFacts(action.fact_ids)) return bad("a cited fact does not exist");
-      const skill = action.text.trim().toLowerCase();
-      const onResume = skill.length > 0 && ctx.docText.toLowerCase().includes(skill);
+      const skill = action.text.trim();
+      const onResume = skill.length > 0 && new RegExp(`(?<!\\w)${escapeRegExp(skill)}(?!\\w)`, "i").test(ctx.docText);
       if (action.fact_ids.length === 0 && !onResume) return bad("a skill needs a fact or text already on the resume");
       return { ok: true, action };
     }
