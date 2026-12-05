@@ -305,3 +305,192 @@ describe("heading rules", () => {
     expect(splitLine("  Just text ")).toEqual({ left: "Just text", right: "", tabbed: false });
   });
 });
+
+describe("heading style without a confident heading", () => {
+  it("reads a bold entry titled with a heading word as an entry when the plain headings are the document's style", () => {
+    const out = outlineFromDoc(
+      doc(
+        p("n", "Ada Lovelace"),
+        p("c", "ada@example.com"),
+        p("edu", "Education"),
+        p("uni", "Uni\tCambridge"),
+        p("exp", "Experience"),
+        p("acme", "Acme Corp\tBoston"),
+        bullets(["acme-b1", "Built a dashboard"]),
+        p("vol", "Volunteer", { bold: true }),
+        p("vol-role", "Coordinator\t2021"),
+        bullets(["vol-b1", "Ran a food drive"]),
+      ),
+    );
+    expect(out.sections.map((s) => s.id)).toEqual(["edu", "exp"]);
+    expect(out.sections[1].items.map((it) => it.id)).toEqual(["acme", "vol"]);
+    expect(out.sections[1].items[1]).toMatchObject({
+      title: "Volunteer",
+      subtitle: "Coordinator",
+      dates: "2021",
+      bullets: [{ id: "vol-b1", text: "Ran a food drive" }],
+    });
+  });
+
+  it("keeps three sections when the headings and the entry titles share one bold style", () => {
+    const out = outlineFromDoc(
+      doc(
+        p("n", "Ada Lovelace"),
+        p("c", "ada@example.com"),
+        p("edu", "Education", { bold: true }),
+        p("uni", "Uni\tCambridge"),
+        p("exp", "Experience", { bold: true }),
+        p("acme", "Acme Corp\tBoston"),
+        bullets(["acme-b1", "Built a dashboard"]),
+        p("vol", "Volunteer", { bold: true }),
+        p("vol-role", "Coordinator\t2021"),
+        bullets(["vol-b1", "Ran a food drive"]),
+      ),
+    );
+    expect(out.sections.map((s) => s.id)).toEqual(["edu", "exp", "vol"]);
+  });
+  it("keeps a plain known heading next to bold headings when no heading is confident", () => {
+    const out = outlineFromDoc(
+      doc(
+        p("n", "Ada Lovelace"),
+        p("c", "ada@example.com"),
+        p("edu", "Education", { bold: true }),
+        p("uni", "Uni\tCambridge"),
+        p("exp", "Experience", { bold: true }),
+        p("acme", "Acme Corp\tBoston"),
+        bullets(["acme-b1", "Built a dashboard"]),
+        p("sk", "Skills"),
+        p("sk-line", "Python, SQL"),
+      ),
+    );
+    expect(out.sections.map((s) => s.id)).toEqual(["edu", "exp", "sk"]);
+  });
+
+  it("keeps bold Education and Experience as sections next to bold caps entry titles", () => {
+    const out = outlineFromDoc(
+      doc(
+        p("n", "Ada Lovelace"),
+        p("c", "ada@example.com"),
+        p("edu", "Education", { bold: true }),
+        p("harvard", "HARVARD UNIVERSITY", { bold: true }),
+        bullets(["harvard-b1", "Wrote a thesis"]),
+        p("exp", "Experience", { bold: true }),
+        p("google", "GOOGLE", { bold: true }),
+        bullets(["google-b1", "Built search"]),
+        p("meta", "META", { bold: true }),
+        bullets(["meta-b1", "Built the feed"]),
+        p("acme", "ACME CORP", { bold: true }),
+        bullets(["acme-b1", "Sold widgets"]),
+      ),
+    );
+    expect(out.sections.map((s) => [s.id, s.title])).toEqual([
+      ["edu", "Education"],
+      ["harvard", "HARVARD UNIVERSITY"],
+      ["exp", "Experience"],
+      ["google", "GOOGLE"],
+      ["meta", "META"],
+      ["acme", "ACME CORP"],
+    ]);
+  });
+
+  it("keeps bold Education, bold Experience and bold LANGUAGES as sections", () => {
+    const out = outlineFromDoc(
+      doc(
+        p("n", "Ada Lovelace"),
+        p("c", "ada@example.com"),
+        p("edu", "Education", { bold: true }),
+        p("uni", "Uni\tCambridge"),
+        p("exp", "Experience", { bold: true }),
+        p("acme", "Acme Corp\tBoston"),
+        bullets(["acme-b1", "Built a dashboard"]),
+        p("lang", "LANGUAGES", { bold: true }),
+        p("lang-line", "Python, SQL"),
+      ),
+    );
+    expect(out.sections.map((s) => s.id)).toEqual(["edu", "exp", "lang"]);
+  });
+
+  it("keeps a centred bold Skills as a section next to bold headings", () => {
+    const centred: DocBlock = paragraph("Skills", { marks: [{ type: "bold" }], attrs: { id: "sk", textAlign: "center" } });
+    const out = outlineFromDoc(
+      doc(
+        p("n", "Ada Lovelace"),
+        p("c", "ada@example.com"),
+        p("edu", "Education", { bold: true }),
+        p("uni", "Uni\tCambridge"),
+        p("exp", "Experience", { bold: true }),
+        p("acme", "Acme Corp\tBoston"),
+        bullets(["acme-b1", "Built a dashboard"]),
+        centred,
+        p("sk-line", "Python, SQL"),
+      ),
+    );
+    expect(out.sections.map((s) => s.id)).toEqual(["edu", "exp", "sk"]);
+  });
+});
+
+describe("entries: lines under a heading", () => {
+  it("reads a bold title and an italic line under it as one entry with the subtitle", () => {
+    const out = outlineFromDoc(
+      doc(
+        p("n", "Ada"),
+        p("c", "ada@x"),
+        p("sk", "Skills"),
+        p("hu", "Harvard University", { bold: true }),
+        sized("ba", "B.A. in Economics", 11, { italic: true }),
+        bullets(["ba-b1", "Wrote a thesis"]),
+      ),
+    );
+    expect(out.sections[0].items).toEqual([
+      {
+        id: "hu",
+        title: "Harvard University",
+        subtitle: "B.A. in Economics",
+        location: "",
+        dates: "",
+        bullets: [{ id: "ba-b1", text: "Wrote a thesis" }],
+      },
+    ]);
+  });
+
+  it("reads a tabbed title and a tabbed role line as one entry with location and dates", () => {
+    const out = outlineFromDoc(doc(p("n", "Ada"), p("c", "ada@x"), p("sk", "Skills"), p("acme", "Acme Corp\tBoston, MA"), p("role", "Analyst\tJun 2024")));
+    expect(out.sections[0].items).toEqual([
+      { id: "acme", title: "Acme Corp", subtitle: "Analyst", location: "Boston, MA", dates: "Jun 2024", bullets: [] },
+    ]);
+  });
+
+  it("groups an entry with a bold title and an italic line under it, bullets included", () => {
+    const groups = outlineGroups(
+      doc(
+        p("n", "Ada"),
+        p("c", "ada@x"),
+        p("sk", "Skills"),
+        p("hu", "Harvard University", { bold: true }),
+        sized("ba", "B.A. in Economics", 11, { italic: true }),
+        bullets(["ba-b1", "Wrote a thesis"]),
+      ),
+    );
+    expect(groups.get("hu")).toEqual(["hu", "ba", "ba-b1"]);
+    expect(groups.get("sk")).toEqual(["sk", "hu", "ba", "ba-b1"]);
+  });
+
+  it("groups an entry titled with a heading word inside its section", () => {
+    const groups = outlineGroups(
+      doc(
+        p("n", "Ada Lovelace"),
+        p("c", "ada@example.com"),
+        p("edu", "Education"),
+        p("uni", "Uni\tCambridge"),
+        p("exp", "Experience"),
+        p("acme", "Acme Corp\tBoston"),
+        bullets(["acme-b1", "Built a dashboard"]),
+        p("vol", "Volunteer", { bold: true }),
+        p("vol-role", "Coordinator\t2021"),
+        bullets(["vol-b1", "Ran a food drive"]),
+      ),
+    );
+    expect(groups.get("vol")).toEqual(["vol", "vol-role", "vol-b1"]);
+    expect(groups.get("exp")).toEqual(["exp", "acme", "acme-b1", "vol", "vol-role", "vol-b1"]);
+  });
+});

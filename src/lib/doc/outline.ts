@@ -90,6 +90,17 @@ function isConfidentHeading(p: FlatParagraph, body: number): boolean {
   return s.rule || (KNOWN_HEADINGS.has(headingKey(p.text)) && (s.caps || s.big));
 }
 
+function majorityBold(all: FlatParagraph[], body: number): boolean | null {
+  const voters = all
+    .filter((p) => isHeading(p) && KNOWN_HEADINGS.has(headingKey(p.text)))
+    .map((p) => styleOf(p, body).bold);
+  if (voters.length < 2) return null;
+  const bold = voters.filter(Boolean).length;
+  if (bold * 2 > voters.length) return true;
+  if ((voters.length - bold) * 2 > voters.length) return false;
+  return null;
+}
+
 /**
  * The heading test for one document. A rule always makes a heading. When the document has confident headings, a bold
  * or ALL CAPS line is a heading only if it is set in one of their styles: bold and caps are how entry titles look
@@ -100,7 +111,15 @@ export function headingPredicate(doc: DocJSON): (p: FlatParagraph) => boolean {
   const all = flattenDoc(doc);
   const body = bodySize(all);
   const styles = new Set(all.filter((p) => isConfidentHeading(p, body)).map((p) => styleKey(styleOf(p, body))));
-  if (styles.size === 0) return isHeading;
+  if (styles.size === 0) {
+    const bold = majorityBold(all, body);
+    return (p) => {
+      if (!isHeading(p)) return false;
+      if (bold === null) return true;
+      const s = styleOf(p, body);
+      return s.rule || !KNOWN_HEADINGS.has(headingKey(p.text)) || s.bold === bold || (!s.bold && !s.caps);
+    };
+  }
   return (p) => {
     if (!isCandidate(p)) return false;
     const s = styleOf(p, body);
