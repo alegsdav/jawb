@@ -2,7 +2,7 @@
 
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, type UIMessage } from "ai";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { API_CALLED_EVENT, friendlyError, GENERIC_MESSAGE, getApi, NETWORK_MESSAGE, postApi, SERVER_DOWN_MESSAGE, SIGNED_OUT_MESSAGE } from "@/lib/api";
 import type { ChipId, JobOpenerResponse, OkResponse, ThreadResponse, TutorUIMessage } from "./api-contract";
 import { isStructuralAction, type TutorAction, type TutorActionResult } from "./actions";
@@ -381,11 +381,6 @@ const openEntries = new Map<string, OpenEntry>();
 
 const openEntryKey = (scope: TutorScope): string => (scope.kind === "master" ? "master" : `job:${scope.job_id}`);
 
-/**
- * The first open's entry for a scope, created by `start` when there is none. One signed-in user per tab, so one entry
- * per scope: a remount gets the entry in flight or settled, and `start` runs once. Pure apart from the module store, so
- * it is testable.
- */
 export function ensureOpenEntry(
   start?: () => Promise<LoadOutcome>,
   now: () => number = () => Date.now(),
@@ -408,11 +403,6 @@ export function currentOpenEntry(scope: TutorScope = MASTER_SCOPE): OpenEntry | 
   return openEntries.get(openEntryKey(scope)) ?? null;
 }
 
-/**
- * Forgets the first open: the next mount loads again. With a scope, only that scope's entry goes; with none, every
- * entry does. Used by retry, and should be called with no argument when the signed-in user changes (sign-out), since
- * the entries are per tab.
- */
 export function resetOpenEntry(scope?: TutorScope): void {
   if (scope) openEntries.delete(openEntryKey(scope));
   else openEntries.clear();
@@ -430,16 +420,21 @@ export function useTutor({ offline, onLiveAction, scope = MASTER_SCOPE }: UseTut
   const scopeId = openEntryKey(scope);
   const scopeRef = useRef(scope);
   scopeRef.current = scope;
-  const [transport] = useState(
+  const messageApi = tutorEndpoints(scope).message;
+  const transport = useMemo(
     () =>
       new DefaultChatTransport<TutorUIMessage>({
-        api: tutorEndpoints(scope).message,
+        api: messageApi,
         fetch: tutorFetch,
         // The server owns the history: send only the new turn plus the chip and focus.
         prepareSendMessagesRequest: ({ messages, body }) => ({ body: { text: lastUserText(messages), ...body } }),
       }),
+    [messageApi],
   );
-  const { messages, setMessages, sendMessage, status, error: chatError, clearError } = useChat<TutorUIMessage>({ transport });
+  const { messages, setMessages, sendMessage, status, error: chatError, clearError } = useChat<TutorUIMessage>({
+    id: scopeId,
+    transport,
+  });
 
   const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);

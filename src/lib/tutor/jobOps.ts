@@ -1,10 +1,10 @@
-import type { JobOnlyAction, TutorAction } from "./actions";
+import { cutSummary, type JobOnlyAction, type TutorAction } from "./actions";
 import { membersOf, toEntry } from "./docOps";
 import { headingKey, outlineFromDoc, type Outline } from "../doc/outline";
 import {
   buildDoc, flattenDoc, insertParagraphsAfter, paragraph, removeParagraphs, setParagraphText, type FlatEntry,
 } from "../doc/model";
-import type { DocJSON, DocParagraph, FlatParagraph, ParagraphAttrs } from "../doc/types";
+import type { DocJSON, DocMark, DocParagraph, FlatParagraph, ParagraphAttrs } from "../doc/types";
 import type { Resume } from "../types";
 import { resumeDoc, withDoc } from "../resume";
 
@@ -36,16 +36,42 @@ const itemWithBullet = (outline: Outline, bulletId: string) =>
 const itemWithId = (outline: Outline, entryId: string) =>
   outline.sections.flatMap((s) => s.items).find((item) => item.id === entryId);
 
-function appendText(node: DocParagraph, suffix: string): DocParagraph {
+const withoutLinks = (marks: DocMark[] | undefined): DocMark[] | undefined => {
+  const kept = marks?.filter((m) => m.type !== "link");
+  return kept?.length ? kept : undefined;
+};
+
+function lastTextMarks(node: DocParagraph): DocMark[] | undefined {
+  const texts = (node.content ?? []).filter((n) => n.type === "text");
+  const last = texts[texts.length - 1];
+  return last?.type === "text" ? withoutLinks(last.marks) : undefined;
+}
+
+function firstTextMarks(node: DocParagraph): DocMark[] | undefined {
+  const first = (node.content ?? []).find((n) => n.type === "text");
+  return first?.type === "text" ? withoutLinks(first.marks) : undefined;
+}
+
+const skillSeparator = (before: string): string => (/[:,;]$/.test(before) ? " " : ", ");
+
+function appendSkill(node: DocParagraph, text: string, skill: string): DocParagraph {
   const content = [...(node.content ?? [])];
   const last = content[content.length - 1];
   if (last?.type === "text" && !last.marks?.some((m) => m.type === "link")) {
-    content[content.length - 1] = { ...last, text: last.text + suffix };
+    const base = last.text.trimEnd();
+    content[content.length - 1] = { ...last, text: base + skillSeparator(base) + skill };
   } else {
-    content.push({ type: "text", text: suffix });
+    const marks = lastTextMarks(node);
+    const added = skillSeparator(text.trimEnd()) + skill;
+    content.push(marks ? { type: "text", text: added, marks } : { type: "text", text: added });
   }
   return { ...node, content };
 }
+
+const LOCATION_RE = /^[A-Z][\p{L} .'-]*,\s*[A-Z]{2}\b|^remote$/iu;
+
+const looksLikeHeadline = (text: string): boolean =>
+  !looksLikeContact(text) && !LOCATION_RE.test(text.trim());
 
 function paragraphLike(p: FlatParagraph | undefined): Partial<ParagraphAttrs> {
   if (!p) return {};
@@ -65,12 +91,7 @@ export function applyJobAction(resume: Resume, action: JobAction): JobOpResult {
   switch (action.type) {
     case "swap_bullet": {
       if (!itemWithBullet(outlineFromDoc(doc), action.bullet_id)) throw new JobOpError("That bullet is not on this copy.");
-      const entries = flattenDoc(doc).map((p): FlatEntry =>
-        p.id === action.bullet_id
-          ? { ...toEntry(p), node: paragraph(action.text, { attrs: p.node.attrs }) }
-          : toEntry(p),
-      );
-      return done(buildDoc(entries));
+      return done(setParagraphText(doc, action.bullet_id, action.text));
     }
 
     case "move_section": {
@@ -101,9 +122,8 @@ export function applyJobAction(resume: Resume, action: JobAction): JobOpResult {
       if (!target) throw new JobOpError("This copy has no Skills section to add it to.");
       const present = new RegExp(`(?<!\\w)${escapeRegExp(skill)}(?!\\w)`, "i");
       if (lines.some((p) => present.test(p.text))) throw new JobOpError(`${skill} is already in your skills.`);
-      const separator = target.text.trim().endsWith(":") ? " " : ", ";
       const entries = flat.map((p): FlatEntry =>
-        p.id === target.id ? { ...toEntry(p), node: appendText(p.node, separator + skill) } : toEntry(p),
+        p.id === target.id ? { ...toEntry(p), node: appendSkill(p.node, p.text, skill) } : toEntry(p),
       );
       return done(buildDoc(entries));
     }
@@ -111,13 +131,15 @@ export function applyJobAction(resume: Resume, action: JobAction): JobOpResult {
     case "set_headline": {
       const flat = flattenDoc(doc);
       const spans = sectionSpans(flat, outlineFromDoc(doc));
-      const headerEnd = spans[0]?.start ?? flat.length;
-      const header = flat.slice(0, headerEnd).filter((p) => p.listType === null && p.text.trim() !== "");
-      const last: FlatParagraph | undefined = header[header.length - 1];
-      if (last && header.length >= 3 && !looksLikeContact(last.text)) {
-        return done(setParagraphText(doc, last.id, action.text));
-      }
-      const node = paragraph(action.text, { attrs: paragraphLike(last) });
+      const lines = flat.filter((p) => p.listType === null && p.text.trim() !== "");
+      const header = spans.length
+        ? flat.slice(0, spans[0].start).filter((p) => p.listType === null && p.text.trim() !== "")
+        : lines.slice(0, 1);
+      const [name, ...rest] = header;
+      const current = rest.find((p) => looksLikeHeadline(p.text));
+      if (current) return done(setParagraphText(doc, current.id, action.text));
+      const last = rest[rest.length - 1] ?? name;
+      const node = paragraph(action.text, { marks: last && firstTextMarks(last.node), attrs: paragraphLike(last) });
       const entry: FlatEntry = { node, listType: null, depth: 0, bullet: false };
       return done(insertParagraphsAfter(doc, last?.id ?? null, [entry]), [node.attrs.id]);
     }
@@ -158,8 +180,7 @@ export function jobActionNote(action: JobAction, before: Resume): string {
       if (action.targets.length === 1 && only && "entry_id" in only) {
         return `Cut ${itemWithId(outline, only.entry_id)?.title || "an entry"}`;
       }
-      const n = action.targets.length;
-      return `Cut ${n} ${n === 1 ? "line" : "lines"}`;
+      return cutSummary(action.targets);
     }
   }
 }

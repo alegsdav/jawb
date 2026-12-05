@@ -47,7 +47,7 @@ const headline = (text: string): JobAction => ({ type: "set_headline", text, why
 const cut = (...targets: ({ bullet_id: string } | { entry_id: string })[]): JobAction => ({ type: "cut", targets, why: "test" });
 
 describe("swap_bullet", () => {
-  it("replaces the bullet text, keeps its id, type and paragraph attributes, and drops the old marks", () => {
+  it("replaces the bullet text, keeps its id, type, paragraph attributes and marks", () => {
     const bolded = copyOf([
       line("hname", "Jordan Lee"),
       line("hcont", "Boston, MA"),
@@ -60,7 +60,7 @@ describe("swap_bullet", () => {
     expect(after?.text).toBe("Built a reporting dashboard");
     expect(after?.listType).toBe("bulletList");
     expect(after?.node.attrs).toEqual({ id: "b1", spaceAfter: 4 });
-    expect(after?.node.content).toEqual([{ type: "text", text: "Built a reporting dashboard" }]);
+    expect(after?.node.content).toEqual([{ type: "text", text: "Built a reporting dashboard", marks: [{ type: "bold" }] }]);
   });
 
   it("changes only that bullet, reporting nothing added or removed", () => {
@@ -137,6 +137,33 @@ describe("add_skill", () => {
     expect(() => applyJobAction(COPY, skill("sql"))).toThrow(new JobOpError("sql is already in your skills."));
   });
 
+  it("does not double a separator the line already ends with", () => {
+    const trailing = copyOf([heading("secskill", "SKILLS"), line("sk", "Python, SQL, ")]);
+    expect(texts(applyJobAction(trailing, skill("Go")).resume)).toEqual(["SKILLS", "Python, SQL, Go"]);
+    const labelled = copyOf([heading("secskill", "SKILLS"), line("sk", "Languages: ")]);
+    expect(texts(applyJobAction(labelled, skill("Go")).resume)).toEqual(["SKILLS", "Languages: Go"]);
+  });
+
+  it("keeps the line's marks when it ends in a link", () => {
+    const linked = copyOf([
+      heading("secskill", "SKILLS"),
+      {
+        node: {
+          type: "paragraph",
+          attrs: { id: "sk" },
+          content: [
+            { type: "text", text: "Tools: ", marks: [{ type: "bold" }] },
+            { type: "text", text: "Git", marks: [{ type: "bold" }, { type: "link", attrs: { href: "https://git-scm.com" } }] },
+          ],
+        },
+        listType: null, depth: 0, bullet: false,
+      },
+    ]);
+    const after = paraOf(applyJobAction(linked, skill("Go")).resume, "sk");
+    expect(after?.text).toBe("Tools: Git, Go");
+    expect(after?.node.content?.[2]).toEqual({ type: "text", text: ", Go", marks: [{ type: "bold" }] });
+  });
+
   it("throws when the copy has no skills section", () => {
     expect(() => applyJobAction(FIXTURE_MASTER, skill("Go"))).toThrow(new JobOpError("This copy has no Skills section to add it to."));
   });
@@ -192,6 +219,36 @@ describe("set_headline", () => {
     expect(result.inserted).toHaveLength(1);
   });
 
+  it("never overwrites a location line that is not contact details: it inserts after it", () => {
+    const located = copyOf([
+      line("hname", "Jordan Lee"),
+      line("hcont", "jordan@example.com"),
+      line("hloc", "Boston, MA"),
+      heading("secexp", "EXPERIENCE"),
+    ]);
+    const result = applyJobAction(located, headline("Data analyst"));
+    expect(texts(result.resume)).toEqual(["Jordan Lee", "jordan@example.com", "Boston, MA", "Data analyst", "EXPERIENCE"]);
+    expect(result.inserted).toHaveLength(1);
+  });
+
+  it("with no sections, inserts after the first line instead of scanning the whole document", () => {
+    const loose = copyOf([line("hname", "Jordan Lee"), line("p1", "Built dashboards"), line("p2", "Cleaned data")]);
+    const result = applyJobAction(loose, headline("Data analyst"));
+    expect(texts(result.resume)).toEqual(["Jordan Lee", "Data analyst", "Built dashboards", "Cleaned data"]);
+  });
+
+  it("gives an inserted headline the marks of the line above it", () => {
+    const styled = copyOf([
+      line("hname", "Jordan Lee"),
+      { node: paragraph("jordan@example.com", { attrs: { id: "hcont" }, marks: [{ type: "italic" }] }), listType: null, depth: 0, bullet: false },
+      heading("secexp", "EXPERIENCE"),
+    ]);
+    const result = applyJobAction(styled, headline("Data analyst"));
+    expect(paraOf(result.resume, result.inserted[0])?.node.content).toEqual([
+      { type: "text", text: "Data analyst", marks: [{ type: "italic" }] },
+    ]);
+  });
+
   it("is named in the chat note", () => {
     expect(jobActionNote(headline("x"), COPY)).toBe("Set the headline");
   });
@@ -203,14 +260,14 @@ describe("cut", () => {
     expect(ids(result.resume)).not.toContain("b1");
     expect(result.removed).toEqual(["b1"]);
     expect(result.inserted).toEqual([]);
-    expect(jobActionNote(cut({ bullet_id: "b1" }), COPY)).toBe("Cut 1 line");
+    expect(jobActionNote(cut({ bullet_id: "b1" }), COPY)).toBe("Cut 1 bullet");
   });
 
   it("removes several bullets and counts them in the note", () => {
     const action = cut({ bullet_id: "b1" }, { bullet_id: "b2" });
     const result = applyJobAction(COPY, action);
     expect(result.removed).toEqual(["b1", "b2"]);
-    expect(jobActionNote(action, COPY)).toBe("Cut 2 lines");
+    expect(jobActionNote(action, COPY)).toBe("Cut 2 bullets");
   });
 
   it("removes an entry's blocks the way remove_entry does and names it in the note", () => {

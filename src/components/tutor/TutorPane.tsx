@@ -45,7 +45,26 @@ const TABS: { id: TutorTab; label: string }[] = [
  * One instance, always mounted: `tab` only chooses which body is visible, so switching tabs neither reloads the thread
  * nor remounts About Me. `request` is a message the pane sends on its own (one per new `key`), e.g. from About Me.
  */
-export function TutorPane({
+type TutorPaneAllProps = TutorPaneProps & {
+  aboutMe?: ReactNode;
+  outline?: TutorOutline;
+  offline?: { messages: StoredMessage[] };
+  request?: TutorRequest | null;
+  nudge?: TutorNudge | null;
+  onUnseenChange?: (unseen: boolean) => void;
+  showTabs?: boolean;
+  onLatestLine?: (line: string | null) => void;
+  scope?: TutorScope;
+  jobPlan?: JobPlan;
+};
+
+export function TutorPane(props: TutorPaneAllProps) {
+  const scope = props.scope ?? MASTER_SCOPE;
+  const key = scope.kind === "job" ? `job:${scope.job_id}` : "master";
+  return <TutorPaneBody key={key} {...props} />;
+}
+
+function TutorPaneBody({
   bridge,
   onTab,
   tab,
@@ -59,18 +78,7 @@ export function TutorPane({
   onLatestLine,
   scope = MASTER_SCOPE,
   jobPlan,
-}: TutorPaneProps & {
-  aboutMe?: ReactNode;
-  outline?: TutorOutline;
-  offline?: { messages: StoredMessage[] };
-  request?: TutorRequest | null;
-  nudge?: TutorNudge | null;
-  onUnseenChange?: (unseen: boolean) => void;
-  showTabs?: boolean;
-  onLatestLine?: (line: string | null) => void;
-  scope?: TutorScope;
-  jobPlan?: JobPlan;
-}) {
+}: TutorPaneAllProps) {
   const isJob = scope.kind === "job";
   const activeTab: TutorTab = isJob ? "tutor" : tab;
   const [structural, setStructural] = useState<Record<string, StructuralOutcome>>({});

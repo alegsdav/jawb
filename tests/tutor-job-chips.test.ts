@@ -64,7 +64,17 @@ describe("jobActionLine", () => {
   it("counts the cut targets, singular and plural", () => {
     const one: JobOnlyTutorAction = { type: "cut", targets: [{ bullet_id: "b1" }], why: "Off the page." };
     const two: JobOnlyTutorAction = { type: "cut", targets: [{ bullet_id: "b1" }, { entry_id: "e1" }], why: "Off the page." };
-    expect(jobActionLine(one)).toBe("Cut 1 line. Off the page.");
-    expect(jobActionLine(two)).toBe("Cut 2 lines. Off the page.");
+    const three: JobOnlyTutorAction = {
+      type: "cut", targets: [{ bullet_id: "b1" }, { bullet_id: "b2" }, { entry_id: "e1" }], why: "Off the page.",
+    };
+    expect(jobActionLine(one)).toBe("Cut 1 bullet. Off the page.");
+    expect(jobActionLine(two)).toBe("Cut 1 entry and 1 bullet. Off the page.");
+    expect(jobActionLine(three)).toBe("Cut 1 entry and 2 bullets. Off the page.");
+  });
+
+  it("never doubles a period the text or reason already ends with", () => {
+    expect(jobActionLine({ type: "set_headline", text: "Data engineer.", why: "Matches the role" })).toBe(
+      "New headline: Data engineer. Matches the role.",
+    );
   });
 });
