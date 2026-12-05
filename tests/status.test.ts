@@ -213,8 +213,8 @@ describe("tailoringStats with reached_interview", () => {
 });
 
 describe("snapshotPatch", () => {
-  it("strips baseline as well as facts", () => {
-    const p = snapshotPatch(resume("x", { facts: ["f"], baseline: { b: "y" } }), master);
+  it("strips baseline and baselineFormats as well as facts", () => {
+    const p = snapshotPatch(resume("x", { facts: ["f"], baseline: { b: "y" }, baselineFormats: { b: "{}" } }), master);
     expect(Object.keys(p.submitted_resume).sort()).toEqual(["header", "sections", "version"]);
   });
 });

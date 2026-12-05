@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   addAllFromMaster, addFromMaster, applyPull, cloneForJob, compareMap, diffFields, dismissAdditions, ensureBaseline, JOB_FIELDS,
-  makeBaseline, omitKeys, planPull, readBaseline, replaceBullet, resolveRemoval, stripBaseline,
+  makeBaseline, omitKeys, planPull, readBaseline, readBaselineFormats, replaceBullet, resolveRemoval, stripBaseline, withBaseline,
 } from "@/lib/tailor";
 import { buildDoc, findParagraph, flattenDoc, paragraph, type FlatEntry } from "@/lib/doc/model";
 import { resumeDoc, emptyResume, withDoc } from "@/lib/resume";
@@ -156,14 +156,14 @@ describe("removals from the master", () => {
 
   it("remove deletes it from the copy and stops listing it", () => {
     const [removal] = planPull(copy, masterV3).removals;
-    const r = resolveRemoval(copy, removal, "remove");
+    const r = resolveRemoval(copy, masterV3, removal, "remove");
     expect(texts(r)).not.toHaveProperty("c");
     expect(planPull(r, masterV3).removals).toEqual([]);
   });
 
   it("keep keeps it in the copy and stops listing it", () => {
     const [removal] = planPull(copy, masterV3).removals;
-    const r = resolveRemoval(copy, removal, "keep");
+    const r = resolveRemoval(copy, masterV3, removal, "keep");
     expect(texts(r)).toMatchObject({ c: "C1" });
     expect(planPull(r, masterV3).removals).toEqual([]);
   });
@@ -217,6 +217,84 @@ describe("job autosave diff", () => {
 
   it("omitKeys strips migration columns", () => {
     expect(omitKeys({ notes: "x", deadline: "2026-01-01", submitted_at: null }, ["deadline", "submitted_at"])).toEqual({ notes: "x" });
+  });
+});
+
+describe("baselineFormats", () => {
+  const m1 = master0();
+  const nodeJson = (r: Resume, id: string) => JSON.stringify(findParagraph(resumeDoc(r), id)?.node);
+  const formatsOf = (r: Resume) => Object.fromEntries(flattenDoc(resumeDoc(r)).map((p) => [p.id, JSON.stringify(p.node)]));
+  const legacy = (r: Resume): Resume => {
+    const { baselineFormats: _f, ...rest } = r;
+    void _f;
+    return rest;
+  };
+
+  it("cloneForJob records each paragraph's node, and drops formats the master object carries", () => {
+    expect(cloneForJob({ ...m1, baselineFormats: { a: "not the master" } }).baselineFormats).toEqual(formatsOf(m1));
+  });
+
+  it("stripBaseline removes the formats with the text baseline", () => {
+    expect(stripBaseline(cloneForJob(m1))).not.toHaveProperty("baselineFormats");
+  });
+
+  it("readBaselineFormats keeps only string values", () => {
+    expect(readBaselineFormats({ baselineFormats: { a: "x", b: 3 } })).toEqual({ a: "x" });
+    expect(readBaselineFormats({ baselineFormats: ["x"] })).toBeUndefined();
+    expect(readBaselineFormats({})).toBeUndefined();
+  });
+
+  it("ensureBaseline records formats with a new baseline, and leaves a copy that already has one alone", () => {
+    const old = resume(heading("s", "EXPERIENCE"), bullet("a", "mine"));
+    expect(ensureBaseline(old, m1).resume.baselineFormats).toEqual(formatsOf(m1));
+    expect(ensureBaseline({ ...old, baseline: { a: "x" } }, m1).resume.baselineFormats).toBeUndefined();
+  });
+
+  it("a pulled line gets the master's node, and so does a line the copy edited where the master changed", () => {
+    const copy = replaceBullet(cloneForJob(m1), "b", "B mine");
+    const m2 = resume(heading("s", "EXPERIENCE"), entry("i", "Co\tBoston"), bullet("a", "A2", { marks: [{ type: "bold" }] }), bullet("b", "B2"), bullet("c", "C1"));
+    const r = applyPull(copy, m2).resume;
+    expect(r.baselineFormats?.a).toBe(nodeJson(m2, "a"));
+    expect(r.baselineFormats?.b).toBe(nodeJson(m2, "b"));
+  });
+
+  it("a master restyle that Pull does not take keeps the copy's recorded format", () => {
+    const m2 = resume(heading("s", "EXPERIENCE"), entry("i", "Co\tBoston"), bullet("a", "A1"), bullet("b", "B1"), bullet("c", "C1", { marks: [{ type: "bold" }] }));
+    const r = applyPull(cloneForJob(m1), m2).resume;
+    expect(r.baselineFormats?.c).toBe(nodeJson(m1, "c"));
+    expect(r.baselineFormats?.c).not.toBe(nodeJson(m2, "c"));
+  });
+
+  it("addFromMaster and dismissAdditions record the added line's master node", () => {
+    const m2 = resume(
+      heading("s", "EXPERIENCE"), entry("i", "Co\tBoston"), bullet("a", "A1"), bullet("b", "B1"), bullet("c", "C1"),
+      bullet("d", "D new", { marks: [{ type: "bold" }] }),
+    );
+    const copy = cloneForJob(m1);
+    expect(addFromMaster(copy, m2, { id: "d" }).baselineFormats?.d).toBe(nodeJson(m2, "d"));
+    expect(dismissAdditions(copy, m2, planPull(copy, m2).additions).baselineFormats?.d).toBe(nodeJson(m2, "d"));
+  });
+
+  it("a removed line loses its format with its text", () => {
+    const copy = cloneForJob(m1);
+    const masterV3 = resume(heading("s", "EXPERIENCE"), entry("i", "Co\tBoston"), bullet("a", "A1"), bullet("b", "B1"));
+    const [removal] = planPull(copy, masterV3).removals;
+    expect(resolveRemoval(copy, masterV3, removal, "remove").baselineFormats).not.toHaveProperty("c");
+  });
+
+  it("a copy made before formats were recorded gets none from these operations", () => {
+    const copy = legacy(cloneForJob(m1));
+    const m2 = resume(heading("s", "EXPERIENCE"), entry("i", "Co\tBoston"), bullet("a", "A2"), bullet("b", "B1"), bullet("c", "C1"), bullet("d", "D new"));
+    expect(applyPull(copy, m2).resume).not.toHaveProperty("baselineFormats");
+    expect(addFromMaster(copy, m2, { id: "d" })).not.toHaveProperty("baselineFormats");
+  });
+
+  it("withBaseline applies the doc and sets the baseline, without adding formats to a legacy copy", () => {
+    const copy = legacy(cloneForJob(m1));
+    const r = withBaseline(copy, m1, { a: "A1" }, resumeDoc(replaceBullet(copy, "a", "Changed")));
+    expect(r.baseline).toEqual({ a: "A1" });
+    expect(findParagraph(resumeDoc(r), "a")?.text).toBe("Changed");
+    expect(r).not.toHaveProperty("baselineFormats");
   });
 });
 

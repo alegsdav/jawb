@@ -78,6 +78,7 @@ export type Resume = {
    * user edited in the copy and which ones can safely take a newer master wording. Never rendered.
    */
   baseline?: Record<string, string>;
+  baselineFormats?: Record<string, string>;
 };
 
 export type FactSource = "resume" | "builder" | "answer" | "coaching" | "manual" | "extracted" | "legacy" | "tutor";

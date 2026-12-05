@@ -1,5 +1,6 @@
 import type { Item, Resume, Section } from "./types";
 import { resumeDoc, withDoc } from "./resume";
+import { sameParagraph } from "./master";
 import { flattenDoc, insertParagraphsAfter, removeParagraphs, setParagraphText, type FlatEntry } from "./doc/model";
 import type { DocInline, DocJSON, DocList, DocParagraph, FlatParagraph } from "./doc/types";
 
@@ -20,18 +21,29 @@ export function makeBaseline(master: Resume): Record<string, string> {
   return Object.fromEntries(textsOf(resumeDoc(master)));
 }
 
+function makeFormats(master: Resume): Record<string, string> {
+  return Object.fromEntries(flattenDoc(resumeDoc(master)).map((p) => [p.id, JSON.stringify(p.node)]));
+}
+
 export function stripBaseline(r: Resume): Resume {
-  const { baseline: _b, ...rest } = r;
+  const { baseline: _b, baselineFormats: _f, ...rest } = r;
   void _b;
+  void _f;
   return rest;
 }
 
 /** A job's tailored copy: the master without its facts (facts never go to employers), plus its baseline. */
 export function cloneForJob(master: Resume): Resume {
-  const { facts: _facts, baseline: _b, ...body } = master;
+  const { facts: _facts, baseline: _b, baselineFormats: _f, ...body } = master;
   void _facts;
   void _b;
-  return { ...structuredClone(body), baseline: makeBaseline(master) };
+  void _f;
+  return { ...structuredClone(body), baseline: makeBaseline(master), baselineFormats: makeFormats(master) };
+}
+
+function stringMap(v: unknown): Record<string, string> | undefined {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return undefined;
+  return Object.fromEntries(Object.entries(v).filter((e): e is [string, string] => typeof e[1] === "string"));
 }
 
 /**
@@ -39,16 +51,52 @@ export function cloneForJob(master: Resume): Resume {
  * "header.name" / "header.contact" keys are dropped.
  */
 export function readBaseline(raw: unknown): Record<string, string> | undefined {
-  const b = (raw as { baseline?: unknown } | null)?.baseline;
-  if (!b || typeof b !== "object" || Array.isArray(b)) return undefined;
-  return Object.fromEntries(
-    Object.entries(b as Record<string, unknown>).filter(([k, v]) => typeof v === "string" && !k.startsWith("header.")),
-  ) as Record<string, string>;
+  const b = stringMap((raw as { baseline?: unknown } | null)?.baseline);
+  return b && Object.fromEntries(Object.entries(b).filter(([k]) => !k.startsWith("header.")));
+}
+
+export function readBaselineFormats(raw: unknown): Record<string, string> | undefined {
+  return stringMap((raw as { baselineFormats?: unknown } | null)?.baselineFormats);
 }
 
 export function ensureBaseline(copy: Resume, master: Resume): { resume: Resume; added: boolean } {
   if (copy.baseline) return { resume: copy, added: false };
-  return { resume: { ...copy, baseline: makeBaseline(master) }, added: true };
+  return { resume: { ...copy, baseline: makeBaseline(master), baselineFormats: makeFormats(master) }, added: true };
+}
+
+function recordedAttrs(raw: string | undefined): DocParagraph["attrs"] | undefined {
+  if (raw === undefined) return undefined;
+  try {
+    return (JSON.parse(raw) as DocParagraph).attrs;
+  } catch {
+    return undefined;
+  }
+}
+
+function nextFormats(copy: Resume, master: Resume, next: Record<string, string>, after: Resume): Record<string, string> {
+  const oldBase = copy.baseline ?? {};
+  const oldFormats = copy.baselineFormats ?? {};
+  const mById = new Map(flattenDoc(resumeDoc(master)).map((p) => [p.id, p] as const));
+  const aById = new Map(flattenDoc(resumeDoc(after)).map((p) => [p.id, p] as const));
+  const out: Record<string, string> = {};
+  for (const [id, text] of Object.entries(next)) {
+    const m = mById.get(id);
+    const a = aById.get(id);
+    if (m && m.text === text && a && sameParagraph(a, m)) out[id] = JSON.stringify(m.node);
+    else if (oldBase[id] === text && oldFormats[id] !== undefined) out[id] = oldFormats[id];
+    else if (m && m.text === text) {
+      const attrs = recordedAttrs(oldFormats[id]) ?? a?.node.attrs;
+      out[id] = JSON.stringify(attrs ? { ...m.node, attrs } : m.node);
+    }
+  }
+  return out;
+}
+
+export function withBaseline(copy: Resume, master: Resume, next: Record<string, string>, doc?: DocJSON): Resume {
+  const applied = doc ? withDoc(copy, doc) : copy;
+  const out: Resume = { ...applied, baseline: next };
+  if (!copy.baselineFormats) return out;
+  return { ...out, baselineFormats: nextFormats(copy, master, next, out) };
 }
 
 export function compareMap(baseline: Record<string, string> | undefined, master: Resume | null): Map<string, string> | null {
@@ -199,7 +247,7 @@ export function applyPull(copy: Resume, master: Resume): { resume: Resume } & Pu
     const src = sources.get(p.attrs?.id ?? "");
     return src ? withInline(p, src.content) : p;
   });
-  return { resume: withDoc({ ...copy, baseline: rebase(copy, master, plan) }, doc), ...plan };
+  return { resume: withBaseline(copy, master, rebase(copy, master, plan), doc), ...plan };
 }
 
 const entryOf = (p: FlatParagraph): FlatEntry => ({
@@ -219,7 +267,7 @@ export function addFromMaster(copy: Resume, master: Resume, add: Pick<PullAdditi
   const have = new Set(flattenDoc(resumeDoc(copy)).map((p) => p.id));
   const before = mflat.slice(0, mflat.findIndex((p) => p.id === group.id)).reverse().find((p) => have.has(p.id));
   const doc = insertParagraphsAfter(resumeDoc(copy), before?.id ?? null, entries);
-  return withDoc({ ...copy, baseline: takeTexts(copy.baseline, master, group.ids) }, doc);
+  return withBaseline(copy, master, takeTexts(copy.baseline, master, group.ids), doc);
 }
 
 export function addAllFromMaster(copy: Resume, master: Resume): Resume {
@@ -229,14 +277,14 @@ export function addAllFromMaster(copy: Resume, master: Resume): Resume {
 export function dismissAdditions(copy: Resume, master: Resume, adds: Pick<PullAddition, "id">[]): Resume {
   const groups = additionGroups(copy, master);
   const ids = adds.flatMap((a) => groups.find((g) => g.id === a.id)?.ids ?? []);
-  return { ...copy, baseline: takeTexts(copy.baseline, master, ids) };
+  return withBaseline(copy, master, takeTexts(copy.baseline, master, ids));
 }
 
-export function resolveRemoval(copy: Resume, removal: Pick<PullRemoval, "ids">, choice: "remove" | "keep"): Resume {
+export function resolveRemoval(copy: Resume, master: Resume, removal: Pick<PullRemoval, "ids">, choice: "remove" | "keep"): Resume {
   const baseline = { ...copy.baseline };
   for (const id of removal.ids) delete baseline[id];
   const doc = choice === "remove" ? removeParagraphs(resumeDoc(copy), removal.ids) : resumeDoc(copy);
-  return withDoc({ ...copy, baseline }, doc);
+  return withBaseline(copy, master, baseline, doc);
 }
 
 export function replaceBullet(r: Resume, bulletId: string, text: string): Resume {

@@ -14,8 +14,9 @@ template: pasted-text import, resume.ts), src/lib/tailor.ts / jobSync.ts / maste
 ## Known limitations
 - The outline is a heuristic (all-caps / bordered / known heading words). An entry titled with a heading word
   ("Volunteer") can be read as a section; two short plain lines in a row can be read as one entry.
-- The tailored copy's baseline holds text only, so a formatting change the master makes later can be carried back by
-  "Save as master" as if the copy made it.
+- "Save as master" keeps formatting the master changed after the copy was made, except a list change (an indent, or
+  switching between bulleted, numbered and plain), and except for copies made before this change or last saved by a
+  tab still running an older version, which fall back to comparing text only.
 - PDF import: underline isn't detected; spacing above paragraphs comes back about 1pt smaller; scanned PDFs need text.
   A link whose label differs from its URL is placed by proportional width and can be a character or two off.
 - PDF import runs on the server (upload + cold start). Parsing in the browser with pdf.js would make it instant

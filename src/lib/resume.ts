@@ -66,11 +66,13 @@ function itemPara(raw: Obj, it: Item, legacy: boolean): Item["para"] {
 
 function carryMeta(src: Obj, out: Resume): void {
   if (Array.isArray(src.facts)) out.facts = src.facts.filter((f): f is string => typeof f === "string");
-  const base = src.baseline;
-  if (typeof base === "object" && base !== null && !Array.isArray(base)) {
-    const clean: Record<string, string> = {};
-    for (const [k, v] of Object.entries(base)) if (typeof v === "string") clean[k] = v;
-    out.baseline = clean;
+  for (const key of ["baseline", "baselineFormats"] as const) {
+    const rec = src[key];
+    if (typeof rec === "object" && rec !== null && !Array.isArray(rec)) {
+      const clean: Record<string, string> = {};
+      for (const [k, v] of Object.entries(rec)) if (typeof v === "string") clean[k] = v;
+      out[key] = clean;
+    }
   }
   setOpt(out, "page", cleanPage(src.page));
 }

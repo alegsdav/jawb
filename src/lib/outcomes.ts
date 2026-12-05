@@ -16,9 +16,10 @@ export const shouldSnapshot = (status: string, submittedAt: string | null | unde
  * `facts` (never sent to employers) and a tailored copy's `baseline` (bookkeeping) are stripped.
  */
 export function snapshotPatch(resume: Resume, master: Resume | null) {
-  const { facts: _facts, baseline: _baseline, ...sent } = resume;
+  const { facts: _facts, baseline: _baseline, baselineFormats: _formats, ...sent } = resume;
   void _facts;
   void _baseline;
+  void _formats;
   return {
     submitted_resume: sent as Resume,
     submitted_at: new Date().toISOString(),
