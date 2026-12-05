@@ -17,6 +17,9 @@ export const CHIP_IDS = [
   "cut",
   "ai_sounding",
   "brutal",
+  "fix_red",
+  "cover_must",
+  "fit_page",
 ] as const;
 
 export type ChipId = (typeof CHIP_IDS)[number];

@@ -54,6 +54,7 @@ import {
   type NoteNames,
 } from "./guard";
 import { asksForEdit } from "./editIntent";
+import { isJobChip } from "./chips";
 import { embedText } from "./embed";
 import { bulletEntryMap, fillTargetFromFocus } from "./targets";
 import { stripTagTokens } from "./richText";
@@ -63,8 +64,10 @@ import {
   SUMMARY_RULES,
   TUTOR_RULES,
   buildJobTutorContext,
+  JOB_RULES,
   buildTutorContext,
   fullMemoryTokens,
+  jobOpenerPrompt,
   newNonce,
   openerPrompt,
   summaryPrompt,
@@ -139,6 +142,14 @@ export type JobTutorData = {
   breakdown: PostingBreakdown | null;
   match: MatchMap | null;
   savedBullets: { id: string; text: string }[];
+};
+
+export type JobPlan = {
+  red: number;
+  yellow: number;
+  missingMust: number;
+  missingNice: number;
+  mustCovered: boolean;
 };
 
 export type TutorContextData = {
@@ -633,6 +644,7 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
         await deps.setSettings({ build_mode: false });
         profile = { ...profile, settings: { ...profile.settings, build_mode: false } };
       }
+      const chip = !loaded.job && input.chip && isJobChip(input.chip) ? undefined : input.chip;
       const history = loaded.history.filter((m) => m.id !== userMsg.id);
       const focus = resolveFocus(input.focus, loaded.master);
       const entryOfBullet = bulletEntryMap(loaded.master);
@@ -667,7 +679,7 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
         master: loaded.master,
         history,
         text: input.text,
-        chip: input.chip,
+        chip,
         focus,
         retrieval,
         pendingLink: pendingLinkFrom(history, loaded.facts),
@@ -728,7 +740,7 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
       const emitted: TutorStoredAction[] = [];
       const done = deferred<void>();
       // v2.5 §1.5: structural edits apply only when the student's own latest message asks for one (or a chip does).
-      const editAsked = asksForEdit(input.text, input.chip);
+      const editAsked = asksForEdit(input.text, chip);
       // Build mode: the student's answers are the request, so structural edits need no ask (the cap still applies).
       let structuralApplied = 0;
       const turnRemoved = new Set<string>();
@@ -1074,6 +1086,54 @@ async function runFirstRun(deps: TutorDeps, model: LanguageModel, ctx: TutorCont
         },
       ],
     });
+  });
+}
+
+export function jobPlan(job: JobTutorData): JobPlan {
+  const bullets = job.match?.bullets ?? [];
+  const statusById = new Map((job.match?.requirements ?? []).map((r) => [r.requirement_id, r.status]));
+  const requirements = job.breakdown?.requirements ?? [];
+  const notShown = (id: string) => (statusById.get(id) ?? "not_shown") === "not_shown";
+  const missing = requirements.filter((r) => notShown(r.id));
+  return {
+    red: bullets.filter((b) => b.fit === "red").length,
+    yellow: bullets.filter((b) => b.fit === "yellow").length,
+    missingMust: missing.filter((r) => r.weight === "must").length,
+    missingNice: missing.filter((r) => r.weight === "nice").length,
+    mustCovered: requirements.every((r) => r.weight !== "must" || r.kind !== "responsibility" || !notShown(r.id)),
+  };
+}
+
+export async function runJobOpener(deps: TutorDeps, model: LanguageModel): Promise<{ message: TutorMessage }> {
+  const ctx = await deps.loadContext();
+  if (!ctx.job) throw new TutorInputError("Open the tutor from a job's page to start on it.");
+  const existing = await deps.findOpener();
+  if (existing) return { message: existing };
+  const { job } = ctx;
+  const { breakdown, match } = job;
+  if (!breakdown || !match) throw new TutorInputError("This job isn't ready yet. Try again in a moment.");
+  const plan = jobPlan(job);
+  const nonce = newNonce();
+  return deps.withBudget("tutor_onboard", async (meter) => {
+    const opener = await generateText({
+      model,
+      system: TUTOR_RULES + "\n\n" + JOB_RULES,
+      prompt: jobOpenerPrompt({ title: job.title, company: job.company, plan, breakdown, nonce }),
+    });
+    meter.add(meterUsage(opener.totalUsage));
+    const parsed = OpenerSchema.safeParse(parseJsonLoose(opener.text));
+    if (!parsed.success) throw new Error("The AI returned an opener in the wrong shape. Try again.");
+    const message = await deps.saveMessage({
+      role: "assistant",
+      content: parsed.data.message,
+      actions: [
+        {
+          id: globalThis.crypto.randomUUID(),
+          action: { type: "ask_question", question: "Where should we start?", chips: parsed.data.options },
+        },
+      ],
+    });
+    return { message };
   });
 }
 
