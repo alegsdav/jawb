@@ -81,12 +81,13 @@ function SkeletonTabs({
  * Shell of an editor page: the same frame as the real page (document column, panel column), with no data. The job and
  * master pages share it; only the tab lists and the document's zoom key differ, and the zoom key is shared too.
  */
-function SkeletonFrame({ tabs, panelTabs, active, panelActive, orb }: {
+function SkeletonFrame({ tabs, panelTabs, active, panelActive, orb, orbStartedAt }: {
   tabs: readonly (readonly [string, string])[];
   panelTabs: readonly (readonly [string, string])[];
   active: string;
   panelActive: string;
   orb: boolean;
+  orbStartedAt?: number;
 }) {
   const [zoom] = useZoom("doc");
   return (
@@ -126,7 +127,7 @@ function SkeletonFrame({ tabs, panelTabs, active, panelActive, orb }: {
               </EditorToolbar>
             </div>
             {orb ? (
-              <OrbDocument className="pb-6" />
+              <OrbDocument className="pb-6" startedAt={orbStartedAt} />
             ) : (
               <BlankDocument zoom={zoom} className="min-w-0 flex-1 pb-6 lg:min-h-0 lg:overflow-auto quiet-scroll" />
             )}
@@ -144,10 +145,10 @@ function SkeletonFrame({ tabs, panelTabs, active, panelActive, orb }: {
   );
 }
 
-export function EditorSkeleton({ kind, orb = false }: { kind: EditorKind; orb?: boolean }) {
+export function EditorSkeleton({ kind, orb = false, orbStartedAt }: { kind: EditorKind; orb?: boolean; orbStartedAt?: number }) {
   const masterTab = useMasterPanelTab();
   return kind === "job" ? (
-    <SkeletonFrame tabs={JOB_TABS} panelTabs={PANEL_TABS} active="resume" panelActive="overview" orb={orb} />
+    <SkeletonFrame tabs={JOB_TABS} panelTabs={PANEL_TABS} active="resume" panelActive="overview" orb={orb} orbStartedAt={orbStartedAt} />
   ) : (
     <SkeletonFrame tabs={MASTER_TABS} panelTabs={MASTER_PANEL_TABS} active="resume" panelActive={masterTab} orb={false} />
   );
