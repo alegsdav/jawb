@@ -33,6 +33,8 @@ export const ChipIdSchema = z.enum(CHIP_IDS);
  */
 export type TutorUIMessage = UIMessage<unknown, { action: TutorActionResult; rejected: RejectedSave }>;
 
+export const PAGE_COUNT_MAX = 20;
+
 export const MessageRequestSchema = z.object({
   text: z.string().min(1).max(2000),
   chip: ChipIdSchema.optional(),
@@ -42,6 +44,7 @@ export const MessageRequestSchema = z.object({
       entry_id: z.string().min(1).max(64).optional(),
     })
     .optional(),
+  pages: z.number().int().min(1).max(PAGE_COUNT_MAX).optional(),
 });
 
 export type MessageRequest = z.infer<typeof MessageRequestSchema>;
