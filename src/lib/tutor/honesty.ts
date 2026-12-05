@@ -34,7 +34,7 @@ export function plainSaveReason(reason: string): string {
     return "it didn't match what you said closely enough — try saying it again or add it in About Me";
   }
   if (r.startsWith("schema:")) return "the details didn't come through clearly — try saying it again or add it in About Me";
-  if (r.includes("not the student's") || r.includes("isn't in your") || r.includes("not on the master")) {
+  if (r.includes("not the student's") || r.includes("isn't in your") || r.includes("not on the resume")) {
     return "it points at something that isn't in your About Me — add it in About Me instead";
   }
   return GENERIC_REASON;

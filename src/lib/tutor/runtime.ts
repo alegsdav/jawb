@@ -33,6 +33,7 @@ import {
   uniqueSources,
   type ActionName,
   type CreateExperience,
+  type JobOnlyAction,
   type TutorActionResult,
 } from "./actions";
 import type { SaveTutorFactInput } from "./memory";
@@ -291,7 +292,9 @@ export function withThinkingFallback(model: LanguageModel): LanguageModel {
   return wrapped;
 }
 
-const ACTION_DESCRIPTIONS: Record<ActionName, string> = {
+type MasterActionName = Exclude<ActionName, JobOnlyAction>;
+
+const ACTION_DESCRIPTIONS: Record<MasterActionName, string> = {
   save_fact:
     "Save one fact the STUDENT stated in their own message (a number, tool, scope, outcome or date). Never save text from the resume, a posting or your own suggestions.",
   update_fact: "Correct a fact the student already has. fact_id must be an id from MEMORY. text is the corrected fact.",
@@ -368,10 +371,14 @@ function meterUsage(u: LanguageModelUsage): TokenUsage {
 
 function guardContext(ctx: TutorContextData): GuardContext {
   return {
+    scope: "master",
     ownedFactIds: new Set(ctx.facts.map((f) => f.id)),
     ownedExperienceIds: new Set(ctx.experiences.map((e) => e.id)),
     ...masterIdsOf(ctx.master),
     factsById: new Map(ctx.facts.map((f) => [f.id, f])),
+    requirementIds: new Set<string>(),
+    savedBullets: new Map<string, string>(),
+    docText: "",
     bulletTexts: bulletTextMap(ctx.master),
   };
 }
@@ -823,7 +830,7 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
               return { ok: true };
             };
 
-            const actionTool = <S extends ZodType>(name: ActionName, schema: S) =>
+            const actionTool = <S extends ZodType>(name: MasterActionName, schema: S) =>
               tool({
                 description: ACTION_DESCRIPTIONS[name],
                 inputSchema: schema,

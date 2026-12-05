@@ -71,7 +71,7 @@ describe("foreign ids are rejected", () => {
       replies: [call("propose_edit", { bullet_id: "nope0000", after: "Did a thing", why: "Clearer", sources: [] })],
     });
     expect(out.actions).toEqual([]);
-    expect(out.rejected[0].reason).toMatch(/bullet_id is not on the master/);
+    expect(out.rejected[0].reason).toMatch(/bullet_id is not on the resume/);
   });
 
   it("rejects propose_edit that cites a fact the student does not own", async () => {
@@ -94,7 +94,7 @@ describe("foreign ids are rejected", () => {
       replies: [call("show_examples", { topic: "Outcomes", bullets: ["a b", "c d"], for_entry_id: "nope0000" })],
     });
     expect(out.actions).toEqual([]);
-    expect(out.rejected[0].reason).toMatch(/for_entry_id is not on the master/);
+    expect(out.rejected[0].reason).toMatch(/for_entry_id is not on the resume/);
   });
 });
 

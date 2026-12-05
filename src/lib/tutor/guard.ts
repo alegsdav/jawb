@@ -66,6 +66,22 @@ export function fullValidate(raw: { toolName: string; input: unknown }, ctx: Gua
     const before = action.bullet_id ? ctx.bulletTexts.get(action.bullet_id) ?? action.before : action.before;
     action = { ...action, after: guarded.text, before };
   }
+  if (action.type === "swap_bullet") {
+    const saved = action.saved_bullet_id ? ctx.savedBullets.get(action.saved_bullet_id) : undefined;
+    if (saved !== undefined) {
+      action = { ...action, text: saved };
+    } else {
+      const cited = action.fact_ids.map((id) => ctx.factsById.get(id)?.text ?? "");
+      const guarded = guardEditNumbers(action.text, cited, ctx.bulletTexts.get(action.bullet_id) ?? "");
+      if (guarded.text.length > 400) return { ok: false, reason: "text is too long once its placeholders are added" };
+      action = { ...action, text: guarded.text };
+    }
+  }
+  if (action.type === "set_headline") {
+    const guarded = guardEditNumbers(action.text, [ctx.docText]);
+    if (guarded.text.length > 120) return { ok: false, reason: "text is too long once its placeholders are added" };
+    action = { ...action, text: guarded.text };
+  }
   return { ok: true, action };
 }
 

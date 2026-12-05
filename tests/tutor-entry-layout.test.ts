@@ -43,6 +43,7 @@ const exp = (over: Partial<Experience> & Pick<Experience, "id" | "kind" | "title
 });
 
 const ctx: DocOpContext = {
+  scope: "master",
   experiences: [
     exp({ id: "exp-card", kind: "project", title: "CardSniffer", dates: "Aug. 2026 - Present", entry_id: "e-proj" }),
     exp({ id: "exp-chi", kind: "work", title: "AI Operations Intern", org: "Ellis Chi, CPA", dates: "June 2026 - Present", location: "Saratoga, CA", entry_id: "e-chi" }),

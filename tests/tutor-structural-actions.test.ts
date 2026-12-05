@@ -16,10 +16,14 @@ const EXPERIENCE_SECTION = "secexper";
 
 function ctx(): ValidationContext {
   return {
+    scope: "master",
     ownedFactIds: new Set(FIXTURE_FACTS.map((f) => f.id)),
     ownedExperienceIds: new Set(FIXTURE_EXPERIENCES.map((e) => e.id)),
     factsById: new Map(FIXTURE_FACTS.map((f) => [f.id, f])),
     ...masterIdsOf(FIXTURE_MASTER),
+    requirementIds: new Set(),
+    savedBullets: new Map(),
+    docText: "",
   };
 }
 

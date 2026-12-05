@@ -14,6 +14,7 @@ import { resumeDoc, withDoc } from "../resume";
 export type DocOpContext = {
   experiences: Experience[];
   savedBullets: SavedBullet[];
+  scope: "master" | "job";
 };
 
 /**
@@ -218,7 +219,7 @@ export function applyDocOp(resume: Resume, action: StructuralAction, ctx: DocOpC
     resume: withDoc(resume, next),
     inserted,
     removed,
-    library,
+    library: ctx.scope === "job" ? [] : library,
     previous: doc,
   });
 

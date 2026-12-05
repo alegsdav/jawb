@@ -10,10 +10,14 @@ const F1 = uid(0x7001);
 function ctx(): GuardContext {
   const facts = [{ ...FIXTURE_FACTS[0], id: F1, text: "Cut CI build time by 40%" }];
   return {
+    scope: "master",
     ownedFactIds: new Set([F1]),
     ownedExperienceIds: new Set(),
     ...masterIdsOf(FIXTURE_MASTER),
     factsById: new Map(facts.map((f) => [f.id, f])),
+    requirementIds: new Set(),
+    savedBullets: new Map(),
+    docText: "",
     bulletTexts: bulletTextMap(FIXTURE_MASTER),
   };
 }

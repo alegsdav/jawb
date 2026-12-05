@@ -167,10 +167,14 @@ const newActionId = () => `${NUDGE_ID_PREFIX}${globalThis.crypto.randomUUID()}`;
 
 function guardFor(ctx: ReactContext): GuardContext {
   return {
+    scope: "master",
     ownedFactIds: new Set(ctx.facts.map((f) => f.id)),
     ownedExperienceIds: new Set<string>(),
     ...masterIdsOf(ctx.master),
     factsById: new Map(ctx.facts.map((f) => [f.id, f])),
+    requirementIds: new Set<string>(),
+    savedBullets: new Map<string, string>(),
+    docText: "",
     bulletTexts: bulletTextMap(ctx.master),
   };
 }

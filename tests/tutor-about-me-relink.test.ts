@@ -120,7 +120,7 @@ describe("a stale entry link heals to the entry it names", () => {
   });
 
   it("removing the healed entry records the experience as off the resume, with its bullets", () => {
-    const res = applyDocOp(MASTER, { type: "remove_entry", entry_id: "entchi" }, { experiences: [ELLIS, VSEE], savedBullets: [] });
+    const res = applyDocOp(MASTER, { type: "remove_entry", entry_id: "entchi" }, { experiences: [ELLIS, VSEE], savedBullets: [], scope: "master" });
     expect(res.library).toEqual([
       { op: "experience.offResume", experience_id: ELLIS_ID, bullets: ELLIS_BULLETS, entry_id: "entchi" },
     ]);

@@ -67,7 +67,7 @@ describe("structural actions in the audit", () => {
     const foreign: TutorAction = { type: "replace_entry", entry_id: "entrail3", experience_id: FOREIGN_EXPERIENCE_ID };
     expect(auditAction(foreign, input)).toEqual([expect.stringMatching(/experience_id is not the student's/)]);
     const offMaster: TutorAction = { type: "remove_entry", entry_id: "nope0000" };
-    expect(auditAction(offMaster, input)).toEqual([expect.stringMatching(/entry_id is not on the master/)]);
+    expect(auditAction(offMaster, input)).toEqual([expect.stringMatching(/entry_id is not on the resume/)]);
   });
 
   it("flags a fourth structural action accepted in one turn", () => {

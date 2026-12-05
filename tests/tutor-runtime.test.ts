@@ -932,8 +932,8 @@ describe("a rejected display-only action is reported to the model, which may ret
     expect(actions).toHaveLength(1);
     expect(actions[0].action).toMatchObject({ type: "propose_edit", bullet_id: BULLET_L2 });
     expect(model.doStreamCalls).toHaveLength(2);
-    expect(onRejected).toHaveBeenCalledWith(expect.objectContaining({ reason: "bullet_id is not on the master" }));
-    expect(JSON.stringify(model.doStreamCalls[1].prompt)).toContain("not shown: bullet_id is not on the master");
+    expect(onRejected).toHaveBeenCalledWith(expect.objectContaining({ reason: "bullet_id is not on the resume" }));
+    expect(JSON.stringify(model.doStreamCalls[1].prompt)).toContain("not shown: bullet_id is not on the resume");
   });
 
   it("a rejected memory write is 'NOT saved' with the reason, so the model does not claim it was saved", async () => {
@@ -1160,7 +1160,7 @@ describe("structural edits: ids (v2.5 §1.3)", () => {
     const model = modelFor(callsStream([["remove_entry", { entry_id: "entnope" }]]), textStream("I couldn't find that one."));
     const { actions, rejected } = await turnWith(store, "remove the old job", model);
     expect(actions).toEqual([]);
-    expect(rejected[0].reason).toBe("entry_id is not on the master");
+    expect(rejected[0].reason).toBe("entry_id is not on the resume");
   });
 
   it("an entry removed earlier in the same message cannot be moved or given a bullet", async () => {
