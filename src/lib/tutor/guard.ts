@@ -185,3 +185,20 @@ export function structuralNote(action: StructuralAction, names: NoteNames): stri
   }
   return note.length > NOTE_MAX ? `${note.slice(0, NOTE_MAX - 1)}…` : note;
 }
+
+export function jobEditTargets(action: TutorAction): string[] {
+  switch (action.type) {
+    case "swap_bullet":
+      return [action.bullet_id];
+    case "move_section":
+      return [action.section_id];
+    case "cut":
+      return action.targets.map((t) => ("bullet_id" in t ? t.bullet_id : t.entry_id));
+    default:
+      return [];
+  }
+}
+
+export function jobEditRemovals(action: TutorAction): string[] {
+  return action.type === "cut" ? jobEditTargets(action) : [];
+}

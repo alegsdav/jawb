@@ -113,6 +113,7 @@ export const CutInput = z.object({
     .min(1)
     .max(6),
   why: text(400),
+  requirement_ids: requirementIds,
 });
 
 export const AskQuestionInput = z.object({
@@ -202,6 +203,16 @@ export const JOB_ONLY_ACTIONS = ["swap_bullet", "move_section", "add_skill", "se
 export type JobOnlyAction = (typeof JOB_ONLY_ACTIONS)[number];
 
 const JOB_ONLY_SET: ReadonlySet<string> = new Set<string>(JOB_ONLY_ACTIONS);
+
+export function isJobOnlyAction(name: string): name is JobOnlyAction {
+  return JOB_ONLY_SET.has(name);
+}
+
+export function toolSchemaFor(name: ActionName, scope: TutorScope): z.ZodObject {
+  const schema: z.ZodObject = ACTION_TOOL_SCHEMAS[name];
+  if (scope.kind === "job" || !("requirement_ids" in schema.shape)) return schema;
+  return z.object(Object.fromEntries(Object.entries(schema.shape).filter(([key]) => key !== "requirement_ids")));
+}
 
 export function toolNamesFor(scope: TutorScope): ActionName[] {
   const names = Object.keys(ACTION_TOOL_SCHEMAS) as ActionName[];
