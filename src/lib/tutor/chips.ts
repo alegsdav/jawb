@@ -1,4 +1,5 @@
 import { CHIP_IDS, type ChipId } from "./api-contract";
+import type { TutorScope } from "./types";
 
 export const CHIP_LABELS: Record<ChipId, string> = {
   forgotten: "Find experiences I'm forgetting",
@@ -60,6 +61,13 @@ export function pickJobChips(ctx: ChipContext & { plan: { red: number; missingMu
   }
   if (ctx.showAll) ids = [...ids, ...CHIP_IDS.filter((id) => !ids.includes(id) && id !== "cut")];
   return ids.map((id) => ({ id, label: CHIP_LABELS[id] }));
+}
+
+export type JobPlan = { red: number; missingMust: number };
+
+export function chipsFor(scope: TutorScope, ctx: ChipContext, jobPlan?: JobPlan): ChipOption[] {
+  if (scope.kind === "job") return pickJobChips({ ...ctx, plan: jobPlan ?? { red: 0, missingMust: 0 } });
+  return pickChips(ctx);
 }
 
 export function chipPrompt(id: ChipId): string {

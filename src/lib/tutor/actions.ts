@@ -302,6 +302,26 @@ export type TutorActionResult = {
   };
 };
 
+export type JobOnlyTutorAction = Extract<TutorAction, { type: JobOnlyAction }>;
+
+export function jobActionLine(action: JobOnlyTutorAction): string {
+  const why = "why" in action && action.why ? ` ${action.why}` : "";
+  switch (action.type) {
+    case "swap_bullet":
+      return `Swap a bullet.${why}`;
+    case "move_section":
+      return `Move a section ${action.direction}.`;
+    case "add_skill":
+      return `Add skill: ${action.text}`;
+    case "set_headline":
+      return `New headline: ${action.text}.${why}`;
+    case "cut": {
+      const n = action.targets.length;
+      return `Cut ${n} ${n === 1 ? "line" : "lines"}.${why}`;
+    }
+  }
+}
+
 export type ValidationContext = {
   scope: "master" | "job";
   ownedFactIds: Set<string>;
