@@ -67,7 +67,7 @@ function retext(node: DocParagraph, text: string): DocParagraph {
   return doc.content[0] as DocParagraph;
 }
 
-const toEntry = (p: FlatParagraph): FlatEntry => ({
+export const toEntry = (p: FlatParagraph): FlatEntry => ({
   node: p.node,
   listType: p.listType,
   ...(p.listAttrs ? { listAttrs: p.listAttrs } : {}),
@@ -80,7 +80,7 @@ const placeLike = (p: FlatParagraph, text: string): FlatEntry => ({
   node: retext(freshNode(p.node), text),
 });
 
-function membersOf(doc: DocJSON, key: string): FlatParagraph[] {
+export function membersOf(doc: DocJSON, key: string): FlatParagraph[] {
   const ids = new Set(outlineGroups(doc).get(key) ?? []);
   return flattenDoc(doc).filter((p) => ids.has(p.id));
 }

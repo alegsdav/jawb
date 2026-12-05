@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ChipId } from "@/lib/tutor/api-contract";
-import { chipRequest, pickChips } from "@/lib/tutor/chips";
+import { chipRequest, chipsFor, type JobPlan } from "@/lib/tutor/chips";
 import { focusPillText, pickSendFocus, type Target } from "@/lib/tutor/targets";
 import {
   factsFromMessages,
@@ -14,7 +14,7 @@ import {
   type StructuralOutcome,
 } from "@/lib/tutor/useTutor";
 import { isStructuralAction, type TutorActionResult } from "@/lib/tutor/actions";
-import type { TutorMessage } from "@/lib/tutor/types";
+import { MASTER_SCOPE, type TutorMessage, type TutorScope } from "@/lib/tutor/types";
 import { TabChips } from "@/components/ui/tab-chips";
 import { firstLine } from "./sheetMath";
 import { ChipBar } from "./ChipBar";
@@ -45,7 +45,26 @@ const TABS: { id: TutorTab; label: string }[] = [
  * One instance, always mounted: `tab` only chooses which body is visible, so switching tabs neither reloads the thread
  * nor remounts About Me. `request` is a message the pane sends on its own (one per new `key`), e.g. from About Me.
  */
-export function TutorPane({
+type TutorPaneAllProps = TutorPaneProps & {
+  aboutMe?: ReactNode;
+  outline?: TutorOutline;
+  offline?: { messages: StoredMessage[] };
+  request?: TutorRequest | null;
+  nudge?: TutorNudge | null;
+  onUnseenChange?: (unseen: boolean) => void;
+  showTabs?: boolean;
+  onLatestLine?: (line: string | null) => void;
+  scope?: TutorScope;
+  jobPlan?: JobPlan;
+};
+
+export function TutorPane(props: TutorPaneAllProps) {
+  const scope = props.scope ?? MASTER_SCOPE;
+  const key = scope.kind === "job" ? `job:${scope.job_id}` : "master";
+  return <TutorPaneBody key={key} {...props} />;
+}
+
+function TutorPaneBody({
   bridge,
   onTab,
   tab,
@@ -57,16 +76,11 @@ export function TutorPane({
   onUnseenChange,
   showTabs = true,
   onLatestLine,
-}: TutorPaneProps & {
-  aboutMe?: ReactNode;
-  outline?: TutorOutline;
-  offline?: { messages: StoredMessage[] };
-  request?: TutorRequest | null;
-  nudge?: TutorNudge | null;
-  onUnseenChange?: (unseen: boolean) => void;
-  showTabs?: boolean;
-  onLatestLine?: (line: string | null) => void;
-}) {
+  scope = MASTER_SCOPE,
+  jobPlan,
+}: TutorPaneAllProps) {
+  const isJob = scope.kind === "job";
+  const activeTab: TutorTab = isJob ? "tutor" : tab;
   const [structural, setStructural] = useState<Record<string, StructuralOutcome>>({});
   const applyLive = (result: TutorActionResult) => {
     if (!isStructuralAction(result.action)) return;
@@ -80,7 +94,7 @@ export function TutorPane({
     o.undo();
     setStructural((prev) => ({ ...prev, [actionId]: { ...o, undone: true } }));
   };
-  const chat = useTutor({ offline, onLiveAction: applyLive });
+  const chat = useTutor({ offline, onLiveAction: applyLive, scope });
   const lastMessage = chat.messages[chat.messages.length - 1];
   const latestText = lastMessage ? lastMessage.parts.map((p) => (p.type === "text" ? p.text : "")).join("") : "";
   const latestLine = useMemo(() => firstLine(latestText), [latestText]);
@@ -155,18 +169,22 @@ export function TutorPane({
     onUnseenChange?.(unseen);
   }, [unseen, onUnseenChange]);
 
-  const chips = pickChips({
-    selection,
-    experienceCount: (outline ?? UNKNOWN_OUTLINE).experienceCount,
-    bulletCount: (outline ?? UNKNOWN_OUTLINE).bulletCount,
-    pageCount: bridge.pageCount,
-    showAll,
-  });
+  const chips = chipsFor(
+    scope,
+    {
+      selection,
+      experienceCount: (outline ?? UNKNOWN_OUTLINE).experienceCount,
+      bulletCount: (outline ?? UNKNOWN_OUTLINE).bulletCount,
+      pageCount: bridge.pageCount,
+      showAll,
+    },
+    jobPlan,
+  );
 
   return (
     // Fills its column: on phones the page gives the column a definite height, and the thread inside it scrolls.
     <section className="flex min-h-0 flex-1 flex-col bg-surface [container-type:size] lg:h-full">
-      {showTabs && (
+      {showTabs && !isJob && (
         <TabChips
           ariaLabel="Right pane"
           className="hidden shrink-0 gap-1 border-b border-border px-2 lg:flex"
@@ -189,8 +207,8 @@ export function TutorPane({
         role="tabpanel"
         id="tutor-panel-tutor"
         aria-labelledby="tutor-tab-tutor"
-        hidden={tab !== "tutor"}
-        className={`min-h-0 flex-1 flex-col ${tab === "tutor" ? "flex" : "hidden"}`}
+        hidden={activeTab !== "tutor"}
+        className={`min-h-0 flex-1 flex-col ${activeTab === "tutor" ? "flex" : "hidden"}`}
       >
         <TutorThread
           messages={chat.messages}
@@ -257,15 +275,17 @@ export function TutorPane({
         </div>
       </div>
 
-      <div
-        role="tabpanel"
-        id="tutor-panel-about"
-        aria-labelledby="tutor-tab-about"
-        hidden={tab !== "about"}
-        className={`quiet-scroll min-h-0 flex-1 overflow-y-auto ${tab === "about" ? "" : "hidden"}`}
-      >
-        {aboutMe ?? <p className="p-4 text-sm text-muted">About Me</p>}
-      </div>
+      {!isJob && (
+        <div
+          role="tabpanel"
+          id="tutor-panel-about"
+          aria-labelledby="tutor-tab-about"
+          hidden={tab !== "about"}
+          className={`quiet-scroll min-h-0 flex-1 overflow-y-auto ${tab === "about" ? "" : "hidden"}`}
+        >
+          {aboutMe ?? <p className="p-4 text-sm text-muted">About Me</p>}
+        </div>
+      )}
     </section>
   );
 }

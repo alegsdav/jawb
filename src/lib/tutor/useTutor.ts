@@ -2,14 +2,14 @@
 
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, type UIMessage } from "ai";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { API_CALLED_EVENT, friendlyError, GENERIC_MESSAGE, getApi, postApi, SERVER_DOWN_MESSAGE, SIGNED_OUT_MESSAGE } from "@/lib/api";
-import type { ChipId, OkResponse, ThreadResponse, TutorUIMessage } from "./api-contract";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { API_CALLED_EVENT, friendlyError, GENERIC_MESSAGE, getApi, NETWORK_MESSAGE, postApi, SERVER_DOWN_MESSAGE, SIGNED_OUT_MESSAGE } from "@/lib/api";
+import type { ChipId, JobOpenerResponse, OkResponse, ThreadResponse, TutorUIMessage } from "./api-contract";
 import { isStructuralAction, type TutorAction, type TutorActionResult } from "./actions";
 import { MEMORY_CHANGED_EVENT } from "./aboutMeTree";
 import type { FactInfo } from "./factPill";
 import { MEMORY_WRITE, isRejectedSave } from "./honesty";
-import type { TutorMessage, TutorStoredAction } from "./types";
+import { MASTER_SCOPE, type TutorMessage, type TutorScope, type TutorStoredAction } from "./types";
 
 export const MESSAGE_API = "/api/tutor/message";
 export const ONBOARD_API = "/api/tutor/onboard";
@@ -18,6 +18,26 @@ export const UNDO_LINGER_MS = 30_000;
 export const OPENER_POLL_MS = 3_000;
 export const OPENER_POLL_LIMIT_MS = 120_000;
 export const SLOW_OPEN_MS = 5_000;
+
+export type TutorEndpoints = { message: string; thread: string; earlier: (before: string) => string; opener: string };
+
+export function tutorEndpoints(scope: TutorScope): TutorEndpoints {
+  if (scope.kind === "master") {
+    return {
+      message: MESSAGE_API,
+      thread: THREAD_API,
+      earlier: (before) => `/api/tutor/thread?limit=50&before=${encodeURIComponent(before)}`,
+      opener: ONBOARD_API,
+    };
+  }
+  const base = `/api/tutor/job/${encodeURIComponent(scope.job_id)}`;
+  return {
+    message: `${base}/message`,
+    thread: `${base}/thread?limit=50`,
+    earlier: (before) => `${base}/thread?limit=50&before=${encodeURIComponent(before)}`,
+    opener: `${base}/opener`,
+  };
+}
 
 export type Focus = { bullet_id?: string; entry_id?: string };
 export type SendOptions = { chip?: ChipId; focus?: Focus | null };
@@ -271,17 +291,18 @@ const sortAscending = <T extends { created_at: string }>(messages: T[]) =>
   [...messages].sort((a, b) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0));
 
 type ThreadLoad = { messages: StoredMessage[]; hasMore: boolean };
-type OpenerOutcome = { kind: "message"; message: TutorMessage } | { kind: "busy" } | { kind: "error"; error: string };
+type OpenerOutcome = { kind: "message"; message: TutorMessage } | { kind: "busy" } | { kind: "empty" } | { kind: "error"; error: string };
 
-async function requestOpener(): Promise<OpenerOutcome> {
+async function requestOpener(endpoints: TutorEndpoints, scope: TutorScope): Promise<OpenerOutcome> {
   let res: Response;
   try {
-    res = await fetch(ONBOARD_API, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+    res = await fetch(endpoints.opener, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
   } catch {
-    return { kind: "busy" };
+    return scope.kind === "job" ? { kind: "error", error: NETWORK_MESSAGE } : { kind: "busy" };
   } finally {
     if (typeof window !== "undefined") window.dispatchEvent(new Event(API_CALLED_EVENT));
   }
+  if (scope.kind === "job") return jobOpenerOutcome(res);
   if (res.status === 409) return { kind: "busy" };
   if (!res.ok) return { kind: "error", error: await responseError(res) };
   const json = (await res.json().catch(() => null)) as { message?: TutorMessage } | null;
@@ -289,26 +310,53 @@ async function requestOpener(): Promise<OpenerOutcome> {
   return { kind: "message", message: json.message };
 }
 
-async function readThread(): Promise<ThreadLoad> {
-  const res = await getApi<ThreadResponse>(THREAD_API);
+async function jobOpenerOutcome(res: Response): Promise<OpenerOutcome> {
+  if (!res.ok) {
+    if (res.status === 409 || res.status === 400) return { kind: "error", error: await serverErrorText(res) };
+    return { kind: "error", error: await responseError(res) };
+  }
+  const json = (await res.json().catch(() => null)) as JobOpenerResponse | null;
+  if (!json) return { kind: "error", error: GENERIC_MESSAGE };
+  if (!json.message) return { kind: "empty" };
+  return { kind: "message", message: json.message };
+}
+
+async function serverErrorText(res: Response): Promise<string> {
+  const json = (await res.json().catch(() => null)) as { error?: unknown } | null;
+  return typeof json?.error === "string" && json.error ? json.error : GENERIC_MESSAGE;
+}
+
+async function readThread(endpoints: TutorEndpoints): Promise<ThreadLoad> {
+  const res = await getApi<ThreadResponse>(endpoints.thread);
   if (res.error || !res.data) throw new Error(res.error ?? GENERIC_MESSAGE);
   return { messages: sortAscending(res.data.messages), hasMore: res.data.has_more };
 }
 
 export type LoadOutcome = { kind: "ok"; load: ThreadLoad } | { kind: "error"; error: string } | { kind: "stuck" };
 
-export async function loadThread(pollOpts: { intervalMs?: number; limitMs?: number; sleep?: (ms: number) => Promise<void>; now?: () => number } = {}): Promise<LoadOutcome> {
+export async function loadThread(
+  pollOpts: { intervalMs?: number; limitMs?: number; sleep?: (ms: number) => Promise<void>; now?: () => number } = {},
+  scope: TutorScope = MASTER_SCOPE,
+): Promise<LoadOutcome> {
+  const endpoints = tutorEndpoints(scope);
   let history: ThreadLoad;
   try {
-    history = await readThread();
+    history = await readThread(endpoints);
   } catch (e) {
     return { kind: "error", error: e instanceof Error ? e.message : GENERIC_MESSAGE };
   }
   if (history.messages.length > 0) return { kind: "ok", load: history };
-  const opened = await requestOpener();
+  const opened = await requestOpener(endpoints, scope);
   if (opened.kind === "message") return { kind: "ok", load: { messages: [opened.message], hasMore: false } };
   if (opened.kind === "error") return { kind: "error", error: opened.error };
-  const found = await pollForOpener(async () => (await readThread()).messages, pollOpts);
+  if (opened.kind === "empty") {
+    try {
+      return { kind: "ok", load: await readThread(endpoints) };
+    } catch (e) {
+      return { kind: "error", error: e instanceof Error ? e.message : GENERIC_MESSAGE };
+    }
+  }
+  const found = await pollForOpener(async () => (await readThread(endpoints)).messages, pollOpts);
   if (!found) return { kind: "stuck" };
   return { kind: "ok", load: { messages: found, hasMore: false } };
 }
@@ -329,53 +377,64 @@ export type OpenEntry = {
   snapshot?: OpenSnapshot;
 };
 
-let openEntry: OpenEntry | null = null;
+const openEntries = new Map<string, OpenEntry>();
 
-/**
- * The first open's entry, created by `start` when there is none. One signed-in user per tab, so one entry: a remount
- * gets the entry in flight or settled, and `start` runs once. Pure apart from the module slot, so it is testable.
- */
-export function ensureOpenEntry(start: () => Promise<LoadOutcome> = loadThread, now: () => number = () => Date.now()): OpenEntry {
-  if (openEntry) return openEntry;
+const openEntryKey = (scope: TutorScope): string => (scope.kind === "master" ? "master" : `job:${scope.job_id}`);
+
+export function ensureOpenEntry(
+  start?: () => Promise<LoadOutcome>,
+  now: () => number = () => Date.now(),
+  scope: TutorScope = MASTER_SCOPE,
+): OpenEntry {
+  const key = openEntryKey(scope);
+  const existing = openEntries.get(key);
+  if (existing) return existing;
   const entry = { startedAt: now() } as OpenEntry;
-  entry.promise = start().then((result) => {
+  const run = start ?? (() => loadThread({}, scope));
+  entry.promise = run().then((result) => {
     entry.result = result;
     return result;
   });
-  openEntry = entry;
+  openEntries.set(key, entry);
   return entry;
 }
 
-export function currentOpenEntry(): OpenEntry | null {
-  return openEntry;
+export function currentOpenEntry(scope: TutorScope = MASTER_SCOPE): OpenEntry | null {
+  return openEntries.get(openEntryKey(scope)) ?? null;
 }
 
-/**
- * Forgets the first open: the next mount loads again. Used by retry, and should be called when the signed-in user
- * changes (sign-out), since the entry is per tab.
- */
-export function resetOpenEntry(): void {
-  openEntry = null;
+export function resetOpenEntry(scope?: TutorScope): void {
+  if (scope) openEntries.delete(openEntryKey(scope));
+  else openEntries.clear();
 }
 
 export type UseTutorOptions = {
   offline?: { messages: StoredMessage[] };
   onLiveAction?: (result: TutorActionResult) => void;
+  scope?: TutorScope;
 };
 
-export function useTutor({ offline, onLiveAction }: UseTutorOptions = {}) {
+export function useTutor({ offline, onLiveAction, scope = MASTER_SCOPE }: UseTutorOptions = {}) {
   const onLiveRef = useRef(onLiveAction);
   onLiveRef.current = onLiveAction;
-  const [transport] = useState(
+  const scopeId = openEntryKey(scope);
+  const scopeRef = useRef(scope);
+  scopeRef.current = scope;
+  const messageApi = tutorEndpoints(scope).message;
+  const transport = useMemo(
     () =>
       new DefaultChatTransport<TutorUIMessage>({
-        api: MESSAGE_API,
+        api: messageApi,
         fetch: tutorFetch,
         // The server owns the history: send only the new turn plus the chip and focus.
         prepareSendMessagesRequest: ({ messages, body }) => ({ body: { text: lastUserText(messages), ...body } }),
       }),
+    [messageApi],
   );
-  const { messages, setMessages, sendMessage, status, error: chatError, clearError } = useChat<TutorUIMessage>({ transport });
+  const { messages, setMessages, sendMessage, status, error: chatError, clearError } = useChat<TutorUIMessage>({
+    id: scopeId,
+    transport,
+  });
 
   const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -389,7 +448,7 @@ export function useTutor({ offline, onLiveAction }: UseTutorOptions = {}) {
   const [undone, setUndone] = useState<Record<string, true>>({});
   const [undoError, setUndoError] = useState<string | null>(null);
   const seen = useRef(new Set<string>());
-  const [startedAt, setStartedAt] = useState<number | undefined>(() => currentOpenEntry()?.startedAt);
+  const [startedAt, setStartedAt] = useState<number | undefined>(() => currentOpenEntry(scope)?.startedAt);
   const openRef = useRef<OpenEntry | null>(null);
 
   // The load lives in the module store, so a remount (navigating away and back) reuses it instead of asking again;
@@ -401,7 +460,7 @@ export function useTutor({ offline, onLiveAction }: UseTutorOptions = {}) {
       return;
     }
     let cancelled = false;
-    const entry = ensureOpenEntry();
+    const entry = ensureOpenEntry(() => loadThread({}, scope), undefined, scope);
     openRef.current = entry;
     setStartedAt(entry.startedAt);
 
@@ -415,7 +474,7 @@ export function useTutor({ offline, onLiveAction }: UseTutorOptions = {}) {
       setHasMore(restore.hasMore);
       setLoaded(true);
       if (restore.busy) {
-        void readThread()
+        void readThread(tutorEndpoints(scope))
           .then(({ messages: fresh }) => {
             if (cancelled) return;
             for (const id of actionIds(toUIMessages(fresh))) seen.current.add(id);
@@ -446,7 +505,7 @@ export function useTutor({ offline, onLiveAction }: UseTutorOptions = {}) {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [attempt]);
+  }, [attempt, scopeId]);
 
   useEffect(() => {
     const entry = openRef.current;
@@ -456,20 +515,20 @@ export function useTutor({ offline, onLiveAction }: UseTutorOptions = {}) {
 
   useEffect(() => {
     if (loaded || loadError || offline) return;
-    const since = currentOpenEntry()?.startedAt ?? Date.now();
+    const since = currentOpenEntry(scopeRef.current)?.startedAt ?? Date.now();
     const t = setTimeout(() => setSlow(true), Math.max(0, SLOW_OPEN_MS - (Date.now() - since)));
     return () => {
       clearTimeout(t);
       setSlow(false);
     };
-  }, [loaded, loadError, offline, attempt]);
+  }, [loaded, loadError, offline, attempt, scopeId]);
 
   const retry = useCallback(() => {
-    resetOpenEntry();
+    resetOpenEntry(scope);
     openRef.current = null;
     setLoadError(null);
     setAttempt((a) => a + 1);
-  }, []);
+  }, [scope]);
 
   // Whether this pane has a turn in flight. A live auto structural action is applied to the document only while one is:
   // an action that arrives with no turn of this pane's own (another tab's turn, a stream that outlives a remount) waits
@@ -530,7 +589,7 @@ export function useTutor({ offline, onLiveAction }: UseTutorOptions = {}) {
     if (!oldestAt || loadingEarlier || offline) return;
     setLoadingEarlier(true);
     setEarlierError(null);
-    const res = await getApi<ThreadResponse>(`/api/tutor/thread?limit=50&before=${encodeURIComponent(oldestAt)}`);
+    const res = await getApi<ThreadResponse>(tutorEndpoints(scope).earlier(oldestAt));
     setLoadingEarlier(false);
     if (res.error || !res.data) {
       setEarlierError(res.error ?? GENERIC_MESSAGE);
@@ -543,7 +602,7 @@ export function useTutor({ offline, onLiveAction }: UseTutorOptions = {}) {
       setOldestAt(older[0].created_at);
     }
     setHasMore(res.data.has_more);
-  }, [oldestAt, loadingEarlier, offline, setMessages]);
+  }, [oldestAt, loadingEarlier, offline, setMessages, scope]);
 
   const undo = useCallback(
     async (entry: UndoEntry) => {

@@ -631,7 +631,7 @@
   },
   "src/lib/tutor/useTutor.ts": {
     "jawb/no-comments": {
-      "count": 15
+      "count": 13
     }
   },
   "src/lib/tutor/visibleFacts.ts": {

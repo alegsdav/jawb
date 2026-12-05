@@ -302,6 +302,41 @@ export type TutorActionResult = {
   };
 };
 
+export type JobOnlyTutorAction = Extract<TutorAction, { type: JobOnlyAction }>;
+
+const endSentence = (text: string): string => {
+  const t = text.trim();
+  return /[.!?]$/.test(t) ? t : `${t}.`;
+};
+
+const countOf = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
+
+export function cutSummary(targets: z.infer<typeof CutInput>["targets"]): string {
+  const entries = targets.filter((t) => "entry_id" in t).length;
+  const bullets = targets.length - entries;
+  const parts = [
+    ...(entries ? [countOf(entries, "entry", "entries")] : []),
+    ...(bullets ? [countOf(bullets, "bullet", "bullets")] : []),
+  ];
+  return `Cut ${parts.join(" and ")}`;
+}
+
+export function jobActionLine(action: JobOnlyTutorAction): string {
+  const why = "why" in action && action.why ? ` ${endSentence(action.why)}` : "";
+  switch (action.type) {
+    case "swap_bullet":
+      return `Swap a bullet.${why}`;
+    case "move_section":
+      return `Move a section ${action.direction}.`;
+    case "add_skill":
+      return `Add skill: ${action.text.trim()}`;
+    case "set_headline":
+      return `New headline: ${endSentence(action.text)}${why}`;
+    case "cut":
+      return `${cutSummary(action.targets)}.${why}`;
+  }
+}
+
 export type ValidationContext = {
   scope: "master" | "job";
   ownedFactIds: Set<string>;

@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { WORD_MS } from "@/components/FlowText";
-import type { ProposeEdit, TutorActionResult } from "@/lib/tutor/actions";
+import { jobActionLine, type ProposeEdit, type TutorActionResult } from "@/lib/tutor/actions";
 import type { NudgeLevel } from "@/lib/tutor/config";
 import { findProposeEdit, isNudgeParts, nextFewerNudges } from "@/lib/tutor/nudges";
 import { loadNudgeLevel, saveNudgeLevel } from "@/lib/tutor/nudgeClient";
@@ -401,6 +401,12 @@ function ActionView({
       for (const s of applied?.sources ?? []) sourceFacts.set(s.fact_id, { text: s.text, source: s.source, source_label: s.source_label, created_at: s.created_at });
       return <EditCard edit={action} bridge={bridge} facts={sourceFacts} applied={nudge?.picked} onApplied={nudge?.onPicked} />;
     }
+    case "swap_bullet":
+    case "move_section":
+    case "add_skill":
+    case "set_headline":
+    case "cut":
+      return <ActionNote>{jobActionLine(action)}</ActionNote>;
     case "show_examples":
       return <ExamplesCard action={action} bridge={bridge} selection={selection} />;
     case "ask_question":
