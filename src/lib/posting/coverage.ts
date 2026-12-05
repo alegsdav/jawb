@@ -5,8 +5,10 @@ export type Coverage = { sentence: string; reasons: string[] };
 
 const MAX_REASONS = 3;
 
-const lead = (text: string) => {
-  const trimmed = text.trim().replace(/[\s.,;:!?]+$/u, "");
+const lead = (text: unknown) => {
+  const trimmed = typeof text === "string" ? text.trim().replace(/[\s.,;:!?]+$/u, "") : "";
+  if (!trimmed) return "A requirement";
+  if (/^.[A-Z]/u.test(trimmed)) return trimmed;
   return trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
 };
 
@@ -21,7 +23,8 @@ function sentence(core: Requirement[], missing: Requirement[]): string {
 }
 
 export function coverageSummary(breakdown: PostingBreakdown | null, match: MatchMap | null): Coverage | null {
-  if (!breakdown || !match || breakdown.requirements.length === 0) return null;
+  if (!breakdown || !match || !Array.isArray(breakdown.requirements) || !Array.isArray(match.requirements)) return null;
+  if (breakdown.requirements.length === 0) return null;
   const all = [...breakdown.requirements].sort((a, b) => a.order - b.order);
   const musts = all.filter((r) => r.weight === "must");
   const core = musts.length > 0 ? musts : all;
@@ -35,7 +38,7 @@ export function coverageSummary(breakdown: PostingBreakdown | null, match: Match
   for (const r of ordered) {
     const m = byId.get(r.id);
     if (!m || m.status === "not_shown") continue;
-    const reason = m.reason.trim();
+    const reason = typeof m.reason === "string" ? m.reason.trim() : "";
     if (!reason || reasons.includes(reason)) continue;
     reasons.push(reason);
     if (reasons.length === MAX_REASONS) break;

@@ -106,4 +106,13 @@ describe("coverage summary", () => {
     const b = breakdown([req("a", "must", 0), req("b", "must", 1)]);
     expect(coverageSummary(b, match([["a", "not_shown", "Nope"]]))?.reasons).toEqual([]);
   });
+
+  it("keeps a deliberate lowercase start and survives malformed stored rows", () => {
+    const b = breakdown([req("a", "must", 0), req("b", "must", 1, "iOS development")]);
+    expect(coverageSummary(b, match([["a", "matched"]]))?.sentence).toBe("You cover 1 of 2 core requirements. iOS development isn't shown yet.");
+    const bad = { ...match([["a", "matched"]]), requirements: [{ requirement_id: "a", status: "matched" }] } as unknown as MatchMap;
+    expect(coverageSummary(b, bad)?.reasons).toEqual([]);
+    const noText = breakdown([req("a", "must", 0), { ...req("b", "must", 1), text: undefined } as unknown as Requirement]);
+    expect(coverageSummary(noText, match([["a", "matched"]]))?.sentence).toBe("You cover 1 of 2 core requirements. A requirement isn't shown yet.");
+  });
 });

@@ -12,7 +12,6 @@ export type NavJob = {
 
 export const NAV_JOB_COLS = "id, title, company, location, status, updated_at, created_at";
 
-/** A row from NAV_JOB_COLS as a NavJob. */
 export function navJob(row: Record<string, unknown>): NavJob {
   return {
     id: String(row.id ?? ""),
