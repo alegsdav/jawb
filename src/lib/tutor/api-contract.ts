@@ -117,7 +117,6 @@ const SettingsSchema = z.object({
   build_mode: z.boolean().optional(),
   checkin: z.enum(["on", "off"]).optional(),
   checkin_snoozed_until: z.iso.datetime().optional(),
-  checkin_last_at: z.iso.datetime().optional(),
 });
 
 export const MemoryPatchSchema = z.discriminatedUnion("op", [

@@ -5,6 +5,7 @@ import type { AskQuestion, ProposeEdit } from "@/lib/tutor/actions";
 import { nudgeChipOutcome } from "@/lib/tutor/nudges";
 import { CHECKIN_ID_PREFIX, checkinChipOutcome, checkinSnoozeUntil } from "@/lib/tutor/checkin";
 import { saveTutorSettings } from "@/lib/tutor/nudgeClient";
+import { MEMORY_CHANGED_EVENT } from "@/lib/tutor/aboutMeTree";
 
 export type NudgeQuestion = {
   edit: ProposeEdit | null;
@@ -47,6 +48,7 @@ export function QuestionCard({
       return;
     }
     setError(null);
+    window.dispatchEvent(new Event(MEMORY_CHANGED_EVENT));
     setSettled(snooze ? "Okay, I'll check in next month." : "Okay, no more check-ins.");
   };
 

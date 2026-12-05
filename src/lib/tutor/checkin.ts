@@ -5,29 +5,52 @@ export const CHECKIN_YES_CHIP = "Yes, something new";
 export const CHECKIN_SNOOZE_CHIP = "Remind me next month";
 export const CHECKIN_OFF_CHIP = "Stop these check-ins";
 export const CHECKIN_SNOOZE_DAYS = 30;
+export const CHECKIN_LEAD_IN = "It's been a while since your resume changed.";
+export const CHECKIN_NEEDS_NUDGES = "Turn nudges on to get check-ins";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+export function parseShownAt(raw: string | null | undefined): Date | null {
+  const t = raw ? Date.parse(raw) : NaN;
+  return Number.isNaN(t) ? null : new Date(t);
+}
+
+export function checkinOpen({
+  now,
+  settings,
+  lastShown,
+  intervalDays,
+}: {
+  now: Date;
+  settings: TutorSettings;
+  lastShown: Date | null;
+  intervalDays: number;
+}): boolean {
+  if (settings.checkin === "off" || settings.nudges === "off") return false;
+  const snoozed = settings.checkin_snoozed_until ? Date.parse(settings.checkin_snoozed_until) : NaN;
+  if (!Number.isNaN(snoozed) && snoozed > now.getTime()) return false;
+  const snoozeReplaces = !Number.isNaN(snoozed) && (!lastShown || snoozed > lastShown.getTime());
+  if (snoozeReplaces) return true;
+  return !lastShown || now.getTime() - lastShown.getTime() >= intervalDays * DAY_MS;
+}
 
 export function checkinDue({
   now,
   lastChange,
   settings,
+  lastShown,
   intervalDays,
 }: {
   now: Date;
   lastChange: Date | null;
   settings: TutorSettings;
+  lastShown: Date | null;
   intervalDays: number;
 }): boolean {
-  if (settings.checkin === "off" || settings.nudges === "off") return false;
   if (!lastChange) return false;
   if (now.getTime() - lastChange.getTime() < intervalDays * DAY_MS) return false;
-  const snoozed = settings.checkin_snoozed_until ? Date.parse(settings.checkin_snoozed_until) : NaN;
-  if (snoozed > now.getTime()) return false;
-  const lastShown = settings.checkin_last_at ? Date.parse(settings.checkin_last_at) : NaN;
-  if (!Number.isNaN(lastShown) && now.getTime() - lastShown < intervalDays * DAY_MS) return false;
-  return true;
+  return checkinOpen({ now, settings, lastShown, intervalDays });
 }
 
 export function checkinQuestion(lastChange: Date, now: Date): string {

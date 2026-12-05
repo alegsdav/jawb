@@ -18,6 +18,7 @@ import {
   type TreeNode,
 } from "@/lib/tutor/aboutMeTree";
 import type { NudgeLevel } from "@/lib/tutor/config";
+import { CHECKIN_NEEDS_NUDGES } from "@/lib/tutor/checkin";
 import { NUDGE_LEVELS, NUDGES_CHANGED_EVENT, nudgeLevelOf, withNudgeLevel } from "@/lib/tutor/nudges";
 import type { Experience, ExperienceKind, Memory, SavedBullet, TutorProfile } from "@/lib/tutor/types";
 
@@ -679,6 +680,7 @@ export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: bool
   const ctx: TreeCtx = { overrides, draft, actions, membership: Boolean(bridge) };
   const profile = memory?.profile;
   const nudgeLevel = nudgeLevelOf(memory);
+  const checkinNeedsNudges = profile?.settings.nudges === "off";
 
   return (
     <section aria-label="About me" className="space-y-4 text-[14px]">
@@ -816,15 +818,19 @@ export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: bool
               </span>
             </label>
 
-            <label className="flex cursor-pointer items-start gap-2.5 text-[13px] leading-snug">
+            <label
+              className={`flex items-start gap-2.5 text-[13px] leading-snug ${checkinNeedsNudges ? "cursor-not-allowed text-muted" : "cursor-pointer"}`}
+              title={checkinNeedsNudges ? CHECKIN_NEEDS_NUDGES : undefined}
+            >
               <input
                 type="checkbox"
                 className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--accent)]"
                 checked={(profile?.settings.checkin ?? "on") === "on"}
-                disabled={!memory}
+                disabled={!memory || checkinNeedsNudges}
                 onChange={(e) => setCheckin(e.target.checked)}
               />
               <span>Check in when my resume hasn&apos;t changed in a while</span>
+              {checkinNeedsNudges ? <span className="sr-only">{CHECKIN_NEEDS_NUDGES}</span> : null}
             </label>
 
             {confirming ? (
