@@ -66,7 +66,7 @@ import { confirmPlaceholders, downloadResumePdf, resumeTexts } from "@/component
 import { downloadCoverLetter, type CoverLetterKind } from "@/components/coverLetterDownload";
 import { resumeFileBase } from "@/lib/fileName";
 import { SaveErrorToast, useAutosaveWithRetry, worstStatus } from "@/lib/useAutosave";
-import { ANALYZING_MAX_MS, analyzingSince, markAnalyzing } from "@/lib/analysisRun";
+import { ANALYZING_MAX_MS, claimAnalysis, finishAnalysis, runState } from "@/lib/analysisRun";
 
 type Tab = "resume" | "overview" | "job" | "cover" | "facts";
 type Question = Analysis["questions"][number];
@@ -76,6 +76,8 @@ type Conflict = { server: Resume; serverUpdatedAt: string; conflicts: MergeConfl
 const REFRESH_GAP_MS = 1500;
 
 const ANALYZING_POLL_MS = 4000;
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 export default function JobPage() {
   const { id } = useParams<{ id: string }>();
@@ -127,6 +129,7 @@ export default function JobPage() {
   const [formatState, setFormatState] = useState<FormatState>(EMPTY_FORMAT_STATE);
 
   const autoRan = useRef(false);
+  const ownRun = useRef<string | null>(null);
   const [firstRunSettled, setFirstRunSettled] = useState(false);
   const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const jobRef = useRef<Job | null>(null);
@@ -512,23 +515,6 @@ export default function JobPage() {
   const latest = useRef({ analysis, drafts });
   latest.current = { analysis, drafts };
 
-  const analyze = useCallback(async () => {
-    if (!resume) return;
-    setAnalyzing(true);
-    setAnalyzeError("");
-    await markAnalyzing(supabase, id, true);
-    await persistResume().catch(() => {});
-    const { data, error } = await postApi<{ analysis: Analysis; saved?: boolean }>("/api/analyze", { jobId: id });
-    void markAnalyzing(supabase, id, false);
-    setAnalyzing(false);
-    setFirstRunSettled(true);
-    if (error || !data?.analysis) return setAnalyzeError(error ?? "The analysis didn't come back. Try again.");
-    const carried = carryClientState(jobRef.current?.analysis ?? null, normalizeAnalysis(data.analysis), draftsRef.current);
-    setDrafts(carried.drafts);
-    updateJob((j) => ({ ...j, analysis: carried.analysis }));
-    setError("");
-  }, [resume, persistResume, id, setDrafts, updateJob, supabase]);
-
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -537,29 +523,75 @@ export default function JobPage() {
     };
   }, []);
 
-  const waitForRun = useCallback(
-    async (since: number) => {
-      setAnalyzing(true);
-      while (Date.now() - since < ANALYZING_MAX_MS) {
-        await new Promise((r) => setTimeout(r, ANALYZING_POLL_MS));
-        if (!mounted.current) return;
+  const waitForOtherRun = useCallback(
+    async (since: number, before: string): Promise<boolean | null> => {
+      const appliedNew = async (): Promise<boolean> => {
         const server = await readJob(supabase, id).catch(() => null);
-        if (!mounted.current) return;
-        if (server?.analysis) {
+        if (!mounted.current) return false;
+        if (server?.analysis && JSON.stringify(server.analysis) !== before) {
           await serial(async () => applyServerJob(server));
-          setAnalyzing(false);
-          return;
+          return true;
         }
-        if ((await analyzingSince(supabase, id)) === null) break;
-        if (!mounted.current) return;
+        return false;
+      };
+      let start = since;
+      while (Date.now() - start < ANALYZING_MAX_MS) {
+        await sleep(ANALYZING_POLL_MS);
+        if (!mounted.current) return null;
+        if (await appliedNew()) return true;
+        if (!mounted.current) return null;
+        const state = await runState(supabase, id);
+        if (!mounted.current) return null;
+        if (state.kind === "unknown") continue;
+        if (state.kind === "running") {
+          start = state.since;
+          continue;
+        }
+        const again = await appliedNew();
+        if (!mounted.current) return null;
+        return again;
       }
-      if (!mounted.current) return;
-      void markAnalyzing(supabase, id, false);
-      setAnalyzing(false);
-      void analyze();
+      return false;
     },
-    [supabase, id, serial, applyServerJob, analyze],
+    [supabase, id, serial, applyServerJob],
   );
+
+  const analyze = useCallback(async () => {
+    if (!resume) return;
+    setAnalyzing(true);
+    setAnalyzeError("");
+    const before = JSON.stringify(jobRef.current?.analysis ?? null);
+    let runId: string | null = null;
+    for (;;) {
+      const claim = await claimAnalysis(supabase, id, ownRun.current);
+      if (!mounted.current) return;
+      if (claim.kind !== "busy") {
+        runId = claim.kind === "claimed" ? claim.runId : null;
+        break;
+      }
+      const done = await waitForOtherRun(claim.since, before);
+      if (done === null) return;
+      if (done) {
+        setAnalyzing(false);
+        setFirstRunSettled(true);
+        return;
+      }
+    }
+    ownRun.current = runId;
+    await persistResume().catch(() => {});
+    const { data, error } = await postApi<{ analysis: Analysis; saved?: boolean }>("/api/analyze", { jobId: id });
+    if (runId && (error || !data?.analysis || data.saved)) {
+      ownRun.current = null;
+      void finishAnalysis(supabase, id, runId);
+    }
+    setAnalyzing(false);
+    setFirstRunSettled(true);
+    if (error || !data?.analysis) return setAnalyzeError(error ?? "The analysis didn't come back. Try again.");
+    const carried = carryClientState(jobRef.current?.analysis ?? null, normalizeAnalysis(data.analysis), draftsRef.current);
+    setDrafts(carried.drafts);
+    updateJob((j) => ({ ...j, analysis: carried.analysis }));
+    setError("");
+  }, [resume, persistResume, id, setDrafts, updateJob, supabase, waitForOtherRun]);
 
   useEffect(() => {
     if (autoRan.current || !job || !resume) return;
@@ -568,12 +600,8 @@ export default function JobPage() {
       setFirstRunSettled(true);
       return;
     }
-    void analyzingSince(supabase, id).then((since) => {
-      if (!mounted.current) return;
-      if (since === null) void analyze();
-      else void waitForRun(since);
-    });
-  }, [job, resume, analyze, id, waitForRun, supabase]);
+    void analyze();
+  }, [job, resume, analyze]);
 
   function selectTab(t: Tab) {
     setTab(t);
