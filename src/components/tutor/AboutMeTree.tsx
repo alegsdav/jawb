@@ -257,7 +257,16 @@ function FactRow({ node, ctx }: { node: FactNode; ctx: TreeCtx }) {
       onEdit={() => ctx.actions.edit(node)}
       onRemove={() => ctx.actions.remove(node)}
       removeLabel={`Delete fact: ${node.fact.text}`}
-      text={node.fact.text}
+      text={
+        node.fact.source === "material" && node.fact.source_label ? (
+          <>
+            {node.fact.text}
+            <span className="block text-[11px] text-muted">From: {node.fact.source_label}</span>
+          </>
+        ) : (
+          node.fact.text
+        )
+      }
       pill={
         node.fact.active ? (
           node.isNew ? <span className="shrink-0 rounded-full bg-accent-soft px-2 py-px text-[11px] font-medium text-accent">New</span> : null
