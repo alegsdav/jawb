@@ -15,6 +15,7 @@ const MAX_REASON_LENGTH = 240;
 const ATTEMPTS = 2;
 const PER_REQUIREMENT = 5;
 const CANDIDATE_CAP = 60;
+const SAVED_BULLET_CAP = 80;
 const RETRY_NOTE = "\n\nYour previous answer was not valid. Return only the JSON object, exactly in the shape above.";
 const NOT_SHOWN_REASON = "Nothing in your resume or About Me shows this yet.";
 const MATCHED_FALLBACK = "Your experience touches this requirement.";
@@ -60,9 +61,14 @@ export type Fit = "red" | "yellow" | "green";
 export type BulletFit = z.infer<typeof bulletFitSchema>;
 export type MatchMap = z.infer<typeof matchMapSchema>;
 
+const modelStatusSchema = z.preprocess(
+  (v) => (typeof v === "string" ? v.trim().toLowerCase().replace(/[\s-]+/g, "_") : v),
+  matchStatusSchema.catch("not_shown"),
+);
+
 const modelRequirementSchema = z.object({
   requirement_id: z.string(),
-  status: matchStatusSchema,
+  status: modelStatusSchema,
   evidence: z.array(z.unknown()).default([]),
   reason: z.string().default(""),
 });
@@ -117,7 +123,7 @@ export function matchInputsHash(input: MatchInput): string {
       input.facts.filter((f) => f.active),
       (f) => f.id,
     ).map((f) => ({ id: f.id, text: f.text })),
-    experiences: sortedBy(input.experiences, (e) => e.id).map((e) => ({ id: e.id, title: e.title, org: e.org })),
+    experiences: sortedBy(input.experiences, (e) => e.id).map((e) => ({ id: e.id, kind: e.kind, title: e.title, org: e.org })),
     saved_bullets: sortedBy(input.savedBullets, (b) => b.id).map((b) => ({ id: b.id, text: b.text })),
   };
   return createHash("sha256").update(JSON.stringify(payload)).digest("hex");
@@ -180,7 +186,9 @@ export function candidateFacts(input: MatchInput, ranked: Map<string, string[]>,
 export type RequirementInfo = { weight: Requirement["weight"]; status: MatchStatus };
 
 export function bulletFit(requirementIds: string[], byId: Map<string, RequirementInfo>): Fit {
-  const listed = requirementIds.map((id) => byId.get(id)).filter((r): r is RequirementInfo => r !== undefined);
+  const listed = requirementIds
+    .map((id) => byId.get(id))
+    .filter((r): r is RequirementInfo => r !== undefined && r.status !== "not_shown");
   if (listed.some((r) => r.weight === "must" && r.status === "matched")) return "green";
   if (listed.some((r) => r.weight === "nice" || r.status === "partial")) return "yellow";
   return "red";
@@ -192,11 +200,10 @@ export function matchPrompt({ input, facts, nonce }: { input: MatchInput; facts:
     resume_bullets: [...input.copyBullets].map(([bullet_id, text]) => ({ bullet_id, text })),
     facts: facts.map((f) => ({ fact_id: f.id, text: f.text })),
     experiences: input.experiences.map((e) => ({ experience_id: e.id, kind: e.kind, title: e.title, org: e.org })),
-    saved_bullets: input.savedBullets.map((b) => ({
-      saved_bullet_id: b.id,
-      experience_id: b.experience_id,
-      text: b.text,
-    })),
+    saved_bullets: [...input.savedBullets]
+      .sort((a, b) => byCode(b.created_at, a.created_at) || byCode(a.id, b.id))
+      .slice(0, SAVED_BULLET_CAP)
+      .map((b) => ({ saved_bullet_id: b.id, experience_id: b.experience_id, text: b.text })),
   };
   return `You match a job posting's requirements to a student's experience. Return JSON only, with no text before or after it, shaped as:
 {"requirements": [{"requirement_id": string, "status": "matched" | "partial" | "not_shown", "evidence": [{"kind": "bullet", "bullet_id": string} | {"kind": "fact", "fact_id": string} | {"kind": "experience", "experience_id": string} | {"kind": "saved_bullet", "saved_bullet_id": string}], "reason": string}], "bullets": [{"bullet_id": string, "requirement_ids": string[], "reason": string}]}

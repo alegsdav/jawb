@@ -173,7 +173,7 @@ describe("candidateFacts", () => {
 describe("bulletFit", () => {
   const byId = new Map<string, RequirementInfo>([
     ["r1", { weight: "must", status: "matched" }],
-    ["r2", { weight: "nice", status: "not_shown" }],
+    ["r2", { weight: "nice", status: "partial" }],
     ["r3", { weight: "must", status: "partial" }],
     ["r4", { weight: "must", status: "not_shown" }],
   ]);
@@ -236,6 +236,27 @@ describe("normalizeMatch", () => {
       ["not_shown", [], NOT_SHOWN],
       ["not_shown", [], NOT_SHOWN],
     ]);
+  });
+
+  it("reads a capitalized or spaced status and treats an unknown one as not shown", () => {
+    const map = normalizeMatch(
+      {
+        requirements: [
+          { requirement_id: "r1", status: "Matched", evidence: [{ kind: "bullet", bullet_id: "b1" }], reason: "Matches it." },
+          { requirement_id: "r2", status: "somewhat", evidence: [{ kind: "fact", fact_id: "f3" }], reason: "Maybe." },
+        ],
+        bullets: [],
+      },
+      input,
+      NOW,
+      "h",
+    )!;
+    expect(map.requirements.slice(0, 2).map((r) => r.status)).toEqual(["matched", "not_shown"]);
+  });
+
+  it("doesn't count a listed requirement that isn't shown toward a bullet's colour", () => {
+    const byId = new Map([["r9", { weight: "nice" as const, status: "not_shown" as const }]]);
+    expect(bulletFit(["r9"], byId)).toBe("red");
   });
 
   it("colours a bullet by the requirements that cite it as evidence, even when its own entry omits them", () => {
@@ -334,7 +355,7 @@ describe("normalizeMatch", () => {
   it("returns null when the raw shape is unusable", () => {
     expect(normalizeMatch("not json", input, NOW, "h")).toBeNull();
     expect(
-      normalizeMatch({ requirements: [{ requirement_id: "r1", status: "maybe", evidence: [], reason: "x" }] }, input, NOW, "h"),
+      normalizeMatch({ requirements: [{ status: "matched", evidence: [], reason: "x" }] }, input, NOW, "h"),
     ).toBeNull();
   });
 });
