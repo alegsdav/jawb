@@ -18,7 +18,9 @@ import {
 } from "@/lib/analysis";
 import { snapshotPatch } from "@/lib/outcomes";
 import { applyStatusChange } from "@/lib/status";
-import { isUniqueViolation, MIGRATION_HINT, OPTIONAL_JOB_COLUMNS } from "@/lib/db";
+import { isMissingRelation, isUniqueViolation, MIGRATION_HINT, OPTIONAL_JOB_COLUMNS } from "@/lib/db";
+import { isMatchMap, matchFeedback } from "@/lib/posting/highlights";
+import type { MatchMap } from "@/lib/posting/match";
 import { sameJson, updateMaster, type MergeConflict } from "@/lib/master";
 import { factListWriter, unlinkResumeFacts } from "@/lib/factStore";
 import { useFacts } from "@/lib/useFacts";
@@ -94,6 +96,7 @@ export default function JobPage() {
   const [resume, setResume] = useState<Resume | null>(null);
   const [master, setMaster] = useState<Resume | null>(null);
   const [loadedTexts, setLoadedTexts] = useState<Map<string, string> | null>(null);
+  const [matchMap, setMatchMap] = useState<MatchMap | null>(null);
   const [needsMaster, setNeedsMaster] = useState(false);
   const [tab, setTab] = useState<Tab>("resume");
   const [analyzing, setAnalyzing] = useState(false);
@@ -208,6 +211,7 @@ export default function JobPage() {
   useEffect(() => {
     docLatest.current = null;
     setResume(null);
+    setMatchMap(null);
     setLetterError("");
     setLetterBusy(false);
     letterFor.current = id;
@@ -498,7 +502,22 @@ export default function JobPage() {
     setReapply(false);
   }
   const quiet = applied && !reapply;
-  const feedback = useMemo(() => bulletFeedback(analysis, resume, loadedTexts), [analysis, resume, loadedTexts]);
+  const matchFor = useRef(id);
+  matchFor.current = id;
+  const reloadMatchMap = useCallback(async () => {
+    const { data, error } = await supabase.from("job_tailoring").select("match_map").eq("job_id", id).maybeSingle();
+    if (matchFor.current !== id) return;
+    if (error && !isMissingRelation(error)) console.warn("Couldn't load the match map:", error);
+    const row = data as { match_map: unknown } | null;
+    setMatchMap(!error && isMatchMap(row?.match_map) ? row.match_map : null);
+  }, [supabase, id]);
+  useEffect(() => {
+    void reloadMatchMap();
+  }, [reloadMatchMap]);
+  const feedback = useMemo(
+    () => (matchMap && resume ? matchFeedback(matchMap, resume, loadedTexts) : bulletFeedback(analysis, resume, loadedTexts)),
+    [matchMap, analysis, resume, loadedTexts],
+  );
   const pending = useMemo(() => {
     if (!resume || quiet) return [];
     return [...bulletTextMap(resume).keys()].filter((bid) => feedback[bid]?.suggestion).map((bid) => ({ id: bid, rewrite: feedback[bid].suggestion }));
@@ -511,11 +530,11 @@ export default function JobPage() {
   const factTexts = useMemo(() => facts.facts.map((f) => f.text), [facts.facts]);
 
   useEffect(() => {
-    if (!job || !resume || quiet) return;
+    if (!job || !resume || quiet || matchMap) return;
     const next = progressFields(analysis, pending.length);
     if ((job.suggestions_total ?? null) === next.suggestions_total && (job.suggestions_pending ?? null) === next.suggestions_pending) return;
     updateJob((j) => ({ ...j, ...next }));
-  }, [job, resume, quiet, analysis, pending.length, updateJob]);
+  }, [job, resume, quiet, matchMap, analysis, pending.length, updateJob]);
   const missingFacts = useMemo(
     () =>
       analysis && facts.status === "ready" ? missingAnswerFacts(analysis.questions, analysis.answers, factTexts, analysis.bullets) : [],
