@@ -46,6 +46,7 @@ export function LiquidOrb({ size = "md", className, startedAt, done = false, onF
     return { now, level: fillLevel(elapsed), elapsed };
   });
   const mountedAt = useRef(first.now);
+  const xBase = useRef(startedAt ?? first.now);
   const peak = useRef(first.level);
   const doneAt = useRef<number | null>(null);
   const fromLevel = useRef(0);
@@ -59,7 +60,10 @@ export function LiquidOrb({ size = "md", className, startedAt, done = false, onF
     if (reduceMotion) return;
     const now = Date.now();
     const start = startedAt ?? mountedAt.current;
-    let level = Math.max(peak.current, fillLevel(now - start));
+    const target = fillLevel(now - start);
+    let level = target > peak.current + 0.02
+      ? peak.current + (target - peak.current) * 0.12
+      : Math.max(peak.current, target);
     if (done) {
       if (doneAt.current === null) {
         doneAt.current = now;
@@ -74,8 +78,8 @@ export function LiquidOrb({ size = "md", className, startedAt, done = false, onF
     peak.current = level;
     backY.set(levelToY(level, BACK_RISEN_Y));
     frontY.set(levelToY(level, FRONT_RISEN_Y));
-    backX.set(-WAVE_SHIFT + WAVE_SHIFT * xPhase(now - start, BACK_X_MS));
-    frontX.set(-WAVE_SHIFT * xPhase(now - start, FRONT_X_MS));
+    backX.set(-WAVE_SHIFT + WAVE_SHIFT * xPhase(now - xBase.current, BACK_X_MS));
+    frontX.set(-WAVE_SHIFT * xPhase(now - xBase.current, FRONT_X_MS));
   });
 
   useEffect(() => {

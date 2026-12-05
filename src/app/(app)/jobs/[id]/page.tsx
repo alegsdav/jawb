@@ -67,7 +67,7 @@ import { downloadCoverLetter, type CoverLetterKind } from "@/components/coverLet
 import { resumeFileBase } from "@/lib/fileName";
 import { SaveErrorToast, useAutosaveWithRetry, worstStatus } from "@/lib/useAutosave";
 import { ANALYZING_MAX_MS, claimAnalysis, failAnalysis, finishAnalysis, runState } from "@/lib/analysisRun";
-import { clearOrbClock, orbClockStart } from "@/lib/orbFill";
+import { clearOrbClock, ORB_CLOCK_FRESH_MS, orbClockStart } from "@/lib/orbFill";
 
 type Tab = "resume" | "overview" | "job" | "cover" | "facts";
 type Question = Analysis["questions"][number];
@@ -138,6 +138,7 @@ export default function JobPage() {
   const ownRun = useRef<string | null>(null);
   const [firstRunSettled, setFirstRunSettled] = useState(false);
   const [orbSince, setOrbSince] = useState<number | undefined>(undefined);
+  const [orbStart, setOrbStart] = useState<number | undefined>(undefined);
   const [orbSeen, setOrbSeen] = useState(false);
   const [orbFilled, setOrbFilled] = useState(false);
   const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -972,7 +973,10 @@ export default function JobPage() {
   const statusSelect = <StatusSelect value={job.status} onChange={changeStatus} form />;
   const statusQuiet = <StatusSelect value={job.status} onChange={changeStatus} />;
   const firstRun = !firstRunSettled && awaitsFirstAnalysis(job, resume ? isEmptyResume(resume) : null, analyzeError);
-  if (firstRun && !orbSeen) setOrbSeen(true);
+  if (firstRun && !orbSeen) {
+    setOrbSeen(true);
+    setOrbStart(orbClockStart(id, ORB_CLOCK_FRESH_MS));
+  }
   const orbDone = orbSeen && !firstRun && !!job.analysis && !orbFilled;
   const showOrb = firstRun || orbDone;
   const docBar = !!resume && !needsMaster && !showOrb;
@@ -1152,7 +1156,7 @@ export default function JobPage() {
               <>
                 <OrbDocument
                   className="pb-6"
-                  startedAt={orbClockStart(id) ?? orbSince}
+                  startedAt={orbStart ?? orbSince}
                   done={orbDone}
                   onFilled={() => {
                     setOrbFilled(true);

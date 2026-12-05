@@ -151,4 +151,23 @@ describe("orb clock store", () => {
     expect(orbClockStart(undefined)).toBeUndefined();
     expect(orbClockStart("")).toBeUndefined();
   });
+
+  it("returns the start time only while it is fresh when a max age is given", () => {
+    startOrbClock("add-fresh", 100_000);
+    expect(orbClockStart("add-fresh", 60_000, 150_000)).toBe(100_000);
+    expect(orbClockStart("add-fresh", 60_000, 160_000)).toBe(100_000);
+    expect(orbClockStart("add-fresh", 60_000, 160_001)).toBeUndefined();
+    clearOrbClock("add-fresh");
+  });
+
+  it("prunes entries older than ten minutes when a new clock starts", () => {
+    startOrbClock("add-old", 0);
+    startOrbClock("add-five", 6 * 60_000);
+    startOrbClock("add-new", 11 * 60_000);
+    expect(orbClockStart("add-old")).toBeUndefined();
+    expect(orbClockStart("add-five")).toBe(6 * 60_000);
+    expect(orbClockStart("add-new")).toBe(11 * 60_000);
+    clearOrbClock("add-five");
+    clearOrbClock("add-new");
+  });
 });

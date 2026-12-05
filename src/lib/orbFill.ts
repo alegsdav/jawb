@@ -10,6 +10,9 @@ export const FRONT_X_MS = 3000;
 
 const TOP_UP_MS = 400;
 
+export const ORB_CLOCK_FRESH_MS = 60_000;
+export const ORB_CLOCK_KEEP_MS = 10 * 60_000;
+
 const clocks = new Map<string, number>();
 
 export function fillLevel(elapsedMs: number): number {
@@ -31,6 +34,9 @@ export function topUp(fromLevel: number, elapsedSinceDoneMs: number, durationMs 
 }
 
 export function startOrbClock(key: string, now = Date.now()): void {
+  for (const [existing, start] of clocks) {
+    if (now - start > ORB_CLOCK_KEEP_MS) clocks.delete(existing);
+  }
   clocks.set(key, now);
 }
 
@@ -39,8 +45,10 @@ export function aliasOrbClock(from: string, to: string): void {
   if (start !== undefined) clocks.set(to, start);
 }
 
-export function orbClockStart(key: string | null | undefined): number | undefined {
-  return key ? clocks.get(key) : undefined;
+export function orbClockStart(key: string | null | undefined, maxAgeMs?: number, now = Date.now()): number | undefined {
+  const start = key ? clocks.get(key) : undefined;
+  if (start === undefined || maxAgeMs === undefined) return start;
+  return now - start > maxAgeMs ? undefined : start;
 }
 
 export function clearOrbClock(key: string): void {
