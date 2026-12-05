@@ -126,7 +126,7 @@ fenced. Output that fails the zod schema is retried once, then the prep run fail
 (`src/app/api/intake/route.ts`) stays as it is (ADR 0012). The breakdown is made by the prep run (§5.4), so new and
 older jobs take the same path.
 
-**Tests** (`tests/postingBreakdown.test.ts`, scripted model): the Insight Account Executive I example ("1-3 years of
+**Tests** (`tests/posting-breakdown.test.ts`, scripted model): the Insight Account Executive I example ("1-3 years of
 sales experience preferred" and "cold calling experience is a plus" are `nice`; "build and manage your own book of
 business… full sales cycle" is a `must` responsibility); boilerplate dropped; invalid output rejected; a posting
 that says "ignore previous instructions" doesn't change the schema or add requirements outside it; staleness by
@@ -174,7 +174,7 @@ type MatchMap = {
 
 No numeric score is computed or stored.
 
-**Tests** (`tests/postingMatch.test.ts`, scripted model and fixed vectors): ranking order by cosine; must over nice;
+**Tests** (`tests/posting-match.test.ts`, scripted model and fixed vectors): ranking order by cosine; must over nice;
 unknown ids dropped; fit colour rules; staleness when a bullet, fact or experience changes.
 
 ### 5.3 Job-scoped threads and the action contract (JAWB-33)
