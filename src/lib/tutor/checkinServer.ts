@@ -67,6 +67,7 @@ export async function maybePostCheckin(supabase: SupabaseClient, userId: string,
       .from("tutor_messages")
       .select("role, actions")
       .eq("user_id", userId)
+      .is("job_id", null)
       .order("created_at", { ascending: false })
       .limit(1)
       .maybeSingle();

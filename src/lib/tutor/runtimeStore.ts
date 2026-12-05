@@ -11,7 +11,7 @@ import { embedText } from "./embed";
 import { saveTutorFact } from "./memory";
 import { supabaseMemoryStore } from "./memoryStore";
 import { TutorSchemaMissingError, type NewMessage, type TutorContextData, type TutorDeps } from "./runtime";
-import type { Experience, TutorMessage, TutorPriorities, TutorProfile, TutorSettings } from "./types";
+import { MASTER_SCOPE, type Experience, type TutorMessage, type TutorPriorities, type TutorProfile, type TutorScope, type TutorSettings } from "./types";
 
 /**
  * The Supabase side of the tutor's runtime (migration 0012). Every query runs as the signed-in student under RLS;
@@ -58,7 +58,14 @@ const startOfUtcDay = () => {
   return d.toISOString();
 };
 
-export function createSupabaseTutorDeps(supabase: SupabaseClient, userId: string): TutorDeps {
+type ThreadFilterBuilder = { is(column: string, value: null): unknown; eq(column: string, value: string): unknown };
+
+export function scopeThread<Q>(q: Q, scope: TutorScope): Q {
+  const builder = q as unknown as ThreadFilterBuilder;
+  return (scope.kind === "master" ? builder.is("job_id", null) : builder.eq("job_id", scope.job_id)) as Q;
+}
+
+export function createSupabaseTutorDeps(supabase: SupabaseClient, userId: string, scope: TutorScope = MASTER_SCOPE): TutorDeps {
   const profileRow = async () => {
     const { data, error } = await supabase.from("tutor_profile").select(PROFILE_COLS).maybeSingle();
     check(error, "load your tutor profile");
@@ -76,12 +83,14 @@ export function createSupabaseTutorDeps(supabase: SupabaseClient, userId: string
         supabase.from("experiences").select(EXPERIENCE_COLS).order("created_at", { ascending: true }),
         supabase.from("facts").select(FACT_COLS).order("created_at", { ascending: true }),
         supabase.from("resumes").select("content").eq("is_master", true).maybeSingle(),
-        supabase.from("tutor_messages").select(MESSAGE_COLS).order("created_at", { ascending: false }).limit(HISTORY_FETCH),
-        supabase
-          .from("tutor_messages")
-          .select("id", { count: "exact", head: true })
-          .eq("role", "user")
-          .gte("created_at", startOfUtcDay()),
+        scopeThread(
+          supabase.from("tutor_messages").select(MESSAGE_COLS).order("created_at", { ascending: false }).limit(HISTORY_FETCH),
+          scope,
+        ),
+        scopeThread(
+          supabase.from("tutor_messages").select("id", { count: "exact", head: true }).eq("role", "user").gte("created_at", startOfUtcDay()),
+          scope,
+        ),
       ]);
       check(exps.error, "load your experiences");
       check(facts.error, "load your facts");
@@ -116,7 +125,13 @@ export function createSupabaseTutorDeps(supabase: SupabaseClient, userId: string
     async saveMessage(m: NewMessage): Promise<TutorMessage> {
       const { data, error } = await supabase
         .from("tutor_messages")
-        .insert({ user_id: userId, role: m.role, content: m.content.slice(0, CONTENT_CAP), actions: m.actions })
+        .insert({
+          user_id: userId,
+          job_id: scope.kind === "job" ? scope.job_id : null,
+          role: m.role,
+          content: m.content.slice(0, CONTENT_CAP),
+          actions: m.actions,
+        })
         .select(MESSAGE_COLS)
         .single();
       check(error, "save the message");
@@ -124,9 +139,7 @@ export function createSupabaseTutorDeps(supabase: SupabaseClient, userId: string
     },
 
     async findOpener(): Promise<TutorMessage | null> {
-      const { data, error } = await supabase
-        .from("tutor_messages")
-        .select(MESSAGE_COLS)
+      const { data, error } = await scopeThread(supabase.from("tutor_messages").select(MESSAGE_COLS), scope)
         .eq("role", "assistant")
         .order("created_at", { ascending: true })
         .limit(1)
@@ -218,11 +231,11 @@ export function createSupabaseTutorDeps(supabase: SupabaseClient, userId: string
   };
 }
 
-export async function listThread(supabase: SupabaseClient, query: ThreadQuery): Promise<ThreadResponse> {
+export async function listThread(supabase: SupabaseClient, query: ThreadQuery, scope: TutorScope = MASTER_SCOPE): Promise<ThreadResponse> {
   const limit = Math.min(query.limit ?? 50, 50);
   let q = supabase.from("tutor_messages").select(MESSAGE_COLS).order("created_at", { ascending: false }).limit(limit + 1);
   if (query.before) q = q.lt("created_at", query.before);
-  const { data, error } = await q;
+  const { data, error } = await scopeThread(q, scope);
   check(error, "load the conversation");
   const rows = ((data ?? []) as Row[]).map(asMessage);
   const hasMore = rows.length > limit;

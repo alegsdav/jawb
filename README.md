@@ -68,7 +68,7 @@ Versions come from `package.json`.
 | `src/components/` | UI. `tutor/` (the tutor pane, chat and cards), `dashboard/`, `job/` and `ui/` |
 | `src/lib/` | Logic shared by pages and routes. Notable files: `aiBudget.ts` (AI limits), `gemini.ts` (Gemini REST call), `fetch-job.ts` (job-link fetch and private-address guard), `db.ts` (error messages and migration fallbacks), `analysis.ts` (analysis normalization and merging) and `tailor.ts` (the job's tailored copy). Subfolders: `doc/` (resume document model), `import/` (PDF and DOCX import), `tutor/` (tutor runtime, memory, actions) and `supabase/` (clients and allow-list) |
 | `src/middleware.ts` | Checks the session on every request except static assets, fonts and the public pages (login, signup, auth), and applies the allow-list |
-| `supabase/migrations/` | SQL files `0001` to `0016`. See Setup |
+| `supabase/migrations/` | SQL files `0001` to `0018`. See Setup |
 | `scripts/` | `create-invite.ts` (invite codes) and `copy-fonts.mjs` |
 | `tests/` | Vitest suites (`*.test.ts`), `server-only-stub.ts` and `tutor-evals/` (the tutor evals) |
 | `docs/specs/` | Build specs for larger features: the Resume Tutor (v1 to v2.5) and tailoring v3, the job tutor |
@@ -105,6 +105,8 @@ Versions come from `package.json`.
    | `0014_analysis_runs.sql` | Records a job analysis that is running (`analysis_runs`), so another tab or device waits for it instead of starting a second, paid run | Recommended. Without it, the job page sees no running analysis, so reopening a job mid-run starts a second, paid one |
    | `0015_fact_sources.sql` | `facts.source_label`, the name of the document a fact came from, and the `material` source. Facts from a shared document keep their document's name | Required. Every facts read and every new fact selects or writes `source_label`, so About Me, the tutor, analyses and cover letters fail without it |
    | `0016_analysis_run_failures.sql` | Records a failed job analysis on its `analysis_runs` row instead of deleting it. For 3 minutes, other tabs and devices and the automatic first analysis show that error instead of starting a paid retry | Required. The page calls the new claim and status functions, so without it every claim reads as unknown and the page runs its analysis without waiting for another tab or device, losing 0014's protection too. Don't re-run 0014 after 0016: it brings back the old 3-argument claim function, which makes claim calls ambiguous |
+   | `0017_job_tailoring.sql` | The `job_tailoring` table: each job's posting breakdown, match map and job tutor summary, with RLS | The job tutor's prep run answers 503 with "Run supabase/migrations/0017_job_tailoring.sql first." The rest of the job page keeps working |
+   | `0018_job_tutor.sql` | `tutor_messages.job_id`, so a tutor thread can belong to a job, an index, and a chat policy that ties a job thread to the student's own job | Required. The master tutor filters on `job_id`, so without it the tutor can't load its conversation |
 
 2. **Auth redirect URLs**: under Authentication → URL Configuration, set the Site URL to your deployed URL
    (e.g. `https://your-app.vercel.app`) and add `https://your-app.vercel.app/**` and `http://localhost:3000/**`
@@ -197,7 +199,7 @@ CI (`.github/workflows/ci.yml`) runs the same three on every pull request and on
 - A merge to `main` deploys to production. Every other branch, and so every pull request, gets a preview deployment at its own URL. Preview deployments need the environment variables set for the Preview environment too.
 - Changes reach `main` only through pull requests. The full flow is in [docs/workflow.md](docs/workflow.md).
 - Environment variables live in Vercel → Project → Settings → Environment Variables.
-- Vercel does not run migrations. Run new files in `supabase/migrations/` in the Supabase SQL editor yourself, before or with the deploy that needs them. Migrations 0009, 0010, 0012, 0013 and 0015 are required ([ADR 0024](docs/adr/0024-migrations-0009-to-0013-are-required.md)). The table in Setup says what happens without each one.
+- Vercel does not run migrations. Run new files in `supabase/migrations/` in the Supabase SQL editor yourself, before or with the deploy that needs them. Migrations 0009, 0010, 0012, 0013, 0015 and 0018 are required ([ADR 0024](docs/adr/0024-migrations-0009-to-0013-are-required.md)). The table in Setup says what happens without each one.
 
 ## Conventions and guardrails
 

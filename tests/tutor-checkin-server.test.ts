@@ -12,6 +12,7 @@ type Store = {
   tables: Record<string, Record<string, unknown> | null>;
   writes: { table: string; op: "insert" | "update"; row: Record<string, unknown> }[];
   reads: string[];
+  readFilters: { table: string; filters: Filter[] }[];
   failing?: string;
   failInsert?: string;
 };
@@ -57,6 +58,7 @@ function fakeSupabase(store: Store): SupabaseClient {
       },
       maybeSingle: () => {
         store.reads.push(table);
+        store.readFilters.push({ table, filters: [...filters] });
         if (store.failing === table) return Promise.resolve({ data: null, error: { message: `${table} is down` } });
         return Promise.resolve({ data: store.tables[table] ?? null, error: null });
       },
@@ -98,6 +100,7 @@ beforeEach(() => {
     },
     writes: [],
     reads: [],
+    readFilters: [],
   };
 });
 
@@ -263,6 +266,14 @@ describe("maybePostCheckin", () => {
     };
     await maybePostCheckin(fakeSupabase(store), USER, later);
     expect(store.writes.filter((w) => w.table === "tutor_messages")).toHaveLength(1);
+  });
+
+  it("reads the latest message from the master thread only, and inserts without a job id", async () => {
+    await maybePostCheckin(fakeSupabase(store), USER, now);
+    const messageRead = store.readFilters.find((r) => r.table === "tutor_messages");
+    expect(messageRead?.filters).toContainEqual({ column: "job_id", op: "is", value: null });
+    const messageWrite = store.writes.find((w) => w.table === "tutor_messages");
+    expect(messageWrite?.row).not.toHaveProperty("job_id");
   });
 
   it("posts when the newest message is the student's, even after an old question", async () => {
