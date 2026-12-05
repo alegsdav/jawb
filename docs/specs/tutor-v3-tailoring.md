@@ -57,30 +57,40 @@ so it mostly rephrases what the student already wrote. The master tutor (v1 to v
 One PR at a time, each leaving production working. Tickets marked "split" ship as more than one PR.
 
 1. JAWB-31: this spec.
-2. JAWB-32: posting breakdown (migration 0017).
-3. JAWB-34: match map (stored in 0017's second column).
+2. JAWB-32: the posting breakdown builder and the `job_tailoring` table (migration 0017). Nothing calls the builder
+   yet; the prep run (5b) does.
+3. JAWB-34: the match map builder, stored in `job_tailoring`.
 4. JAWB-33: job-scoped threads and the tailoring action contract (migration 0018). Split: (a) migration, thread
    scope and storage; (b) the action contract and its guard.
-5. JAWB-35: the job tutor runtime and its route. Split: (a) runtime, prompt and route; (b) the prep run and opener.
-6. JAWB-44: the tutor pane on job pages, replacing the report card. Split: (a) `TutorPane` takes a job scope;
-   (b) the job page switch-over.
-7. JAWB-43: fit highlights from the match map.
-8. JAWB-36, 37, 38, 39, 40, 41: the tailoring actions, one PR each.
-9. JAWB-42: job tutor evals.
-10. JAWB-45: About Me replaces Facts. JAWB-46: fit as reasons, dashboard badge and progress bar removed.
-11. JAWB-50, then JAWB-47 (the cover letter must stop reading `jobs.analysis` before the old code is deleted).
-12. JAWB-48, JAWB-49.
-13. JAWB-65: share the rules and resume rendering between the two tutor prompts.
+5. JAWB-35: the job tutor runtime and its route. Split: (a) runtime, prompt and route; (b) the prep run route and
+   the opener. The job page doesn't call the prep run yet.
+6. JAWB-44a: `TutorPane` takes a job scope (no change on job pages yet).
+7. JAWB-43: fit highlights read the match map when the job has one, and the old analysis otherwise.
+8. JAWB-44b: the switch-over. The job page shows the tutor pane, calls the prep run on open, and stops calling
+   `/api/analyze`. From here on no job runs the old analysis, and the claim in `analysis_runs` is the prep run's alone.
+9. JAWB-36, 37, 38, 39, 40, 41: the tailoring actions, one PR each.
+10. JAWB-42: job tutor evals.
+11. JAWB-45: About Me replaces Facts. JAWB-46: fit as reasons, dashboard badge and progress bar removed.
+12. JAWB-50, then JAWB-47 (the cover letter must stop reading `jobs.analysis` before the old code is deleted).
+13. JAWB-48, JAWB-49.
+14. JAWB-65: share the rules and resume rendering between the two tutor prompts.
 
-Showing the pane (step 6) before the actions (step 8) is deliberate: each action becomes visible as it lands.
+Showing the pane (step 8) before the actions (step 9) is deliberate: each action becomes visible as it lands.
 
 ## 5. Milestone 1: spec, contracts, posting breakdown, match map
 
 ### 5.1 Posting breakdown (JAWB-32)
 
-**Data.** Migration `0017_posting_breakdown.sql` adds `jobs.posting_breakdown jsonb` and `jobs.match_map jsonb`
-(both nullable, `add column if not exists`). Both go in `OPTIONAL_JOB_COLUMNS` (`src/lib/db.ts`), so the page works
-before the migration runs.
+**Data.** Migration `0017_job_tailoring.sql` adds a table `job_tailoring`: `job_id uuid primary key references
+jobs(id) on delete cascade`, `user_id uuid not null default auth.uid()`, `posting_breakdown jsonb`, `match_map jsonb`,
+`tutor_summary text not null default ''`, `updated_at`. RLS: a row is the user's own and its job is the user's own.
+
+The derived tailoring state lives here, not on `jobs`, so server writes never bump `jobs.updated_at` under an open
+job page (ADR 0020: every job save is conditional on the row as read). Without the migration, the prep run answers
+503 with "Run supabase/migrations/0017_job_tailoring.sql first." and the rest of the job page keeps working.
+
+**Scope of JAWB-32's PR:** the builder, its schema and the table. Jobs get a breakdown once the switch-over (§4,
+step 8) calls the prep run.
 
 **Shape** (zod, `src/lib/posting/breakdown.ts`):
 
@@ -156,10 +166,11 @@ type MatchMap = {
    experience and saved-bullet library. It returns each requirement's status, evidence and a one-line reason
    ("Matches 'full sales cycle': you ran outreach to close for the campus fundraiser."), and each copy bullet's fit.
 3. Every evidence id and bullet id is checked against the student's data. Unknown ids are dropped.
-4. Bullet fit: `green` serves a must-have; `yellow` serves only nice-to-haves or covers a must-have partly; `red`
-   serves no requirement. Must-haves weigh more than nice-to-haves in every ordering.
-5. `inputs_hash` covers the breakdown, the job copy's bullet texts, and the ids and update times of facts,
-   experiences and saved bullets. The map is stale when the hash differs, and the prep run rebuilds it.
+4. Bullet fit comes from the requirements the bullet is evidence for, computed in code, not by the model: `green`
+   when it backs a must-have whose status is `matched`; `yellow` when it backs only `partial` must-haves or any
+   nice-to-haves; `red` when it backs none. Must-haves weigh more than nice-to-haves in every ordering.
+5. `inputs_hash` covers the breakdown, the job copy's bullet texts, and the ids and texts of facts, experiences
+   and saved bullets (`facts` and `experience_bullets` have no `updated_at`, so timestamps can't be used). The map is stale when the hash differs, and the prep run rebuilds it.
 
 No numeric score is computed or stored.
 
@@ -171,8 +182,8 @@ unknown ids dropped; fit colour rules; staleness when a bullet, fact or experien
 **Data.** Migration `0018_job_tutor.sql`:
 - `tutor_messages.job_id uuid null references jobs(id) on delete cascade`, an index on `(user_id, job_id,
   created_at desc)`, and the RLS policy replaced so a row with a `job_id` must point at one of the user's own jobs.
-- `jobs.tutor_summary text not null default ''`: the job thread's rolling summary (the master thread keeps
-  `tutor_profile.summary`).
+- The job thread's rolling summary is `job_tailoring.tutor_summary` (0017). The master thread keeps
+  `tutor_profile.summary`.
 
 Every master-thread read and write (`runtimeStore.ts`, `listThread`, the onboard and thread routes) filters
 `job_id is null`. A job thread filters `job_id = <id>`.
@@ -207,8 +218,9 @@ messages; RLS policy text reviewed in the PR.
 
 `POST /api/jobs/[id]/prep` does whatever is missing or stale, in order: breakdown, match map, opener. It reuses the
 per-job claim in `analysis_runs` (ADR 0008, migrations 0014 and 0016), so a second tab waits instead of paying
-twice. The job page calls it on open when anything is missing or stale and shows the liquid orb until the
-breakdown and map are saved. The opener streams into the tutor pane after that.
+twice. It writes only to `job_tailoring`. The job page starts calling it in the switch-over (§4, step 8), in the same
+PR that stops the automatic `/api/analyze` call, so the two never compete for the one claim per job. The page calls
+it on open when anything is missing or stale and shows the liquid orb until the breakdown and map are saved. The opener streams into the tutor pane after that.
 
 ## 6. Milestone 2: the job tutor and its actions
 
@@ -248,14 +260,16 @@ invented claims and numbers, and a nice-to-have presented as missing must-have. 
 
 ### 7.1 Highlights (JAWB-43)
 
-`src/components/aiHighlights.ts` and `docDecorations.ts` read `match_map.bullets` instead of the analysis. When the
+`src/components/aiHighlights.ts` and `docDecorations.ts` read `match_map.bullets` when the job has a match map, and
+the old analysis otherwise (until the switch-over, §4 step 8). When the
 student applies a tutor change, the bullet's tint comes from the action's `requirement_ids`. A bullet the student
 edits by hand loses its tint until the next prep run. Selecting a bullet shows its reason.
 
 ### 7.2 The pane (JAWB-44)
 
 `src/app/(app)/jobs/[id]/page.tsx`, `src/components/job/*`, `src/components/tutor/*`. `TutorPane` takes a scope.
-New and existing jobs open into the pane. Old pending suggestions are dropped (§2.11). The posting tab and the cover
+New and existing jobs open into the pane. Old pending suggestions are dropped (§2.11). The page stops calling
+`/api/analyze` and calls the prep run instead (§5.4). The posting tab and the cover
 letter tab stay.
 
 ### 7.3 About Me (JAWB-45), fit as reasons (JAWB-46), cleanup (JAWB-47)
