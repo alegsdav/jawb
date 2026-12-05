@@ -19,6 +19,7 @@ import { isMissingRelation, isUniqueViolation, MIGRATION_HINT, OPTIONAL_JOB_COLU
 import { isMatchMap, matchFeedback, rewriteNote } from "@/lib/posting/highlights";
 import type { PostingBreakdown } from "@/lib/posting/breakdown";
 import type { MatchMap } from "@/lib/posting/match";
+import { coverageSummary } from "@/lib/posting/coverage";
 import { sameJson, updateMaster, type MergeConflict } from "@/lib/master";
 import { unlinkResumeFacts } from "@/lib/factStore";
 import { useFacts } from "@/lib/useFacts";
@@ -543,6 +544,7 @@ export default function JobPage() {
     () => (matchMap ? jobPlan({ breakdown, match: matchMap }, resume ? new Set(bulletTextMap(resume).keys()) : undefined) : undefined),
     [breakdown, matchMap, resume],
   );
+  const coverage = useMemo(() => coverageSummary(breakdown, matchMap), [breakdown, matchMap]);
   const baseline = resume?.baseline;
   const compareTo = useMemo(() => compareMap(baseline, master), [baseline, master]);
   const pull = useMemo(() => planPull(resume, master), [resume, master]);
@@ -1222,6 +1224,7 @@ export default function JobPage() {
                   applied={applied}
                   prep={prep}
                   tutorReady={!!plan}
+                  coverage={coverage}
                   disabledReason={needsMaster ? "Import your resume first, then the fit check runs automatically." : undefined}
                   loadingResume={!needsMaster && !resume}
                   notices={notices}

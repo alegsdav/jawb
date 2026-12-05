@@ -3,29 +3,8 @@
 import Link from "next/link";
 import type { Job } from "@/lib/types";
 import { shortDate } from "@/lib/dates";
-import { inProgress, jobProgress, sortInProgress } from "@/lib/progress";
+import { inProgress, sortInProgress } from "@/lib/progress";
 import { deadlineUrgency } from "../DeadlineField";
-
-function ProgressBar({ job }: { job: Job }) {
-  const p = jobProgress(job);
-  if (p.kind === "not-analyzed") return <span className="text-xs text-muted">Not analyzed yet</span>;
-  if (p.kind === "unknown") return <span className="text-xs text-muted">{p.total} to review</span>;
-  return (
-    <div className="flex items-center gap-2">
-      <div
-        className="h-1.5 w-full rounded-full bg-surface-2 overflow-hidden"
-        role="progressbar"
-        aria-label="Suggestions reviewed"
-        aria-valuemin={0}
-        aria-valuemax={p.total}
-        aria-valuenow={p.reviewed}
-      >
-        <div className={`h-full rounded-full ${p.pct === 100 ? "bg-[var(--dot-green)]" : "bg-[var(--dot-blue)]"}`} style={{ width: `${p.pct}%` }} />
-      </div>
-      <span className="shrink-0 text-xs tabular-nums text-muted">{p.reviewed}/{p.total}</span>
-    </div>
-  );
-}
 
 export function InProgress({ jobs, today, loading }: { jobs: Job[]; today: string; loading: boolean }) {
   const list = sortInProgress(inProgress(jobs), "deadline");
@@ -43,10 +22,7 @@ export function InProgress({ jobs, today, loading }: { jobs: Job[]; today: strin
             const urgency = deadlineUrgency(j.deadline, j.status, today);
             return (
               <li key={j.id}>
-                <Link
-                  href={`/jobs/${j.id}`}
-                  className="grid gap-2 py-2.5 hover:bg-surface-2/60 sm:grid-cols-[minmax(0,1fr)_10rem] sm:items-center sm:gap-4 rounded-md"
-                >
+                <Link href={`/jobs/${j.id}`} className="block py-2.5 hover:bg-surface-2/60 rounded-md">
                   <div className="min-w-0">
                     <div className="font-medium truncate">{j.title || "Untitled role"}</div>
                     <p className="text-[13px] text-muted truncate">
@@ -58,7 +34,6 @@ export function InProgress({ jobs, today, loading }: { jobs: Job[]; today: strin
                       )}
                     </p>
                   </div>
-                  <ProgressBar job={j} />
                 </Link>
               </li>
             );

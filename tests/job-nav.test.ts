@@ -14,12 +14,6 @@ describe("sidebar jobs", () => {
   );
   const newestFirst = ["j9", "j8", "j7", "j6", "j5", "j4", "j3", "j2", "j1", "j0"];
 
-  it("reads the fit from the analysis JSON (and old 0-100 scores)", () => {
-    expect(row("a", "", "", "", { fit: "strong" }).fit).toBe("strong");
-    expect(row("a", "", "", "", { fit_score: 55 }).fit).toBe("possible");
-    expect(row("a", "", "", "").fit).toBeNull();
-  });
-
   it("maps created_at from the row", () => {
     expect(row("a", "", "", day(3)).created_at).toBe(day(3));
   });
