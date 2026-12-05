@@ -360,3 +360,22 @@ export function columnsPdf(): Promise<Buffer> {
     ),
   );
 }
+
+export function helveticaBoldItalicLinkPdf(): Promise<Buffer> {
+  return renderToBuffer(
+    h(
+      Document,
+      null,
+      h(
+        Page,
+        { size: "LETTER", style: { paddingTop: 36, paddingLeft: 43, paddingRight: 43, fontFamily: "Helvetica", fontSize: 11 } },
+        h(
+          Text,
+          { style: { fontWeight: "bold", fontStyle: "italic" } },
+          "Portfolio: ",
+          h(Link, { src: "https://example.com/work" }, "example.com/work"),
+        ),
+      ),
+    ),
+  );
+}

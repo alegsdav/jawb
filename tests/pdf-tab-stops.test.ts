@@ -21,8 +21,9 @@ describe("textWidthPt", () => {
     expect(textWidthPt("Name", "Calibri", true, false, 11)).toBeGreaterThan(regular);
   });
 
-  it("falls back to an average width for a character no table has", () => {
-    expect(textWidthPt("é", "Calibri", false, false, 10)).toBeCloseTo(5);
+  it("measures an accented letter as its base letter, and falls back to an average width for a character no table has", () => {
+    expect(textWidthPt("é", "Calibri", false, false, 10)).toBeCloseTo(textWidthPt("e", "Calibri", false, false, 10), 6);
+    expect(textWidthPt("\u{1F600}", "Calibri", false, false, 10)).toBeCloseTo(5);
   });
 });
 

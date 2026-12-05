@@ -695,10 +695,14 @@ function alignOf(line: Line, left: number, right: number): ParagraphAttrs["textA
   return undefined;
 }
 
-function spaceBeforeOf(prev: Para, para: Para, prevRatio: number): number | undefined {
+function gapBelow(prev: Para, para: Para, prevRatio: number): number {
   const last = prev.lines[prev.lines.length - 1];
   const first = para.lines[0];
-  const extra = first.y - last.y - (prevRatio - BASELINE_ASCENT) * last.size - BASELINE_ASCENT * first.size;
+  return first.y - last.y - (prevRatio - BASELINE_ASCENT) * last.size - BASELINE_ASCENT * first.size;
+}
+
+function spaceBeforeOf(prev: Para, para: Para, prevRatio: number): number | undefined {
+  const extra = gapBelow(prev, para, prevRatio);
   return extra >= 2 ? Math.min(MAX_SPACE_BEFORE, Math.round(extra * 2) / 2) : undefined;
 }
 
@@ -742,6 +746,14 @@ function paraRatio(para: Para, documentRatio: number): number {
   return Math.abs(own - documentRatio) > OWN_RATIO_DIFF ? own : documentRatio;
 }
 
+function writtenRatio(paras: Para[], i: number, documentRatio: number): number {
+  const para = paras[i];
+  const next = paras[i + 1];
+  if (para.lines.length > 1 || !next) return paraRatio(para, documentRatio);
+  const fits = (ratio: number) => gapBelow(para, next, ratio) >= 2;
+  return !fits(documentRatio) && fits(DEFAULT_LINE_RATIO) ? DEFAULT_LINE_RATIO : documentRatio;
+}
+
 type Laid = { page: PageText; left: number; right: number; width: number; paras: Para[] };
 
 function layOut(page: PageText): Laid {
@@ -769,11 +781,10 @@ function pageItems({ page, left, right, width, paras }: Laid, ratio: number): It
   }
   const items: Item[] = paras.flatMap((para, i) => {
     const origin = para.bullet ? textStarts.get(para)! : left;
-    const own = paraRatio(para, ratio);
     const node = nodeOf(para, {
       align: para.bullet ? undefined : alignOf(para.lines[0], left, right),
-      spaceBefore: i > 0 ? spaceBeforeOf(paras[i - 1], para, paraRatio(paras[i - 1], ratio)) : undefined,
-      lineHeight: lineHeightOf(own),
+      spaceBefore: i > 0 ? spaceBeforeOf(paras[i - 1], para, writtenRatio(paras, i - 1, ratio)) : undefined,
+      lineHeight: lineHeightOf(writtenRatio(paras, i, ratio)),
       border: borders.has(para),
       tabStops: tabStopsOf(para, origin),
     });
