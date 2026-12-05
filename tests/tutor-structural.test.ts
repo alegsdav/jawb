@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { isStructuralAction, STRUCTURAL_TYPES, type StructuralAction, type TutorActionResult } from "@/lib/tutor/actions";
+import { isStructuralAction, STRUCTURAL_TYPES, type StructuralAction, type TutorAction, type TutorActionResult } from "@/lib/tutor/actions";
 import {
   MAX_STRUCTURAL_PER_TURN,
   NOT_ASKED_REASON,
@@ -11,7 +11,7 @@ import {
 } from "@/lib/tutor/guard";
 import { tutorResumeText, TUTOR_RULES } from "@/lib/tutor/prompt";
 import { FIXTURE_MASTER } from "@/lib/tutor/fixtures";
-import { autoArrivals, FLUSH_TIMEOUT_MS, flushWithTimeout, structuralLine, takeNewActions, type StructuralOutcome } from "@/lib/tutor/useTutor";
+import { autoArrivals, FLUSH_TIMEOUT_MS, flushWithTimeout, liveOutcome, structuralLine, takeNewActions, type StructuralOutcome } from "@/lib/tutor/useTutor";
 import type { TutorUIMessage } from "@/lib/tutor/api-contract";
 
 const names: NoteNames = {
@@ -190,6 +190,39 @@ describe("structuralLine: the chat row's text (v2.5 §1.4)", () => {
 
   it("is a plain line when there is no note at all", () => {
     expect(structuralLine(undefined)).toBe("Edited your resume.");
+  });
+
+  it("names the job's copy instead of the resume when copy is true", () => {
+    expect(structuralLine(applied, { ok: true, note: "page note" }, true)).toBe("Edited this copy: page note");
+    expect(structuralLine(undefined, undefined, true)).toBe("Edited this copy.");
+    expect(structuralLine(applied, { ok: false, error: "section is gone" }, true)).toBe("Couldn't edit this copy: section is gone");
+  });
+});
+
+describe("liveOutcome: which bridge method applies a live action", () => {
+  const swap: TutorAction = { type: "swap_bullet", bullet_id: "b1", text: "New", fact_ids: [], why: "Why.", requirement_ids: [] };
+  const okApply = () => ({ ok: true as const, note: "done", undo: () => {} });
+  const structuralBridge = { applyStructural: vi.fn(() => ({ ok: true as const, note: "entry" })), applyJob: undefined };
+
+  it("sends a job-only action to applyJob when the bridge has it", () => {
+    const applyJob = vi.fn(okApply);
+    const out = liveOutcome(swap, { applyStructural: vi.fn(), applyJob });
+    expect(applyJob).toHaveBeenCalledWith(swap, { auto: true });
+    expect(out).toMatchObject({ ok: true, note: "done" });
+  });
+
+  it("does nothing for a job-only action when the bridge has no applyJob", () => {
+    expect(liveOutcome(swap, structuralBridge)).toBeNull();
+    expect(structuralBridge.applyStructural).not.toHaveBeenCalled();
+  });
+
+  it("keeps sending a structural action to applyStructural", () => {
+    const remove: TutorAction = { type: "remove_entry", entry_id: "entlumen" } as TutorAction;
+    expect(liveOutcome(remove, structuralBridge)).toEqual({ ok: true, note: "entry", undo: undefined });
+  });
+
+  it("returns the refusal when the page refuses the job edit", () => {
+    expect(liveOutcome(swap, { applyStructural: vi.fn(), applyJob: () => ({ ok: false, error: "no" }) })).toEqual({ ok: false, error: "no" });
   });
 });
 

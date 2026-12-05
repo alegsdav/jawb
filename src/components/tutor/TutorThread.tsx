@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { WORD_MS } from "@/components/FlowText";
-import { jobActionLine, type ProposeEdit, type TutorActionResult } from "@/lib/tutor/actions";
+import { isJobOnlyAction, jobActionLine, type ProposeEdit, type TutorActionResult } from "@/lib/tutor/actions";
 import type { NudgeLevel } from "@/lib/tutor/config";
 import { findProposeEdit, isNudgeParts, nextFewerNudges } from "@/lib/tutor/nudges";
 import { loadNudgeLevel, saveNudgeLevel } from "@/lib/tutor/nudgeClient";
@@ -307,7 +307,7 @@ function StructuralRow({
   const canUndo = outcome?.ok === true && !outcome.undone && typeof outcome.undo === "function" && !!onUndo;
   return (
     <ActionNote>
-      <span>{structuralLine(result.applied, outcome)}</span>
+      <span>{structuralLine(result.applied, outcome, isJobOnlyAction(result.action.type))}</span>
       {canUndo ? (
         <>
           {" "}
@@ -406,7 +406,11 @@ function ActionView({
     case "add_skill":
     case "set_headline":
     case "cut":
-      return <ActionNote>{jobActionLine(action)}</ActionNote>;
+      return structural ? (
+        <StructuralRow result={result} outcome={structural} onUndo={onStructuralUndo} />
+      ) : (
+        <ActionNote>{jobActionLine(action)}</ActionNote>
+      );
     case "show_examples":
       return <ExamplesCard action={action} bridge={bridge} selection={selection} />;
     case "ask_question":

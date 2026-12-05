@@ -5,7 +5,8 @@ import { DefaultChatTransport, type UIMessage } from "ai";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { API_CALLED_EVENT, friendlyError, GENERIC_MESSAGE, getApi, NETWORK_MESSAGE, postApi, SERVER_DOWN_MESSAGE, SIGNED_OUT_MESSAGE } from "@/lib/api";
 import type { ChipId, JobOpenerResponse, OkResponse, ThreadResponse, TutorUIMessage } from "./api-contract";
-import { isStructuralAction, type TutorAction, type TutorActionResult } from "./actions";
+import { isJobOnlyAction, isStructuralAction, type JobOnlyTutorAction, type TutorAction, type TutorActionResult } from "./actions";
+import type { DocBridge } from "@/components/tutor/contracts";
 import { MEMORY_CHANGED_EVENT } from "./aboutMeTree";
 import type { FactInfo } from "./factPill";
 import { MEMORY_WRITE, isRejectedSave } from "./honesty";
@@ -209,10 +210,21 @@ export function autoArrivals(fresh: TutorActionResult[], turnInFlight = true): T
 
 export type StructuralOutcome = { ok: true; note: string; undo?: () => void; undone?: boolean } | { ok: false; error: string };
 
-export function structuralLine(applied: TutorActionResult["applied"], outcome?: StructuralOutcome): string {
-  if (outcome && !outcome.ok) return `Couldn't edit your resume: ${outcome.error}`;
+export function structuralLine(applied: TutorActionResult["applied"], outcome?: StructuralOutcome, copy = false): string {
+  const doc = copy ? "this copy" : "your resume";
+  if (outcome && !outcome.ok) return `Couldn't edit ${doc}: ${outcome.error}`;
   const note = (outcome?.ok ? outcome.note : "") || applied?.note || "";
-  return note ? `Edited your resume: ${note}` : "Edited your resume.";
+  return note ? `Edited ${doc}: ${note}` : `Edited ${doc}.`;
+}
+
+export function liveOutcome(action: TutorAction, bridge: Pick<DocBridge, "applyStructural" | "applyJob">): StructuralOutcome | null {
+  if (isStructuralAction(action)) {
+    const out = bridge.applyStructural(action, { auto: true });
+    return out.ok ? { ok: true, note: out.note, undo: out.undo } : { ok: false, error: out.error };
+  }
+  if (!isJobOnlyAction(action.type) || !bridge.applyJob) return null;
+  const out = bridge.applyJob(action as JobOnlyTutorAction, { auto: true });
+  return out.ok ? { ok: true, note: out.note, undo: out.undo } : { ok: false, error: out.error };
 }
 
 /**

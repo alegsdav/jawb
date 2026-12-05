@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { bulletInfo } from "@/components/docDecorations";
-import { isMatchMap, matchFeedback } from "@/lib/posting/highlights";
+import { isMatchMap, matchFeedback, rewriteNote } from "@/lib/posting/highlights";
 import type { MatchMap } from "@/lib/posting/match";
 import type { Resume } from "@/lib/types";
 
@@ -108,5 +108,44 @@ describe("isMatchMap", () => {
 
   it("rejects a map of another version", () => {
     expect(isMatchMap({ ...map([fit("b1", "green")]), version: 2 })).toBe(false);
+  });
+});
+
+describe("matchFeedback with rewritten bullets", () => {
+  it("rates a rewritten bullet current and strong with its note, even when the map has no fit for it", () => {
+    const rewritten = new Map([["b1", { text: "New wording", note: "Rewritten for: SQL." }]]);
+    const out = matchFeedback(map([]), resume({ b1: "New wording" }), null, rewritten);
+    expect(out.b1).toEqual({ state: "current", rating: "strong", note: "Rewritten for: SQL.", suggestion: "", why: "" });
+  });
+
+  it("falls back to the map's fit when the rewritten bullet's text has been edited since", () => {
+    const rewritten = new Map([["b1", { text: "New wording", note: "Rewritten for: SQL." }]]);
+    const out = matchFeedback(map([fit("b1", "red", "Not shown.")]), resume({ b1: "Edited again" }), null, rewritten);
+    expect(out.b1).toEqual({ state: "current", rating: "weak", note: "Not shown.", suggestion: "", why: "" });
+  });
+});
+
+describe("rewriteNote", () => {
+  const requirements = [
+    { id: "r1", text: "Build dashboards" },
+    { id: "r2", text: "SQL for reporting" },
+    { id: "r3", text: "Present findings" },
+  ];
+
+  it("says the bullet was rewritten for the job when no id matches a requirement", () => {
+    expect(rewriteNote(["nope"], requirements)).toBe("Rewritten for this job.");
+    expect(rewriteNote(undefined, requirements)).toBe("Rewritten for this job.");
+  });
+
+  it("names the one matching requirement and ends with a period", () => {
+    expect(rewriteNote(["r2"], requirements)).toBe("Rewritten for: SQL for reporting.");
+  });
+
+  it("uses only the first two matching requirements, in the order of the ids", () => {
+    expect(rewriteNote(["r3", "r1", "r2"], requirements)).toBe("Rewritten for: Present findings; Build dashboards.");
+  });
+
+  it("does not add a second period when the requirement text already ends in punctuation", () => {
+    expect(rewriteNote(["r1"], [{ id: "r1", text: "Build dashboards?" }])).toBe("Rewritten for: Build dashboards?");
   });
 });
