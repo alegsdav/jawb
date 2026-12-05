@@ -38,7 +38,7 @@ const EXP: Experience = {
   id: "00000000-0000-4000-8000-0000000000e1", kind: "work", title: "Engineer", org: "Acme", dates: "Jan 2024 - Present",
   location: "Seattle, WA", entry_id: "entry1", created_at: "", updated_at: "",
 };
-const ctx: DocOpContext = { experiences: [EXP], savedBullets: [] };
+const ctx: DocOpContext = { experiences: [EXP], savedBullets: [], scope: "master" };
 
 async function sendForward(
   updates: LibraryUpdate[],
@@ -133,7 +133,7 @@ describe("the resume change and its Undo", () => {
     const { store, state } = fakeMemoryStore();
     const exp = seedExperience(state, ME, { kind: "work", title: "Engineer", org: "Acme", entry_id: "entry1" });
     const apply = (patch: MemoryPatch) => applyPatch(store, ME, patch, RESUME);
-    const forward = applyDocOp(RESUME, { type: "remove_bullet", bullet_id: "b2" }, { experiences: [exp], savedBullets: [] }).library;
+    const forward = applyDocOp(RESUME, { type: "remove_bullet", bullet_id: "b2" }, { experiences: [exp], savedBullets: [], scope: "master" }).library;
     const sent = await sendForward(forward, apply);
     expect(state.bullets.map((b) => b.text)).toEqual(["Cut costs 20%"]);
 
@@ -148,7 +148,7 @@ describe("the resume change and its Undo", () => {
     const exp = seedExperience(state, ME, { kind: "work", title: "Engineer", org: "Acme", entry_id: "entry1" });
     const pre = seedBullet(state, ME, exp.id, "Cut costs 20%");
     const apply = (patch: MemoryPatch) => applyPatch(store, ME, patch, RESUME);
-    const forward = applyDocOp(RESUME, { type: "remove_bullet", bullet_id: "b2" }, { experiences: [exp], savedBullets: [] }).library;
+    const forward = applyDocOp(RESUME, { type: "remove_bullet", bullet_id: "b2" }, { experiences: [exp], savedBullets: [], scope: "master" }).library;
     const sent = await sendForward(forward, apply);
     expect(sent[0]).toMatchObject({ created_bullet_ids: [] });
     expect(state.bullets.map((b) => b.id)).toEqual([pre.id]);
@@ -163,7 +163,7 @@ describe("the resume change and its Undo", () => {
     const other = seedExperience(state, ME, { kind: "work", title: "Other", entry_id: null });
     const otherCopy = seedBullet(state, ME, other.id, "Cut costs 20%");
     const apply = (patch: MemoryPatch) => applyPatch(store, ME, patch, RESUME);
-    const sent = await sendForward(applyDocOp(RESUME, { type: "remove_bullet", bullet_id: "b2" }, { experiences: [exp], savedBullets: [] }).library, apply);
+    const sent = await sendForward(applyDocOp(RESUME, { type: "remove_bullet", bullet_id: "b2" }, { experiences: [exp], savedBullets: [], scope: "master" }).library, apply);
     expect(state.bullets.map((b) => b.experience_id).sort()).toEqual([exp.id, other.id].sort());
     for (const op of libraryPatchOps(sent, { undo: true })) await apply(op);
     expect(state.bullets.map((b) => b.id)).toEqual([otherCopy.id]);

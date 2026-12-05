@@ -209,6 +209,13 @@ export function resumeToPlainText(r: Resume): string {
   return resumeToPromptText(r).replace(/\[b:[^\]]+\] /g, "• ");
 }
 
+export function resumeBodyText(r: Resume): string {
+  return r.sections
+    .flatMap((s) => s.items.flatMap((it) => [it.title, it.subtitle, ...it.bullets.map((b) => b.text)]))
+    .filter(Boolean)
+    .join("\n");
+}
+
 export function bulletTextMap(r: Resume): Map<string, string> {
   const m = new Map<string, string>();
   for (const s of r.sections) for (const it of s.items) for (const b of it.bullets) m.set(b.id, b.text);

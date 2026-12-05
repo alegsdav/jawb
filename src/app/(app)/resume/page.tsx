@@ -64,7 +64,7 @@ const REBUILD_CONFIRM =
 
 const mergeImport = (prev: Resume, imported: Resume): Resume => reconcileIds(prev, normalizeResume(imported));
 
-const libraryFrom = (m: Memory): DocOpContext => ({ experiences: m.experiences, savedBullets: m.saved_bullets });
+const libraryFrom = (m: Memory): DocOpContext => ({ experiences: m.experiences, savedBullets: m.saved_bullets, scope: "master" });
 
 async function fetchLibrary(): Promise<DocOpContext | null> {
   const res = await getApi<Memory>("/api/tutor/memory");

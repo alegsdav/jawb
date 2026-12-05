@@ -21,7 +21,7 @@ import { AI_CREDITS_MESSAGE, isProviderOutOfCredits } from "../aiErrors";
 import { normalizeMasterAnalysis } from "../analysis";
 import { clampPriorityList } from "./priorities";
 import type { TokenUsage } from "../gemini";
-import { bulletTextMap, isEmptyResume, resumeDoc, resumeToPlainText, resumeToPromptText } from "../resume";
+import { bulletTextMap, isEmptyResume, resumeDoc, resumeToPromptText } from "../resume";
 import { outlineFromDoc } from "../doc/outline";
 import type { Fact, Resume } from "../types";
 import { formatFacts, masterReviewPrompt } from "../prompts";
@@ -377,8 +377,8 @@ function guardContext(ctx: TutorContextData): GuardContext {
     ...masterIdsOf(ctx.master),
     factsById: new Map(ctx.facts.map((f) => [f.id, f])),
     requirementIds: new Set<string>(),
-    savedBulletIds: new Set<string>(),
-    docText: resumeToPlainText(ctx.master),
+    savedBullets: new Map<string, string>(),
+    docText: "",
     bulletTexts: bulletTextMap(ctx.master),
   };
 }

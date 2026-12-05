@@ -6,7 +6,8 @@ import {
 import { applyDocOp, type DocOpContext } from "@/lib/tutor/docOps";
 import { FIXTURE_EXPERIENCES, FIXTURE_FACTS, FIXTURE_MASTER } from "@/lib/tutor/fixtures";
 import { masterIdsOf } from "@/lib/tutor/masterIds";
-import { resumeDoc, resumeToPlainText, withDoc } from "@/lib/resume";
+import { fullValidate, type GuardContext } from "@/lib/tutor/guard";
+import { bulletTextMap, resumeDoc, resumeBodyText, withDoc } from "@/lib/resume";
 import type { DocJSON } from "@/lib/doc/types";
 import type { Resume } from "@/lib/types";
 import type { TutorScope } from "@/lib/tutor/types";
@@ -15,6 +16,7 @@ const uid = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12
 const NOT_OWNED = uid(0xfffff);
 const SAVED = uid(0x5a1);
 const FACT = FIXTURE_FACTS[0].id;
+const ETL_FACT = FIXTURE_FACTS[1].id;
 const EXP = FIXTURE_EXPERIENCES[0].id;
 const JOB_PREFIX = "job-";
 
@@ -49,8 +51,8 @@ function contextFor(
     factsById: new Map(FIXTURE_FACTS.map((f) => [f.id, f])),
     ...masterIdsOf(resume),
     requirementIds: new Set(requirementIds),
-    savedBulletIds: new Set(savedBulletIds),
-    docText: resumeToPlainText(resume),
+    savedBullets: new Map(savedBulletIds.map((id) => [id, "Saved bullet text"])),
+    docText: resumeBodyText(resume),
   };
 }
 
@@ -72,7 +74,7 @@ const jobActions = (requirement_ids?: string[]): TutorAction[] => [
   { type: "reorder_bullets", entry_id: "job-entlumen", bullet_ids: ["job-bulletl3", "job-bulletl1", "job-bulletl2"], requirement_ids },
   { type: "swap_bullet", bullet_id: "job-bulletl2", text: "Cut the export to 2 minutes", fact_ids: [FACT], why: "Stronger", requirement_ids },
   { type: "move_section", section_id: "job-secexper", direction: "down", requirement_ids },
-  { type: "add_skill", text: "Kubernetes", fact_ids: [FACT], requirement_ids },
+  { type: "add_skill", text: "pandas", fact_ids: [ETL_FACT], requirement_ids },
   { type: "set_headline", text: "Data intern", why: "Matches the role", requirement_ids },
 ];
 
@@ -155,7 +157,7 @@ describe("master scope", () => {
     for (const action of refused) expect(reasonOf(action, masterCtx), action.type).toBe("only a job's tutor can do that");
   });
 
-  it("refuses any non-empty requirement_ids on a master action", () => {
+  it("drops requirement_ids from a master action instead of refusing it", () => {
     const withReqs: TutorAction[] = [
       { type: "propose_edit", bullet_id: "bulletl1", after: "Cut it", why: "Clearer", sources: [], requirement_ids: ["r1"] },
       { type: "replace_entry", entry_id: "entlumen", experience_id: EXP, requirement_ids: ["r1"] },
@@ -164,7 +166,11 @@ describe("master scope", () => {
       { type: "remove_bullet", bullet_id: "bulletl1", requirement_ids: ["r1"] },
       { type: "reorder_bullets", entry_id: "entlumen", bullet_ids: ["bulletl3", "bulletl1", "bulletl2"], requirement_ids: ["r1"] },
     ];
-    for (const action of withReqs) expect(reasonOf(action, masterCtx), action.type).toBe("requirement_ids only apply to a job");
+    for (const action of withReqs) {
+      const result = validateAction(action, masterCtx);
+      expect(result.ok, action.type).toBe(true);
+      if (result.ok) expect("requirement_ids" in result.action ? result.action.requirement_ids : undefined).toBeUndefined();
+    }
   });
 
   it("accepts an empty requirement_ids list on a master action", () => {
@@ -280,9 +286,15 @@ describe("swap_bullet", () => {
   });
 });
 
+const NO_SKILL = "a skill needs a cited fact or a resume line that names it";
+
 describe("add_skill", () => {
-  it("accepts a skill backed by a fact the student owns", () => {
-    expect(reasonOf({ type: "add_skill", text: "Kubernetes", fact_ids: [FACT] }, jobCtx)).toBe("ok");
+  it("accepts a skill named in a fact the student owns", () => {
+    expect(reasonOf({ type: "add_skill", text: "pandas", fact_ids: [ETL_FACT] }, jobCtx)).toBe("ok");
+  });
+
+  it("refuses a skill whose cited fact does not name it", () => {
+    expect(reasonOf({ type: "add_skill", text: "Kubernetes", fact_ids: [FACT] }, jobCtx)).toBe(NO_SKILL);
   });
 
   it("accepts a skill whose text is already on the resume, ignoring case", () => {
@@ -291,15 +303,20 @@ describe("add_skill", () => {
   });
 
   it("refuses a skill with neither a fact nor text on the resume", () => {
-    expect(reasonOf({ type: "add_skill", text: "Haskell", fact_ids: [] }, jobCtx)).toBe("a skill needs a fact or text already on the resume");
+    expect(reasonOf({ type: "add_skill", text: "Haskell", fact_ids: [] }, jobCtx)).toBe(NO_SKILL);
   });
 
   it("matches a skill on the resume as a whole word, not inside another word", () => {
-    expect(reasonOf({ type: "add_skill", text: "Pyth", fact_ids: [] }, jobCtx)).toBe("a skill needs a fact or text already on the resume");
+    expect(reasonOf({ type: "add_skill", text: "Pyth", fact_ids: [] }, jobCtx)).toBe(NO_SKILL);
+  });
+
+  it("does not count the header or a section heading as a resume line", () => {
+    expect(reasonOf({ type: "add_skill", text: "EXPERIENCE", fact_ids: [] }, jobCtx)).toBe(NO_SKILL);
+    expect(reasonOf({ type: "add_skill", text: "github", fact_ids: [] }, jobCtx)).toBe(NO_SKILL);
   });
 
   it("refuses a blank skill even though a blank string is in every text", () => {
-    expect(reasonOf({ type: "add_skill", text: "   ", fact_ids: [] }, jobCtx)).toBe("a skill needs a fact or text already on the resume");
+    expect(reasonOf({ type: "add_skill", text: "   ", fact_ids: [] }, jobCtx)).toBe(NO_SKILL);
   });
 
   it("refuses a fact the student does not own", () => {
@@ -308,6 +325,11 @@ describe("add_skill", () => {
 });
 
 describe("cut", () => {
+  it("refuses a bullet of an entry the same cut removes", () => {
+    const action: TutorAction = { type: "cut", targets: [{ entry_id: "job-entlumen" }, { bullet_id: "job-bulletl2" }], why: "One page" };
+    expect(reasonOf(action, jobCtx)).toBe("cut names a bullet of an entry it also cuts");
+  });
+
   it("accepts bullets and entries of the job copy together", () => {
     expect(reasonOf({ type: "cut", targets: [{ bullet_id: "job-bulletl2" }, { entry_id: "job-entcampu" }], why: "One page" }, jobCtx)).toBe("ok");
   });
@@ -333,7 +355,7 @@ describe("docOps in job scope", () => {
   const OTHER = FIXTURE_EXPERIENCES[1];
 
   it("remove_entry returns no library updates in job scope, and the same op in master scope still does", () => {
-    const masterCtxDocOps: DocOpContext = { experiences: [linked("entlumen")], savedBullets: [] };
+    const masterCtxDocOps: DocOpContext = { experiences: [linked("entlumen")], savedBullets: [], scope: "master" };
     const master = applyDocOp(FIXTURE_MASTER, { type: "remove_entry", entry_id: "entlumen" }, masterCtxDocOps);
     expect(master.library).toEqual([expect.objectContaining({ op: "experience.offResume", experience_id: EXP, entry_id: "entlumen" })]);
 
@@ -347,7 +369,7 @@ describe("docOps in job scope", () => {
 
   it("replace_entry returns no library updates in job scope, and the same op in master scope still does", () => {
     const experiences = [linked("entlumen"), OTHER];
-    const master = applyDocOp(FIXTURE_MASTER, { type: "replace_entry", entry_id: "entlumen", experience_id: OTHER.id }, { experiences, savedBullets: [] });
+    const master = applyDocOp(FIXTURE_MASTER, { type: "replace_entry", entry_id: "entlumen", experience_id: OTHER.id }, { experiences, savedBullets: [], scope: "master" });
     expect(master.library.map((u) => u.op)).toEqual(["experience.offResume", "experience.toResume"]);
 
     const jobExperiences = [linked("job-entlumen"), OTHER];
@@ -358,5 +380,34 @@ describe("docOps in job scope", () => {
     });
     expect(job.library).toEqual([]);
     expect(job.inserted.length).toBeGreaterThan(0);
+  });
+});
+
+describe("the number guard on job text", () => {
+  const guardCtx: GuardContext = { ...jobCtx, bulletTexts: bulletTextMap(jobCopy) };
+  const accepted = (input: Record<string, unknown>, toolName: string) => {
+    const result = fullValidate({ toolName, input }, guardCtx);
+    if (!result.ok) throw new Error(result.reason);
+    return result.action;
+  };
+
+  it("replaces a number on swap_bullet that no cited fact or the bullet backs", () => {
+    const action = accepted({ bullet_id: "job-bulletl2", text: "Cut ETL runtime by 90% for 2M users", fact_ids: [ETL_FACT], why: "Stronger" }, "swap_bullet");
+    expect(action.type === "swap_bullet" && action.text).toMatch(/^Cut ETL runtime by \[#/);
+  });
+
+  it("keeps a number on swap_bullet that a cited fact backs", () => {
+    const action = accepted({ bullet_id: "job-bulletl2", text: "Cut nightly ETL runtime by 40%", fact_ids: [ETL_FACT], why: "Stronger" }, "swap_bullet");
+    expect(action.type === "swap_bullet" && action.text).toBe("Cut nightly ETL runtime by 40%");
+  });
+
+  it("takes a saved bullet's text from the student's library, not the model", () => {
+    const action = accepted({ bullet_id: "job-bulletl2", saved_bullet_id: SAVED, text: "Invented 99% win", why: "Stronger" }, "swap_bullet");
+    expect(action.type === "swap_bullet" && action.text).toBe("Saved bullet text");
+  });
+
+  it("replaces a number on set_headline that the resume doesn't back", () => {
+    const action = accepted({ text: "Data engineer with 7 years of experience", why: "Matches" }, "set_headline");
+    expect(action.type === "set_headline" && action.text).toMatch(/with \[#/);
   });
 });

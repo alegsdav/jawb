@@ -4,7 +4,6 @@ import {
   FIXTURE_ACTIONS, FIXTURE_EXPERIENCES, FIXTURE_FACTS, FIXTURE_MASTER, FIXTURE_MEMORY,
 } from "@/lib/tutor/fixtures";
 import { masterIdsOf } from "@/lib/tutor/masterIds";
-import { resumeToPlainText } from "@/lib/resume";
 
 const NOT_OWNED = "00000000-0000-4000-8000-0000000fffff";
 
@@ -16,8 +15,8 @@ function ctxFromFixtures(): ValidationContext {
     ...masterIdsOf(FIXTURE_MASTER),
     factsById: new Map(FIXTURE_FACTS.map((f) => [f.id, f])),
     requirementIds: new Set(),
-    savedBulletIds: new Set(),
-    docText: resumeToPlainText(FIXTURE_MASTER),
+    savedBullets: new Map(),
+    docText: "",
   };
 }
 

@@ -301,20 +301,28 @@ export type ValidationContext = {
   masterBulletsByEntry: Map<string, string[]>;
   factsById: Map<string, Fact>;
   requirementIds: Set<string>;
-  savedBulletIds: Set<string>;
+  savedBullets: Map<string, string>;
   docText: string;
 };
 
 export type ValidationResult = { ok: true; action: TutorAction } | { ok: false; reason: string };
 
+const wholeWord = (term: string) => new RegExp(`(?<!\\w)${escapeRegExp(term)}(?!\\w)`, "i");
+
 export function validateAction(action: TutorAction, ctx: ValidationContext): ValidationResult {
+  if (ctx.scope === "master" && "requirement_ids" in action && action.requirement_ids !== undefined) {
+    return checkAction({ ...action, requirement_ids: undefined }, ctx);
+  }
+  return checkAction(action, ctx);
+}
+
+function checkAction(action: TutorAction, ctx: ValidationContext): ValidationResult {
   const bad = (reason: string): ValidationResult => ({ ok: false, reason });
   const ownsExperience = (id: string) => ctx.ownedExperienceIds.has(id);
   const onMasterEntry = (id: string) => ctx.masterEntryIds.has(id);
   const citesOwnFacts = (ids: string[]) => ids.every((id) => ctx.ownedFactIds.has(id) && ctx.factsById.has(id));
   if (ctx.scope === "master" && JOB_ONLY_SET.has(action.type)) return bad("only a job's tutor can do that");
   const requirementIds = "requirement_ids" in action ? action.requirement_ids ?? [] : [];
-  if (ctx.scope === "master" && requirementIds.length > 0) return bad("requirement_ids only apply to a job");
   if (requirementIds.some((id) => !ctx.requirementIds.has(id))) return bad("a requirement id is not in this posting");
   switch (action.type) {
     case "save_fact":
@@ -385,7 +393,7 @@ export function validateAction(action: TutorAction, ctx: ValidationContext): Val
       return { ok: true, action };
     case "swap_bullet":
       if (!ctx.masterBulletIds.has(action.bullet_id)) return bad("bullet_id is not on the resume");
-      if (action.saved_bullet_id && !ctx.savedBulletIds.has(action.saved_bullet_id)) return bad("saved_bullet_id is not the student's");
+      if (action.saved_bullet_id && !ctx.savedBullets.has(action.saved_bullet_id)) return bad("saved_bullet_id is not the student's");
       if (!action.saved_bullet_id && action.fact_ids.length === 0) return bad("swap_bullet needs a saved bullet or a fact");
       if (!citesOwnFacts(action.fact_ids)) return bad("a cited fact does not exist");
       return { ok: true, action };
@@ -395,18 +403,23 @@ export function validateAction(action: TutorAction, ctx: ValidationContext): Val
     case "add_skill": {
       if (!citesOwnFacts(action.fact_ids)) return bad("a cited fact does not exist");
       const skill = action.text.trim();
-      const onResume = skill.length > 0 && new RegExp(`(?<!\\w)${escapeRegExp(skill)}(?!\\w)`, "i").test(ctx.docText);
-      if (action.fact_ids.length === 0 && !onResume) return bad("a skill needs a fact or text already on the resume");
+      const names = (t: string) => skill.length > 0 && wholeWord(skill).test(t);
+      const backed = action.fact_ids.some((id) => names(ctx.factsById.get(id)?.text ?? "")) || names(ctx.docText);
+      if (!backed) return bad("a skill needs a cited fact or a resume line that names it");
       return { ok: true, action };
     }
     case "set_headline":
       return { ok: true, action };
     case "cut": {
+      const cutEntries = action.targets.flatMap((t) => ("entry_id" in t ? [t.entry_id] : []));
       const seen = new Set<string>();
       for (const target of action.targets) {
         const key = "bullet_id" in target ? `bullet:${target.bullet_id}` : `entry:${target.entry_id}`;
         if ("bullet_id" in target && !ctx.masterBulletIds.has(target.bullet_id)) return bad("bullet_id is not on the resume");
         if ("entry_id" in target && !ctx.masterEntryIds.has(target.entry_id)) return bad("entry_id is not on the resume");
+        if ("bullet_id" in target && cutEntries.some((e) => ctx.masterBulletsByEntry.get(e)?.includes(target.bullet_id))) {
+          return bad("cut names a bullet of an entry it also cuts");
+        }
         if (seen.has(key)) return bad("cut repeats a target");
         seen.add(key);
       }

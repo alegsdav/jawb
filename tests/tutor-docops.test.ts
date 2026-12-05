@@ -23,7 +23,7 @@ describe("docOps (signatures and template)", () => {
   });
 
   it("types the context, the result and the entry template", () => {
-    const ctx: DocOpContext = { experiences: [], savedBullets: [] };
+    const ctx: DocOpContext = { experiences: [], savedBullets: [], scope: "master" };
     const template: EntryTemplate = { blocks: [] };
     const result: DocOpResult | null = null;
     expect(ctx.experiences).toEqual([]);
@@ -34,6 +34,6 @@ describe("docOps (signatures and template)", () => {
   it("clones an entry template from the fixture master, and applies an add_entry to it", () => {
     const template = cloneEntryTemplate(FIXTURE_MASTER, "secexper");
     expect(template.blocks.length).toBeGreaterThan(0);
-    expect(() => applyDocOp(FIXTURE_MASTER, { type: "remove_entry", entry_id: "no-such-entry" }, { experiences: [], savedBullets: [] })).toThrow();
+    expect(() => applyDocOp(FIXTURE_MASTER, { type: "remove_entry", entry_id: "no-such-entry" }, { experiences: [], savedBullets: [], scope: "master" })).toThrow();
   });
 });

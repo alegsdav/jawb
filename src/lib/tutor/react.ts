@@ -7,7 +7,7 @@ import { withAiBudget, type Meter } from "../aiBudget";
 import type { TokenUsage } from "../gemini";
 import { isMissingColumn } from "../db";
 import { outlineFromDoc } from "../doc/outline";
-import { bulletTextMap, resumeDoc, resumeToPlainText } from "../resume";
+import { bulletTextMap, resumeDoc } from "../resume";
 import type { Fact, Resume } from "../types";
 import { tutorConfig, type NudgeLevel, type TutorConfig } from "./config";
 import type { ReactRequest, ReactResponse } from "./api-contract";
@@ -173,8 +173,8 @@ function guardFor(ctx: ReactContext): GuardContext {
     ...masterIdsOf(ctx.master),
     factsById: new Map(ctx.facts.map((f) => [f.id, f])),
     requirementIds: new Set<string>(),
-    savedBulletIds: new Set<string>(),
-    docText: resumeToPlainText(ctx.master),
+    savedBullets: new Map<string, string>(),
+    docText: "",
     bulletTexts: bulletTextMap(ctx.master),
   };
 }

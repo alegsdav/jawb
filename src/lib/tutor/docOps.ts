@@ -14,7 +14,7 @@ import { resumeDoc, withDoc } from "../resume";
 export type DocOpContext = {
   experiences: Experience[];
   savedBullets: SavedBullet[];
-  scope?: "master" | "job";
+  scope: "master" | "job";
 };
 
 /**
