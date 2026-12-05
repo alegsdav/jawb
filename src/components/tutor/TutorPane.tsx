@@ -8,12 +8,13 @@ import {
   factsFromMessages,
   flushWithTimeout,
   latestActionTarget,
+  liveOutcome,
   useTutor,
   type Focus,
   type StoredMessage,
   type StructuralOutcome,
 } from "@/lib/tutor/useTutor";
-import { isStructuralAction, type TutorActionResult } from "@/lib/tutor/actions";
+import type { TutorActionResult } from "@/lib/tutor/actions";
 import { MASTER_SCOPE, type TutorMessage, type TutorScope } from "@/lib/tutor/types";
 import { TabChips } from "@/components/ui/tab-chips";
 import { firstLine } from "./sheetMath";
@@ -83,9 +84,8 @@ function TutorPaneBody({
   const activeTab: TutorTab = isJob ? "tutor" : tab;
   const [structural, setStructural] = useState<Record<string, StructuralOutcome>>({});
   const applyLive = (result: TutorActionResult) => {
-    if (!isStructuralAction(result.action)) return;
-    const out = bridge.applyStructural(result.action, { auto: true });
-    const outcome: StructuralOutcome = out.ok ? { ok: true, note: out.note, undo: out.undo } : { ok: false, error: out.error };
+    const outcome = liveOutcome(result.action, bridge);
+    if (!outcome) return;
     setStructural((prev) => ({ ...prev, [result.id]: outcome }));
   };
   const undoStructural = (actionId: string) => {

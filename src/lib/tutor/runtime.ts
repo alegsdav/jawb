@@ -1,4 +1,5 @@
 import "server-only";
+import { jobActionNote, type JobAction } from "./jobOps";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import {
   createUIMessageStream,
@@ -20,6 +21,7 @@ import { AiBudgetError, budgetErrorResponse } from "../aiBudget";
 import { AI_CREDITS_MESSAGE, isProviderOutOfCredits } from "../aiErrors";
 import { normalizeMasterAnalysis } from "../analysis";
 import { clampPriorityList } from "./priorities";
+import { jobPlan as planFor, type JobPlan } from "./jobPlan";
 import type { TokenUsage } from "../gemini";
 import { bulletTextMap, isEmptyResume, resumeBodyText, resumeDoc, resumeToPromptText } from "../resume";
 import { outlineFromDoc } from "../doc/outline";
@@ -144,13 +146,7 @@ export type JobTutorData = {
   savedBullets: { id: string; text: string }[];
 };
 
-export type JobPlan = {
-  red: number;
-  yellow: number;
-  missingMust: number;
-  missingNice: number;
-  mustCovered: boolean;
-};
+export type { JobPlan } from "./jobPlan";
 
 export type TutorContextData = {
   profile: TutorProfile;
@@ -850,6 +846,8 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
                 } else if (isStructuralAction(action)) {
                   // Applied on arrival by the client (v2.5 §1.1). Nothing is written here: the note is what the chat shows.
                   applied = { auto: true, note: structuralNote(action, noteNamesFor(loaded.master, knownExperiences)) };
+                } else if (isJobOnlyAction(action.type)) {
+                  applied = { auto: true, note: jobActionNote(action as JobAction, loaded.master) };
                 }
               } catch (e) {
                 console.error(`tutor: ${action.type} failed:`, e);
@@ -1094,19 +1092,7 @@ async function runFirstRun(deps: TutorDeps, model: LanguageModel, ctx: TutorCont
 }
 
 export function jobPlan(job: JobTutorData, onCopy?: Set<string>): JobPlan {
-  const bullets = (job.match?.bullets ?? []).filter((b) => !onCopy || onCopy.has(b.bullet_id));
-  const statusById = new Map((job.match?.requirements ?? []).map((r) => [r.requirement_id, r.status]));
-  const requirements = job.breakdown?.requirements ?? [];
-  const notShown = (id: string) => (statusById.get(id) ?? "not_shown") === "not_shown";
-  const missing = requirements.filter((r) => notShown(r.id));
-  const mustResponsibilities = requirements.filter((r) => r.weight === "must" && r.kind === "responsibility");
-  return {
-    red: bullets.filter((b) => b.fit === "red").length,
-    yellow: bullets.filter((b) => b.fit === "yellow").length,
-    missingMust: missing.filter((r) => r.weight === "must").length,
-    missingNice: missing.filter((r) => r.weight === "nice").length,
-    mustCovered: mustResponsibilities.length > 0 && mustResponsibilities.every((r) => !notShown(r.id)),
-  };
+  return planFor(job, onCopy);
 }
 
 const JobOpenerSchema = z.object({ message: z.string().trim().min(1).max(600) });

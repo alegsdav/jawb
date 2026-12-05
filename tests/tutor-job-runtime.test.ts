@@ -179,7 +179,8 @@ describe("runTutorTurn in job scope", () => {
     );
     const actions = await turn(jobStore(), "Swap the weak bullet", model);
     expect(actions).toHaveLength(1);
-    expect(actions[0].action).toMatchObject({ type: "swap_bullet", bullet_id: BULLET_ID, requirement_ids: ["r1"] });
+    expect(actions[0].action).toMatchObject({ type: "swap_bullet", bullet_id: BULLET_ID, requirement_ids: ["r1"] });    expect(actions[0].applied).toMatchObject({ auto: true });
+    expect(actions[0].applied?.note).toMatch(/^Swapped a bullet/);
   });
 
   it("a swap_bullet that cites an unknown requirement id is rejected and never reaches the client", async () => {

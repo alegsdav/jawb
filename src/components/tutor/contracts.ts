@@ -1,4 +1,4 @@
-import type { ProposeEdit, StructuralAction } from "../../lib/tutor/actions";
+import type { JobOnlyTutorAction, ProposeEdit, StructuralAction } from "../../lib/tutor/actions";
 import type { ChipId } from "../../lib/tutor/api-contract";
 import type { Resume } from "../../lib/types";
 
@@ -13,6 +13,10 @@ export type DocBridge = {
     action: StructuralAction,
     opts: { auto: boolean },
   ): { ok: true; note: string; undo?: () => void; entry_id?: string } | { ok: false; error: string };
+  applyJob?(
+    action: JobOnlyTutorAction,
+    opts: { auto: boolean },
+  ): { ok: true; note: string; undo?: () => void } | { ok: false; error: string };
   flushSave?: () => Promise<void>;
   setLineText(paragraph_id: string, text: string): boolean;
   onResumeIds(): Set<string>;
