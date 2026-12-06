@@ -145,7 +145,7 @@ export function limitMessage(weight: QuotaWeight, lim: AiLimit, resetAt: string 
   const when = resetAt ? roughlyIn(Date.parse(resetAt) - now.getTime()) : "later";
   return weight === "heavy"
     ? `You've used all ${lim.limit} of your AI runs for the last 24 hours (resume imports and the tutor's first review of your master resume count). The next one opens up ${when}.`
-    : `You've reached your limit of ${lim.limit} quick AI actions per hour (cover letters, job details, job prep and the job tutor's first message). More open up ${when}.`;
+    : `You've reached your limit of ${lim.limit} quick AI actions per hour (job details, job prep, company research, cover letters, facts pulled from documents and the job tutor's first message). More open up ${when}.`;
 }
 
 export function resetTime(createdAts: string[], lim: AiLimit): string | null {

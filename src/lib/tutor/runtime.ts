@@ -1115,6 +1115,8 @@ export function jobPlan(job: JobTutorData, onCopy?: Set<string>): JobPlan {
 
 const JobOpenerSchema = z.object({ message: z.string().trim().min(1).max(600) });
 
+export class OpenerTakenError extends Error {}
+
 export function jobOpenerChips(plan: JobPlan): string[] {
   const ids: ChipId[] = [];
   if (plan.red > 0) ids.push("fix_red");
@@ -1136,31 +1138,35 @@ export async function runJobOpener(deps: TutorDeps, model: LanguageModel): Promi
   const { job } = ctx;
   const { breakdown, match } = job;
   if (!breakdown || !match) throw new TutorInputError("This job isn't ready yet. Try again in a moment.");
-  if (await deps.findOpener()) return { message: null };
   const plan = jobPlan(job, masterIdsOf(ctx.master).masterBulletIds);
   const nonce = newNonce();
-  return deps.withBudget("tutor_job_opener", async (meter) => {
-    const opener = await generateText({
-      model,
-      system: TUTOR_RULES + "\n\n" + JOB_RULES,
-      prompt: jobOpenerPrompt({ title: job.title, company: job.company, plan, breakdown, nonce }),
+  try {
+    return await deps.withBudget("tutor_job_opener", async (meter) => {
+      const opener = await generateText({
+        model,
+        system: TUTOR_RULES + "\n\n" + JOB_RULES,
+        prompt: jobOpenerPrompt({ title: job.title, company: job.company, plan, breakdown, nonce }),
+      });
+      meter.add(meterUsage(opener.totalUsage));
+      const parsed = JobOpenerSchema.safeParse(parseJsonLoose(opener.text));
+      if (!parsed.success) throw new Error("The AI returned an opener in the wrong shape. Try again.");
+      if (await deps.findOpener()) throw new OpenerTakenError();
+      const message = await deps.saveMessage({
+        role: "assistant",
+        content: parsed.data.message,
+        actions: [
+          {
+            id: globalThis.crypto.randomUUID(),
+            action: { type: "ask_question", question: "Where should we start?", chips: jobOpenerChips(plan) },
+          },
+        ],
+      });
+      return { message };
     });
-    meter.add(meterUsage(opener.totalUsage));
-    const parsed = JobOpenerSchema.safeParse(parseJsonLoose(opener.text));
-    if (!parsed.success) throw new Error("The AI returned an opener in the wrong shape. Try again.");
-    if (await deps.findOpener()) return { message: null };
-    const message = await deps.saveMessage({
-      role: "assistant",
-      content: parsed.data.message,
-      actions: [
-        {
-          id: globalThis.crypto.randomUUID(),
-          action: { type: "ask_question", question: "Where should we start?", chips: jobOpenerChips(plan) },
-        },
-      ],
-    });
-    return { message };
-  });
+  } catch (e) {
+    if (e instanceof OpenerTakenError) return { message: null };
+    throw e;
+  }
 }
 
 export function tutorErrorResponse(e: unknown): NextResponse {

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MockLanguageModelV4 } from "ai/test";
 import { masterIdsOf } from "@/lib/tutor/masterIds";
 import { FIXTURE_MASTER, FIXTURE_PROFILE } from "@/lib/tutor/fixtures";
-import { TutorInputError, chipFromLabel, jobOpenerChips, jobPlan, runJobOpener, type JobTutorData, type TutorContextData, type TutorDeps } from "@/lib/tutor/runtime";
+import { OpenerTakenError, TutorInputError, chipFromLabel, jobOpenerChips, jobPlan, runJobOpener, type JobTutorData, type TutorContextData, type TutorDeps } from "@/lib/tutor/runtime";
 import { jobOpenerPrompt } from "@/lib/tutor/prompt";
 import type { PostingBreakdown } from "@/lib/posting/breakdown";
 import type { MatchMap } from "@/lib/posting/match";
@@ -203,24 +203,24 @@ describe("runJobOpener", () => {
     expect(store.budgetCalls).toEqual([]);
   });
 
-  it("returns no opener without calling the model or the budget when one already exists", async () => {
-    const store = jobStore();
-    vi.mocked(store.raw.findOpener).mockResolvedValueOnce({ id: "x" } as never);
-    const model = new MockLanguageModelV4({ doGenerate: [] as never });
-    const out = await runJobOpener(store.deps, model as never);
-    expect(out).toEqual({ message: null });
-    expect(model.doGenerateCalls).toHaveLength(0);
-    expect(store.raw.withBudget).not.toHaveBeenCalled();
-    expect(store.messages).toHaveLength(0);
-  });
-
-  it("saves nothing when another reply landed while the opener was being written", async () => {
+  it("saves nothing when another reply landed while the opener was being written, and the losing call is refunded", async () => {
     const store = jobStore();
     const model = new MockLanguageModelV4({ doGenerate: [generate(JSON.stringify(opener))] as never });
-    vi.mocked(store.raw.findOpener).mockResolvedValueOnce(null).mockResolvedValueOnce({ id: "x" } as never);
+    vi.mocked(store.raw.findOpener).mockResolvedValueOnce({ id: "x" } as never);
+    const thrown: unknown[] = [];
+    store.raw.withBudget.mockImplementationOnce(async (_action: string, fn: (m: typeof store.meter) => Promise<unknown>) => {
+      try {
+        return await fn(store.meter);
+      } catch (e) {
+        thrown.push(e);
+        throw e;
+      }
+    });
     const out = await runJobOpener(store.deps, model as never);
-    expect(out.message).toBeNull();
+    expect(out).toEqual({ message: null });
     expect(model.doGenerateCalls).toHaveLength(1);
+    expect(thrown).toHaveLength(1);
+    expect(thrown[0]).toBeInstanceOf(OpenerTakenError);
     expect(store.messages).toHaveLength(0);
   });
 
