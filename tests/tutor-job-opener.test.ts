@@ -175,7 +175,7 @@ describe("runJobOpener", () => {
   it("saves one assistant message with the ask_question chips and no claim on onboarding", async () => {
     const store = jobStore();
     const model = new MockLanguageModelV4({ doGenerate: [generate(JSON.stringify(opener))] as never });
-    const out = await runJobOpener(store.deps, model as never);
+    const out = await runJobOpener(store.deps, model as never, 2);
     expect(out.message).toMatchObject({ role: "assistant", content: opener.message });
     expect(out.message?.actions).toEqual([
       expect.objectContaining({
@@ -191,6 +191,17 @@ describe("runJobOpener", () => {
     expect(store.raw.claimOnboarding).not.toHaveBeenCalled();
     expect(store.raw.completeOnboarding).not.toHaveBeenCalled();
     expect(model.doGenerateCalls).toHaveLength(1);
+  });
+
+  it("leaves Fit to one page out of the chips when the copy is measured at one page", async () => {
+    for (const pages of [1]) {
+      const store = jobStore();
+      const model = new MockLanguageModelV4({ doGenerate: [generate(JSON.stringify(opener))] as never });
+      const out = await runJobOpener(store.deps, model as never, pages);
+      const chips = (out.message?.actions[0] as { action: { chips: string[] } }).action.chips;
+      expect(chips).not.toContain("Fit to one page");
+      expect(chips).toHaveLength(2);
+    }
   });
 
   it("returns no opener and makes no model call once the thread has a message", async () => {
@@ -258,16 +269,34 @@ describe("runJobOpener", () => {
 });
 
 describe("jobOpenerChips", () => {
-  it("offers the chips that apply, then fills to two", () => {
-    expect(jobOpenerChips({ red: 0, yellow: 0, missingMust: 0, missingNice: 0, mustCovered: true })).toEqual(["Fit to one page", "What are my top 3 fixes?"]);
-    expect(jobOpenerChips({ red: 2, yellow: 0, missingMust: 0, missingNice: 0, mustCovered: true })).toEqual(["Fix the red ones", "Fit to one page"]);
+  const none = { red: 0, yellow: 0, missingMust: 0, missingNice: 0, mustCovered: true };
+
+  it("offers Fit to one page only when the copy runs past one page", () => {
+    expect(jobOpenerChips(none, 2)).toEqual(["Fit to one page", "What are my top 3 fixes?"]);
+    expect(jobOpenerChips(none, 1)).toEqual(["What are my top 3 fixes?", "Add numbers to my bullets"]);
+  });
+
+  it("keeps Fit to one page when the page count is unknown, as on a phone or before the copy is measured", () => {
+    expect(jobOpenerChips(none)).toEqual(["Fit to one page", "What are my top 3 fixes?"]);
+  });
+
+  it("fills to two with the job's default chips when the plan and page count offer one", () => {
+    expect(jobOpenerChips({ ...none, red: 2 }, 1)).toEqual(["Fix the red ones", "What are my top 3 fixes?"]);
+    expect(jobOpenerChips({ ...none, red: 2 }, 2)).toEqual(["Fix the red ones", "Fit to one page"]);
+  });
+
+  it("keeps the plan chips and Fit to one page within three", () => {
+    expect(jobOpenerChips({ ...none, red: 2, missingMust: 1 }, 2)).toEqual(["Fix the red ones", "Cover a missing must-have", "Fit to one page"]);
+    expect(jobOpenerChips({ ...none, red: 2, missingMust: 1 }, 1)).toEqual(["Fix the red ones", "Cover a missing must-have"]);
   });
 });
 
 describe("chipFromLabel", () => {
-  it("maps a tapped job chip label back to its chip", () => {
+  it("maps a tapped opener chip label back to its chip, except the master tutor's cut chip", () => {
     expect(chipFromLabel(" fix the red ones ")).toBe("fix_red");
-    expect(chipFromLabel("What are my top 3 fixes?")).toBeUndefined();
+    expect(chipFromLabel("What are my top 3 fixes?")).toBe("top3");
+    expect(chipFromLabel("Add numbers to my bullets")).toBe("numbers");
+    expect(chipFromLabel("What should I cut to fit one page?")).toBeUndefined();
   });
 });
 

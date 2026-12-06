@@ -9,6 +9,7 @@ export type DocBridge = {
   focus(target: { bullet_id?: string; entry_id?: string } | null, mode?: "mark" | "attach"): void;
   targetText?(target: { bullet_id?: string; entry_id?: string }): string | null;
   pageCount: number;
+  pagesMeasured?: boolean;
   applyStructural(
     action: StructuralAction,
     opts: { auto: boolean },

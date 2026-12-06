@@ -59,7 +59,7 @@ import {
   type NoteNames,
 } from "./guard";
 import { asksForEdit } from "./editIntent";
-import { CHIP_LABELS, JOB_CHIP_IDS, isJobChip } from "./chips";
+import { CHIP_LABELS, isJobChip } from "./chips";
 import { embedText } from "./embed";
 import { bulletEntryMap, fillTargetFromFocus } from "./targets";
 import { stripTagTokens } from "./richText";
@@ -1114,21 +1114,24 @@ export function jobPlan(job: JobTutorData, onCopy?: Set<string>): JobPlan {
 
 const JobOpenerSchema = z.object({ message: z.string().trim().min(1).max(600) });
 
-export function jobOpenerChips(plan: JobPlan): string[] {
+export function jobOpenerChips(plan: JobPlan, pages?: number): string[] {
   const ids: ChipId[] = [];
   if (plan.red > 0) ids.push("fix_red");
   if (plan.missingMust > 0) ids.push("cover_must");
-  ids.push("fit_page");
-  if (ids.length < 2) ids.push("top3");
+  if (pages === undefined || pages > 1) ids.push("fit_page");
+  for (const id of ["top3", "numbers"] as const) {
+    if (ids.length >= 2) break;
+    ids.push(id);
+  }
   return ids.slice(0, 3).map((id) => CHIP_LABELS[id]);
 }
 
 export function chipFromLabel(text: string): ChipId | undefined {
   const said = text.trim().toLowerCase();
-  return JOB_CHIP_IDS.find((id) => CHIP_LABELS[id].toLowerCase() === said);
+  return (Object.keys(CHIP_LABELS) as ChipId[]).find((id) => id !== "cut" && CHIP_LABELS[id].toLowerCase() === said);
 }
 
-export async function runJobOpener(deps: TutorDeps, model: LanguageModel): Promise<{ message: TutorMessage | null }> {
+export async function runJobOpener(deps: TutorDeps, model: LanguageModel, pages?: number): Promise<{ message: TutorMessage | null }> {
   const ctx = await deps.loadContext();
   if (!ctx.job) throw new TutorInputError("Open the tutor from a job's page to start on it.");
   if (ctx.history.length > 0) return { message: null };
@@ -1153,7 +1156,7 @@ export async function runJobOpener(deps: TutorDeps, model: LanguageModel): Promi
       actions: [
         {
           id: globalThis.crypto.randomUUID(),
-          action: { type: "ask_question", question: "Where should we start?", chips: jobOpenerChips(plan) },
+          action: { type: "ask_question", question: "Where should we start?", chips: jobOpenerChips(plan, pages) },
         },
       ],
     });

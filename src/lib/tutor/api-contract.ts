@@ -49,6 +49,8 @@ export const MessageRequestSchema = z.object({
 
 export type MessageRequest = z.infer<typeof MessageRequestSchema>;
 
+export const JobOpenerRequestSchema = z.object({ pages: MessageRequestSchema.shape.pages });
+
 export function messageRequestError(body: unknown): string {
   const text = body && typeof body === "object" ? (body as { text?: unknown }).text : undefined;
   if (text === undefined || (typeof text === "string" && text.trim() === "")) return "Write a message first.";

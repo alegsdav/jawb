@@ -94,7 +94,7 @@ function TutorPaneBody({
     if (o.undo() === false) return;
     setStructural((prev) => ({ ...prev, [actionId]: { ...o, undone: true } }));
   };
-  const chat = useTutor({ offline, onLiveAction: applyLive, scope, pageCount: () => bridge.pageCount });
+  const chat = useTutor({ offline, onLiveAction: applyLive, scope, pageCount: () => (bridge.pagesMeasured === false ? undefined : bridge.pageCount) });
   const lastMessage = chat.messages[chat.messages.length - 1];
   const latestText = lastMessage ? lastMessage.parts.map((p) => (p.type === "text" ? p.text : "")).join("") : "";
   const latestLine = useMemo(() => firstLine(latestText), [latestText]);
