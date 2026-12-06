@@ -17,6 +17,7 @@ const h = vi.hoisted(() => ({
   staleOnce: null as null | { research: unknown },
   writes: 0,
   version: 0,
+  refused: false,
 }));
 
 function fakeSupabase() {
@@ -74,6 +75,18 @@ vi.mock("@/lib/fetch-job", () => ({
     return h.fetchText;
   },
 }));
+vi.mock("@/lib/aiBudget", async (orig) => {
+  const actual = await orig<typeof import("@/lib/aiBudget")>();
+  return {
+    ...actual,
+    withAiBudget: async (_supabase: unknown, opts: { action: string }, fn: (meter: { add: () => void }) => unknown) => {
+      if (h.refused && opts.action === "company_research") {
+        throw new actual.AiBudgetError("You've reached your limit of 120 quick AI actions per hour.", 429, "light", null);
+      }
+      return fn({ add() {} });
+    },
+  };
+});
 
 import { POST } from "@/app/api/jobs/[id]/research/route";
 
@@ -106,6 +119,7 @@ beforeEach(() => {
   h.staleOnce = null;
   h.writes = 0;
   h.version = 0;
+  h.refused = false;
 });
 
 describe("POST /api/jobs/[id]/research", () => {
@@ -222,6 +236,16 @@ describe("POST /api/jobs/[id]/research", () => {
     h.job = { research: stored({ url: URL }), updated_at: "v0" };
     await call(JOB_ID);
     expect(h.fetchCalls).toEqual([]);
+  });
+
+  it("with the research budget used up, answers 429 and never fetches the careers page", async () => {
+    h.job = { research: stored({ url: URL, page_text: "" }), updated_at: "v0" };
+    h.refused = true;
+    const res = await call(JOB_ID);
+    expect(res.status).toBe(429);
+    expect((await res.json()).error).toContain("limit");
+    expect(h.fetchCalls).toEqual([]);
+    expect(h.prompts).toEqual([]);
   });
 
   it("answers 422 with the paste hint when the link cannot be read, and makes no AI call", async () => {

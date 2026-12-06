@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BreakdownError, postingHash, type PostingBreakdown } from "@/lib/posting/breakdown";
-import { matchInputsHash, type MatchInput, type MatchMap } from "@/lib/posting/match";
+import { buildMatchMap, matchInputsHash, type MatchInput, type MatchMap } from "@/lib/posting/match";
 import { PrepError, runPrep, type PrepDeps } from "@/lib/posting/prep";
 import { bulletTextMap } from "@/lib/resume";
 import type { Fact, Resume } from "@/lib/types";
@@ -153,14 +153,19 @@ function harness(opts: {
         generated.push("breakdown");
         return modelBreakdown;
       }),
-    generateMatch: async () => {
-      generated.push("match");
-      return modelMatch;
-    },
-    embed: async (texts) => {
-      embedded.push(texts);
-      return texts.map(() => [1, 0]);
-    },
+    buildMatch: (input, factVectors, now) =>
+      buildMatchMap(input, {
+        embed: async (texts) => {
+          embedded.push(texts);
+          return texts.map(() => [1, 0]);
+        },
+        factVectors,
+        generate: async () => {
+          generated.push("match");
+          return modelMatch;
+        },
+        now,
+      }),
     now: () => NOW,
   };
   return { deps, log, generated, embedded, counts };
