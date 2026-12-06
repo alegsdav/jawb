@@ -76,6 +76,7 @@ import {
   newNonce,
   openerPrompt,
   summaryPrompt,
+  unescapeData,
   type TutorContextInput,
 } from "./prompt";
 import {
@@ -1093,7 +1094,7 @@ async function runFirstRun(deps: TutorDeps, model: LanguageModel, ctx: TutorCont
       }),
     });
     meter.add(meterUsage(review.totalUsage));
-    const priorities = toPriorities(normalizeMasterAnalysis(parseJsonLoose(review.text)));
+    const priorities = toPriorities(normalizeMasterAnalysis(unescapeData(parseJsonLoose(review.text))));
     const opener = await generateText({
       model,
       system: TUTOR_RULES,

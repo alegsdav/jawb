@@ -7,6 +7,7 @@ import { budgetErrorResponse, withAiBudget } from "@/lib/aiBudget";
 import { NoTextError } from "@/lib/import/pdfToDoc";
 import { resumeFromPdf } from "@/lib/import/resumeFromPdf";
 import { harvardFromParsed } from "@/lib/import/textToHarvard";
+import { unescapeData } from "@/lib/tutor/prompt";
 
 export const maxDuration = 120;
 
@@ -61,7 +62,7 @@ export async function POST(req: Request) {
     const parsed = await withAiBudget(supabase, { action: "parse_resume" }, (meter) =>
       geminiJSON<unknown>(parseResumePrompt(source), { temperature: 0, onUsage: meter.add }),
     );
-    const resume = harvardFromParsed(parsed);
+    const resume = harvardFromParsed(unescapeData(parsed));
     if (!resume.sections.length) {
       return NextResponse.json({ error: "Couldn't find any resume sections in that file." }, { status: 422 });
     }

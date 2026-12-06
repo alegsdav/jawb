@@ -119,6 +119,15 @@ export function escapeData(body: string, nonce: string): string {
   return body.split(nonce).join("[redacted]").replace(CLOSE_TAG, "&lt;/$1");
 }
 
+export function unescapeData<T>(value: T): T {
+  if (typeof value === "string") return value.replace(/&lt;\//g, "</") as T;
+  if (Array.isArray(value)) return value.map((v) => unescapeData(v)) as T;
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, unescapeData(v)])) as T;
+  }
+  return value;
+}
+
 export function fenceData(tag: string, nonce: string, body: string): string {
   return `<${tag} nonce="${nonce}">\n${escapeData(body, nonce)}\n</${tag} nonce="${nonce}">`;
 }
