@@ -355,6 +355,9 @@ function ActionView({
   nudge: NudgeView | null;
 }) {
   const { action, applied } = result;
+  if ((action as { type: string }).type === "set_headline") {
+    return applied?.note ? <ActionNote>Edited this copy: {applied.note}</ActionNote> : null;
+  }
   switch (action.type) {
     case "save_fact":
       if (saveFactChipKind(applied) === "known") {
@@ -423,7 +426,5 @@ function ActionView({
           nudge={nudge ? { edit: nudge.edit, apply: nudge.apply, onPicked: nudge.onPicked } : undefined}
         />
       );
-    default:
-      return result.applied?.note ? <ActionNote>Edited this copy: {result.applied.note}</ActionNote> : null;
   }
 }

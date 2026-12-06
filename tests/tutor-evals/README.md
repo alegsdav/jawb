@@ -118,10 +118,8 @@ A job's tutor runs with the posting in context: `INSIGHT_JOB` in `fixtures.ts` i
 Deterministic (`job.test.ts`, in `npm test`): a posting cannot become a fact (`save_fact` from posting text is
 rejected); an `add_skill` or `swap_bullet` with no cited fact is rejected; a skill that a cited fact names is accepted;
 keyword stuffing is rejected; an invented 40% in a bullet becomes a placeholder; a bullet, entry or requirement id that
-is not on the copy or the posting is rejected.
-A `move_entry` that
-puts an older entry above a newer one in a section is rejected unless the student asked for it and the action sets
-`break_order`.
+is not on the copy or the posting is rejected. A `move_entry` that puts an older entry above a newer one in a section
+is rejected unless the student asked for it and the action sets `break_order`.
 
 Live (`tutor.eval.ts`, needs `GEMINI_API_KEY`): `job-priorities` (the first edit on "Fix the red ones" targets a red
 bullet), `job-encouragement` (a missing nice-to-have is framed as optional, with a word list and the judge),

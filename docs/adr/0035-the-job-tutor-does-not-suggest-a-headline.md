@@ -7,5 +7,5 @@ A headline a student already applied is an ordinary paragraph in their job copy'
 ## Consequences
 
 - Don't add a headline action back without a check that it only uses titles the student really held.
-- Tutor messages stored before the removal may still contain a `set_headline` action. It is no longer a job-only action, so the client never applies it and its row renders nothing.
+- Tutor messages stored before the removal may still contain a `set_headline` action. It is no longer a job-only action, so the client never applies it. `ActionView` in `src/components/tutor/TutorThread.tsx` checks for it by name: one that was applied shows its saved note ("Edited this copy: Set the headline"), and one that was only suggested shows nothing. Keep that check until old threads no longer matter.
 - Headlines students already applied stay as ordinary lines in their copy.
