@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Fact, FactSource, Resume } from "./types";
+import type { Fact, Resume } from "./types";
 import { dbErrorMessage, isMissingRelation } from "./db";
-import { diffFactTexts, factRow, freshFacts, normFact, planMirror, type FactPatch, type MirrorUpdate, type NewFact } from "./facts";
+import { factRow, freshFacts, planMirror, type FactPatch, type MirrorUpdate, type NewFact } from "./facts";
 
 /**
  * Reading and writing the `facts` table (migration 0005) with any Supabase client (browser or server;
@@ -71,29 +71,4 @@ export async function mirrorFacts(supabase: SupabaseClient, facts: Fact[], resum
 export async function unlinkResumeFacts(supabase: SupabaseClient, resumeId: string): Promise<void> {
   const { error } = await supabase.from("facts").update({ resume_id: null, bullet_id: null }).eq("resume_id", resumeId);
   if (error && !isMissingRelation(error)) console.warn("Couldn't unlink this job's facts:", error.message);
-}
-
-type ListWrite = (mutate: (m: Resume) => Resume) => Promise<{ ok: true; content: Resume } | { ok: false; error: string }>;
-
-export function factListWriter(supabase: SupabaseClient, source: FactSource, onFacts?: (facts: Fact[]) => void): ListWrite {
-  return async (mutate) => {
-    const loaded = await loadFacts(supabase);
-    if (loaded.error) return { ok: false, error: loaded.error };
-    if (loaded.missing) return { ok: false, error: FACTS_MIGRATION_HINT };
-    const before = loaded.facts.map((f) => f.text);
-    const pseudo: Resume = { version: 2, header: { name: "", contact: "" }, sections: [], facts: before };
-    const next = mutate(pseudo);
-    if (next === pseudo) return { ok: true, content: pseudo };
-    const { add, remove } = diffFactTexts(before, next.facts ?? []);
-    const gone = new Set(remove.map(normFact));
-    const doomed = loaded.facts.filter((f) => !f.bullet_id && gone.has(normFact(f.text))).map((f) => f.id);
-    const del = await deleteFacts(supabase, doomed);
-    if (!del.ok) return { ok: false, error: del.error };
-    const kept = loaded.facts.filter((f) => !doomed.includes(f.id));
-    const ins = await insertFacts(supabase, add.map((text) => ({ text, source })), kept);
-    if (!ins.ok) return { ok: false, error: ins.error };
-    const now = [...kept, ...ins.value];
-    onFacts?.(now);
-    return { ok: true, content: { ...pseudo, facts: now.map((f) => f.text) } };
-  };
 }

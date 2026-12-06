@@ -20,7 +20,7 @@ import { NeedsAttention } from "@/components/dashboard/NeedsAttention";
 import { Greeting, StatStrip } from "@/components/dashboard/Overview";
 import { LoadingState } from "@/components/ui/loading-state";
 
-const BASE_COLS = "id, company, title, location, url, status, date_applied, follow_up_date, analysis, created_at, updated_at";
+const BASE_COLS = "id, company, title, location, url, status, date_applied, follow_up_date, created_at, updated_at";
 const COLS_0002 = "deadline, submitted_at, submitted_tailored";
 const COLS_0003 = "reached_interview";
 

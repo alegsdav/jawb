@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Fact, Resume } from "@/lib/types";
 import {
-  diffFactTexts, factRow, factsForGuard, factsForPrompt, freshFacts, importedBulletFacts, legacyFacts, planMirror, relevantFacts,
+  diffFactTexts, factRow, factsForPrompt, freshFacts, importedBulletFacts, legacyFacts, planMirror,
 } from "@/lib/facts";
 import { insertFacts, loadFacts, mirrorFacts, unlinkResumeFacts } from "@/lib/factStore";
 import { checkExtractedFacts } from "@/lib/coaching";
@@ -185,22 +185,6 @@ describe("which facts the AI sees", () => {
       fact("Speaks Spanish"),
     ];
     expect(factsForPrompt(facts, r).map((f) => f.text)).toEqual(["Speaks Spanish"]);
-  });
-
-  it("the number guard doesn't share facts linked to one of this resume's bullets", () => {
-    const linked = fact("Built a tool for 300 students used by 45 TAs", { resume_id: "M", bullet_id: "i1b0" });
-    const elsewhere = fact("Mentored 12 first-years", { resume_id: "JOB2", bullet_id: "zz" });
-    expect(factsForPrompt([linked, elsewhere], r)).toHaveLength(2);
-    expect(factsForGuard([linked, elsewhere], r)).toEqual([elsewhere]);
-  });
-
-  it("coaching gets facts for that entry first, then the most recent others, capped", () => {
-    const mine = fact("A", { entry_id: "i1" });
-    const bulletFact = fact("B", { bullet_id: "i1b0", resume_id: "M" });
-    const old = fact("C");
-    const recent = fact("D");
-    const draft = fact("E [N]");
-    expect(relevantFacts([old, mine, recent, bulletFact, draft], { id: "i1", bulletIds: ["i1b0"] }, 3).map((f) => f.text)).toEqual(["A", "B", "D"]);
   });
 });
 

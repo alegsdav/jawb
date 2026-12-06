@@ -102,7 +102,7 @@ export function Onboarding({
       <div className="grid gap-4 md:grid-cols-3">
         <section className="card p-4 sm:p-5 space-y-3" aria-labelledby="ob-paste">
           <h3 id="ob-paste" className="font-semibold">Paste your resume</h3>
-          <p className="text-sm text-muted">Copy the text from Word, Google Docs or a PDF and paste it here. The AI lays it out in the Harvard template (uses one of your daily AI analyses).</p>
+          <p className="text-sm text-muted">Copy the text from Word, Google Docs or a PDF and paste it here. The AI lays it out in the Harvard template (uses one of your daily AI runs).</p>
           <ResumeImport replaceWarning={false} onImported={onImported} mode="text" />
         </section>
         <section className="card p-4 sm:p-5 space-y-3" aria-labelledby="ob-upload">

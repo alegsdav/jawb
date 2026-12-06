@@ -25,7 +25,6 @@ export const AI_WEIGHTS = {
   parse_resume: "heavy",
   intake_meta: "light",
   cover_letter: "light",
-  extract_facts: "light",
   extract_material: "light",
   posting_breakdown: "light",
   match_map: "light",

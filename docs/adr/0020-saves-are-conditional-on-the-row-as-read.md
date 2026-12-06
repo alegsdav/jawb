@@ -1,5 +1,7 @@
 # Saves are conditional on the row as it was read
 
+Update (JAWB-47): `/api/analyze` is gone; what this says about it no longer applies. The rule holds for every other route and save named here.
+
 A student can have the same job open on two devices, and an analysis or cover letter takes long enough for the other device to save meanwhile. So no write overwrites a row blindly: every save of a job or a tailored copy is conditional on the `updated_at` this tab last read, and a stale save is merged instead of winning.
 
 - The job page saves the job and its tailored copy conditionally. On a clash it three-way merges and saves the merge; when both sides changed the same line it stops and shows the conflict banner (`src/app/(app)/jobs/[id]/page.tsx`, `saveTailoredDocument`).

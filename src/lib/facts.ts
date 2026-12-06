@@ -118,21 +118,6 @@ export function factsForPrompt(facts: Fact[], resume: Resume | null | undefined)
  * facts linked to a bullet of this same resume. Those describe one bullet, so (as before facts were
  * rows) their numbers only count for that bullet, through its own text.
  */
-export function factsForGuard(facts: Fact[], resume: Resume | null | undefined): Fact[] {
-  const ids = new Set((resume?.sections ?? []).flatMap((s) => s.items.flatMap((it) => it.bullets.map((b) => b.id))));
-  return factsForPrompt(facts, resume).filter((f) => !(f.bullet_id && ids.has(f.bullet_id)));
-}
-
-export function relevantFacts(facts: Fact[], entry: { id: string; bulletIds: string[] }, cap = 12): Fact[] {
-  const mine = new Set(entry.bulletIds);
-  const active = facts.filter((f) => f.active);
-  const linked = active.filter((f) => f.entry_id === entry.id || (f.bullet_id && mine.has(f.bullet_id)));
-  const others = active
-    .filter((f) => !linked.includes(f))
-    .sort((a, b) => b.created_at.localeCompare(a.created_at));
-  return [...linked, ...others].slice(0, cap);
-}
-
 /**
  * The master resume's old `content.facts` list as migration 0005 copies it: strings only, trimmed,
  * no blanks, case/whitespace duplicates collapsed. Used only when the facts table is missing

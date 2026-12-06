@@ -130,7 +130,7 @@ describe("weights and limits", () => {
   it("keeps every action's weight in one table, with the documented defaults", () => {
     expect(AI_WEIGHTS).toMatchObject({
       parse_resume: "heavy",
-      intake_meta: "light", cover_letter: "light", extract_facts: "light",
+      intake_meta: "light", cover_letter: "light",
       tutor_message: "tutor", tutor_react: "tutor", tutor_onboard: "heavy",
     });
     expect(aiLimits({})).toEqual({
@@ -224,7 +224,7 @@ describe("withAiBudget", () => {
     const clock = { now: T0 };
     const db = fakeDb(clock);
     const ok = async () => "ok";
-    for (let i = 0; i < 5; i++) await withAiBudget(asClient(db), { action: "extract_facts", env }, ok);
+    for (let i = 0; i < 5; i++) await withAiBudget(asClient(db), { action: "extract_material", env }, ok);
     await expect(withAiBudget(asClient(db), { action: "cover_letter", env }, ok)).rejects.toMatchObject({ status: 429, weight: "light" });
     await expect(withAiBudget(asClient(db), { action: "parse_resume", env }, ok)).resolves.toBe("ok");
     clock.now = T0 + 3600000 + 1000;

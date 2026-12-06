@@ -62,7 +62,7 @@ Versions come from `package.json`.
 | Path | What is there |
 |---|---|
 | `src/app/(app)/` | Signed-in pages, inside the app shell. `page.tsx` is the dashboard at `/`. `resume/` is the master resume and its tutor. `jobs/[id]/` is one job: its tailored copy, job tutor and letter. `account/` is account settings and AI usage |
-| `src/app/api/` | Route handlers: `cover-letter`, `export`, `extract-facts`, `intake`, `parse-resume`, `tutor/` (`choice`, `facts/[id]/undo`, `memory`, `message`, `onboard`, `react`, `thread`) and `usage` |
+| `src/app/api/` | Route handlers: `cover-letter`, `export`, `intake`, `parse-resume`, `tutor/` (`choice`, `facts/[id]/undo`, `memory`, `message`, `onboard`, `react`, `thread`) and `usage` |
 | `src/app/login`, `signup`, `auth/callback` | Sign-in and invite sign-up pages, and the auth callback route |
 | `src/app/dev/` | Dev-only previews of the tutor and About Me on fixtures. They return 404 when `NODE_ENV` is `production` |
 | `src/components/` | UI. `tutor/` (the tutor pane, chat and cards), `dashboard/`, `job/` and `ui/` |

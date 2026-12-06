@@ -52,10 +52,6 @@ Master resume review rubric (judge SUBSTANCE for any recruiter, not a match to o
 - Skills section lists specific technical skills, languages (with proficiency) and tools. Soft-skill buzzwords ("hard-working", "team player") listed as skills are a "low" gap.
 - Flag these as gaps with the severity shown: photos, age or other personal details, "References available upon request", an objective statement that says nothing (low), typos (medium).`;
 
-/**
- * One review of the whole master resume, for no particular job. The fixed instructions come first, with no
- * interpolation, so the model can cache them across calls.
- */
 export function masterReviewPrompt(args: {
   resume: string;
   facts: string;
