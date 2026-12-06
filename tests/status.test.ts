@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-  applyStatusChange, findDuplicateJob, normalizeJobUrl, placeholderQuestion, UNSUBMIT_QUESTION, visibleTexts,
+  applyStatusChange, findDuplicateJob, normalizeJobUrl, preApplyQuestion, UNSUBMIT_QUESTION, visibleTexts,
 } from "@/lib/status";
 import { plural } from "@/lib/facts";
 import { reachedInterview, snapshotPatch, tailoringStats } from "@/lib/outcomes";
@@ -83,16 +83,14 @@ describe("applyStatusChange: first move into a sent status", () => {
     const withPh = resume("Cut costs by [X%] for [N] clients");
     const { p, confirm } = change(fresh, "applied", { sentResume: withPh, answer: true });
     const patch = await p;
-    expect(confirm).toHaveBeenCalledWith(
-      "This tailored copy still has 2 [bracketed] placeholders. They'll be frozen into the version you sent. Mark it anyway?",
-    );
+    expect(confirm).toHaveBeenCalledWith('Before you mark it applied, check this copy:\n- Still has a [placeholder]: "Cut costs by [X%] for [N] clients"\nMark it anyway?');
     expect(patch!.submitted_resume!.sections[0].items[0].bullets[0].text).toBe("Cut costs by [X%] for [N] clients");
   });
 
   it("asks before freezing [placeholders]; no cancels the whole change", async () => {
     const { p, confirm } = change(fresh, "interview", { sentResume: resume("Saved [X hrs]"), answer: false });
     expect(await p).toBeNull();
-    expect(confirm).toHaveBeenCalledWith(placeholderQuestion(1));
+    expect(confirm).toHaveBeenCalledWith('Before you mark it applied, check this copy:\n- Still has a [placeholder]: "Saved [X hrs]"\nMark it anyway?');
   });
 
   it("counts placeholders in every visible field, not only bullets", async () => {
@@ -101,7 +99,7 @@ describe("applyStatusChange: first move into a sent status", () => {
     expect(visibleTexts(r)).toContain("[phone]");
     const { p, confirm } = change(fresh, "applied", { sentResume: r, answer: false });
     expect(await p).toBeNull();
-    expect(confirm).toHaveBeenCalledWith(placeholderQuestion(2));
+    expect(confirm.mock.calls[0][0]).toMatch(/^Before you mark it applied, check this copy:\n- Still has a \[placeholder\]: .*\n- Still has a \[placeholder\]: .*\nMark it anyway\?$/);
   });
 
   it("ignores brackets in facts (never sent)", async () => {
@@ -121,10 +119,9 @@ describe("applyStatusChange: first move into a sent status", () => {
     expect(patch).toBeNull();
   });
 
-  it("uses singular wording for one placeholder", () => {
-    expect(placeholderQuestion(1)).toBe(
-      "This tailored copy still has 1 [bracketed] placeholder. It'll be frozen into the version you sent. Mark it anyway?",
-    );
+  it("lists at most three issues before asking", () => {
+    const issues = ["a", "b", "c", "d"].map((message) => ({ kind: "placeholder" as const, message, paragraph_id: message }));
+    expect(preApplyQuestion(issues)).toBe("Before you mark it applied, check this copy:\n- a\n- b\n- c\n(and 1 more)\nMark it anyway?");
   });
 });
 
@@ -224,8 +221,6 @@ describe("shared helpers", () => {
     expect(plural(1, "placeholder")).toBe("1 placeholder");
     expect(plural(3, "placeholder")).toBe("3 placeholders");
     expect(plural(2, "entry", "entries")).toBe("2 entries");
-    expect(placeholderQuestion(1)).toContain("1 [bracketed] placeholder. It'll");
-    expect(placeholderQuestion(2)).toContain("2 [bracketed] placeholders. They'll");
   });
 });
 
@@ -245,5 +240,45 @@ describe("duplicate jobs", () => {
     expect(findDuplicateJob(jobs, { url: "https://boards.greenhouse.io/acme/jobs/2", company: "Acme", title: "Other" })).toBeNull();
     expect(findDuplicateJob(jobs, { company: "Globex", title: "" })).toBeNull();
     expect(findDuplicateJob(jobs, {})).toBeNull();
+  });
+});
+
+describe("applyStatusChange: review before freezing", () => {
+  it("snapshots the copy the review returns, and asks no confirm", async () => {
+    const review = vi.fn(async (_issues: unknown[], sent: Resume) => resume(sent.sections[0].items[0].bullets[0].text.replace("the the ", "the ")));
+    const confirm = vi.fn(() => true);
+    const patch = await applyStatusChange({
+      job: fresh, next: "applied", sentResume: resume("Built the the dashboard"), master, confirm, review, now,
+    });
+    expect(review).toHaveBeenCalledOnce();
+    expect(confirm).not.toHaveBeenCalled();
+    expect(patch!.submitted_resume!.sections[0].items[0].bullets[0].text).toBe("Built the dashboard");
+  });
+
+  it("records whether the copy was tailored from the copy before the review's fixes", async () => {
+    const untailored = resume("Built the the dashboard");
+    const patch = await applyStatusChange({
+      job: fresh, next: "applied", sentResume: untailored, master: untailored, confirm: () => true,
+      review: async () => resume("Built the dashboard"), now,
+    });
+    expect(patch!.submitted_resume!.sections[0].items[0].bullets[0].text).toBe("Built the dashboard");
+    expect(patch!.submitted_tailored).toBe(false);
+  });
+
+  it("cancels the change when the review resolves null", async () => {
+    const patch = await applyStatusChange({
+      job: fresh, next: "applied", sentResume: resume("Built the the dashboard"), master, confirm: () => true,
+      review: async () => null, now,
+    });
+    expect(patch).toBeNull();
+  });
+
+  it("does not open the review when the copy has no issues", async () => {
+    const review = vi.fn(async () => null);
+    const patch = await applyStatusChange({
+      job: fresh, next: "applied", sentResume: resume("Built a dashboard"), master, confirm: () => true, review, now,
+    });
+    expect(review).not.toHaveBeenCalled();
+    expect(patch).not.toBeNull();
   });
 });

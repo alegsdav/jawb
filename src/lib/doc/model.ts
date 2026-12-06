@@ -274,6 +274,28 @@ export function setParagraphText(doc: DocJSON, id: string, text: string): DocJSO
   return mapParagraphs(doc, (p) => (idOfPara(p) === id ? withContent(p, content) : p));
 }
 
+export type TextEdit = { from: number; to: number; text: string };
+
+export function spliceParagraphText(doc: DocJSON, id: string, edits: readonly TextEdit[]): DocJSON | null {
+  const found = findParagraph(doc, id);
+  if (!found) return null;
+  let content: DocInline[] = [...(found.node.content ?? [])];
+  for (const edit of [...edits].sort((a, b) => b.from - a.from)) {
+    let at = 0;
+    let done = false;
+    content = content.map((n) => {
+      const start = at;
+      at += n.type === "text" ? n.text.length : (LEAF_TEXT[n.type] ?? "").length;
+      if (done || n.type !== "text" || edit.from < start || edit.to > at) return n;
+      done = true;
+      return { ...n, text: n.text.slice(0, edit.from - start) + edit.text + n.text.slice(edit.to - start) };
+    });
+    if (!done) return null;
+  }
+  const kept = content.filter((n) => n.type !== "text" || n.text !== "");
+  return mapParagraphs(doc, (p) => (idOfPara(p) === id ? withContent(p, kept) : p));
+}
+
 const countParagraphs = (doc: DocJSON): number => flattenDoc(doc).length;
 
 export function removeParagraphs(doc: DocJSON, ids: Iterable<string>): DocJSON {
