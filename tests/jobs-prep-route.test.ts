@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Resume } from "@/lib/types";
 
 const h = vi.hoisted(() => ({
+  finishes: [] as string[],
   user: { id: "u1", email: "a@b.c" } as { id: string; email: string } | null,
   job: null as Record<string, unknown> | null,
   copy: null as Resume | null,
@@ -85,7 +86,14 @@ vi.mock("@/lib/aiBudget", async (orig) => {
       if (h.refused.includes(opts.action)) {
         throw new actual.AiBudgetError("You've reached your limit of 120 quick AI actions per hour.", 429, "light", null);
       }
-      return fn({ add() {} });
+      try {
+        const out = await fn({ add() {} });
+        h.finishes.push(`${opts.action}:ok`);
+        return out;
+      } catch (e) {
+        h.finishes.push(`${opts.action}:failed`);
+        throw e;
+      }
     },
   };
 });
@@ -110,6 +118,7 @@ const copy: Resume = {
 };
 
 beforeEach(() => {
+  h.finishes = [];
   h.user = { id: "u1", email: "a@b.c" };
   h.job = { description: "Insight is hiring an Account Executive I. You will build and manage your own book of business." };
   h.copy = copy;
@@ -198,6 +207,14 @@ describe("POST /api/jobs/[id]/prep", () => {
     expect(h.tailoring).toMatchObject({ job_id: JOB_ID, posting_breakdown: expect.any(Object), match_map: expect.any(Object) });
     expect(h.prompts).toHaveLength(2);
     expect(h.embedCalls).toHaveLength(1);
+  });
+
+  it("counts a match run whose replies never normalize, because the model answered", async () => {
+    h.matchReply = { nonsense: true };
+    const res = await call(JOB_ID);
+    expect(res.status).toBeGreaterThanOrEqual(500);
+    expect(h.finishes).toContain("match_map:ok");
+    expect(h.finishes).not.toContain("match_map:failed");
   });
 
   it("with the match budget used up, answers 429 and never calls the embedding model", async () => {

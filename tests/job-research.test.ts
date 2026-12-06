@@ -5,6 +5,7 @@ import type { JobTutorData } from "@/lib/tutor/runtime";
 import { normalizeResearch, RESEARCH_LIMITS, verbatimOnly, type JobResearch } from "@/lib/research";
 
 const h = vi.hoisted(() => ({
+  finishes: [] as string[],
   user: { id: "u1", email: "a@b.c" } as { id: string; email: string } | null,
   job: null as { research: unknown; updated_at: string } | null,
   missingColumn: false,
@@ -83,7 +84,14 @@ vi.mock("@/lib/aiBudget", async (orig) => {
       if (h.refused && opts.action === "company_research") {
         throw new actual.AiBudgetError("You've reached your limit of 120 quick AI actions per hour.", 429, "light", null);
       }
-      return fn({ add() {} });
+      try {
+        const out = await fn({ add() {} });
+        h.finishes.push(`${opts.action}:ok`);
+        return out;
+      } catch (e) {
+        h.finishes.push(`${opts.action}:failed`);
+        throw e;
+      }
     },
   };
 });
@@ -107,6 +115,7 @@ const stored = (over: Partial<JobResearch> = {}): JobResearch => ({
 });
 
 beforeEach(() => {
+  h.finishes = [];
   h.user = { id: "u1", email: "a@b.c" };
   h.job = { research: stored(), updated_at: "v0" };
   h.missingColumn = false;
@@ -255,6 +264,7 @@ describe("POST /api/jobs/[id]/research", () => {
     expect(res.status).toBe(422);
     expect((await res.json()).error).toBe("Couldn't read that page. Paste the text from it instead.");
     expect(h.prompts).toEqual([]);
+    expect(h.finishes).toEqual(["company_research:failed"]);
   });
 
   it("falls back to the notes when the link cannot be read", async () => {
