@@ -35,7 +35,7 @@ const OPEN_END = /\b(present|current|now)\b/gi;
 const OPEN_END_CANON: Record<string, string> = { present: "Present", current: "Current", now: "Now" };
 const OPEN_END_PREFERENCE = ["present", "current", "now"];
 
-const REPEATED_WORD_ALL = /\b([A-Za-z]+)[  ]+\1\b/gi;
+const REPEATED_WORD_ALL = /\b([A-Za-z]+)(?:[  ]+\1\b)+/gi;
 
 type DateToken = { start: number; end: number; text: string; numeric: boolean; month: number; year: string; form: MonthForm };
 

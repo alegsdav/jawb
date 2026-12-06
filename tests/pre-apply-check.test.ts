@@ -180,6 +180,17 @@ describe("repeated_word", () => {
     const [issue] = preApplyIssues(copy(line("a", "Built the the dashboard and and docs; the team had had to rebuild")));
     expect(issue.fix?.text).toBe("Built the dashboard and docs; the team had had to rebuild");
   });
+
+  it("flags a tripled word even when its first two words are a correct double", () => {
+    const [issue] = preApplyIssues(copy(line("a", "we had had had to rebuild")));
+    expect(issue?.kind).toBe("repeated_word");
+    expect(issue.fix?.text).toBe("we had to rebuild");
+  });
+
+  it("fixes a tripled word in one step", () => {
+    const [issue] = preApplyIssues(copy(line("a", "Fixed the the the bug")));
+    expect(issue.fix?.text).toBe("Fixed the bug");
+  });
 });
 
 describe("applyPreApplyFix", () => {
