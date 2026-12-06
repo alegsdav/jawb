@@ -87,7 +87,8 @@ describe("coverLetterPrompt grounding sections", () => {
   const plain = coverLetterPrompt(base);
 
   it("adds no extra sections when no matches, research or other letter are given", () => {
-    expect(coverLetterPrompt({ ...base, matches: [], research: null, avoid: null })).toBe(plain);
+    const withoutNonces = (s: string) => s.replace(/nonce="[^"]+"/g, 'nonce=""');
+    expect(withoutNonces(coverLetterPrompt({ ...base, matches: [], research: null, avoid: null }))).toBe(withoutNonces(plain));
     expect(plain).not.toContain("<top_matches");
     expect(plain).not.toContain("<company_language");
     expect(plain).not.toContain("<other_letter");
