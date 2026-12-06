@@ -121,6 +121,18 @@ describe("loadThread in job scope", () => {
     expect(server.calls.find((c) => c.url === OPENER_URL && c.method === "POST")?.body).toBe(JSON.stringify({ pages: 2 }));
   });
 
+  it("reads the page count when the opener is requested, not when the load starts", async () => {
+    const server = stubJobServer({
+      thread: () => json(200, { messages: [], has_more: false }),
+      opener: () => json(200, { message: OPENER }),
+    });
+    const page: { count?: number } = {};
+    const pending = loadThread({ sleep: noSleep, now: () => 0 }, JOB, () => page.count);
+    page.count = 3;
+    await pending;
+    expect(server.calls.find((c) => c.url === OPENER_URL && c.method === "POST")?.body).toBe(JSON.stringify({ pages: 3 }));
+  });
+
   it("the opener request sends no page count when it is not known", async () => {
     const server = stubJobServer({
       thread: () => json(200, { messages: [], has_more: false }),

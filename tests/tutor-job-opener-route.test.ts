@@ -109,4 +109,13 @@ describe("POST /api/tutor/job/[id]/opener", () => {
     }
     expect(h.runJobOpener).not.toHaveBeenCalled();
   });
+
+  it("answers 400 on a body that isn't JSON, and treats an empty body as no page count", async () => {
+    const bad = await POST(new Request(`http://x/api/tutor/job/${JOB_ID}/opener`, { method: "POST", body: "{pages:2" }), params(JOB_ID));
+    expect(bad.status).toBe(400);
+    expect(h.runJobOpener).not.toHaveBeenCalled();
+    const empty = await post(JOB_ID);
+    expect(empty.status).toBe(200);
+    expect(h.runJobOpener).toHaveBeenCalledWith(expect.anything(), "test-model", undefined);
+  });
 });

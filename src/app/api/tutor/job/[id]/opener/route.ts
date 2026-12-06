@@ -13,7 +13,14 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (!user) return NextResponse.json({ error: "Not signed in" }, { status: 401 });
   const { id } = await params;
   if (!UUID.test(id)) return NextResponse.json({ error: "Which job? Reload the page and try again." }, { status: 400 });
-  const parsed = JobOpenerRequestSchema.safeParse(await req.json().catch(() => ({})));
+  const raw = await req.text().catch(() => "");
+  let body: unknown = {};
+  try {
+    if (raw.trim()) body = JSON.parse(raw);
+  } catch {
+    body = null;
+  }
+  const parsed = JobOpenerRequestSchema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: "That request isn't valid." }, { status: 400 });
   try {
     await assertJobExists(supabase, id);

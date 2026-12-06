@@ -374,7 +374,7 @@ export type LoadOutcome = { kind: "ok"; load: ThreadLoad } | { kind: "error"; er
 export async function loadThread(
   pollOpts: { intervalMs?: number; limitMs?: number; sleep?: (ms: number) => Promise<void>; now?: () => number } = {},
   scope: TutorScope = MASTER_SCOPE,
-  pageCount?: number,
+  pageCount?: number | (() => number | undefined),
 ): Promise<LoadOutcome> {
   const endpoints = tutorEndpoints(scope);
   let history: ThreadLoad;
@@ -384,7 +384,7 @@ export async function loadThread(
     return { kind: "error", error: e instanceof Error ? e.message : GENERIC_MESSAGE };
   }
   if (history.messages.length > 0) return { kind: "ok", load: history };
-  const opened = await requestOpener(endpoints, scope, pagesFor(scope, pageCount));
+  const opened = await requestOpener(endpoints, scope, pagesFor(scope, typeof pageCount === "function" ? pageCount() : pageCount));
   if (opened.kind === "message") return { kind: "ok", load: { messages: [opened.message], hasMore: false } };
   if (opened.kind === "error") return { kind: "error", error: opened.error };
   if (opened.kind === "empty") {
@@ -450,7 +450,7 @@ export type UseTutorOptions = {
   offline?: { messages: StoredMessage[] };
   onLiveAction?: (result: TutorActionResult) => void;
   scope?: TutorScope;
-  pageCount?: () => number;
+  pageCount?: () => number | undefined;
 };
 
 export function useTutor({ offline, onLiveAction, scope = MASTER_SCOPE, pageCount }: UseTutorOptions = {}) {
@@ -501,7 +501,7 @@ export function useTutor({ offline, onLiveAction, scope = MASTER_SCOPE, pageCoun
       return;
     }
     let cancelled = false;
-    const entry = ensureOpenEntry(() => loadThread({}, scope, pageCountRef.current?.()), undefined, scope);
+    const entry = ensureOpenEntry(() => loadThread({}, scope, () => pageCountRef.current?.()), undefined, scope);
     openRef.current = entry;
     setStartedAt(entry.startedAt);
 

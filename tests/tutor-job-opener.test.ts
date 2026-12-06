@@ -193,8 +193,8 @@ describe("runJobOpener", () => {
     expect(model.doGenerateCalls).toHaveLength(1);
   });
 
-  it("leaves Fit to one page out of the chips when the copy fits on one page or the page count is missing", async () => {
-    for (const pages of [1, undefined]) {
+  it("leaves Fit to one page out of the chips when the copy is measured at one page", async () => {
+    for (const pages of [1]) {
       const store = jobStore();
       const model = new MockLanguageModelV4({ doGenerate: [generate(JSON.stringify(opener))] as never });
       const out = await runJobOpener(store.deps, model as never, pages);
@@ -274,7 +274,10 @@ describe("jobOpenerChips", () => {
   it("offers Fit to one page only when the copy runs past one page", () => {
     expect(jobOpenerChips(none, 2)).toEqual(["Fit to one page", "What are my top 3 fixes?"]);
     expect(jobOpenerChips(none, 1)).toEqual(["What are my top 3 fixes?", "Add numbers to my bullets"]);
-    expect(jobOpenerChips(none)).toEqual(["What are my top 3 fixes?", "Add numbers to my bullets"]);
+  });
+
+  it("keeps Fit to one page when the page count is unknown, as on a phone or before the copy is measured", () => {
+    expect(jobOpenerChips(none)).toEqual(["Fit to one page", "What are my top 3 fixes?"]);
   });
 
   it("fills to two with the job's default chips when the plan and page count offer one", () => {
@@ -289,9 +292,11 @@ describe("jobOpenerChips", () => {
 });
 
 describe("chipFromLabel", () => {
-  it("maps a tapped job chip label back to its chip", () => {
+  it("maps a tapped opener chip label back to its chip, except the master tutor's cut chip", () => {
     expect(chipFromLabel(" fix the red ones ")).toBe("fix_red");
-    expect(chipFromLabel("What are my top 3 fixes?")).toBeUndefined();
+    expect(chipFromLabel("What are my top 3 fixes?")).toBe("top3");
+    expect(chipFromLabel("Add numbers to my bullets")).toBe("numbers");
+    expect(chipFromLabel("What should I cut to fit one page?")).toBeUndefined();
   });
 });
 

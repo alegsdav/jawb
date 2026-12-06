@@ -125,6 +125,11 @@ export default function JobPage() {
   const [similarDraft, setSimilar] = useState<(SimilarLetter & { letter: string }) | null>(null);
   const [showFeedback, setShowFeedback] = useState(true);
   const [measure, setMeasure] = useState({ pages: 1, overflowLines: 0 });
+  const [pagesMeasured, setPagesMeasured] = useState(false);
+  const onMeasure = useCallback((m: { pages: number; overflowLines: number }) => {
+    setMeasure(m);
+    setPagesMeasured(true);
+  }, []);
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
   const [commentEl, setCommentEl] = useState<HTMLDivElement | null>(null);
   const [zoom, setZoom] = useZoom("doc");
@@ -1042,6 +1047,7 @@ export default function JobPage() {
       else setFocusMark(target);
     },
     pageCount: measure.pages,
+    pagesMeasured,
     applyStructural: (action) => {
       const cur = docLatest.current;
       if (!cur) return { ok: false, error: "The resume isn't loaded yet." };
@@ -1246,7 +1252,7 @@ export default function JobPage() {
                     showHighlights={showHighlights}
                     baseline={compareTo}
                     showChanges={showHighlights}
-                    onMeasure={setMeasure}
+                    onMeasure={onMeasure}
                     actionsSlot={slot}
                     commentSlot={commentEl}
                     reveal={reveal}
