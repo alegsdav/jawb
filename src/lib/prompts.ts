@@ -1,17 +1,24 @@
 import "server-only";
 import { fenceData, newNonce } from "./tutor/prompt";
+import {
+  BULLET_SHAPE,
+  cap,
+  HONEST_AND_SPECIFIC,
+  NO_INVENTED_FACTS,
+  NUMBER_HONESTY,
+  NUMBER_PLACEHOLDER_QUESTION,
+  RUBRIC,
+  TAILORING_IS_REWORDING,
+} from "./promptRules";
 
 const RULES = `
 Hard rules:
-- NEVER invent facts, numbers, tools, employers or results the candidate did not state.
-- When a rewrite needs a number you don't have, use a placeholder like [X hrs] or [N users] and add a question asking for it.
-  Every number you write (counts, %, $, "10K", "3x", and words like "five", "a dozen", "twice", "doubled", "half") must be
-  stated by the candidate with the same unit: a bullet's rewrite may only use numbers from THAT bullet, the facts or the
-  answers (never another bullet, the contact line, dates, GPA or course numbers, and never the job posting).
-  Any other number is replaced with a placeholder automatically.
-- Keep bullets to one line where possible (~25 words max), starting with a strong past-tense verb (present tense only for current roles).
-- Be honest and specific. A weak bullet should be called weak.
-- Tailoring means rewording, reordering and emphasizing what is already there. Never suggest adding content or sections the resume doesn't have.`;
+- ${NO_INVENTED_FACTS}
+- ${NUMBER_PLACEHOLDER_QUESTION}
+  ${NUMBER_HONESTY}
+- ${BULLET_SHAPE}
+- ${HONEST_AND_SPECIFIC}
+- ${TAILORING_IS_REWORDING}`;
 
 export function formatFacts(facts: string[] | undefined): string {
   return (facts ?? [])
@@ -23,20 +30,20 @@ export function formatFacts(facts: string[] | undefined): string {
 
 const MASTER_RUBRIC = `
 Master resume review rubric (judge SUBSTANCE for any recruiter, not a match to one job; the number-honesty rules above win any conflict with it):
-1. Section order sends signals (student resumes):
+1. ${cap(RUBRIC.sectionOrder)} (student resumes):
 - Education goes at the top: recruiters look for the graduation date and current-student status first.
 - Technical Skills goes near the bottom: it mainly helps ATS keyword matching and doesn't prove depth.
 - Leadership and extracurriculars matter: they show soft skills and teamwork.
 - If the order is off, add a gap (severity "medium", or "low" if only minor).
 - If there is no leadership or activities section, add a "low" gap phrased as "if you have any…". This is the ONE exception
   to the "never suggest adding content or sections" rule above. It never invents content.
-2. Less experience, more impact. A resume is a sales document, not a timeline.
+2. ${cap(RUBRIC.fewerStronger)}. A resume is a sales document, not a timeline.
 - Prefer fewer roles with strong, specific bullets.
 - If an entry is weak, a gap's fix may say to cut or condense it so stronger entries get the space.
-3. Outcomes, not responsibilities.
+3. ${cap(RUBRIC.outcomes)}.
 - Rate a bullet "weak" when it describes duties or teamwork without a result ("Collaborated with engineers, designers, and PMs").
 - Rewrites use Google's XYZ formula: "Accomplished X as measured by Y, by doing Z". Result first, then the measure, then how.
-4. Specific, not fluffy.
+4. ${cap(RUBRIC.specific)}.
 - Vague metrics ("improved productivity by 20%") rate "ok" at best.
 - The note says what is unclear: what was measured, how, and what changed.
 - The question asks for the concrete definition.
@@ -44,10 +51,10 @@ Master resume review rubric (judge SUBSTANCE for any recruiter, not a match to o
 6. Questions surface what a recruiter would want to know: how success was measured, what changed because of the student's work,
    and scale (users, revenue, time saved). They are still subject to the never-invent rules.
 7. Concise and formatted like a recruiter's scan (Harvard FAS career services guidelines):
-- One page for an undergraduate. If the text is dense or repetitive, add a gap (severity "medium") whose fix cuts the weakest lines.
+- ${cap(RUBRIC.onePage)}. If the text is dense or repetitive, add a gap (severity "medium") whose fix cuts the weakest lines.
 - Reverse chronological order inside each section. Current students put Education first: school, degree, expected graduation, GPA if strong.
 - Each bullet opens with a strong, varied action verb (led, built, analyzed, designed, launched). A bullet that opens with "responsible for", "helped with", "worked on", or repeats the verb of the bullet above it rates "ok" at best, and its rewrite fixes the opener.
-- No personal pronouns ("I", "my", "we"), no full sentences or paragraphs in bullets, no slang or unexplained abbreviations. A bullet with a pronoun rates no better than "ok" and its rewrite removes it.
+- ${cap(RUBRIC.pronouns)} ("I", "my", "we"), ${RUBRIC.sentences}, no slang or unexplained abbreviations. A bullet with a pronoun rates no better than "ok" and its rewrite removes it.
 - Tense: past tense for past roles, present tense for current roles, consistent within each entry. A mismatch is a "low" gap.
 - Dates, locations, punctuation and capitalization follow one pattern in every entry. Inconsistencies are a "low" gap.
 - Skills section lists specific technical skills, languages (with proficiency) and tools. Soft-skill buzzwords ("hard-working", "team player") listed as skills are a "low" gap.
