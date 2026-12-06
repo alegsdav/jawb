@@ -6,6 +6,7 @@ import {
   companyFromLeverTitle,
   decodeEntities,
   fetchJobFromUrl,
+  fetchPageFromUrl,
   htmlToText,
   isListingTitle,
   JobClosedError,
@@ -271,6 +272,42 @@ describe("fetchJobFromUrl", () => {
       html(`<html><head><title>page_title</title></head><body><p>${LONG}</p></body></html>`),
     );
     expect((await fetchJobFromUrl("https://jobs.example.com/placeholder")).title).toBe("");
+  });
+});
+
+describe("fetchPageFromUrl", () => {
+  it("reads a company page whose top menu has a Sign in link", async () => {
+    on("https://careers.acme.example/about", () =>
+      html(`<html><head><title>About</title></head><body><nav><a>Sign in</a> <a>Careers</a></nav><main><p>${LONG}</p></main></body></html>`),
+    );
+    const text = await fetchPageFromUrl("https://careers.acme.example/about");
+    expect(text).toContain("Sign in");
+    expect(text).toContain("data pipelines in Python and SQL");
+  });
+
+  it("still refuses a paste-only site, with the research paste message", async () => {
+    await expect(fetchPageFromUrl("https://www.linkedin.com/company/acme")).rejects.toThrow(
+      "LinkedIn pages can't be read automatically. Paste the text from it instead.",
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("still refuses a near-empty page", async () => {
+    on("https://careers.acme.example/shell", () => html("<html><body><div id=\"root\"></div></body></html>"));
+    await expect(fetchPageFromUrl("https://careers.acme.example/shell")).rejects.toThrow(
+      "That page needs a login or loads with JavaScript. Paste the text from it instead.",
+    );
+  });
+});
+
+describe("job links with a Sign in menu", () => {
+  it("still refuses a job page with Sign in near the top", async () => {
+    on("https://jobs.acme.example/intern/7", () =>
+      html(`<html><head><title>Intern</title></head><body><nav><a>Sign in</a></nav><main><p>${LONG}</p></main></body></html>`),
+    );
+    await expect(fetchJobFromUrl("https://jobs.acme.example/intern/7")).rejects.toThrow(
+      "That page needs a login or loads with JavaScript. Paste the job description and keep the link.",
+    );
   });
 });
 
