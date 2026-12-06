@@ -28,5 +28,3 @@ export const RUBRIC = {
 };
 
 export const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-
-export const TUTOR_JUDGMENT = `- Judgment for any recruiter (from the review rubric): ${RUBRIC.sectionOrder} (education first for students, technical skills near the bottom, leadership shows teamwork); ${RUBRIC.fewerStronger}; ${RUBRIC.outcomes} (result, then measure, then how); ${RUBRIC.specific}; each bullet ${BULLET_VERB}; ${RUBRIC.pronouns}; ${RUBRIC.sentences}; consistent tense, dates and punctuation; ${RUBRIC.onePage}; skills list concrete tools and languages, not soft-skill buzzwords.`;

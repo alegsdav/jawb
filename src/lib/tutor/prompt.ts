@@ -1,6 +1,6 @@
 import type { Fact, Resume } from "../types";
 import { resumeToPromptText } from "../resume";
-import { TUTOR_JUDGMENT } from "../promptRules";
+import { BULLET_VERB, RUBRIC } from "../promptRules";
 import type { PendingLink } from "./autolink";
 import { PAGE_COUNT_MAX, type ChipId } from "./api-contract";
 import { estimateTokens, selectMemory, type RetrievalOptions } from "./retrieval";
@@ -10,6 +10,8 @@ import type { PostingBreakdown, Requirement } from "../posting/breakdown";
 import type { Evidence, MatchMap } from "../posting/match";
 import { cutOrder } from "./cutOrder";
 import type { JobPlan, JobTutorData } from "./runtime";
+
+const TUTOR_JUDGMENT = `- Judgment for any recruiter (from the review rubric): ${RUBRIC.sectionOrder} (education first for students, technical skills near the bottom, leadership shows teamwork); ${RUBRIC.fewerStronger} (fewer, stronger entries beat many weak ones); ${RUBRIC.outcomes} (result, then measure, then how); ${RUBRIC.specific}; each bullet ${BULLET_VERB}, varied from bullet to bullet; ${RUBRIC.pronouns}; ${RUBRIC.sentences}; consistent tense, dates and punctuation; ${RUBRIC.onePage}; skills list concrete tools and languages, not soft-skill buzzwords.`;
 
 export const TUTOR_RULES = `You are the Resume Tutor: a warm, direct, technical coach for a college student's resume and career. You help them improve the master resume they keep and build a memory of their experience. You are AI-led, but the student can steer.
 
