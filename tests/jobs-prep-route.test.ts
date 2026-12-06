@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Resume } from "@/lib/types";
 
 const h = vi.hoisted(() => ({
+  finishes: [] as string[],
   user: { id: "u1", email: "a@b.c" } as { id: string; email: string } | null,
   job: null as Record<string, unknown> | null,
   copy: null as Resume | null,
@@ -14,6 +15,8 @@ const h = vi.hoisted(() => ({
   prompts: [] as string[],
   breakdownReply: null as unknown,
   matchReply: null as unknown,
+  refused: [] as string[],
+  embedCalls: [] as string[][],
 }));
 
 const VECTOR = Array.from({ length: 768 }, (_, i) => (i === 0 ? 1 : 0));
@@ -70,8 +73,30 @@ vi.mock("@/lib/gemini", () => ({
   },
 }));
 vi.mock("@/lib/tutor/embed", () => ({
-  embedTexts: async (texts: string[]) => texts.map(() => VECTOR),
+  embedTexts: async (texts: string[]) => {
+    h.embedCalls.push(texts);
+    return texts.map(() => VECTOR);
+  },
 }));
+vi.mock("@/lib/aiBudget", async (orig) => {
+  const actual = await orig<typeof import("@/lib/aiBudget")>();
+  return {
+    ...actual,
+    withAiBudget: async (_supabase: unknown, opts: { action: string }, fn: (meter: { add: () => void }) => unknown) => {
+      if (h.refused.includes(opts.action)) {
+        throw new actual.AiBudgetError("You've reached your limit of 120 quick AI actions per hour.", 429, "light", null);
+      }
+      try {
+        const out = await fn({ add() {} });
+        h.finishes.push(`${opts.action}:ok`);
+        return out;
+      } catch (e) {
+        h.finishes.push(`${opts.action}:failed`);
+        throw e;
+      }
+    },
+  };
+});
 
 import { POST } from "@/app/api/jobs/[id]/prep/route";
 
@@ -93,6 +118,7 @@ const copy: Resume = {
 };
 
 beforeEach(() => {
+  h.finishes = [];
   h.user = { id: "u1", email: "a@b.c" };
   h.job = { description: "Insight is hiring an Account Executive I. You will build and manage your own book of business." };
   h.copy = copy;
@@ -118,6 +144,8 @@ beforeEach(() => {
   h.tailoring = null;
   h.missing = false;
   h.reservation = "res";
+  h.refused = [];
+  h.embedCalls = [];
   h.prompts = [];
   h.breakdownReply = {
     overview: "An account executive role.",
@@ -178,6 +206,25 @@ describe("POST /api/jobs/[id]/prep", () => {
     expect(body.match_map.bullets[0]).toMatchObject({ bullet_id: "b1", fit: "green" });
     expect(h.tailoring).toMatchObject({ job_id: JOB_ID, posting_breakdown: expect.any(Object), match_map: expect.any(Object) });
     expect(h.prompts).toHaveLength(2);
+    expect(h.embedCalls).toHaveLength(1);
+  });
+
+  it("counts a match run whose replies never normalize, because the model answered", async () => {
+    h.matchReply = { nonsense: true };
+    const res = await call(JOB_ID);
+    expect(res.status).toBeGreaterThanOrEqual(500);
+    expect(h.finishes).toContain("match_map:ok");
+    expect(h.finishes).not.toContain("match_map:failed");
+  });
+
+  it("with the match budget used up, answers 429 and never calls the embedding model", async () => {
+    h.refused = ["match_map"];
+    const res = await call(JOB_ID);
+    expect(res.status).toBe(429);
+    expect((await res.json()).error).toContain("limit");
+    expect(h.embedCalls).toEqual([]);
+    expect(h.prompts).toHaveLength(1);
+    expect(h.tailoring?.match_map).toBeUndefined();
   });
 
   it("returns stored state without any AI call on the next run", async () => {

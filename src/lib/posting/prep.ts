@@ -1,6 +1,6 @@
 import "server-only";
 import { buildBreakdown, isBreakdownStale, type PostingBreakdown } from "./breakdown";
-import { buildMatchMap, isMatchStale, matchInputsHash, type MatchInput, type MatchMap } from "./match";
+import { isMatchStale, matchInputsHash, type MatchInput, type MatchMap } from "./match";
 import { bulletTextMap } from "../resume";
 import type { Experience, SavedBullet } from "../tutor/types";
 import type { Fact, Resume } from "../types";
@@ -30,8 +30,7 @@ export type PrepDeps = {
   saveBreakdown(b: PostingBreakdown): Promise<void>;
   saveMatch(m: MatchMap): Promise<void>;
   generateBreakdown(prompt: string): Promise<unknown>;
-  generateMatch(prompt: string): Promise<unknown>;
-  embed(texts: string[]): Promise<number[][]>;
+  buildMatch(input: MatchInput, factVectors: Map<string, number[]>, now: () => Date): Promise<MatchMap>;
   now?: () => Date;
 };
 
@@ -68,14 +67,7 @@ export async function runPrep(deps: PrepDeps): Promise<PrepResult> {
   const hash = matchInputsHash(input);
   const freshMatch = !breakdownBuilt && stored.match && !isMatchStale(stored.match, hash) ? stored.match : null;
   const matchBuilt = freshMatch === null;
-  const match =
-    freshMatch ??
-    (await buildMatchMap(input, {
-      embed: deps.embed,
-      factVectors: memory.factVectors,
-      generate: deps.generateMatch,
-      now,
-    }));
+  const match = freshMatch ?? (await deps.buildMatch(input, memory.factVectors, now));
   if (matchBuilt) await deps.saveMatch(match);
 
   return { breakdown, match, built: { breakdown: breakdownBuilt, match: matchBuilt } };

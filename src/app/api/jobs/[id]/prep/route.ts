@@ -9,7 +9,7 @@ import { dbErrorMessage } from "@/lib/db";
 import { normalizeResume } from "@/lib/resume";
 import { supabaseMemoryStore } from "@/lib/tutor/memoryStore";
 import { BreakdownError, loadBreakdown, saveBreakdown, TAILORING_MIGRATION_HINT } from "@/lib/posting/breakdown";
-import { loadMatchMap, MatchError, saveMatchMap } from "@/lib/posting/match";
+import { buildMatchMap, loadMatchMap, MatchError, saveMatchMap } from "@/lib/posting/match";
 import { PrepError, runPrep, type PrepDeps, type PrepMemory } from "@/lib/posting/prep";
 
 export const maxDuration = 120;
@@ -69,11 +69,29 @@ function prepDeps(supabase: SupabaseClient, userId: string, jobId: string): Prep
       withAiBudget(supabase, { action: "posting_breakdown" }, (meter) =>
         geminiJSON<unknown>(prompt, { temperature: 0, onUsage: meter.add }),
       ),
-    generateMatch: (prompt) =>
-      withAiBudget(supabase, { action: "match_map" }, (meter) =>
-        geminiJSON<unknown>(prompt, { temperature: 0, onUsage: meter.add }),
-      ),
-    embed: (texts) => embedTexts(texts),
+    buildMatch: async (input, factVectors, now) => {
+      const out = await withAiBudget(supabase, { action: "match_map" }, async (meter) => {
+        let answered = false;
+        try {
+          const map = await buildMatchMap(input, {
+            embed: (texts) => embedTexts(texts),
+            factVectors,
+            generate: async (prompt) => {
+              const reply = await geminiJSON<unknown>(prompt, { temperature: 0, onUsage: meter.add });
+              answered = true;
+              return reply;
+            },
+            now,
+          });
+          return { map };
+        } catch (e) {
+          if (answered && e instanceof MatchError) return { error: e };
+          throw e;
+        }
+      });
+      if ("error" in out) throw out.error;
+      return out.map;
+    },
   };
 }
 

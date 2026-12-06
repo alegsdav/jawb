@@ -19,12 +19,23 @@ async function readJob(supabase: SupabaseClient, id: string) {
   return supabase.from("jobs").select(READ_RESEARCH).eq("id", id).maybeSingle();
 }
 
+class PageUnreadable extends Error {}
+
 async function pageText(stored: JobResearch): Promise<string> {
   if (stored.page_text) return stored.page_text;
   if (!stored.url) return "";
   const text = await fetchPageFromUrl(stored.url);
   if (!text.trim()) throw new Error("empty page");
   return text.slice(0, RESEARCH_LIMITS.page_text);
+}
+
+async function readPage(stored: JobResearch): Promise<string> {
+  try {
+    return await pageText(stored);
+  } catch {
+    if (!stored.notes) throw new PageUnreadable();
+    return "";
+  }
 }
 
 const sameInputs = (a: JobResearch, b: JobResearch) => a.url === b.url && a.page_text === b.page_text && a.notes === b.notes;
@@ -48,22 +59,18 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
     return NextResponse.json({ error: "Add a careers page link, paste its text, or add notes first." }, { status: 400 });
   }
 
-  let page: string;
-  try {
-    page = await pageText(stored);
-  } catch {
-    if (!stored.notes) return NextResponse.json({ error: "Couldn't read that page. Paste the text from it instead." }, { status: 422 });
-    page = "";
-  }
-
   let extracted: { phrases: string[]; values: string[] };
   try {
-    extracted = await withAiBudget(supabase, { action: "company_research" }, (meter) =>
-      extractResearch({ page, notes: stored.notes }, (prompt) =>
+    extracted = await withAiBudget(supabase, { action: "company_research" }, async (meter) => {
+      const page = await readPage(stored);
+      return extractResearch({ page, notes: stored.notes }, (prompt) =>
         geminiJSON<unknown>(prompt, { temperature: 0, onUsage: meter.add }),
-      ),
-    );
+      );
+    });
   } catch (e) {
+    if (e instanceof PageUnreadable) {
+      return NextResponse.json({ error: "Couldn't read that page. Paste the text from it instead." }, { status: 422 });
+    }
     const limited = budgetErrorResponse(e);
     if (limited) return limited;
     if (e instanceof ResearchError) return NextResponse.json({ error: e.message }, { status: 502 });

@@ -5,6 +5,7 @@ import type { JobTutorData } from "@/lib/tutor/runtime";
 import { normalizeResearch, RESEARCH_LIMITS, verbatimOnly, type JobResearch } from "@/lib/research";
 
 const h = vi.hoisted(() => ({
+  finishes: [] as string[],
   user: { id: "u1", email: "a@b.c" } as { id: string; email: string } | null,
   job: null as { research: unknown; updated_at: string } | null,
   missingColumn: false,
@@ -17,6 +18,7 @@ const h = vi.hoisted(() => ({
   staleOnce: null as null | { research: unknown },
   writes: 0,
   version: 0,
+  refused: false,
 }));
 
 function fakeSupabase() {
@@ -74,6 +76,25 @@ vi.mock("@/lib/fetch-job", () => ({
     return h.fetchText;
   },
 }));
+vi.mock("@/lib/aiBudget", async (orig) => {
+  const actual = await orig<typeof import("@/lib/aiBudget")>();
+  return {
+    ...actual,
+    withAiBudget: async (_supabase: unknown, opts: { action: string }, fn: (meter: { add: () => void }) => unknown) => {
+      if (h.refused && opts.action === "company_research") {
+        throw new actual.AiBudgetError("You've reached your limit of 120 quick AI actions per hour.", 429, "light", null);
+      }
+      try {
+        const out = await fn({ add() {} });
+        h.finishes.push(`${opts.action}:ok`);
+        return out;
+      } catch (e) {
+        h.finishes.push(`${opts.action}:failed`);
+        throw e;
+      }
+    },
+  };
+});
 
 import { POST } from "@/app/api/jobs/[id]/research/route";
 
@@ -94,6 +115,7 @@ const stored = (over: Partial<JobResearch> = {}): JobResearch => ({
 });
 
 beforeEach(() => {
+  h.finishes = [];
   h.user = { id: "u1", email: "a@b.c" };
   h.job = { research: stored(), updated_at: "v0" };
   h.missingColumn = false;
@@ -106,6 +128,7 @@ beforeEach(() => {
   h.staleOnce = null;
   h.writes = 0;
   h.version = 0;
+  h.refused = false;
 });
 
 describe("POST /api/jobs/[id]/research", () => {
@@ -224,6 +247,16 @@ describe("POST /api/jobs/[id]/research", () => {
     expect(h.fetchCalls).toEqual([]);
   });
 
+  it("with the research budget used up, answers 429 and never fetches the careers page", async () => {
+    h.job = { research: stored({ url: URL, page_text: "" }), updated_at: "v0" };
+    h.refused = true;
+    const res = await call(JOB_ID);
+    expect(res.status).toBe(429);
+    expect((await res.json()).error).toContain("limit");
+    expect(h.fetchCalls).toEqual([]);
+    expect(h.prompts).toEqual([]);
+  });
+
   it("answers 422 with the paste hint when the link cannot be read, and makes no AI call", async () => {
     h.job = { research: stored({ url: URL, page_text: "" }), updated_at: "v0" };
     h.fetchFails = true;
@@ -231,6 +264,7 @@ describe("POST /api/jobs/[id]/research", () => {
     expect(res.status).toBe(422);
     expect((await res.json()).error).toBe("Couldn't read that page. Paste the text from it instead.");
     expect(h.prompts).toEqual([]);
+    expect(h.finishes).toEqual(["company_research:failed"]);
   });
 
   it("falls back to the notes when the link cannot be read", async () => {
