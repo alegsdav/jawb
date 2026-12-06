@@ -503,6 +503,15 @@ export async function fetchPageFromUrl(rawUrl: string, timeoutMs = FETCH_TIMEOUT
   return page.description;
 }
 
+const SIGN_IN = String.raw`(?:sign|log)[\s-]*(?:in|on)`;
+const WALL_VERB = String.raw`(?:view|continue|see\s+(?:this|who))`;
+const LOGIN_TITLE_PART = new RegExp(String.raw`^(?:${SIGN_IN}|sign[\s-]*up|${SIGN_IN}\s+or\s+sign[\s-]*up)(?:\s+to\s+(?!apply\b|see\s+(?:the\s+)?salary\b).*)?$`, "i");
+const LOGIN_TEXT = new RegExp(String.raw`\b(?:${SIGN_IN}\s+to\s+${WALL_VERB}|log\s*into\s+your\s+account|logged\s+in\s+to\s+${WALL_VERB}|join\s+now\s+to\s+${WALL_VERB})\b`, "i");
+
+export const looksLikeLoginWall = (title: string, text: string): boolean =>
+  title.split(/\s*[|:·•]\s*|\s[-–—]\s/).some((part) => LOGIN_TITLE_PART.test(part.trim())) ||
+  LOGIN_TEXT.test(text.slice(0, 600));
+
 async function readJobLink(rawUrl: string, timeoutMs: number, anyPage = false): Promise<FetchedJob> {
   const u = parseJobUrl(rawUrl);
   const site = pasteOnlySite(u.href);
@@ -536,13 +545,12 @@ async function readJobLink(rawUrl: string, timeoutMs: number, anyPage = false): 
   if (ld?.description && ld.description.length > 200) return ld;
 
   // A list of openings is refused at any length, so check the title before the text rules.
-  const title = cleanField(html.match(/<title>([^<]*)<\/title>/i)?.[1] ?? "");
+  const head = html.match(/<head[\s\S]*?<\/head>/i)?.[0] ?? html;
+  const title = cleanField(head.match(/<title[^>]*>([^<]*)<\/title>/i)?.[1] ?? "");
   if (!anyPage && isListingTitle(title)) throw new JobClosedError(LISTING_MESSAGE);
 
   const text = htmlToText(html.match(/<body[\s\S]*<\/body>/i)?.[0] ?? html);
   if (!anyPage && CLOSED_TEXT.test(text.slice(0, CLOSED_CHECK_CHARS))) throw new JobClosedError(CLOSED_MESSAGE);
-  if (text.length < 300 || /sign in|log in to view|join now/i.test(text.slice(0, 600))) {
-    throw new JobFetchError(pasteMessage(pasteOnlySite(finalUrl.href)));
-  }
+  if (text.length < 300 || looksLikeLoginWall(title, text)) throw new JobFetchError(pasteMessage(null));
   return { source: "page", title, company: "", location: "", description: text.slice(0, 20000) };
 }
