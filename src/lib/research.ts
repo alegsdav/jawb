@@ -11,7 +11,7 @@ export const emptyResearch = (): JobResearch => ({ url: "", page_text: "", notes
 
 export const RESEARCH_MIGRATION_HINT = "Run supabase/migrations/0019_job_research.sql first.";
 
-export const RESEARCH_LIMITS = { url: 500, page_text: 12000, notes: 3000, phrase: 60, phrases: 8, values: 6 } as const;
+export const RESEARCH_LIMITS = { url: 500, page_text: 12000, notes: 3000, phrase: 60, value: 160, phrases: 8, values: 6 } as const;
 
 const text = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max).trim() : "");
 
@@ -38,13 +38,14 @@ export function normalizeResearch(raw: unknown): JobResearch | null {
   const page_text = text(r.page_text, RESEARCH_LIMITS.page_text);
   const notes = text(r.notes, RESEARCH_LIMITS.notes);
   const phrases = uniqueItems(r.phrases, RESEARCH_LIMITS.phrase, RESEARCH_LIMITS.phrases);
-  if (!url && !page_text && !notes && !phrases.length) return null;
+  const values = uniqueItems(r.values, RESEARCH_LIMITS.value, RESEARCH_LIMITS.values);
+  if (!url && !page_text && !notes && !phrases.length && !values.length) return null;
   return {
     url,
     page_text,
     notes,
     phrases,
-    values: uniqueItems(r.values, RESEARCH_LIMITS.phrase, RESEARCH_LIMITS.values),
+    values,
     extracted_at: typeof r.extracted_at === "string" ? r.extracted_at : null,
   };
 }
@@ -62,19 +63,18 @@ function appearsIn(needle: string, hay: string): boolean {
   return false;
 }
 
-export function verbatimOnly(items: string[], source: string, max: number): string[] {
+export function verbatimOnly(items: string[], source: string, max: number, length: number = RESEARCH_LIMITS.phrase): string[] {
   const hay = normalizeSpaces(source);
   const seen = new Set<string>();
   const out: string[] = [];
   for (const item of items) {
     if (typeof item !== "string") continue;
     const full = item.replace(/\s+/g, " ").trim();
-    if (!full || !appearsIn(normalizeSpaces(full), hay)) continue;
-    const cut = full.slice(0, RESEARCH_LIMITS.phrase).trim();
-    const key = normalizeSpaces(cut);
+    if (!full || full.length > length || !appearsIn(normalizeSpaces(full), hay)) continue;
+    const key = normalizeSpaces(full);
     if (seen.has(key)) continue;
     seen.add(key);
-    out.push(cut);
+    out.push(full);
     if (out.length === max) break;
   }
   return out;

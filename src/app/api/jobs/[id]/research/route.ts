@@ -5,7 +5,7 @@ import { geminiJSON } from "@/lib/gemini";
 import { friendlyError } from "@/lib/api";
 import { budgetErrorResponse, withAiBudget } from "@/lib/aiBudget";
 import { dbErrorMessage, isMissingColumn } from "@/lib/db";
-import { fetchJobFromUrl } from "@/lib/fetch-job";
+import { fetchPageFromUrl } from "@/lib/fetch-job";
 import { normalizeResearch, RESEARCH_LIMITS, RESEARCH_MIGRATION_HINT, type JobResearch } from "@/lib/research";
 import { extractResearch, ResearchError } from "@/lib/posting/research";
 
@@ -22,9 +22,9 @@ async function readJob(supabase: SupabaseClient, id: string) {
 async function pageText(stored: JobResearch): Promise<string> {
   if (stored.page_text) return stored.page_text;
   if (!stored.url) return "";
-  const job = await fetchJobFromUrl(stored.url);
-  if (!job.description.trim()) throw new Error("empty page");
-  return job.description.slice(0, RESEARCH_LIMITS.page_text);
+  const text = await fetchPageFromUrl(stored.url);
+  if (!text.trim()) throw new Error("empty page");
+  return text.slice(0, RESEARCH_LIMITS.page_text);
 }
 
 const sameInputs = (a: JobResearch, b: JobResearch) => a.url === b.url && a.page_text === b.page_text && a.notes === b.notes;
@@ -52,7 +52,8 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
   try {
     page = await pageText(stored);
   } catch {
-    return NextResponse.json({ error: "Couldn't read that page. Paste the text from it instead." }, { status: 422 });
+    if (!stored.notes) return NextResponse.json({ error: "Couldn't read that page. Paste the text from it instead." }, { status: 422 });
+    page = "";
   }
 
   let extracted: { phrases: string[]; values: string[] };
@@ -85,7 +86,7 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
       .eq("updated_at", version)
       .select("updated_at");
     if (saveError) return NextResponse.json({ error: dbErrorMessage(saveError, "save") }, { status: 503 });
-    if (saved?.length) return NextResponse.json({ research: normalizeResearch(next) });
+    if (saved?.length) return NextResponse.json({ research: next });
 
     const fresh = await readJob(supabase, id);
     if (fresh.error) return NextResponse.json({ error: dbErrorMessage(fresh.error, "load") }, { status: 503 });

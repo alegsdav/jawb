@@ -11,7 +11,7 @@ import {
 } from "@/lib/resume";
 import { PAGE_DEFAULTS } from "@/lib/doc/types";
 import type { Job, JobStatus, Resume } from "@/lib/types";
-import type { JobResearch } from "@/lib/research";
+import { emptyResearch, type JobResearch } from "@/lib/research";
 import { friendlyError, getApi, postApi } from "@/lib/api";
 import { countPlaceholders, hasPlaceholder, plural } from "@/lib/facts";
 import { snapshotPatch } from "@/lib/outcomes";
@@ -681,10 +681,25 @@ export default function JobPage() {
   }
 
   async function pullResearch(): Promise<string> {
-    await persistJob().catch(() => {});
-    const { data, error } = await postApi<{ research: JobResearch }>(`/api/jobs/${id}/research`, {});
+    const started = id;
+    try {
+      await persistJob();
+    } catch (e) {
+      return friendlyError(e, "Couldn't save your research. Try again.");
+    }
+    const { data, error } = await postApi<{ research: JobResearch }>(`/api/jobs/${started}/research`, {});
+    if (letterFor.current !== started) return "";
     if (error || !data?.research) return error ?? "Couldn't pull out their language. Try again in a minute.";
-    patch({ research: data.research });
+    const server = await serial(async () => {
+      const fresh = await readJob(supabase, started);
+      if (fresh && letterFor.current === started) applyServerJob(fresh);
+      return fresh;
+    }).catch(() => null);
+    if (letterFor.current !== started) return "";
+    if (!server) {
+      const { phrases, values, extracted_at } = data.research;
+      updateJob((j) => ({ ...j, research: { ...emptyResearch(), ...(j.research ?? {}), phrases, values, extracted_at } }));
+    }
     return "";
   }
 

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import type { Job } from "@/lib/types";
 import { countPlaceholders, plural } from "@/lib/facts";
-import { emptyResearch, type JobResearch } from "@/lib/research";
+import { emptyResearch, RESEARCH_LIMITS, type JobResearch } from "@/lib/research";
 import { PlaceholderTextarea } from "../PlaceholderTextarea";
 import { LoadingState } from "@/components/ui/loading-state";
 import { Menu, MenuItem } from "@/components/Menu";
@@ -40,7 +40,7 @@ function CompanyResearch({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const research: JobResearch = { ...emptyResearch(), ...(job.research ?? {}) };
-  const hasSource = !!research.url.trim() || !!research.page_text.trim();
+  const hasSource = !!research.url.trim() || !!research.page_text.trim() || !!research.notes.trim();
   const locked = quiet || busy;
   const set = (p: Partial<JobResearch>) => onPatch({ research: { ...research, ...p } });
   const pull = async () => {
@@ -60,6 +60,7 @@ function CompanyResearch({
           type="url"
           value={research.url}
           placeholder="Careers or About page link"
+          maxLength={RESEARCH_LIMITS.url}
           aria-label="Careers or About page link"
           disabled={locked}
           className="block w-full min-w-0 border-0 bg-transparent p-0 text-[13px] text-muted placeholder:text-muted focus:outline-none disabled:opacity-60"
@@ -69,6 +70,7 @@ function CompanyResearch({
           aria-label="Or paste text from it"
           placeholder="Or paste text from it"
           value={research.page_text}
+          maxLength={RESEARCH_LIMITS.page_text}
           disabled={locked}
           className="disabled:opacity-60"
           onChange={(e) => set({ page_text: e.target.value })}
@@ -77,6 +79,7 @@ function CompanyResearch({
           aria-label="Notes on people in this role"
           placeholder="What do people in this role highlight? (LinkedIn needs a login, so paste or type it)"
           value={research.notes}
+          maxLength={RESEARCH_LIMITS.notes}
           disabled={locked}
           className="disabled:opacity-60"
           onChange={(e) => set({ notes: e.target.value })}
