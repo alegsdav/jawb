@@ -286,7 +286,7 @@ describe("fetchPageFromUrl", () => {
     expect(text).toContain("data pipelines in Python and SQL");
   });
 
-  it("still refuses a paste-only site, with the research paste message", async () => {
+  it("still refuses a paste-only site, with the paste-only site message", async () => {
     await expect(fetchPageFromUrl("https://www.linkedin.com/company/acme")).rejects.toThrow(
       "LinkedIn postings can't be read automatically.",
     );
@@ -296,6 +296,14 @@ describe("fetchPageFromUrl", () => {
   it("still refuses a near-empty page", async () => {
     on("https://careers.acme.example/shell", () => html("<html><body><div id=\"root\"></div></body></html>"));
     await expect(fetchPageFromUrl("https://careers.acme.example/shell")).rejects.toThrow("That page needs a login");
+  });
+
+  it("reads the head title, not an icon's title in the menu", async () => {
+    on("https://careers.acme.example/helmet", () =>
+      html(`<html><head><title data-rh="true">About Acme</title></head><body><nav><svg><title>Sign in</title></svg></nav><main><p>${LONG}</p></main></body></html>`),
+    );
+    const text = await fetchPageFromUrl("https://careers.acme.example/helmet");
+    expect(text).toContain("data pipelines in Python and SQL");
   });
 
   it("refuses a real sign-in page even when it has plenty of text", async () => {
@@ -355,11 +363,25 @@ describe("looksLikeLoginWall", () => {
     expect(looksLikeLoginWall("Sign in to Acme", "")).toBe(true);
     expect(looksLikeLoginWall("Acme | Login", "")).toBe(true);
     expect(looksLikeLoginWall("Sign\u00a0in | Acme", "")).toBe(true);
+    expect(looksLikeLoginWall("Acme: Sign in", "")).toBe(true);
+    expect(looksLikeLoginWall("Sign In • Acme", "")).toBe(true);
+    expect(looksLikeLoginWall("Sign-in | Acme", "")).toBe(true);
+    expect(looksLikeLoginWall("Log In or Sign Up | Acme", "")).toBe(true);
+    expect(looksLikeLoginWall("Log in to apply | Acme", "")).toBe(false);
+    expect(looksLikeLoginWall("Sign up to apply - Engineer | Acme", "")).toBe(false);
+  });
+
+  it("reads a page whose header links to the student's own account", () => {
+    expect(looksLikeLoginWall("Careers", "Log in to access your saved jobs")).toBe(false);
+    expect(looksLikeLoginWall("Careers", "Login to view your applications")).toBe(true);
+    expect(looksLikeLoginWall("Careers", "Sign in to your account to save jobs")).toBe(false);
+    expect(looksLikeLoginWall("Careers", "Join now to get job alerts")).toBe(false);
   });
 
   it("passes an apply or salary button and catches common wall wording across line breaks", () => {
     expect(looksLikeLoginWall("Intern", "Log in to apply. Log in to see salary. About the role")).toBe(false);
-    expect(looksLikeLoginWall("Careers", "Please sign in to your account")).toBe(true);
+    expect(looksLikeLoginWall("Careers", "Please log into your account")).toBe(true);
+    expect(looksLikeLoginWall("Careers", "Sign in to see this job")).toBe(true);
     expect(looksLikeLoginWall("Careers", "Login to view this job")).toBe(true);
     expect(looksLikeLoginWall("Careers", "You must be logged in to view this job")).toBe(true);
     expect(looksLikeLoginWall("Careers", "Sign in\nto view this job")).toBe(true);
