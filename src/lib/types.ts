@@ -186,8 +186,6 @@ export type Job = {
   submitted_tailored: boolean | null;
   /** Set the first time the status enters Interview or Offer; stays true after a later Rejected (migration 0003). */
   reached_interview?: boolean | null;
-  suggestions_total?: number | null;
-  suggestions_pending?: number | null;
   created_at: string;
   updated_at: string;
 };

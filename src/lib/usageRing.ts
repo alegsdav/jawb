@@ -14,7 +14,7 @@ const RING_WARN_AT = 0.8;
 export function ringBuckets(usage: UsageSummary | null | undefined): { label: string; bucket: UsageBucket }[] {
   if (!usage || !usage.available) return [];
   const out = [
-    { label: "analyses today", bucket: usage.heavy },
+    { label: "AI runs today", bucket: usage.heavy },
     { label: "quick actions this hour", bucket: usage.light },
   ];
   if (usage.tutor) {

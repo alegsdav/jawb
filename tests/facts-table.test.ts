@@ -1,12 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Analysis, Fact, Resume } from "@/lib/types";
+import type { Fact, Resume } from "@/lib/types";
 import {
   diffFactTexts, factRow, factsForGuard, factsForPrompt, freshFacts, importedBulletFacts, legacyFacts, planMirror, relevantFacts,
 } from "@/lib/facts";
-import { factListWriter, insertFacts, loadFacts, mirrorFacts, unlinkResumeFacts } from "@/lib/factStore";
-import { saveAnswersInOrder } from "@/lib/analysis";
+import { insertFacts, loadFacts, mirrorFacts, unlinkResumeFacts } from "@/lib/factStore";
 import { checkExtractedFacts } from "@/lib/coaching";
 
 let n = 0;
@@ -228,38 +227,7 @@ describe("legacy facts (migration 0005)", () => {
   });
 });
 
-describe("answers as facts (saveAnswersInOrder over the facts table)", () => {
-  const analysis: Analysis = {
-    fit: "possible", verdict: "", keywords: { matched: [], missing: [] }, strengths: [], gaps: [], bullets: [],
-    questions: [{ id: "q1", question: "Have you used SQL in any class?", why: "" }],
-  };
-
-  it("adds the answer's fact, replaces it when the answer changes, and never deletes facts that follow a bullet", async () => {
-    const linked = fact("Used SQL in any class: Yes", { resume_id: "M", bullet_id: "b1" });
-    const db = factsDb([linked]);
-    const write = factListWriter(db.client, "answer");
-    const first = await saveAnswersInOrder({ analysis, answers: { q1: "Yes, in DS 3000" }, writeMaster: write, persist: () => {} });
-    expect(first.ok).toBe(true);
-    expect(db.rows.map((f) => [f.text, f.source])).toEqual([
-      ["Used SQL in any class: Yes", "manual"],
-      ["Used SQL in any class: Yes, in DS 3000", "answer"],
-    ]);
-    const prevAnalysis = { ...analysis, answers: { q1: "Yes, in DS 3000" } };
-    const second = await saveAnswersInOrder({ analysis: prevAnalysis, answers: { q1: "Yes" }, writeMaster: write, persist: () => {} });
-    expect(second.ok).toBe(true);
-    expect(db.rows.map((f) => f.text)).toEqual(["Used SQL in any class: Yes"]);
-    expect(db.rows[0].id).toBe(linked.id);
-  });
-
-  it("before migration 0005, saving answers stops with the database-update message and saves no answers", async () => {
-    const persist = vi.fn();
-    const res = await saveAnswersInOrder({
-      analysis, answers: { q1: "Yes" }, writeMaster: factListWriter(factsDb([], { missing: true }).client, "answer"), persist,
-    });
-    expect(res).toMatchObject({ ok: false, stage: "master", error: expect.stringMatching(/^Database update needed/) });
-    expect(persist).not.toHaveBeenCalled();
-  });
-
+describe("fact text comparison", () => {
   it("diffFactTexts compares normalized text", () => {
     expect(diffFactTexts(["A", "b"], ["a ", "C"])).toEqual({ add: ["C"], remove: ["b"] });
   });

@@ -22,13 +22,9 @@ export type AiWeight = "heavy" | "light" | "tutor";
 type QuotaWeight = Exclude<AiWeight, "tutor">;
 
 export const AI_WEIGHTS = {
-  analyze: "heavy",
-  reanalyze: "heavy",
   parse_resume: "heavy",
   intake_meta: "light",
   cover_letter: "light",
-  coach_examples: "light",
-  coach_questions: "light",
   extract_facts: "light",
   extract_material: "light",
   posting_breakdown: "light",
@@ -142,13 +138,13 @@ export function tutorLimitMessage(window: "hour" | "day", limit: number, resetAt
 export function limitMessage(weight: QuotaWeight, lim: AiLimit, resetAt: string | null, now = new Date()): string {
   if (lim.limit === 0) {
     return weight === "heavy"
-      ? "AI analyses are turned off for your account."
+      ? "AI runs are turned off for your account."
       : "Quick AI actions are turned off for your account.";
   }
   const when = resetAt ? roughlyIn(Date.parse(resetAt) - now.getTime()) : "later";
   return weight === "heavy"
-    ? `You've used all ${lim.limit} of your analyses for the last 24 hours (job analyses, resume imports and resume drafts count). The next one opens up ${when}.`
-    : `You've reached your limit of ${lim.limit} quick AI actions per hour (coaching, cover letters and job details). More open up ${when}.`;
+    ? `You've used all ${lim.limit} of your AI runs for the last 24 hours (resume imports and the tutor's first-run review count). The next one opens up ${when}.`
+    : `You've reached your limit of ${lim.limit} quick AI actions per hour (cover letters, job details and job prep). More open up ${when}.`;
 }
 
 export function resetTime(createdAts: string[], lim: AiLimit): string | null {

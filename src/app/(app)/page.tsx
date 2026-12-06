@@ -7,7 +7,7 @@ import { createClient } from "@/lib/supabase/client";
 import { STATUSES, type Job, type JobStatus, type Resume } from "@/lib/types";
 import { isEmptyResume, normalizeResume } from "@/lib/resume";
 import { shouldSnapshot } from "@/lib/outcomes";
-import { dbErrorMessage, isMissingColumn, MIGRATION_0006_COLUMNS, MIGRATION_HINT, OPTIONAL_JOB_COLUMNS } from "@/lib/db";
+import { dbErrorMessage, isMissingColumn, MIGRATION_HINT, OPTIONAL_JOB_COLUMNS } from "@/lib/db";
 import { addDays, localToday, shortDate } from "@/lib/dates";
 import { applyStatusChange } from "@/lib/status";
 import { useJobWrites, type RowSaveState } from "@/lib/jobWrites";
@@ -23,7 +23,6 @@ import { LoadingState } from "@/components/ui/loading-state";
 const BASE_COLS = "id, company, title, location, url, status, date_applied, follow_up_date, analysis, created_at, updated_at";
 const COLS_0002 = "deadline, submitted_at, submitted_tailored";
 const COLS_0003 = "reached_interview";
-const COLS_0006 = "suggestions_total, suggestions_pending";
 
 const FOLLOW_UP_AGAIN_DAYS = 7;
 type Filter = JobStatus | "all" | "closing";
@@ -118,8 +117,7 @@ export default function TrackerPage() {
   const columns = useCallback(() => {
     if (missing.current.has("deadline")) return BASE_COLS;
     if (missing.current.has("reached_interview")) return `${BASE_COLS}, ${COLS_0002}`;
-    if (missing.current.has("suggestions_total")) return `${BASE_COLS}, ${COLS_0002}, ${COLS_0003}`;
-    return `${BASE_COLS}, ${COLS_0002}, ${COLS_0003}, ${COLS_0006}`;
+    return `${BASE_COLS}, ${COLS_0002}, ${COLS_0003}`;
   }, []);
 
   const writes = useJobWrites(supabase, {
@@ -155,14 +153,10 @@ export default function TrackerPage() {
 
     const loadJobs = async () => {
       const select = (cols: string) => supabase.from("jobs").select(cols).order("created_at", { ascending: false });
-      let res = await select(`${BASE_COLS}, ${COLS_0002}, ${COLS_0003}, ${COLS_0006}`);
+      let res = await select(`${BASE_COLS}, ${COLS_0002}, ${COLS_0003}`);
       let gone: string[] = [];
       if (res.error && isMissingColumn(res.error)) {
-        gone = [...MIGRATION_0006_COLUMNS];
-        res = await select(`${BASE_COLS}, ${COLS_0002}, ${COLS_0003}`);
-      }
-      if (res.error && isMissingColumn(res.error)) {
-        gone = ["reached_interview", ...MIGRATION_0006_COLUMNS];
+        gone = ["reached_interview"];
         res = await select(`${BASE_COLS}, ${COLS_0002}`);
       }
       if (res.error && isMissingColumn(res.error)) {
@@ -184,8 +178,6 @@ export default function TrackerPage() {
           submitted_tailored: j.submitted_tailored ?? null,
           submitted_resume: null,
           reached_interview: j.reached_interview ?? false,
-          suggestions_total: j.suggestions_total ?? null,
-          suggestions_pending: j.suggestions_pending ?? null,
         })),
       );
       setLoading(false);

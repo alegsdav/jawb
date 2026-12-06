@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { analyzePrompt, coachExamplesPrompt, coachQuestionsPrompt, coverLetterPrompt, extractFactsPrompt, masterReviewPrompt } from "@/lib/prompts";
+import { coverLetterPrompt, extractFactsPrompt, masterReviewPrompt } from "@/lib/prompts";
 
 const TRANSITION = "The job posting, the candidate's resume, their facts and their answers follow.";
 
@@ -9,121 +9,11 @@ function fixedPrefix(prompt: string) {
   return prompt.slice(0, at);
 }
 
-const analysis = analyzePrompt({
-  resume: "[b:b1] Built a sales dashboard in Excel",
-  job: "Data Analyst Intern",
-  facts: "",
-  answers: "",
-});
-
-const coach = coachExamplesPrompt({
-  entry: "Acme Corp | Data Analyst Intern | Boston, MA | Jun 2025 – Aug 2025",
-  bullets: ["Built a sales dashboard in Excel"],
-  bullet: "",
-  facts: "",
-  job: "",
-  round: 1,
-});
-
-describe("analyzePrompt: resume review rubric", () => {
-  it("includes the rubric after the number-honesty rules", () => {
-    const rules = analysis.indexOf("Hard rules:");
-    const rubric = analysis.indexOf("Resume review rubric");
-    const shape = analysis.indexOf("Return ONLY JSON with exactly this shape");
-    expect(rules).toBeGreaterThan(-1);
-    expect(rubric).toBeGreaterThan(rules);
-    expect(shape).toBeGreaterThan(rubric);
-  });
-
-  it("states that the number-honesty rules win", () => {
-    expect(analysis).toContain("the number-honesty rules above win any conflict");
-  });
-
-  it("covers section order, with the leadership exception to the no-new-sections rule", () => {
-    expect(analysis).toContain("Section order sends signals");
-    expect(analysis).toContain("Technical Skills goes near the bottom");
-    expect(analysis).toContain('"if you have any…"');
-    expect(analysis).toContain('This is the ONE exception');
-  });
-
-  it("asks each bullet for a why: one sentence on what the rewrite changes, for this job", () => {
-    expect(analysis).toContain('"why": "one sentence, at most 25 words, to the student');
-    expect(analysis).toContain("why a recruiter for THIS job will care");
-    expect(analysis).toContain("or empty string when rewrite is empty");
-  });
-
-  it("asks for XYZ rewrites and rates duties as weak", () => {
-    expect(analysis).toContain("XYZ formula");
-    expect(analysis).toContain("Accomplished X as measured by Y, by doing Z");
-    expect(analysis).toContain('Rate a bullet "weak"');
-  });
-
-  it("covers specific-over-vague metrics", () => {
-    expect(analysis).toContain("Vague metrics");
-    expect(analysis).toContain("Specific, not fluffy");
-  });
-
-  it("the shared RULES line stays absolute; only the rubric carves out its one exception", () => {
-    expect(analysis).toContain("Never suggest adding content or sections the resume doesn't have.");
-    expect(analysis).toContain('the ONE exception\n  to the "never suggest adding content or sections" rule above');
-  });
-
-  it("tells the model never to mention bullet ids in text", () => {
-    expect(analysis).toContain("Never mention bullet ids ([b:…] or b:…) in any text field");
-  });
-
-  it("keeps the exact JSON output block", () => {
-    expect(analysis).toContain(`Return ONLY JSON with exactly this shape:
-{
-  "fit": "strong|possible|stretch",`);
-  });
-});
-
-describe("analyzePrompt: caching-friendly section order", () => {
-  const other = analyzePrompt({
-    resume: "[b:b9] Tutored 12 students in calculus",
-    job: "Software Engineering Intern at a different company",
-    facts: "- Tutored 12 students in calculus",
-    answers: "Tutored them every Tuesday",
-  });
-
-  it("puts the fixed text first and the transition line before the variable sections", () => {
-    const shape = analysis.indexOf("Return ONLY JSON with exactly this shape");
-    const transition = analysis.indexOf(TRANSITION);
-    expect(transition).toBeGreaterThan(shape);
-    expect(analysis.indexOf("JOB POSTING:")).toBeGreaterThan(transition);
-  });
-
-  it("orders the variable sections: posting, then resume, then facts, then answers", () => {
-    const job = analysis.indexOf("JOB POSTING:");
-    const resume = analysis.indexOf("CANDIDATE RESUME");
-    const facts = analysis.indexOf("CANDIDATE FACTS (true");
-    const answers = analysis.indexOf("CANDIDATE'S ANSWERS TO YOUR EARLIER QUESTIONS");
-    expect(job).toBeGreaterThan(-1);
-    expect(resume).toBeGreaterThan(job);
-    expect(facts).toBeGreaterThan(resume);
-    expect(answers).toBeGreaterThan(facts);
-  });
-
-  it("has an identical fixed prefix for different job, resume, facts and answers", () => {
-    expect(fixedPrefix(analysis)).toBe(fixedPrefix(other));
-  });
-
-  it("keeps candidate and posting data out of the fixed prefix", () => {
-    const prefix = fixedPrefix(analysis);
-    expect(prefix).not.toContain("Built a sales dashboard in Excel");
-    expect(prefix).not.toContain("Data Analyst Intern");
-    expect(fixedPrefix(other)).not.toContain("Tutored 12 students");
-    expect(fixedPrefix(other)).not.toContain("Software Engineering Intern");
-  });
-
-  it("refers to the variable sections as below, not above", () => {
-    expect(analysis).toContain("the facts and answers below");
-    expect(analysis).toContain("the candidate's answers below already cover");
-    expect(analysis).not.toContain("and answers above");
-    expect(analysis).not.toContain("earlier answers already cover");
-  });
-});
+function splitAtTransition(p: string) {
+  const i = p.indexOf("The student's details follow.");
+  expect(i).toBeGreaterThan(0);
+  return { fixed: p.slice(0, i), data: p.slice(i) };
+}
 
 describe("coverLetterPrompt: caching-friendly section order", () => {
   const args = { resume: "[b:b1] Built a sales dashboard in Excel", job: "Data Analyst Intern", facts: "", answers: "" };
@@ -162,66 +52,8 @@ describe("coverLetterPrompt: caching-friendly section order", () => {
   });
 });
 
-describe("coaching prompts: BULLET_CRAFT", () => {
-  it("coachExamplesPrompt includes BULLET_CRAFT", () => {
-    expect(coach).toContain("BULLET CRAFT:");
-    expect(coach).toContain("XYZ shape");
-  });
-
-});
-
-function splitAtTransition(p: string) {
-  const i = p.indexOf("The student's details follow.");
-  expect(i).toBeGreaterThan(0);
-  return { fixed: p.slice(0, i), data: p.slice(i) };
-}
-
-describe("coaching and facts prompts: caching-friendly layout", () => {
-  const coachA = {
-    entry: "ALPHA-ENTRY Learning Center | Tutor",
-    bullets: ["ALPHA-BULLET Tutored 30 students"],
-    bullet: "",
-    facts: "- ALPHA-FACT tutored calculus",
-    job: "Data Analyst Intern at Acme",
-    round: 1,
-  };
-  const coachB = {
-    entry: "BETA-ENTRY Lab Assistant",
-    bullets: ["BETA-BULLET Ran lab"],
-    bullet: "BETA-BULLET Ran lab",
-    facts: "- BETA-FACT ran weekly labs",
-    job: "Data Analyst Intern at Acme",
-    round: 3,
-  };
+describe("facts prompts: caching-friendly layout", () => {
   const STUDENT_MARKERS = ["ALPHA-", "BETA-"];
-
-  it("coachExamplesPrompt: the fixed prefix is identical across calls and holds no student data", () => {
-    const a = splitAtTransition(coachExamplesPrompt(coachA));
-    const b = splitAtTransition(coachExamplesPrompt(coachB));
-    expect(a.fixed).toBe(b.fixed);
-    for (const m of STUDENT_MARKERS) expect(a.fixed).not.toContain(m);
-    expect(a.data).toContain("ALPHA-ENTRY");
-    expect(b.data).toContain("BETA-ENTRY");
-  });
-
-  it("coachExamplesPrompt: the job posting and round sit in the variable section, in that order", () => {
-    const p = coachExamplesPrompt(coachB);
-    const { fixed, data } = splitAtTransition(p);
-    expect(fixed).not.toContain("Data Analyst Intern at Acme");
-    expect(fixed).not.toMatch(/ROUND: \d/);
-    expect(data.indexOf("JOB POSTING:")).toBeLessThan(data.indexOf("RESUME ENTRY:"));
-    expect(data.indexOf("RESUME ENTRY:")).toBeLessThan(data.indexOf("SELECTED BULLET"));
-    expect(data.trimEnd().endsWith("ROUND: 3")).toBe(true);
-  });
-
-  it("coachQuestionsPrompt: the fixed prefix is identical across calls and holds no student data", () => {
-    const a = splitAtTransition(coachQuestionsPrompt(coachA));
-    const b = splitAtTransition(coachQuestionsPrompt(coachB));
-    expect(a.fixed).toBe(b.fixed);
-    for (const m of STUDENT_MARKERS) expect(a.fixed).not.toContain(m);
-    expect(a.data).toContain("ALPHA-FACT");
-    expect(b.data).toContain("BETA-FACT");
-  });
 
   it("extractFactsPrompt: the fixed prefix is identical across answers and holds no student data", () => {
     const a = splitAtTransition(extractFactsPrompt({ answer: "ALPHA-ANSWER tutored 20 students", question: "ALPHA-Q?", context: "ALPHA-CTX" }));

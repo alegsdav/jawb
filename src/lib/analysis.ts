@@ -1,7 +1,6 @@
-import type { Analysis, Fit, MasterAnalysis, ReviewCore, Resume } from "./types";
+import type { Analysis, Fit, MasterAnalysis, ReviewCore } from "./types";
 import { fitFromScore } from "./fit";
-import { bulletTextMap } from "./resume";
-import { addFacts, hasPlaceholder, PLACEHOLDER_RE } from "./facts";
+import { hasPlaceholder, PLACEHOLDER_RE } from "./facts";
 
 const arr = <T,>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
 const str = (v: unknown) => (typeof v === "string" ? v : v == null ? "" : String(v));
@@ -18,7 +17,7 @@ function fitOfRaw(r: Record<string, unknown>): Fit {
 
 const BULLET_REF = /(?:\b(?:[Ff]or |[Ii]n )?[Bb]ullet\s+)?(?:\[b:[A-Za-z0-9_-]+\]|(?<![A-Za-z0-9_-])b:[A-Za-z0-9_-]+)/g;
 
-export function stripBulletIds(text: string): string {
+function stripBulletIds(text: string): string {
   if (!text.includes("b:")) return text;
   const out = text.replace(BULLET_REF, "");
   if (out === text) return text;
@@ -118,39 +117,6 @@ export function normalizeMasterAnalysis(raw: unknown): MasterAnalysis {
   return out;
 }
 
-/**
- * Combine a fresh model result with the previous analysis: questions the user already answered
- * (and their answers) carry over so they keep informing future runs, new questions get unique ids,
- * rejected rewrites are forgotten (the bullets were re-rated), and the run is timestamped.
- * Works for a job analysis and a master review alike.
- */
-export function mergeAnalysis<T extends ReviewCore & { analyzed_at?: string }>(prev: T | null, fresh: T, now: Date): T {
-  const answers = Object.fromEntries(Object.entries(prev?.answers ?? {}).filter(([, v]) => v?.trim()));
-  const oldAnswered = (prev?.questions ?? []).filter((q) => answers[q.id]);
-  const asked = new Set(oldAnswered.map((q) => q.question.trim().toLowerCase()));
-  const stamp = now.getTime();
-  return {
-    ...fresh,
-    questions: [
-      ...oldAnswered,
-      ...fresh.questions
-        .filter((q) => !asked.has(q.question.trim().toLowerCase()))
-        .map((q, i) => ({ ...q, id: `q${stamp}_${i}` })),
-    ],
-    answers,
-    dismissed: [],
-    analyzed_at: now.toISOString(),
-  };
-}
-
-export function attachOriginals<T extends ReviewCore>(a: T, resume: Resume): T {
-  const texts = bulletTextMap(resume);
-  return {
-    ...a,
-    bullets: a.bullets.map((b) => (texts.has(b.bullet_id) ? { ...b, original: texts.get(b.bullet_id)! } : b)),
-  };
-}
-
 export type Rating = Analysis["bullets"][number]["rating"];
 
 export type BulletFeedback = {
@@ -160,310 +126,6 @@ export type BulletFeedback = {
   suggestion: string;
   why: string;
 };
-
-const same = (a: string, b: string) => a.trim() === b.trim();
-const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-export function matchesRewrite(text: string, rewrite: string): boolean {
-  const t = text.trim();
-  const r = rewrite.trim();
-  if (!r) return false;
-  if (t === r) return true;
-  const parts = r.split(/\[[^\]\n]+\]/g);
-  if (parts.length < 2) return false;
-  return new RegExp(`^${parts.map(escapeRe).join(".+?")}$`, "s").test(t);
-}
-
-/**
- * Per-bullet feedback for the current resume. `loaded` (bullet texts at page load) stands in for
- * `original` on analyses saved before originals were recorded: a suggestion is only offered (and
- * counted for "Accept all") while the bullet still reads like the text it was written for.
- */
-export function bulletFeedback(
-  analysis: ReviewCore | null | undefined,
-  resume: Resume | null | undefined,
-  loaded?: Map<string, string> | null,
-): Record<string, BulletFeedback> {
-  const out: Record<string, BulletFeedback> = {};
-  if (!analysis || !resume) return out;
-  const dismissed = new Set(analysis.dismissed ?? []);
-  const byId = new Map(analysis.bullets.map((b) => [b.bullet_id, b]));
-  for (const [id, text] of bulletTextMap(resume)) {
-    const fb = byId.get(id);
-    if (!fb) continue;
-    const rewrite = fb.rewrite.trim();
-    const accepted = matchesRewrite(text, rewrite) && (fb.original === undefined || !matchesRewrite(fb.original, rewrite));
-    const state: BulletFeedback["state"] = accepted
-      ? "updated"
-      : fb.original !== undefined && !same(text, fb.original)
-        ? "stale"
-        : "current";
-    const ref = fb.original ?? loaded?.get(id);
-    const suggestion =
-      state === "current" && rewrite && !same(text, rewrite) && !dismissed.has(id) && (ref === undefined || same(text, ref))
-        ? fb.rewrite
-        : "";
-    out[id] = { state, rating: fb.rating, note: fb.note, suggestion, why: fb.why ?? "" };
-  }
-  return out;
-}
-
-const normPh = (t: string) => t.replace(/^\[|\]$/g, "").toLowerCase().replace(/\s+/g, " ").trim();
-
-export function findPlaceholder(text: string, placeholder: string): { start: number; end: number } | null {
-  const want = normPh(placeholder);
-  if (!want) return null;
-  for (const m of text.matchAll(PLACEHOLDER_RE)) {
-    if (normPh(m[0]) === want) return { start: m.index!, end: m.index! + m[0].length };
-  }
-  return null;
-}
-
-export function fillPlaceholder(text: string, placeholder: string, value: string): string | null {
-  const at = findPlaceholder(text, placeholder);
-  const v = value.trim().replace(/\.$/, "");
-  if (!at || !v) return null;
-  return text.slice(0, at.start) + v + text.slice(at.end);
-}
-
-export function planFill(current: string, suggestion: string, placeholder: string, value: string): string | null {
-  if (findPlaceholder(current, placeholder)) return fillPlaceholder(current, placeholder, value);
-  return suggestion ? fillPlaceholder(suggestion, placeholder, value) : null;
-}
-
-export function suggestFill(placeholder: string, answer: string): string {
-  const a = answer.trim().replace(/\.$/, "");
-  const unit = /^[A-Z#$%]{1,2}\+?\s+(.+)$/.exec(placeholder.replace(/^\[|\]$/g, "").trim())?.[1];
-  if (unit && /^[~$]?[\d.,]+[%+kKmM]?\+?$/.test(a)) return `${a} ${unit}`;
-  return a;
-}
-
-const normText = (t: string) => t.toLowerCase().replace(/\s+/g, " ").trim();
-
-/** The fact format used before answers became self-contained facts ("300 (re: How many users?)"). Still recognized, never written. */
-export const legacyAnswerFact = (question: string, answer: string) => `${answer.trim()} (re: ${question.trim()})`;
-
-const PRONOUNS: [RegExp, string][] = [
-  [/\b(?:did|do|does)\s+you\b/gi, "I"],
-  [/\b(?:have|has)\s+you\b/gi, "I have"],
-  [/\bhad\s+you\b/gi, "I had"],
-  [/\b(?:were|was)\s+you\b/gi, "I was"],
-  [/\bare\s+you\b/gi, "I am"],
-  [/\b(?:can|could|would|will)\s+you\b/gi, "I can"],
-  [/\byourself\b/gi, "myself"],
-  [/\byours\b/gi, "mine"],
-  [/\byour\b/gi, "my"],
-  [/\byou\b/gi, "I"],
-];
-
-export function questionTopic(question: string): string {
-  const q = question.trim().replace(/[?？]+$/, "").trim();
-  let s = q
-    .replace(
-      /^(?:and\s+|so\s+|also\s+)?(?:by\s+)?(?:roughly\s+|approximately\s+|about\s+|around\s+)?(?:how\s+(?:many|much|long|often|big|large|fast)|what\s+(?:percent(?:age)?|share|fraction|number)(?:\s+of)?|what|which|who|when|where|why|how)\s+/i,
-      "",
-    )
-    .replace(/^(?:did|do|does|have|has|had|were|was|are|is|can|could|would|will)\s+(?:you\s+)?/i, "")
-    .replace(/^there\s+(?:any\s+)?/i, "")
-    .replace(/^(?:the|a|an)\s+/i, "");
-  for (const [re, to] of PRONOUNS) s = s.replace(re, to);
-  s = s.replace(/\s+/g, " ").trim();
-  if (!s) s = q;
-  if (s.length > 90) s = `${s.slice(0, 89).replace(/\s+\S*$/, "")}…`;
-  return s.charAt(0).toUpperCase() + s.slice(1);
-}
-
-export const answerFact = (question: string, answer: string) => `${questionTopic(question)}: ${answer.trim()}`;
-
-type Question = Analysis["questions"][number];
-type AnalysisBullets = Analysis["bullets"];
-
-export function answerFacts(
-  questions: Analysis["questions"],
-  answers: Record<string, string> | undefined,
-  bullets?: AnalysisBullets,
-): Map<string, string> {
-  const out = new Map<string, string>();
-  const groups = new Map<string, { template: string; qs: Question[] }>();
-  for (const q of questions) {
-    const a = answers?.[q.id]?.trim();
-    if (!a) continue;
-    out.set(q.id, answerFact(q.question, a));
-    if (!q.bullet_id || !q.placeholder || !bullets) continue;
-    const b = bullets.find((x) => x.bullet_id === q.bullet_id);
-    const template = [b?.rewrite, b?.original].find((t) => t && findPlaceholder(t, q.placeholder!));
-    if (!template) continue;
-    const g = groups.get(q.bullet_id) ?? { template, qs: [] };
-    if (g.template !== template) continue;
-    g.qs.push(q);
-    groups.set(q.bullet_id, g);
-  }
-  for (const g of groups.values()) {
-    let text: string | null = g.template;
-    for (const q of g.qs) text = text && fillPlaceholder(text, q.placeholder!, suggestFill(q.placeholder!, answers![q.id]));
-    if (!text || hasPlaceholder(text)) continue;
-    for (const q of g.qs) out.set(q.id, text.trim());
-  }
-  return out;
-}
-
-export function removeFacts(facts: string[] | undefined, remove: string[]): string[] {
-  const gone = new Set(remove.map(normText));
-  return (facts ?? []).filter((f) => !gone.has(normText(f)));
-}
-
-/**
- * Facts to add to and remove from the master so it matches `next`, judged against the master's CURRENT
- * facts (not against the previously saved answers), so running it again repairs any earlier failure:
- * - every non-empty answer's fact (answerFacts) is added unless the master already has it, or still has
- *   the old-format fact for that same answer (old facts are kept as they are, not migrated);
- * - when an answer was edited or cleared, or a bullet's sentence now includes more answers, the fact for
- *   its previous state (`prev`, in either format) is removed if present.
- * Pass the analysis' `bullets` so placeholder answers become filled bullet sentences.
- */
-export function answerFactPlan(
-  questions: Analysis["questions"],
-  prev: Record<string, string> | undefined,
-  next: Record<string, string>,
-  masterFacts: string[] | undefined,
-  bullets?: AnalysisBullets,
-): { add: string[]; remove: string[] } {
-  const have = new Set((masterFacts ?? []).map(normText));
-  const want = answerFacts(questions, next, bullets);
-  const before = answerFacts(questions, prev, bullets);
-  const wanted = new Set([...want.values()].map(normText));
-  const add: string[] = [];
-  const remove: string[] = [];
-  const addOnce = (list: string[], f: string) => {
-    if (!list.some((x) => normText(x) === normText(f))) list.push(f);
-  };
-  for (const q of questions) {
-    const was = prev?.[q.id]?.trim() ?? "";
-    const now = next[q.id]?.trim() ?? "";
-    const f = want.get(q.id);
-    if (f && !have.has(normText(f)) && !have.has(normText(legacyAnswerFact(q.question, now)))) addOnce(add, f);
-    if (!was) continue;
-    for (const old of [before.get(q.id), was !== now ? legacyAnswerFact(q.question, was) : ""]) {
-      if (old && !wanted.has(normText(old)) && have.has(normText(old))) addOnce(remove, old);
-    }
-  }
-  return { add, remove };
-}
-
-export function missingAnswerFacts(
-  questions: Analysis["questions"],
-  answers: Record<string, string> | undefined,
-  masterFacts: string[] | undefined,
-  bullets?: AnalysisBullets,
-): string[] {
-  const have = new Set((masterFacts ?? []).map(normText));
-  const facts = answerFacts(questions, answers, bullets);
-  return questions
-    .filter((q) => {
-      const a = answers?.[q.id]?.trim();
-      if (!a) return false;
-      if (have.has(normText(facts.get(q.id) ?? "")) || have.has(normText(legacyAnswerFact(q.question, a)))) return false;
-      if (!bullets && q.placeholder) {
-        const value = normText(suggestFill(q.placeholder, a));
-        if ([...have].some((f) => f.includes(value))) return false;
-      }
-      return true;
-    })
-    .map((q) => q.id);
-}
-
-export function applyAnswerFacts(
-  master: Resume,
-  questions: Analysis["questions"],
-  prev: Record<string, string> | undefined,
-  next: Record<string, string>,
-  bullets?: AnalysisBullets,
-): Resume {
-  const { add, remove } = answerFactPlan(questions, prev, next, master.facts, bullets);
-  if (!add.length && !remove.length) return master;
-  return addFacts({ ...master, facts: removeFacts(master.facts, remove) }, add);
-}
-
-type MasterWrite = (mutate: (m: Resume) => Resume) => Promise<{ ok: true; content: Resume } | { ok: false; error: string }>;
-
-/**
- * Save analysis answers in the order that can't lose them: first the master's facts (conflict-safe
- * `writeMaster`, i.e. updateMaster), and only once that worked, the answers on the job (`persist`).
- * If the master write fails nothing is persisted, so the answers stay "unsaved" and a retry redoes it.
- */
-export async function saveAnswersInOrder<T extends ReviewCore>(opts: {
-  analysis: T;
-  answers: Record<string, string>;
-  writeMaster: MasterWrite;
-  persist: (next: T) => Promise<void> | void;
-}): Promise<
-  { ok: true; master: Resume; added: number; analysis: T } | { ok: false; stage: "master" | "answers"; error: string }
-> {
-  const { analysis } = opts;
-  const clean = Object.fromEntries(Object.entries(opts.answers).filter(([, v]) => v.trim()));
-  let added = 0;
-  let res: Awaited<ReturnType<MasterWrite>>;
-  try {
-    res = await opts.writeMaster((m) => {
-      added = answerFactPlan(analysis.questions, analysis.answers, clean, m.facts, analysis.bullets).add.length;
-      return applyAnswerFacts(m, analysis.questions, analysis.answers, clean, analysis.bullets);
-    });
-  } catch (e) {
-    res = { ok: false, error: e instanceof Error ? e.message : String(e) };
-  }
-  if (!res.ok) return { ok: false, stage: "master", error: res.error };
-  const next: T = { ...analysis, answers: clean };
-  try {
-    await opts.persist(next);
-  } catch (e) {
-    return { ok: false, stage: "answers", error: e instanceof Error ? e.message : String(e) };
-  }
-  return { ok: true, master: res.content, added, analysis: next };
-}
-
-/**
- * Fold what only the page knows into a freshly returned analysis (the server merged with the row as
- * it was stored, which may lag behind the page): answers given on the page and answer drafts. Both are
- * matched to the new questions by question text; a draft or answer whose question wasn't asked again
- * keeps its old question, so nothing typed disappears. `changed` means the result differs from
- * `fresh`, so the page must save it itself.
- */
-export function carryClientState<T extends ReviewCore>(
-  prev: T | null,
-  fresh: T,
-  drafts: Record<string, string>,
-): { analysis: T; drafts: Record<string, string>; changed: boolean } {
-  const questions = [...fresh.questions];
-  const answers: Record<string, string> = { ...(fresh.answers ?? {}) };
-  const byText = new Map(questions.map((q) => [normText(q.question), q.id]));
-  const ids = new Set(questions.map((q) => q.id));
-  let changed = false;
-  const target = (q: Analysis["questions"][number]): string => {
-    const hit = byText.get(normText(q.question));
-    if (hit) return hit;
-    let id = q.id;
-    while (ids.has(id)) id = `${id}_`;
-    questions.push({ ...q, id });
-    ids.add(id);
-    byText.set(normText(q.question), id);
-    changed = true;
-    return id;
-  };
-  const outDrafts: Record<string, string> = {};
-  for (const q of prev?.questions ?? []) {
-    const saved = prev?.answers?.[q.id]?.trim() ? prev.answers[q.id] : "";
-    const draft = drafts[q.id]?.trim() ? drafts[q.id] : "";
-    if (!saved && !draft) continue;
-    const id = target(q);
-    if (saved && answers[id] !== saved) {
-      answers[id] = saved;
-      changed = true;
-    }
-    if (draft) outDrafts[id] = draft;
-  }
-  for (const [id, v] of Object.entries(answers)) if (!(id in outDrafts) && v.trim()) outDrafts[id] = v;
-  return { analysis: { ...fresh, questions, answers }, drafts: outDrafts, changed };
-}
 
 
 // A number in AI text is kept only when the candidate stated the same quantity, with the same unit,
@@ -606,7 +268,7 @@ function numberWords(s: string, skip: Range[]): WordHit[] {
 
 const emptyKnown = (): KnownNumbers => ({ keys: new Set(), words: new Set(), gpas: new Set() });
 
-export function mergeKnown(...all: KnownNumbers[]): KnownNumbers {
+function mergeKnown(...all: KnownNumbers[]): KnownNumbers {
   const out = emptyKnown();
   for (const k of all) {
     k.keys.forEach((x) => out.keys.add(x));
@@ -774,35 +436,6 @@ const usedPlaceholders = (text: string) => new Set((text.match(PLACEHOLDER_RE) ?
 export function guardNumbers(text: string, sources: string[] | KnownNumbers): { text: string; placeholders: string[] } {
   const known = Array.isArray(sources) ? knownNumbers(sources) : sources;
   return guardWith(text, known, usedPlaceholders(text));
-}
-
-/**
- * Server-side honesty check for a fresh analysis. A number in a bullet's suggested rewrite is kept
- * only when it's in THAT bullet's own text (`original`, else `bulletTexts`), the facts or the answers
- * (`shared`); numbers from other bullets don't count. Anything else becomes a [placeholder], with a
- * question (`bullet_id` + `placeholder`) asking for the real value.
- */
-export function guardAnalysisNumbers<T extends ReviewCore>(a: T, shared: string[], bulletTexts?: Map<string, string>): T {
-  const sharedKnown = knownNumbers(shared);
-  const questions = [...a.questions];
-  const bullets = a.bullets.map((b) => {
-    if (!b.rewrite.trim()) return b;
-    const own = b.original ?? bulletTexts?.get(b.bullet_id) ?? "";
-    const g = guardNumbers(b.rewrite, mergeKnown(sharedKnown, knownNumbers([own])));
-    if (!g.placeholders.length) return b;
-    const shown = g.text.length > 120 ? `${g.text.slice(0, 119).trimEnd()}…` : g.text;
-    g.placeholders.forEach((ph, i) => {
-      questions.push({
-        id: `num_${b.bullet_id}_${i}`,
-        question: `What's the real number for ${ph} in "${shown}"?`,
-        why: "The AI suggested a number that isn't in this bullet, your facts or your answers, so it was left as a placeholder.",
-        bullet_id: b.bullet_id,
-        placeholder: ph,
-      });
-    });
-    return { ...b, rewrite: g.text };
-  });
-  return { ...a, bullets, questions } as T;
 }
 
 const FIRST_PERSON = /\bI(?:['’](?:m|ve|d|ll))?\b|\b(?:me|my|mine|myself|we|our|ours|us)\b/i;

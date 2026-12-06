@@ -1,7 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mergeAnalysis, normalizeAnalysis, normalizeMasterAnalysis, stripBulletIds } from "@/lib/analysis";
-import { formatAnswers } from "@/lib/answers";
-import type { Analysis } from "@/lib/types";
+import { normalizeAnalysis, normalizeMasterAnalysis } from "@/lib/analysis";
 
 describe("normalizeAnalysis", () => {
   it("accepts a valid fit bucket", () => {
@@ -75,84 +73,6 @@ describe("normalizeAnalysis: why", () => {
   it("defaults why to empty for bullets without one (old analyses)", () => {
     const a = normalizeAnalysis({ bullets: [{ bullet_id: "b1", rating: "ok", note: "", rewrite: "" }, { bullet_id: "b2", rating: "ok", note: "", rewrite: "x", why: null }] });
     expect(a.bullets.map((b) => b.why)).toEqual(["", ""]);
-  });
-});
-
-describe("mergeAnalysis", () => {
-  const fresh = (): Analysis =>
-    normalizeAnalysis({
-      fit: "possible",
-      verdict: "ok",
-      questions: [
-        { id: "q1", question: "How many users did the dashboard have?", why: "metric" },
-        { id: "q2", question: "Did you use Docker?", why: "keyword" },
-      ],
-    });
-
-  it("timestamps, re-ids questions and resets dismissed when there is no previous analysis", () => {
-    const now = new Date("2026-11-13T10:00:00.000Z");
-    const out = mergeAnalysis(null, fresh(), now);
-    expect(out.analyzed_at).toBe(now.toISOString());
-    expect(out.dismissed).toEqual([]);
-    expect(out.answers).toEqual({});
-    expect(out.questions.map((q) => q.id)).toEqual([`q${now.getTime()}_0`, `q${now.getTime()}_1`]);
-  });
-
-  it("carries answered questions and their answers over, and drops unanswered ones", () => {
-    const prev: Analysis = {
-      ...normalizeAnalysis({ fit: "stretch" }),
-      questions: [
-        { id: "old1", question: "How many users did the dashboard have?", why: "" },
-        { id: "old2", question: "What was the team size?", why: "" },
-      ],
-      answers: { old1: "About 40 analysts", old2: "   " },
-      dismissed: ["b1", "b2"],
-      analyzed_at: "2026-01-01T00:00:00.000Z",
-    };
-    const now = new Date("2026-11-13T10:00:00.000Z");
-    const out = mergeAnalysis(prev, fresh(), now);
-    expect(out.fit).toBe("possible");
-    expect(out.questions.map((q) => q.question)).toEqual(["How many users did the dashboard have?", "Did you use Docker?"]);
-    expect(out.questions[0].id).toBe("old1");
-    expect(out.answers).toEqual({ old1: "About 40 analysts" });
-    expect(out.dismissed).toEqual([]);
-    expect(out.analyzed_at).toBe(now.toISOString());
-    expect(formatAnswers(out)).toBe("Q: How many users did the dashboard have?\nA: About 40 analysts");
-  });
-
-  it("does not mutate its inputs", () => {
-    const prev: Analysis = { ...fresh(), answers: { q1: "40" } };
-    const snapshot = JSON.stringify(prev);
-    mergeAnalysis(prev, fresh(), new Date());
-    expect(JSON.stringify(prev)).toBe(snapshot);
-  });
-});
-
-describe("stripBulletIds", () => {
-  it("removes a bullet id and its 'in bullet' lead-in, then tidies the punctuation", () => {
-    expect(stripBulletIds("replace [X%] in bullet b:u2ze00dz.")).toBe("replace [X%].");
-    expect(stripBulletIds("In bullet b:abc123, what stack did you use?")).toBe("What stack did you use?");
-    expect(stripBulletIds("[b:abc123]: what changed?")).toBe("What changed?");
-    expect(stripBulletIds("Weak, see b:abc123, add a metric")).toBe("Weak, see, add a metric");
-  });
-
-  it("removes a bracketed id at the start and trims the result", () => {
-    expect(stripBulletIds("[b:abc] is weak")).toBe("Is weak");
-  });
-
-  it("removes 'bullet' and 'for bullet' lead-ins and bracketed ids", () => {
-    expect(stripBulletIds("Tighten the verb for bullet [b:abc_1-2], then add a number.")).toBe("Tighten the verb, then add a number.");
-    expect(stripBulletIds("Bullet [b:xyz] needs a metric")).toBe("Needs a metric");
-  });
-
-  it("leaves a sentence without an id unchanged", () => {
-    const plain = "Lead with the dashboard  you built  in Excel.";
-    expect(stripBulletIds(plain)).toBe(plain);
-    expect(stripBulletIds("Web:app and mob:tile are fine, and so is sub-b:x.")).toBe("Web:app and mob:tile are fine, and so is sub-b:x.");
-  });
-
-  it("never touches other words", () => {
-    expect(stripBulletIds("Bullets in your bullet list")).toBe("Bullets in your bullet list");
   });
 });
 
@@ -240,4 +160,3 @@ describe("normalizeMasterAnalysis", () => {
     expect(out.analyzed_at).toBe("2026-01-01T00:00:00.000Z");
   });
 });
-

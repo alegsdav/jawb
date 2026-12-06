@@ -3,15 +3,13 @@ import {
   addAllFromMaster, addFromMaster, applyPull, cloneForJob, dismissAdditions, makeBaseline, missingOptionalColumns, planPull,
   readBaseline, resolveRemoval,
 } from "@/lib/tailor";
-import {
-  answerFact, carryClientState, guardAnalysisNumbers, guardNumbers, missingAnswerFacts, normalizeAnalysis, saveAnswersInOrder,
-} from "@/lib/analysis";
+import { guardNumbers } from "@/lib/analysis";
 import { createSaveQueue, type SaveState, type Timers } from "@/lib/saveQueue";
 import { friendlyError, GENERIC_MESSAGE, NETWORK_MESSAGE, postApi, SERVER_DOWN_MESSAGE, SIGNED_OUT_MESSAGE } from "@/lib/api";
 import { MIGRATION_HINT, OPTIONAL_JOB_COLUMNS } from "@/lib/db";
 import { buildDoc, flattenDoc, insertParagraphsAfter, paragraph, removeParagraphs, setParagraphText, type FlatEntry } from "@/lib/doc/model";
 import { bulletTextMap, emptyResume, resumeDoc, withDoc } from "@/lib/resume";
-import type { Analysis, Resume } from "@/lib/types";
+import type { Resume } from "@/lib/types";
 
 const line = (id: string, text: string, attrs: Record<string, unknown> = {}): FlatEntry => ({
   node: paragraph(text, { attrs: { id, ...attrs } }),
@@ -153,120 +151,6 @@ describe("pull from master: removed content", () => {
   });
 });
 
-describe("saveAnswersInOrder", () => {
-  const analysis = (answers: Record<string, string> = {}): Analysis => ({
-    ...normalizeAnalysis({}),
-    questions: [
-      { id: "q1", question: "How many users?", why: "" },
-      { id: "q2", question: "Which tools?", why: "" },
-    ],
-    answers,
-  });
-
-  function fakeMaster(facts: string[]) {
-    const state = { content: { ...master1(), facts } as Resume, fail: false, calls: [] as string[] };
-    const writeMaster = async (mutate: (m: Resume) => Resume) => {
-      state.calls.push("master");
-      if (state.fail) return { ok: false as const, error: "upstream connect error or disconnect/reset before headers" };
-      state.content = mutate(state.content);
-      return { ok: true as const, content: state.content };
-    };
-    return { state, writeMaster };
-  }
-
-  it("writes the master first and only then persists the answers", async () => {
-    const { state, writeMaster } = fakeMaster([]);
-    const persist = vi.fn(() => void state.calls.push("answers"));
-    const res = await saveAnswersInOrder({ analysis: analysis(), answers: { q1: "300", q2: " " }, writeMaster, persist });
-    expect(state.calls).toEqual(["master", "answers"]);
-    expect(res).toMatchObject({ ok: true, added: 1 });
-    expect(persist).toHaveBeenCalledWith(expect.objectContaining({ answers: { q1: "300" } }));
-    expect(state.content.facts).toEqual(["Users: 300"]);
-  });
-
-  it("persists nothing when the master write fails, and a retry repairs the gap", async () => {
-    const { state, writeMaster } = fakeMaster(["older"]);
-    const persist = vi.fn();
-    state.fail = true;
-    const failed = await saveAnswersInOrder({ analysis: analysis(), answers: { q1: "300" }, writeMaster, persist });
-    expect(failed).toMatchObject({ ok: false, stage: "master" });
-    expect(persist).not.toHaveBeenCalled();
-    expect(missingAnswerFacts(analysis().questions, { q1: "300" }, state.content.facts)).toEqual(["q1"]);
-
-    state.fail = false;
-    const ok = await saveAnswersInOrder({ analysis: analysis(), answers: { q1: "300" }, writeMaster, persist });
-    expect(ok.ok).toBe(true);
-    expect(persist).toHaveBeenCalledTimes(1);
-    expect(state.content.facts).toEqual(["older", answerFact("How many users?", "300")]);
-    expect(missingAnswerFacts(analysis().questions, { q1: "300" }, state.content.facts)).toEqual([]);
-  });
-
-  it("repairs an answer stored on the job whose fact never reached the master (old behavior)", async () => {
-    const { state, writeMaster } = fakeMaster([]);
-    const stored = analysis({ q1: "300" });
-    expect(missingAnswerFacts(stored.questions, stored.answers, state.content.facts)).toEqual(["q1"]);
-    const res = await saveAnswersInOrder({ analysis: stored, answers: { q1: "300" }, writeMaster, persist: () => {} });
-    expect(res).toMatchObject({ ok: true, added: 1 });
-    expect(state.content.facts).toEqual(["Users: 300"]);
-  });
-
-  it("an edited answer replaces its old fact; reports a failed answer write as stage 'answers'", async () => {
-    const { state, writeMaster } = fakeMaster(["300 (re: How many users?)", "other"]);
-    const res = await saveAnswersInOrder({
-      analysis: analysis({ q1: "300" }),
-      answers: { q1: "350" },
-      writeMaster,
-      persist: async () => {
-        throw new Error("Failed to fetch");
-      },
-    });
-    expect(res).toMatchObject({ ok: false, stage: "answers" });
-    expect(state.content.facts).toEqual(["other", "Users: 350"]);
-  });
-});
-
-describe("carryClientState", () => {
-  const prev: Analysis = {
-    ...normalizeAnalysis({}),
-    questions: [
-      { id: "q1", question: "How many users?", why: "" },
-      { id: "q2", question: "Which tools?", why: "" },
-      { id: "q3", question: "Team size?", why: "" },
-    ],
-    answers: { q1: "300" },
-  };
-
-  it("matches drafts to the new questions by text and keeps drafts whose question wasn't asked again", () => {
-    const fresh: Analysis = {
-      ...normalizeAnalysis({}),
-      questions: [
-        { id: "q1", question: "How many users?", why: "" },
-        { id: "n1", question: "  which TOOLS? ", why: "" },
-      ],
-      answers: { q1: "300" },
-    };
-    const out = carryClientState(prev, fresh, { q1: "300", q2: "Figma (draft)", q3: "4 people" });
-    expect(out.drafts).toEqual({ q1: "300", n1: "Figma (draft)", q3: "4 people" });
-    expect(out.analysis.questions.map((q) => q.id)).toEqual(["q1", "n1", "q3"]);
-    expect(out.analysis.answers).toEqual({ q1: "300" });
-    expect(out.changed).toBe(true);
-  });
-
-  it("nothing changes when the server already has everything", () => {
-    const fresh: Analysis = { ...prev, questions: [...prev.questions] };
-    const out = carryClientState(prev, fresh, { q1: "300" });
-    expect(out.changed).toBe(false);
-    expect(out.drafts).toEqual({ q1: "300" });
-  });
-
-  it("carries answers the server didn't see yet (saved on the page, still being written)", () => {
-    const fresh: Analysis = { ...normalizeAnalysis({}), questions: [{ id: "x", question: "How many users?", why: "" }], answers: {} };
-    const out = carryClientState(prev, fresh, {});
-    expect(out.analysis.answers).toEqual({ x: "300" });
-    expect(out.changed).toBe(true);
-  });
-});
-
 describe("guardNumbers", () => {
   const resume = "Built a dashboard used by 300 students. Cut costs by 15 percent. Managed a $2,500 budget.";
 
@@ -291,22 +175,6 @@ describe("guardNumbers", () => {
     expect(guardNumbers(t, [])).toEqual({ text: t, placeholders: [] });
   });
 
-  it("guardAnalysisNumbers rewrites suggestions and asks for the real value", () => {
-    const a = guardAnalysisNumbers(
-      {
-        ...normalizeAnalysis({}),
-        bullets: [
-          { bullet_id: "b1", rating: "weak", note: "", rewrite: "Cut load time by 40% for 300 students" },
-          { bullet_id: "b2", rating: "strong", note: "", rewrite: "" },
-        ],
-      },
-      [resume],
-    );
-    expect(a.bullets[0].rewrite).toBe("Cut load time by [X%] for 300 students");
-    expect(a.questions).toEqual([
-      expect.objectContaining({ bullet_id: "b1", placeholder: "[X%]", question: expect.stringContaining("[X%]") }),
-    ]);
-  });
 });
 
 function fakeTimers() {

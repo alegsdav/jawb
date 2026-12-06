@@ -88,7 +88,7 @@ describe("middleware allow-list", () => {
 
   it("answers API calls from a non-allowed user with 403", async () => {
     signedInAs("stranger@example.com");
-    const res = await middleware(req("/api/analyze"));
+    const res = await middleware(req("/api/cover-letter"));
     expect(res.status).toBe(403);
     expect(await res.json()).toEqual({ error: "This account isn't allowed to use this app." });
   });
@@ -113,7 +113,7 @@ describe("middleware allow-list", () => {
     expect(res.status).toBe(200);
     expect(auth.signOut).not.toHaveBeenCalled();
     process.env.ALLOWED_EMAILS = "";
-    expect((await middleware(req("/api/analyze"))).status).toBe(200);
+    expect((await middleware(req("/api/cover-letter"))).status).toBe(200);
   });
 
   it("with an empty ALLOWED_EMAILS, an account that wasn't invited is signed out", async () => {
@@ -136,7 +136,7 @@ describe("middleware matcher", () => {
   it("runs on pages and API routes, but not on static assets or the public fonts folder", () => {
     const re = new RegExp(`^${config.matcher[0]}$`);
     expect(re.test("/login")).toBe(true);
-    expect(re.test("/api/analyze")).toBe(true);
+    expect(re.test("/api/cover-letter")).toBe(true);
     expect(re.test("/fonts/Carlito-Regular.ttf")).toBe(false);
     expect(re.test("/_next/static/chunk.js")).toBe(false);
     expect(re.test("/favicon.ico")).toBe(false);

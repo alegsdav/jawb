@@ -24,10 +24,8 @@ export const MIGRATION_HINT =
 /** Columns added by migration 0002; strip them from writes when the migration is missing. */
 export const MIGRATION_0002_COLUMNS = ["deadline", "submitted_resume", "submitted_at", "submitted_tailored"] as const;
 
-export const MIGRATION_0006_COLUMNS = ["suggestions_total", "suggestions_pending"] as const;
-
 /** Every job column added after 0001; strip these from writes/selects when a migration is missing. */
-export const OPTIONAL_JOB_COLUMNS = [...MIGRATION_0002_COLUMNS, "reached_interview", ...MIGRATION_0006_COLUMNS] as const;
+export const OPTIONAL_JOB_COLUMNS = [...MIGRATION_0002_COLUMNS, "reached_interview"] as const;
 
 export const NETWORK_MESSAGE = "Couldn't reach the server. Check your connection and try again.";
 export const SERVER_DOWN_MESSAGE = "The server is having trouble right now. Try again in a minute.";
