@@ -37,7 +37,10 @@ const FIXTURE = {
     {
       id: "secother",
       title: "OTHER",
-      items: [{ id: "entblank", title: "", subtitle: "", location: "", dates: "", bullets: [] }],
+      items: [
+        { id: "entblank", title: "", subtitle: "", location: "", dates: "", bullets: [] },
+        { id: "entnohead", title: "", subtitle: "", location: "", dates: "", bullets: [{ id: "bul3", text: "Ran the chess club" }] },
+      ],
     },
     { id: "secawards", title: "AWARDS", items: [] },
   ],
@@ -59,6 +62,8 @@ const PLAIN = [
   "- Languages: Python, SQL",
   "",
   "## OTHER",
+  "- (untitled entry)",
+  "    [b:bul3] Ran the chess club",
   "",
   "## AWARDS",
   "",
@@ -81,6 +86,8 @@ const TAGGED = [
   "",
   "## OTHER [s:secother]",
   "- [e:entblank] (untitled entry)",
+  "- [e:entnohead] (untitled entry)",
+  "    [b:bul3] Ran the chess club",
   "",
   "## AWARDS [s:secawards]",
   "",
@@ -93,5 +100,46 @@ describe("the one resume-to-prompt renderer", () => {
 
   it("renders the tagged text the tutor sees, with section, entry and bullet ids", () => {
     expect(tutorResumeText(FIXTURE)).toBe(TAGGED);
+  });
+
+  it("keeps an untitled entry's bullets out of the entry above it in the plain text", () => {
+    const resume = {
+      header: { name: "Ada Lovelace", contact: "" },
+      sections: [
+        {
+          id: "secexp",
+          title: "EXPERIENCE",
+          items: [
+            {
+              id: "entacme",
+              title: "Acme",
+              subtitle: "Engineer",
+              location: "",
+              dates: "",
+              bullets: [
+                { id: "bula", text: "A" },
+                { id: "bulb", text: "B" },
+              ],
+            },
+            { id: "entuntitled", title: "", subtitle: "", location: "", dates: "", bullets: [{ id: "bulc", text: "C" }] },
+            { id: "entblanks", title: "", subtitle: "", location: "", dates: "", bullets: [{ id: "bulsp", text: "  " }] },
+          ],
+        },
+      ],
+    } as unknown as Resume;
+    expect(resumeToPromptText(resume)).toBe(
+      [
+        "Ada Lovelace",
+        "",
+        "",
+        "## EXPERIENCE",
+        "- Acme | Engineer",
+        "    [b:bula] A",
+        "    [b:bulb] B",
+        "- (untitled entry)",
+        "    [b:bulc] C",
+        "",
+      ].join("\n"),
+    );
   });
 });

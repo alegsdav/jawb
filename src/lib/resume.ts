@@ -197,9 +197,10 @@ export function resumeToPromptText(r: Resume, opts: { tagIds?: boolean } = {}): 
       const head = isInlineItem(it)
         ? [it.title, it.subtitle].filter(Boolean).join(": ")
         : [it.title, it.subtitle, it.location, it.dates].filter(Boolean).join(" | ");
+      const bullets = it.bullets.filter((b) => b.text.trim());
       if (opts.tagIds) lines.push(`- [e:${it.id}] ${head || "(untitled entry)"}`);
-      else if (head) lines.push(`- ${head}`);
-      for (const b of it.bullets) if (b.text.trim()) lines.push(`    [b:${b.id}] ${b.text}`);
+      else if (head || bullets.length) lines.push(`- ${head || "(untitled entry)"}`);
+      for (const b of bullets) lines.push(`    [b:${b.id}] ${b.text}`);
     }
     lines.push("");
   }
