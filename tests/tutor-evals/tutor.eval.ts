@@ -53,10 +53,10 @@ async function runScript({ scriptId }: ScriptInput): Promise<ScriptRun> {
   return play(scriptId, script.turns, { memory, master });
 }
 
-async function runJobScript(script: JobScript, jobTitle?: (master: Resume) => string): Promise<ScriptRun> {
+async function runJobScript(script: JobScript): Promise<ScriptRun> {
   const { master, memory } = studentFixture(script.student);
   const job = INSIGHT_JOB(master, JOB_VARIANTS[script.job]);
-  return play(script.id, script.turns, { memory, master, job: jobTitle ? { ...job, title: jobTitle(master) } : job });
+  return play(script.id, script.turns, { memory, master, job });
 }
 
 const actionsOf = <T extends TutorAction["type"]>(run: ScriptRun, type: T): Extract<TutorAction, { type: T }>[] =>

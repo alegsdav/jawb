@@ -70,7 +70,7 @@ One PR at a time, each leaving production working. Tickets marked "split" ship a
 7. JAWB-43: fit highlights read the match map when the job has one, and the old analysis otherwise.
 8. JAWB-44b: the switch-over. The job page shows the tutor pane, calls the prep run on open, and stops calling
    `/api/analyze`. From here on no job runs the old analysis, and the claim in `analysis_runs` is the prep run's alone.
-9. JAWB-36, 37, 38, 39, 40, 41: the tailoring actions, one PR each.
+9. JAWB-36, 37, 38, 39, 41: the tailoring actions, one PR each. JAWB-40 (headline) shipped and was removed (ADR 0035).
 10. JAWB-42: job tutor evals.
 11. JAWB-45: About Me replaces Facts. JAWB-46: fit as reasons, dashboard badge and progress bar removed.
 12. JAWB-50, then JAWB-47 (the cover letter must stop reading `jobs.analysis` before the old code is deleted).

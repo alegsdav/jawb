@@ -423,5 +423,7 @@ function ActionView({
           nudge={nudge ? { edit: nudge.edit, apply: nudge.apply, onPicked: nudge.onPicked } : undefined}
         />
       );
+    default:
+      return result.applied?.note ? <ActionNote>Edited this copy: {result.applied.note}</ActionNote> : null;
   }
 }
