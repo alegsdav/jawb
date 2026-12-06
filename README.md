@@ -62,13 +62,13 @@ Versions come from `package.json`.
 | Path | What is there |
 |---|---|
 | `src/app/(app)/` | Signed-in pages, inside the app shell. `page.tsx` is the dashboard at `/`. `resume/` is the master resume and its tutor. `jobs/[id]/` is one job: its tailored copy, job tutor and letter. `account/` is account settings and AI usage |
-| `src/app/api/` | Route handlers: `cover-letter`, `export`, `intake`, `parse-resume`, `tutor/` (`choice`, `facts/[id]/undo`, `memory`, `message`, `onboard`, `react`, `thread`) and `usage` |
+| `src/app/api/` | Route handlers: `cover-letter`, `export`, `intake`, `jobs/[id]/` (`prep`, `research`), `parse-resume`, `tutor/` (`choice`, `facts/[id]/undo`, `memory`, `message`, `onboard`, `react`, `thread`) and `usage` |
 | `src/app/login`, `signup`, `auth/callback` | Sign-in and invite sign-up pages, and the auth callback route |
 | `src/app/dev/` | Dev-only previews of the tutor and About Me on fixtures. They return 404 when `NODE_ENV` is `production` |
 | `src/components/` | UI. `tutor/` (the tutor pane, chat and cards), `dashboard/`, `job/` and `ui/` |
 | `src/lib/` | Logic shared by pages and routes. Notable files: `aiBudget.ts` (AI limits), `gemini.ts` (Gemini REST call), `fetch-job.ts` (job-link fetch and private-address guard), `db.ts` (error messages and migration fallbacks), `analysis.ts` (the AI's normalization and the number guard) and `tailor.ts` (the job's tailored copy). Subfolders: `doc/` (resume document model), `import/` (PDF and DOCX import), `tutor/` (tutor runtime, memory, actions) and `supabase/` (clients and allow-list) |
 | `src/middleware.ts` | Checks the session on every request except static assets, fonts and the public pages (login, signup, auth), and applies the allow-list |
-| `supabase/migrations/` | SQL files `0001` to `0018`. See Setup |
+| `supabase/migrations/` | SQL files `0001` to `0019`. See Setup |
 | `scripts/` | `create-invite.ts` (invite codes) and `copy-fonts.mjs` |
 | `tests/` | Vitest suites (`*.test.ts`), `server-only-stub.ts` and `tutor-evals/` (the tutor evals) |
 | `docs/specs/` | Build specs for larger features: the Resume Tutor (v1 to v2.5) and tailoring v3, the job tutor |
@@ -107,6 +107,7 @@ Versions come from `package.json`.
    | `0016_analysis_run_failures.sql` | Records a failed job analysis on its `analysis_runs` row instead of deleting it. For 3 minutes, other tabs and devices and the automatic first analysis show that error instead of starting a paid retry | Required. The page calls the new claim and status functions, so without it every claim reads as unknown and the page runs its analysis without waiting for another tab or device, losing 0014's protection too. Don't re-run 0014 after 0016: it brings back the old 3-argument claim function, which makes claim calls ambiguous |
    | `0017_job_tailoring.sql` | The `job_tailoring` table: each job's posting breakdown, match map and job tutor summary, with RLS | The job tutor's prep run answers 503 with "Run supabase/migrations/0017_job_tailoring.sql first." The rest of the job page keeps working |
    | `0018_job_tutor.sql` | `tutor_messages.job_id`, so a tutor thread can belong to a job, an index, and a chat policy that ties a job thread to the student's own job | Required. The master tutor filters on `job_id`, so without it the tutor can't load its conversation |
+   | `0019_job_research.sql` | `jobs.research`, the optional company research on a job (the careers page link, pasted text, notes on people in the role, and the phrases and values pulled out of them) | Optional. The Posting tab's research section isn't saved, and its "Pull out their language" button answers 503. The rest of the job page keeps working |
 
 2. **Auth redirect URLs**: under Authentication → URL Configuration, set the Site URL to your deployed URL
    (e.g. `https://your-app.vercel.app`) and add `https://your-app.vercel.app/**` and `http://localhost:3000/**`

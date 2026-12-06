@@ -64,6 +64,7 @@ const jobData = (over: Partial<JobTutorData> = {}): JobTutorData => ({
   breakdown: breakdown(),
   match: match(),
   savedBullets: [{ id: "sb-1", text: "Saved bullet" }],
+  research: null,
   ...over,
 });
 

@@ -26,7 +26,7 @@ function fitHeight(el: HTMLTextAreaElement | null) {
   el.style.height = `${el.scrollHeight}px`;
 }
 
-function GrowTextarea({ className = "", ...props }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
+export function GrowTextarea({ className = "", ...props }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
   const ref = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => fitHeight(ref.current));
   useEffect(() => {

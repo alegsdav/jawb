@@ -51,6 +51,7 @@ const JOB: JobTutorData = {
   breakdown,
   match,
   savedBullets: [],
+  research: null,
 };
 
 const usage = {

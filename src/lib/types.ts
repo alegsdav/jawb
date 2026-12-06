@@ -1,4 +1,5 @@
 import type { DocJSON, PageSetup } from "./doc/types";
+import type { JobResearch } from "./research";
 
 /**
  * Inline formatting over the characters [from, to) of one plain-text field (a bullet's text, an entry's
@@ -186,6 +187,7 @@ export type Job = {
   submitted_tailored: boolean | null;
   /** Set the first time the status enters Interview or Offer; stays true after a later Rejected (migration 0003). */
   reached_interview?: boolean | null;
+  research?: JobResearch | null;
   created_at: string;
   updated_at: string;
 };

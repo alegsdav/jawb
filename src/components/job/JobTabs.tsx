@@ -1,15 +1,116 @@
 "use client";
 
+import { useState } from "react";
 import type { Job } from "@/lib/types";
 import { countPlaceholders, plural } from "@/lib/facts";
+import { emptyResearch, type JobResearch } from "@/lib/research";
 import { PlaceholderTextarea } from "../PlaceholderTextarea";
 import { LoadingState } from "@/components/ui/loading-state";
 import { Menu, MenuItem } from "@/components/Menu";
 import type { CoverLetterKind } from "@/components/coverLetterDownload";
-import { PostingView } from "./PostingView";
+import { GrowTextarea, PostingView } from "./PostingView";
 
-export function PostingTab({ job, onPatch }: { job: Job; onPatch: (p: Partial<Job>) => void }) {
-  return <PostingView job={job} onPatch={onPatch} />;
+export function PostingTab({
+  job, quiet, onPatch, onPullResearch,
+}: {
+  job: Job;
+  quiet: boolean;
+  onPatch: (p: Partial<Job>) => void;
+  onPullResearch: () => Promise<string>;
+}) {
+  return (
+    <div>
+      <PostingView job={job} onPatch={onPatch} />
+      <CompanyResearch job={job} quiet={quiet} onPatch={onPatch} onPullResearch={onPullResearch} />
+    </div>
+  );
+}
+
+const RESEARCH_HEADING = "mt-10 text-[15px] font-semibold text-fg";
+const PILL = "rounded-full border border-border px-2.5 py-0.5 text-[13px] text-fg";
+
+function CompanyResearch({
+  job, quiet, onPatch, onPullResearch,
+}: {
+  job: Job;
+  quiet: boolean;
+  onPatch: (p: Partial<Job>) => void;
+  onPullResearch: () => Promise<string>;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const research: JobResearch = { ...emptyResearch(), ...(job.research ?? {}) };
+  const hasSource = !!research.url.trim() || !!research.page_text.trim();
+  const locked = quiet || busy;
+  const set = (p: Partial<JobResearch>) => onPatch({ research: { ...research, ...p } });
+  const pull = async () => {
+    setBusy(true);
+    setError("");
+    const message = await onPullResearch();
+    setError(message);
+    setBusy(false);
+  };
+  const textButton = "inline-flex min-h-10 items-center text-[13px] underline-offset-2 hover:underline disabled:no-underline disabled:opacity-50 sm:min-h-0";
+
+  return (
+    <section className="mt-2">
+      <h3 className={RESEARCH_HEADING}>Company research (optional)</h3>
+      <div className="mt-3 space-y-3 text-[14px] leading-relaxed text-fg">
+        <input
+          type="url"
+          value={research.url}
+          placeholder="Careers or About page link"
+          aria-label="Careers or About page link"
+          disabled={locked}
+          className="block w-full min-w-0 border-0 bg-transparent p-0 text-[13px] text-muted placeholder:text-muted focus:outline-none disabled:opacity-60"
+          onChange={(e) => set({ url: e.target.value })}
+        />
+        <GrowTextarea
+          aria-label="Or paste text from it"
+          placeholder="Or paste text from it"
+          value={research.page_text}
+          disabled={locked}
+          className="disabled:opacity-60"
+          onChange={(e) => set({ page_text: e.target.value })}
+        />
+        <GrowTextarea
+          aria-label="Notes on people in this role"
+          placeholder="What do people in this role highlight? (LinkedIn needs a login, so paste or type it)"
+          value={research.notes}
+          disabled={locked}
+          className="disabled:opacity-60"
+          onChange={(e) => set({ notes: e.target.value })}
+        />
+      </div>
+      {!quiet && (
+        <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-1">
+          <button
+            type="button"
+            className={`${textButton} font-medium text-fg`}
+            onClick={pull}
+            disabled={busy || !hasSource}
+          >
+            {busy ? <LoadingState label="Pulling out" /> : "Pull out their language"}
+          </button>
+        </div>
+      )}
+      {error && !busy && <p role="alert" className="mt-3 text-[13px] text-bad">{error}</p>}
+      {(research.phrases.length > 0 || research.values.length > 0) && (
+        <div className="mt-4 space-y-3">
+          {research.phrases.length > 0 && (
+            <ul className="flex flex-wrap gap-2" aria-label="Phrases the company uses">
+              {research.phrases.map((p) => <li key={p} className={PILL}>{p}</li>)}
+            </ul>
+          )}
+          {research.values.length > 0 && (
+            <ul className="flex flex-wrap gap-2" aria-label="Values the company states">
+              {research.values.map((v) => <li key={v} className={PILL}>{v}</li>)}
+            </ul>
+          )}
+        </div>
+      )}
+    </section>
+  );
 }
 
 export function CoverLetterTab({
