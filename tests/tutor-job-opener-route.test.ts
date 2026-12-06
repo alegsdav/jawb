@@ -43,6 +43,8 @@ import { POST } from "@/app/api/tutor/job/[id]/opener/route";
 const JOB_ID = "6f1c2a4e-9b3d-4e8a-8c1f-2d5e7a9b0c11";
 const params = (id: string) => ({ params: Promise.resolve({ id }) });
 const post = (id: string) => POST(new Request(`http://x/api/tutor/job/${id}/opener`, { method: "POST" }), params(id));
+const postWith = (id: string, body: unknown) =>
+  POST(new Request(`http://x/api/tutor/job/${id}/opener`, { method: "POST", body: JSON.stringify(body) }), params(id));
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -89,7 +91,22 @@ describe("POST /api/tutor/job/[id]/opener", () => {
     const res = await post(JOB_ID);
     expect(res.status).toBe(200);
     expect(h.createDeps).toHaveBeenCalledWith(expect.anything(), h.user!.id, { kind: "job", job_id: JOB_ID });
-    expect(h.runJobOpener).toHaveBeenCalledWith(expect.anything(), "test-model");
+    expect(h.runJobOpener).toHaveBeenCalledWith(expect.anything(), "test-model", undefined);
     expect(await res.json()).toEqual({ message: { id: "m1" } });
+  });
+
+  it("passes the page count from the body to the opener", async () => {
+    const res = await postWith(JOB_ID, { pages: 2 });
+    expect(res.status).toBe(200);
+    expect(h.runJobOpener).toHaveBeenCalledWith(expect.anything(), "test-model", 2);
+  });
+
+  it("answers 400 when the page count is not a whole number from 1 to the cap", async () => {
+    for (const pages of [0, 2.5, 21, "2"]) {
+      const res = await postWith(JOB_ID, { pages });
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: "That request isn't valid." });
+    }
+    expect(h.runJobOpener).not.toHaveBeenCalled();
   });
 });

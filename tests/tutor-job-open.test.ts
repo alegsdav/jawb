@@ -34,11 +34,11 @@ function stubJobServer(handlers: {
   thread: () => Response;
   opener?: () => Response;
 }) {
-  const calls: { url: string; method: string }[] = [];
+  const calls: { url: string; method: string; body?: string }[] = [];
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     const method = init?.method ?? "GET";
-    calls.push({ url, method });
+    calls.push({ url, method, body: typeof init?.body === "string" ? init.body : undefined });
     if (url === THREAD_URL) return handlers.thread();
     if (url === OPENER_URL && method === "POST") return (handlers.opener ?? (() => json(500, { error: "no opener" })))();
     return json(404, { error: "not found" });
@@ -110,6 +110,24 @@ describe("loadThread in job scope", () => {
     expect(out).toEqual({ kind: "error", error: text });
     expect(server.count(OPENER_URL, "POST")).toBe(1);
     expect(server.count(THREAD_URL)).toBe(1);
+  });
+
+  it("the opener request carries the copy's page count when it is known", async () => {
+    const server = stubJobServer({
+      thread: () => json(200, { messages: [], has_more: false }),
+      opener: () => json(200, { message: OPENER }),
+    });
+    await loadThread({ sleep: noSleep, now: () => 0 }, JOB, 2);
+    expect(server.calls.find((c) => c.url === OPENER_URL && c.method === "POST")?.body).toBe(JSON.stringify({ pages: 2 }));
+  });
+
+  it("the opener request sends no page count when it is not known", async () => {
+    const server = stubJobServer({
+      thread: () => json(200, { messages: [], has_more: false }),
+      opener: () => json(200, { message: OPENER }),
+    });
+    await loadThread({ sleep: noSleep, now: () => 0 }, JOB);
+    expect(server.calls.find((c) => c.url === OPENER_URL && c.method === "POST")?.body).toBe("{}");
   });
 
   it("an opener 400 is an error with the server's text", async () => {
