@@ -149,6 +149,13 @@ describe("job tutor deps", () => {
     await expect(deps.saveMessage({ opener: true, role: "assistant", content: "hi", actions: [] })).rejects.toBeInstanceOf(MessageIdTakenError);
   });
 
+  it("a unique violation on an ordinary message is not a taken opener", async () => {
+    const duplicate = { code: "23505", message: "duplicate key" };
+    const deps = createSupabaseTutorDeps(recordingSupabase([], {}, duplicate), USER, JOB_SCOPE);
+    const error = await deps.saveMessage({ role: "user", content: "hi", actions: [] }).catch((e: unknown) => e);
+    expect(error).not.toBeInstanceOf(MessageIdTakenError);
+  });
+
   it("any other insert error is reported as before, not as a taken id", async () => {
     const denied = { code: "42501", message: "permission denied for table tutor_messages" };
     const deps = createSupabaseTutorDeps(recordingSupabase([], {}, denied), USER, JOB_SCOPE);

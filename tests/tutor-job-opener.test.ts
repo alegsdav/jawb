@@ -232,6 +232,16 @@ describe("runJobOpener", () => {
     expect(vi.mocked(store.raw.saveMessage).mock.calls[0][0]).toMatchObject({ opener: true, role: "assistant" });
   });
 
+  it("still saves the opener when its id is taken by a row outside this thread", async () => {
+    const store = jobStore();
+    const model = new MockLanguageModelV4({ doGenerate: [generate(JSON.stringify(opener))] as never });
+    vi.mocked(store.raw.saveMessage).mockRejectedValueOnce(new MessageIdTakenError());
+    const out = await runJobOpener(store.deps, model as never, 2);
+    expect(out.message?.content).toBe(opener.message);
+    expect(store.messages).toHaveLength(1);
+    expect(vi.mocked(store.raw.saveMessage).mock.calls[1][0]).toMatchObject({ opener: false, role: "assistant" });
+  });
+
   it("saves no opener when a student message lands while the opener is being written, and still charges the call", async () => {
     const store = jobStore();
     const model = new MockLanguageModelV4({
@@ -248,7 +258,7 @@ describe("runJobOpener", () => {
 
   it("two openers for one job running at once save one opener, and both resolve and are charged", async () => {
     const store = jobStore();
-    vi.mocked(store.raw.hasAnyMessage).mockResolvedValue(false);
+    vi.mocked(store.raw.hasAnyMessage).mockResolvedValueOnce(false).mockResolvedValueOnce(false);
     const models = [0, 1].map(() => new MockLanguageModelV4({ doGenerate: [generate(JSON.stringify(opener))] as never }));
     const outs = await Promise.all(models.map((model) => runJobOpener(store.deps, model as never, 2)));
     expect(store.messages).toHaveLength(1);

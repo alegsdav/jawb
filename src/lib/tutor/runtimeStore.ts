@@ -213,7 +213,7 @@ export function createSupabaseTutorDeps(supabase: SupabaseClient, userId: string
         })
         .select(MESSAGE_COLS)
         .single();
-      if (isUniqueViolation(error)) throw new MessageIdTakenError();
+      if (m.opener && isUniqueViolation(error)) throw new MessageIdTakenError();
       check(error, "save the message");
       return asMessage(data as Row);
     },

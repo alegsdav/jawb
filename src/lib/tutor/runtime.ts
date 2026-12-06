@@ -1158,22 +1158,23 @@ export async function runJobOpener(deps: TutorDeps, model: LanguageModel, pages?
     const parsed = JobOpenerSchema.safeParse(parseJsonLoose(opener.text));
     if (!parsed.success) throw new Error("The AI returned an opener in the wrong shape. Try again.");
     if (await deps.hasAnyMessage()) return { message: null };
+    const row: NewMessage = {
+      opener: true,
+      role: "assistant",
+      content: parsed.data.message,
+      actions: [
+        {
+          id: globalThis.crypto.randomUUID(),
+          action: { type: "ask_question", question: "Where should we start?", chips: jobOpenerChips(plan, pages) },
+        },
+      ],
+    };
     try {
-      const message = await deps.saveMessage({
-        opener: true,
-        role: "assistant",
-        content: parsed.data.message,
-        actions: [
-          {
-            id: globalThis.crypto.randomUUID(),
-            action: { type: "ask_question", question: "Where should we start?", chips: jobOpenerChips(plan, pages) },
-          },
-        ],
-      });
-      return { message };
+      return { message: await deps.saveMessage(row) };
     } catch (e) {
-      if (e instanceof MessageIdTakenError) return { message: null };
-      throw e;
+      if (!(e instanceof MessageIdTakenError)) throw e;
+      if (await deps.hasAnyMessage()) return { message: null };
+      return { message: await deps.saveMessage({ ...row, opener: false }) };
     }
   });
 }
