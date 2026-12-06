@@ -1,4 +1,5 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { withAiBudget } from "../aiBudget";
 import { isMissingColumn, isMissingRelation, isUniqueViolation } from "../db";
@@ -129,6 +130,12 @@ export function scopeThread<Q>(q: Q, scope: TutorScope): Q {
   return (scope.kind === "master" ? builder.is("job_id", null) : builder.eq("job_id", scope.job_id)) as Q;
 }
 
+export function jobOpenerMessageId(userId: string, jobId: string): string {
+  const hex = createHash("sha256").update(`job-opener:${userId}:${jobId}`).digest("hex");
+  const variant = ((parseInt(hex[16], 16) & 0x3) | 0x8).toString(16);
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-${variant}${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
+
 export function createSupabaseTutorDeps(supabase: SupabaseClient, userId: string, scope: TutorScope = MASTER_SCOPE): TutorDeps {
   const profileRow = async () => {
     const { data, error } = await supabase.from("tutor_profile").select(PROFILE_COLS).maybeSingle();
@@ -197,7 +204,7 @@ export function createSupabaseTutorDeps(supabase: SupabaseClient, userId: string
       const { data, error } = await supabase
         .from("tutor_messages")
         .insert({
-          ...(m.id ? { id: m.id } : {}),
+          ...(m.opener && scope.kind === "job" ? { id: jobOpenerMessageId(userId, scope.job_id) } : {}),
           user_id: userId,
           job_id: scope.kind === "job" ? scope.job_id : null,
           role: m.role,

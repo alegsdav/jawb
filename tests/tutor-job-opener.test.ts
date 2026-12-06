@@ -90,9 +90,16 @@ function jobStore(job: JobTutorData | null = JOB) {
   const deps = {
     loadContext: vi.fn(async () => context()),
     saveMessage: vi.fn(async (m: NewMessage) => {
-      if (m.id && messages.some((x) => x.id === m.id)) throw new MessageIdTakenError();
+      const openerId = m.opener ? `opener-${JOB_ID}` : undefined;
+      if (openerId && messages.some((x) => x.id === openerId)) throw new MessageIdTakenError();
       const seq = ++n;
-      const row: TutorMessage = { created_at: new Date(Date.UTC(2026, 11, 1, 9, seq)).toISOString(), ...m, id: m.id ?? uid(0x900 + seq) };
+      const row: TutorMessage = {
+        created_at: new Date(Date.UTC(2026, 11, 1, 9, seq)).toISOString(),
+        role: m.role,
+        content: m.content,
+        actions: m.actions,
+        id: openerId ?? uid(0x900 + seq),
+      };
       messages.push(row);
       return row;
     }),
@@ -217,12 +224,12 @@ describe("runJobOpener", () => {
     expect(store.budgetCalls).toEqual([]);
   });
 
-  it("saves the opener with the job's id", async () => {
+  it("saves the opener as the job's one opener", async () => {
     const store = jobStore();
     const model = new MockLanguageModelV4({ doGenerate: [generate(JSON.stringify(opener))] as never });
     const out = await runJobOpener(store.deps, model as never, 2);
-    expect(out.message?.id).toBe(JOB_ID);
-    expect(vi.mocked(store.raw.saveMessage).mock.calls[0][0]).toMatchObject({ id: JOB_ID, role: "assistant" });
+    expect(out.message?.id).toBe(`opener-${JOB_ID}`);
+    expect(vi.mocked(store.raw.saveMessage).mock.calls[0][0]).toMatchObject({ opener: true, role: "assistant" });
   });
 
   it("saves no opener when a student message lands while the opener is being written, and still charges the call", async () => {

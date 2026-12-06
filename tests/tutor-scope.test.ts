@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { createSupabaseTutorDeps, listThread } from "@/lib/tutor/runtimeStore";
+import { createSupabaseTutorDeps, jobOpenerMessageId, listThread } from "@/lib/tutor/runtimeStore";
 import { MessageIdTakenError } from "@/lib/tutor/runtime";
 import { MASTER_SCOPE, type TutorScope } from "@/lib/tutor/types";
 
@@ -126,24 +126,33 @@ describe("job tutor deps", () => {
     expect(insert.args[0]).not.toHaveProperty("id");
   });
 
-  it("saveMessage with an id inserts that id, so the opener's id is the job's id", async () => {
+  it("saves the opener under an id made from the user and the job, so each job has one", async () => {
     const queries: Query[] = [];
     const deps = createSupabaseTutorDeps(recordingSupabase(queries), USER, JOB_SCOPE);
-    await deps.saveMessage({ id: JOB, role: "assistant", content: "hi", actions: [] });
+    await deps.saveMessage({ opener: true, role: "assistant", content: "hi", actions: [] });
     const [insert] = messageQueries(queries)[0].calls.filter((c) => c.method === "insert");
-    expect(insert.args[0]).toMatchObject({ id: JOB, user_id: USER, job_id: JOB, role: "assistant" });
+    expect(insert.args[0]).toMatchObject({ id: jobOpenerMessageId(USER, JOB), user_id: USER, job_id: JOB, role: "assistant" });
+    expect(insert.args[0]).not.toHaveProperty("opener");
+  });
+
+  it("makes a stable, valid uuid that differs by user and by job, and isn't the job's own id", () => {
+    const id = jobOpenerMessageId(USER, JOB);
+    expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(jobOpenerMessageId(USER, JOB)).toBe(id);
+    expect(id).not.toBe(JOB);
+    expect(jobOpenerMessageId("00000000-0000-4000-8000-000000000999", JOB)).not.toBe(id);
   });
 
   it("a unique violation on that insert is MessageIdTakenError: the job already has its opener", async () => {
     const duplicate = { code: "23505", message: 'duplicate key value violates unique constraint "tutor_messages_pkey"' };
     const deps = createSupabaseTutorDeps(recordingSupabase([], {}, duplicate), USER, JOB_SCOPE);
-    await expect(deps.saveMessage({ id: JOB, role: "assistant", content: "hi", actions: [] })).rejects.toBeInstanceOf(MessageIdTakenError);
+    await expect(deps.saveMessage({ opener: true, role: "assistant", content: "hi", actions: [] })).rejects.toBeInstanceOf(MessageIdTakenError);
   });
 
   it("any other insert error is reported as before, not as a taken id", async () => {
     const denied = { code: "42501", message: "permission denied for table tutor_messages" };
     const deps = createSupabaseTutorDeps(recordingSupabase([], {}, denied), USER, JOB_SCOPE);
-    const error = await deps.saveMessage({ id: JOB, role: "assistant", content: "hi", actions: [] }).catch((e: unknown) => e);
+    const error = await deps.saveMessage({ opener: true, role: "assistant", content: "hi", actions: [] }).catch((e: unknown) => e);
     expect(error).not.toBeInstanceOf(MessageIdTakenError);
     expect((error as Error).message).toBe("Couldn't save the message: permission denied for table tutor_messages");
   });

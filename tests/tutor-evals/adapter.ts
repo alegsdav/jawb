@@ -50,6 +50,7 @@ const USER = "eval-student";
 function turnDeps(input: TurnInput): TutorDeps {
   const mem = fakeMemoryStore();
   const messages: TutorMessage[] = input.history.slice();
+  const openers = new Set<string>();
   for (const m of messages) mem.state.messages.push({ id: m.id, user_id: USER });
   mem.state.facts.push(...input.memory.facts.map((f) => ({ ...f, user_id: USER })));
   mem.state.experiences.push(...input.memory.experiences.map((e) => ({ ...e, user_id: USER })));
@@ -70,8 +71,10 @@ function turnDeps(input: TurnInput): TutorDeps {
       };
     },
     async saveMessage(m) {
-      if (m.id && messages.some((x) => x.id === m.id)) throw new MessageIdTakenError();
-      const row: TutorMessage = { created_at: new Date().toISOString(), ...m, id: m.id ?? newUuid() };
+      if (m.opener && openers.size > 0) throw new MessageIdTakenError();
+      const { opener, ...rest } = m;
+      const row: TutorMessage = { created_at: new Date().toISOString(), ...rest, id: newUuid() };
+      if (opener) openers.add(row.id);
       messages.push(row);
       mem.state.messages.push({ id: row.id, user_id: USER });
       return row;

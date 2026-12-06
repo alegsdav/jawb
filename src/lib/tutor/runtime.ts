@@ -170,7 +170,7 @@ export type TutorContextData = {
   job?: JobTutorData;
 };
 
-export type NewMessage = { id?: string; role: "user" | "assistant"; content: string; actions: TutorStoredAction[] };
+export type NewMessage = { opener?: boolean; role: "user" | "assistant"; content: string; actions: TutorStoredAction[] };
 
 export type TutorDeps = {
   loadContext(): Promise<TutorContextData>;
@@ -1160,7 +1160,7 @@ export async function runJobOpener(deps: TutorDeps, model: LanguageModel, pages?
     if (await deps.hasAnyMessage()) return { message: null };
     try {
       const message = await deps.saveMessage({
-        id: job.id,
+        opener: true,
         role: "assistant",
         content: parsed.data.message,
         actions: [
