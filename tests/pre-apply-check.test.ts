@@ -27,7 +27,7 @@ describe("placeholder", () => {
   it("flags a visible paragraph with a [bracketed] placeholder, with no fix", () => {
     const issues = preApplyIssues(copy(line("a", "Led [N] people")));
     expect(issues).toEqual([
-      { kind: "placeholder", message: 'Still has a [placeholder]: "Led [N] people…"', paragraph_id: "a" },
+      { kind: "placeholder", message: 'Still has a [placeholder]: "Led [N] people"', paragraph_id: "a" },
     ]);
   });
 
@@ -52,13 +52,13 @@ describe("date_format", () => {
   it("converts month names to numbers when numbers are the majority", () => {
     const issues = preApplyIssues(copy(line("a", "A\t01/2024"), line("b", "B\t02/2023"), line("c", "C\tJan 2022")));
     expect(issues).toEqual([
-      expect.objectContaining({ kind: "date_format", paragraph_id: "c", fix: { text: "C\t01/2022" } }),
+      expect.objectContaining({ kind: "date_format", paragraph_id: "c", fix: expect.objectContaining({ text: "C\t01/2022" }) }),
     ]);
   });
 
   it("ties between month names and numbers keep the month-name style", () => {
     const issues = preApplyIssues(copy(line("a", "A\tJan 2024"), line("b", "B\t01/2023")));
-    expect(issues).toEqual([expect.objectContaining({ paragraph_id: "b", fix: { text: "B\tJan 2023" } })]);
+    expect(issues).toEqual([expect.objectContaining({ paragraph_id: "b", fix: expect.objectContaining({ text: "B\tJan 2023" }) })]);
   });
 
   it("an all-numeric copy has no date issue", () => {
@@ -71,7 +71,7 @@ describe("date_format", () => {
 
   it("flags the abbreviated minority when full and short month names are mixed", () => {
     const issues = preApplyIssues(copy(line("a", "A\tJanuary 2024"), line("b", "B\tFeb 2023"), line("c", "C\tMarch 2022")));
-    expect(issues).toEqual([expect.objectContaining({ kind: "date_format", paragraph_id: "b", fix: { text: "B\tFebruary 2023" } })]);
+    expect(issues).toEqual([expect.objectContaining({ kind: "date_format", paragraph_id: "b", fix: expect.objectContaining({ text: "B\tFebruary 2023" }) })]);
   });
 
   it("only the date part after the tab is changed", () => {
@@ -84,13 +84,13 @@ describe("open_end", () => {
   it("flags the minority open-end word and replaces it with the majority word", () => {
     const issues = preApplyIssues(copy(line("a", "A\tPresent"), line("b", "B\tPresent"), line("c", "C\tCurrent")));
     expect(issues).toEqual([
-      expect.objectContaining({ kind: "open_end", paragraph_id: "c", fix: { text: "C\tPresent" } }),
+      expect.objectContaining({ kind: "open_end", paragraph_id: "c", fix: expect.objectContaining({ text: "C\tPresent" }) }),
     ]);
   });
 
   it("a tie goes to Present", () => {
     const issues = preApplyIssues(copy(line("a", "A\tNow"), line("b", "B\tPresent")));
-    expect(issues).toEqual([expect.objectContaining({ paragraph_id: "a", fix: { text: "A\tPresent" } })]);
+    expect(issues).toEqual([expect.objectContaining({ paragraph_id: "a", fix: expect.objectContaining({ text: "A\tPresent" }) })]);
   });
 
   it("Present alone is not an issue", () => {
@@ -143,7 +143,7 @@ describe("repeated_word", () => {
   it("flags the same word twice in a row and removes the second", () => {
     const issues = preApplyIssues(copy(line("a", "Built the the dashboard")));
     expect(issues).toEqual([
-      expect.objectContaining({ kind: "repeated_word", paragraph_id: "a", fix: { text: "Built the dashboard" } }),
+      expect.objectContaining({ kind: "repeated_word", paragraph_id: "a", fix: expect.objectContaining({ text: "Built the dashboard" }) }),
     ]);
   });
 
@@ -180,7 +180,7 @@ describe("applyPreApplyFix", () => {
 
   it("returns the resume unchanged for an unknown paragraph or an issue without a fix", () => {
     const resume = copy(line("a", "Built the the dashboard"));
-    expect(applyPreApplyFix(resume, { kind: "repeated_word", message: "", paragraph_id: "nope", fix: { text: "x" } })).toBe(resume);
+    expect(applyPreApplyFix(resume, { kind: "repeated_word", message: "", paragraph_id: "nope", fix: { text: "x", edits: [{ from: 0, to: 1, text: "x" }] } })).toBe(resume);
     expect(applyPreApplyFix(resume, { kind: "placeholder", message: "", paragraph_id: "a" })).toBe(resume);
   });
 });
@@ -191,5 +191,68 @@ describe("ordering and cap", () => {
     const issues = preApplyIssues(copy(...entries));
     expect(issues).toHaveLength(12);
     expect(issues.map((i) => i.paragraph_id)).toEqual(entries.slice(0, 12).map((e) => e.node.attrs.id));
+  });
+});
+
+describe("fixes keep the line's formatting", () => {
+  it("removes a repeated word without touching a bold keyword later in the line", () => {
+    const bold: DocMark[] = [{ type: "bold" }];
+    const resume = copy({
+      node: {
+        type: "paragraph",
+        attrs: { id: "a" },
+        content: [
+          { type: "text", text: "Built the the " },
+          { type: "text", text: "React", marks: bold },
+          { type: "text", text: " dashboard" },
+        ],
+      },
+      listType: "bulletList",
+      depth: 1,
+      bullet: true,
+    });
+    const [issue] = preApplyIssues(resume);
+    const next = applyPreApplyFix(resume, issue);
+    const content = flattenDoc(resumeDoc(next))[0].node.content ?? [];
+    expect(content.map((n) => (n.type === "text" ? n.text : ""))).toEqual(["Built the ", "React", " dashboard"]);
+    expect(content[1]).toMatchObject({ marks: bold });
+  });
+
+  it("fixes a date after a bold title and leaves the title bold", () => {
+    const bold: DocMark[] = [{ type: "bold" }];
+    const resume = copy(
+      line("a", "Alpha\tJan 2024"),
+      line("b", "Beta\tFeb 2023"),
+      {
+        node: {
+          type: "paragraph",
+          attrs: { id: "c" },
+          content: [{ type: "text", text: "Acme", marks: bold }, { type: "tab" }, { type: "text", text: "03/2022" }],
+        },
+        listType: null,
+        depth: 0,
+        bullet: false,
+      },
+    );
+    const issue = preApplyIssues(resume).find((i) => i.paragraph_id === "c");
+    expect(issue?.fix?.text).toBe("Acme\tMar 2022");
+    const content = flattenDoc(resumeDoc(applyPreApplyFix(resume, issue!)))[2].node.content ?? [];
+    expect(content[0]).toMatchObject({ text: "Acme", marks: bold });
+    expect(content[2]).toMatchObject({ text: "Mar 2022" });
+  });
+});
+
+describe("default font", () => {
+  it("never flags bullets that use the document's default font against ones with an explicit font", () => {
+    const issues = preApplyIssues(
+      copy(
+        bullet("a", "One", { fontFamily: "Calibri" }),
+        bullet("b", "Two", { fontFamily: "Calibri" }),
+        bullet("c", "Three", { fontFamily: "Calibri" }),
+        bullet("d", "Four"),
+        bullet("e", "Five"),
+      ),
+    );
+    expect(kinds(issues)).toEqual([]);
   });
 });

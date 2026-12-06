@@ -1,5 +1,5 @@
 import { hasPlaceholder } from "./facts";
-import { findParagraph, flattenDoc, setParagraphText } from "./doc/model";
+import { flattenDoc, spliceParagraphText, type TextEdit } from "./doc/model";
 import type { DocMark, FlatParagraph } from "./doc/types";
 import { resumeDoc, withDoc } from "./resume";
 import type { Resume } from "./types";
@@ -8,7 +8,7 @@ export type PreApplyIssue = {
   kind: "placeholder" | "date_format" | "open_end" | "style" | "repeated_word";
   message: string;
   paragraph_id: string;
-  fix?: { text: string };
+  fix?: { text: string; edits: TextEdit[] };
 };
 
 const MAX_ISSUES = 12;
@@ -102,20 +102,18 @@ function dateMessage(copy: DateCopy): string {
     : "Dates here use full month names; the rest of the copy uses abbreviations.";
 }
 
-function dateFix(text: string, copy: DateCopy): { off: boolean; text: string } {
+function applyEdits(text: string, edits: readonly TextEdit[]): string {
+  let out = text;
+  for (const e of [...edits].sort((a, b) => b.from - a.from)) out = out.slice(0, e.from) + e.text + out.slice(e.to);
+  return out;
+}
+
+function dateEdits(text: string, copy: DateCopy): TextEdit[] {
   const split = dateFromTab(text);
-  if (!split) return { off: false, text };
-  const tokens = dateTokens(split.right);
-  if (!tokens.some((t) => dateIsOff(t, copy))) return { off: false, text };
-  let right = "";
-  let at = 0;
-  for (const t of tokens) {
-    right += split.right.slice(at, t.start);
-    right += dateIsOff(t, copy) ? convertDate(t, copy) : t.text;
-    at = t.end;
-  }
-  right += split.right.slice(at);
-  return { off: true, text: text.slice(0, split.offset) + right };
+  if (!split) return [];
+  return dateTokens(split.right)
+    .filter((t) => dateIsOff(t, copy))
+    .map((t) => ({ from: split.offset + t.start, to: split.offset + t.end, text: convertDate(t, copy) }));
 }
 
 function openEndTarget(texts: string[]): string | null {
@@ -137,12 +135,12 @@ function openEndTarget(texts: string[]): string | null {
   return best;
 }
 
-function openEndFix(text: string, target: string): { changed: boolean; text: string } {
+function openEndEdits(text: string, target: string): TextEdit[] {
   const split = dateFromTab(text);
-  if (!split) return { changed: false, text };
-  const right = split.right.replace(OPEN_END, (word) => (word.toLowerCase() === target ? word : OPEN_END_CANON[target]));
-  if (right === split.right) return { changed: false, text };
-  return { changed: true, text: text.slice(0, split.offset) + right };
+  if (!split) return [];
+  return [...split.right.matchAll(OPEN_END)]
+    .filter((m) => m[0].toLowerCase() !== target)
+    .map((m) => ({ from: split.offset + (m.index ?? 0), to: split.offset + (m.index ?? 0) + m[0].length, text: OPEN_END_CANON[target] }));
 }
 
 function textStyleOf(marks: DocMark[] | undefined): { fontSize?: string | null; fontFamily?: string | null } {
@@ -156,10 +154,8 @@ function dominant(p: FlatParagraph): { size: string; family: string } {
   for (const node of p.node.content ?? []) {
     if (node.type !== "text") continue;
     const style = textStyleOf(node.marks);
-    const size = style.fontSize ?? "";
-    const family = style.fontFamily ?? "";
-    sizes.set(size, (sizes.get(size) ?? 0) + node.text.length);
-    families.set(family, (families.get(family) ?? 0) + node.text.length);
+    if (style.fontSize) sizes.set(style.fontSize, (sizes.get(style.fontSize) ?? 0) + node.text.length);
+    if (style.fontFamily) families.set(style.fontFamily, (families.get(style.fontFamily) ?? 0) + node.text.length);
   }
   return { size: topKey(sizes), family: topKey(families) };
 }
@@ -185,14 +181,11 @@ function plurality(values: string[]): string | null {
   return sorted[0][0];
 }
 
-function repeatedWordFix(text: string): string {
-  let out = text;
-  let prev: string;
-  do {
-    prev = out;
-    out = out.replace(REPEATED_WORD_ALL, "$1");
-  } while (out !== prev);
-  return out;
+function repeatedWordEdits(text: string): TextEdit[] {
+  return [...text.matchAll(REPEATED_WORD_ALL)].map((m) => {
+    const start = (m.index ?? 0) + m[1].length;
+    return { from: start, to: (m.index ?? 0) + m[0].length, text: "" };
+  });
 }
 
 export function preApplyIssues(resume: Resume): PreApplyIssue[] {
@@ -204,35 +197,43 @@ export function preApplyIssues(resume: Resume): PreApplyIssue[] {
 
   const bullets = paragraphs.filter((p) => p.listType !== null && p.text.trim() !== "");
   const styles = new Map(bullets.map((p) => [p.id, dominant(p)] as const));
-  const sizeMode = plurality(bullets.map((p) => styles.get(p.id)!.size));
-  const familyMode = plurality(bullets.map((p) => styles.get(p.id)!.family));
+  const sizeMode = plurality(bullets.map((p) => styles.get(p.id)!.size).filter(Boolean));
+  const familyMode = plurality(bullets.map((p) => styles.get(p.id)!.family).filter(Boolean));
+  const doc = resumeDoc(resume);
+  const fixFor = (p: FlatParagraph, edits: TextEdit[]): PreApplyIssue["fix"] =>
+    edits.length && spliceParagraphText(doc, p.id, edits) ? { text: applyEdits(p.text, edits), edits } : undefined;
 
   const byParagraph = new Map<string, PreApplyIssue[]>();
   for (const p of paragraphs) {
     const found: PreApplyIssue[] = [];
     if (hasPlaceholder(p.text)) {
-      found.push({ kind: "placeholder", message: `Still has a [placeholder]: "${p.text.trim().slice(0, 60)}…"`, paragraph_id: p.id });
+      const quote = p.text.trim();
+      found.push({
+        kind: "placeholder",
+        message: `Still has a [placeholder]: "${quote.length > 60 ? `${quote.slice(0, 60)}…` : quote}"`,
+        paragraph_id: p.id,
+      });
     }
-    const dateFixed = dateFix(p.text, dates);
-    if (dateFixed.off) {
-      found.push({ kind: "date_format", message: dateMessage(dates), paragraph_id: p.id, fix: { text: dateFixed.text } });
+    const dated = dateEdits(p.text, dates);
+    if (dated.length) {
+      found.push({ kind: "date_format", message: dateMessage(dates), paragraph_id: p.id, fix: fixFor(p, dated) });
     }
     if (openTarget) {
-      const fixed = openEndFix(p.text, openTarget);
-      if (fixed.changed) {
+      const opened = openEndEdits(p.text, openTarget);
+      if (opened.length) {
         found.push({
           kind: "open_end",
           message: `This date uses a different word from the rest of the copy (use "${OPEN_END_CANON[openTarget]}").`,
           paragraph_id: p.id,
-          fix: { text: fixed.text },
+          fix: fixFor(p, opened),
         });
       }
     }
     const style = styles.get(p.id);
     if (style) {
-      if (familyMode !== null && style.family !== familyMode) {
+      if (familyMode !== null && style.family && style.family !== familyMode) {
         found.push({ kind: "style", message: "This bullet's font differs from your other bullets.", paragraph_id: p.id });
-      } else if (sizeMode !== null && style.size !== sizeMode) {
+      } else if (sizeMode !== null && style.size && style.size !== sizeMode) {
         found.push({ kind: "style", message: "This bullet's font size differs from your other bullets.", paragraph_id: p.id });
       }
     }
@@ -242,7 +243,7 @@ export function preApplyIssues(resume: Resume): PreApplyIssue[] {
         kind: "repeated_word",
         message: `"${repeated[0]}" repeats a word.`,
         paragraph_id: p.id,
-        fix: { text: repeatedWordFix(p.text) },
+        fix: fixFor(p, repeatedWordEdits(p.text)),
       });
     }
     if (found.length) byParagraph.set(p.id, found);
@@ -260,7 +261,6 @@ export function preApplyIssues(resume: Resume): PreApplyIssue[] {
 
 export function applyPreApplyFix(resume: Resume, issue: PreApplyIssue): Resume {
   if (!issue.fix) return resume;
-  const doc = resumeDoc(resume);
-  if (!findParagraph(doc, issue.paragraph_id)) return resume;
-  return withDoc(resume, setParagraphText(doc, issue.paragraph_id, issue.fix.text));
+  const next = spliceParagraphText(resumeDoc(resume), issue.paragraph_id, issue.fix.edits);
+  return next ? withDoc(resume, next) : resume;
 }

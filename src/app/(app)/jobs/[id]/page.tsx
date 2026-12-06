@@ -837,6 +837,7 @@ export default function JobPage() {
     setStatusBusy(true);
     try {
       await serial(async () => {
+        let reviewedCopy: Resume | null = null;
         for (let attempt = 0; attempt < 3; attempt++) {
           const fresh = await readJob(supabase, id);
           if (!fresh) return setError("This job was deleted on another device.");
@@ -848,8 +849,10 @@ export default function JobPage() {
             master,
             confirm: async (message) => window.confirm(message),
             review: async (issues, sent) => {
+              if (reviewedCopy) return reviewedCopy;
               const reviewed = await new Promise<Resume | null>((resolve) => setPreApply({ issues, copy: sent, resolve }));
               if (reviewed && docLatest.current && !sameJson(reviewed, docLatest.current)) showDoc(reviewed);
+              reviewedCopy = reviewed;
               return reviewed;
             },
           });

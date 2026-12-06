@@ -3,7 +3,7 @@ import { applyDates } from "./dates";
 import { flattenDoc } from "./doc/model";
 import { resumeDoc } from "./resume";
 import { preApplyIssues, type PreApplyIssue } from "./preApplyCheck";
-import { INTERVIEW_STATUSES, shouldOfferUnsubmit, shouldSnapshot, snapshotPatch, unsubmitPatch } from "./outcomes";
+import { INTERVIEW_STATUSES, isTailored, shouldOfferUnsubmit, shouldSnapshot, snapshotPatch, unsubmitPatch } from "./outcomes";
 
 export const UNSUBMIT_QUESTION = "Clear the submitted copy and applied date?";
 
@@ -33,7 +33,8 @@ export async function applyStatusChange(input: StatusChangeInput): Promise<Parti
   const patch: Partial<Job> = { status: next };
 
   if (shouldSnapshot(next, job.submitted_at)) {
-    let sent = sentResume ?? master;
+    const original = sentResume ?? master;
+    let sent = original;
     if (sent) {
       const issues = preApplyIssues(sent);
       if (issues.length) {
@@ -43,7 +44,7 @@ export async function applyStatusChange(input: StatusChangeInput): Promise<Parti
           sent = reviewed;
         } else if (!(await confirm(preApplyQuestion(issues)))) return null;
       }
-      Object.assign(patch, snapshotPatch(sent, master));
+      Object.assign(patch, snapshotPatch(sent, master), original ? { submitted_tailored: isTailored(original, master) } : {});
     }
     if (!job.date_applied) Object.assign(patch, applyDates(now));
   } else if (shouldOfferUnsubmit(next, job.submitted_at)) {

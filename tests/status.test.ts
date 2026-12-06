@@ -83,14 +83,14 @@ describe("applyStatusChange: first move into a sent status", () => {
     const withPh = resume("Cut costs by [X%] for [N] clients");
     const { p, confirm } = change(fresh, "applied", { sentResume: withPh, answer: true });
     const patch = await p;
-    expect(confirm).toHaveBeenCalledWith('Before you mark it applied, check this copy:\n- Still has a [placeholder]: "Cut costs by [X%] for [N] clients…"\nMark it anyway?');
+    expect(confirm).toHaveBeenCalledWith('Before you mark it applied, check this copy:\n- Still has a [placeholder]: "Cut costs by [X%] for [N] clients"\nMark it anyway?');
     expect(patch!.submitted_resume!.sections[0].items[0].bullets[0].text).toBe("Cut costs by [X%] for [N] clients");
   });
 
   it("asks before freezing [placeholders]; no cancels the whole change", async () => {
     const { p, confirm } = change(fresh, "interview", { sentResume: resume("Saved [X hrs]"), answer: false });
     expect(await p).toBeNull();
-    expect(confirm).toHaveBeenCalledWith('Before you mark it applied, check this copy:\n- Still has a [placeholder]: "Saved [X hrs]…"\nMark it anyway?');
+    expect(confirm).toHaveBeenCalledWith('Before you mark it applied, check this copy:\n- Still has a [placeholder]: "Saved [X hrs]"\nMark it anyway?');
   });
 
   it("counts placeholders in every visible field, not only bullets", async () => {
@@ -253,6 +253,16 @@ describe("applyStatusChange: review before freezing", () => {
     expect(review).toHaveBeenCalledOnce();
     expect(confirm).not.toHaveBeenCalled();
     expect(patch!.submitted_resume!.sections[0].items[0].bullets[0].text).toBe("Built the dashboard");
+  });
+
+  it("records whether the copy was tailored from the copy before the review's fixes", async () => {
+    const untailored = resume("Built the the dashboard");
+    const patch = await applyStatusChange({
+      job: fresh, next: "applied", sentResume: untailored, master: untailored, confirm: () => true,
+      review: async () => resume("Built the dashboard"), now,
+    });
+    expect(patch!.submitted_resume!.sections[0].items[0].bullets[0].text).toBe("Built the dashboard");
+    expect(patch!.submitted_tailored).toBe(false);
   });
 
   it("cancels the change when the review resolves null", async () => {
