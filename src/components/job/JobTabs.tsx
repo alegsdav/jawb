@@ -8,6 +8,7 @@ import { PlaceholderTextarea } from "../PlaceholderTextarea";
 import { LoadingState } from "@/components/ui/loading-state";
 import { Menu, MenuItem } from "@/components/Menu";
 import type { CoverLetterKind } from "@/components/coverLetterDownload";
+import type { SimilarLetter } from "@/lib/letterSimilarity";
 import { GrowTextarea, PostingView } from "./PostingView";
 
 export function PostingTab({
@@ -117,14 +118,15 @@ function CompanyResearch({
 }
 
 export function CoverLetterTab({
-  job, quiet, writing, error, canWrite, onWrite, onCopy, onPatch, onDownload, downloading, downloadError,
+  job, quiet, writing, error, canWrite, similar, onWrite, onCopy, onPatch, onDownload, downloading, downloadError,
 }: {
   job: Job;
   quiet: boolean;
   writing: boolean;
   error: string;
   canWrite: boolean;
-  onWrite: () => void;
+  similar: SimilarLetter | null;
+  onWrite: (distinctFrom?: string) => void;
   onCopy: () => void;
   onPatch: (p: Partial<Job>) => void;
   onDownload: (kind: CoverLetterKind) => void;
@@ -138,7 +140,7 @@ export function CoverLetterTab({
       <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
         {quiet && <p className="text-[13px] text-muted">The letter as you last saved it here.</p>}
         {!quiet && (
-          <button type="button" className={`${textButton} font-medium text-fg`} onClick={onWrite} disabled={writing || !canWrite}>
+          <button type="button" className={`${textButton} font-medium text-fg`} onClick={() => onWrite()} disabled={writing || !canWrite}>
             {writing ? <LoadingState label="Writing" /> : job.cover_letter ? "Regenerate" : "Draft cover letter"}
           </button>
         )}
@@ -164,13 +166,23 @@ export function CoverLetterTab({
           </div>
         )}
       </div>
+      {similar && !quiet && (
+        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px]">
+          <span className="text-muted">
+            This reads a lot like your letter for {similar.company || "another job"}. Want me to make it more specific to {job.company || "this job"}?
+          </span>
+          <button type="button" className={`${textButton} font-medium text-fg`} onClick={() => onWrite(similar.job_id)} disabled={writing}>
+            Make it more specific
+          </button>
+        </div>
+      )}
       {downloadError && (
         <p role="alert" className="mt-3 text-[13px] text-bad">{downloadError}</p>
       )}
       {error && !writing && !quiet && (
         <div role="alert" className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px]">
           <span className="text-bad">{error}</span>
-          <button type="button" className={`${textButton} text-fg`} onClick={onWrite}>Retry</button>
+          <button type="button" className={`${textButton} text-fg`} onClick={() => onWrite()}>Retry</button>
         </div>
       )}
       <div className="mt-6">
