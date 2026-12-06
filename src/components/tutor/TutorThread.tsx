@@ -8,7 +8,7 @@ import { findProposeEdit, isNudgeParts, nextFewerNudges } from "@/lib/tutor/nudg
 import { loadNudgeLevel, saveNudgeLevel } from "@/lib/tutor/nudgeClient";
 import type { TutorUIMessage } from "@/lib/tutor/api-contract";
 import { countRevealWords, isRevealed, nextRevealCount, parseTutorText, type RichBlock, type RichSpan } from "@/lib/tutor/richText";
-import { hasLaterUserMessage, saveFactChipKind, structuralLine, type StructuralOutcome, type UndoEntry } from "@/lib/tutor/useTutor";
+import { hasLaterUserMessage, isLegacyHeadline, legacyHeadlineLine, saveFactChipKind, structuralLine, type StructuralOutcome, type UndoEntry } from "@/lib/tutor/useTutor";
 import type { Target } from "@/lib/tutor/targets";
 import { LoadingState } from "@/components/ui/loading-state";
 import { ActionNote, FactChip } from "./FactChip";
@@ -355,8 +355,9 @@ function ActionView({
   nudge: NudgeView | null;
 }) {
   const { action, applied } = result;
-  if ((action as { type: string }).type === "set_headline") {
-    return applied?.note ? <ActionNote>Edited this copy: {applied.note}</ActionNote> : null;
+  if (isLegacyHeadline(result)) {
+    const line = legacyHeadlineLine(result);
+    return line ? <ActionNote>{line}</ActionNote> : null;
   }
   switch (action.type) {
     case "save_fact":

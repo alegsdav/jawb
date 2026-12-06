@@ -190,3 +190,10 @@ describe("asksForEdit: natural phrasings (v2.5)", () => {
     expect(asksForEdit("make sure it fits")).toBe(false);
   });
 });
+
+describe("asksForEdit: a conditional request and its question form", () => {
+  it("reads an \"if it needs it\" request as an edit request, and the question form as not one", () => {
+    expect(asksForEdit("Cut a bullet from this one if it needs it.")).toBe(true);
+    expect(asksForEdit("Should I cut a bullet from this one?")).toBe(false);
+  });
+});

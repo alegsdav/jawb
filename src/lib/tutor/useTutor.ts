@@ -229,6 +229,12 @@ export function structuralLine(applied: TutorActionResult["applied"], outcome?: 
   return note ? `Edited ${doc}: ${note}` : `Edited ${doc}.`;
 }
 
+export const isLegacyHeadline = (result: TutorActionResult): boolean => (result.action as { type: string }).type === "set_headline";
+
+export function legacyHeadlineLine(result: TutorActionResult): string | null {
+  return isLegacyHeadline(result) && result.applied?.note ? structuralLine(result.applied, undefined, true) : null;
+}
+
 export function liveOutcome(action: TutorAction, bridge: Pick<DocBridge, "applyStructural" | "applyJob">): StructuralOutcome | null {
   if (isStructuralAction(action)) {
     const out = bridge.applyStructural(action, { auto: true });
