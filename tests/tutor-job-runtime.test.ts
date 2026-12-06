@@ -72,6 +72,7 @@ function jobStore(job: JobTutorData | null = JOB) {
       return row;
     }),
     findOpener: vi.fn(async () => null),
+    hasAnyMessage: vi.fn(async () => false),
     setDaySummary: vi.fn(async () => {}),
     setSettings: vi.fn(async () => {}),
     withBudget: vi.fn(async <T,>(_action: string, fn: (m: typeof meter) => Promise<T>): Promise<T> => fn(meter)),

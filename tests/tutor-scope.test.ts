@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { createSupabaseTutorDeps, listThread } from "@/lib/tutor/runtimeStore";
+import { createSupabaseTutorDeps, jobOpenerMessageId, listThread } from "@/lib/tutor/runtimeStore";
+import { MessageIdTakenError } from "@/lib/tutor/runtime";
 import { MASTER_SCOPE, type TutorScope } from "@/lib/tutor/types";
 
 const USER = "11111111-1111-4111-8111-111111111111";
@@ -14,7 +15,9 @@ const JOB_FILTER = { method: "eq", args: ["job_id", JOB] };
 type Call = { method: string; args: unknown[] };
 type Query = { table: string; calls: Call[] };
 
-function recordingSupabase(queries: Query[], rows: Record<string, unknown> = {}): SupabaseClient {
+type PgError = { code: string; message: string };
+
+function recordingSupabase(queries: Query[], rows: Record<string, unknown> = {}, insertError: PgError | null = null): SupabaseClient {
   const from = (table: string) => {
     const query: Query = { table, calls: [] };
     queries.push(query);
@@ -23,7 +26,8 @@ function recordingSupabase(queries: Query[], rows: Record<string, unknown> = {})
       {
         get: (_target, key) => {
           if (key === "then") {
-            const result = { data: table in rows ? rows[table] : [], error: null, count: 0 };
+            const failed = insertError !== null && query.calls.some((c) => c.method === "insert");
+            const result = { data: table in rows ? rows[table] : [], error: failed ? insertError : null, count: 0 };
             return (onOk: (v: unknown) => unknown, onErr?: (e: unknown) => unknown) => Promise.resolve(result).then(onOk, onErr);
           }
           return (...args: unknown[]) => {
@@ -61,6 +65,15 @@ describe("master tutor deps", () => {
     expect(opener.calls).toContainEqual({ method: "eq", args: ["role", "assistant"] });
   });
 
+  it("hasAnyMessage reads only the master thread, from either role", async () => {
+    const queries: Query[] = [];
+    const deps = createSupabaseTutorDeps(recordingSupabase(queries), USER);
+    await deps.hasAnyMessage();
+    const [any] = messageQueries(queries);
+    expect(any.calls).toContainEqual(MASTER_FILTER);
+    expect(any.calls).not.toContainEqual({ method: "eq", args: ["role", "assistant"] });
+  });
+
   it("saveMessage inserts with job_id null", async () => {
     const queries: Query[] = [];
     const deps = createSupabaseTutorDeps(recordingSupabase(queries), USER);
@@ -72,7 +85,7 @@ describe("master tutor deps", () => {
   it("uses the master thread when no scope is passed", async () => {
     const queries: Query[] = [];
     const deps = createSupabaseTutorDeps(recordingSupabase(queries), USER);
-    await deps.findOpener();
+    await deps.hasAnyMessage();
     expect(messageQueries(queries)[0].calls).toContainEqual(MASTER_FILTER);
   });
 });
@@ -96,12 +109,59 @@ describe("job tutor deps", () => {
     expect(messageQueries(queries)[0].calls).toContainEqual(JOB_FILTER);
   });
 
+  it("hasAnyMessage reads only that job's thread", async () => {
+    const queries: Query[] = [];
+    const deps = createSupabaseTutorDeps(recordingSupabase(queries), USER, JOB_SCOPE);
+    await deps.hasAnyMessage();
+    expect(messageQueries(queries)[0].calls).toContainEqual(JOB_FILTER);
+    expect(messageQueries(queries)[0].calls).not.toContainEqual({ method: "eq", args: ["role", "assistant"] });
+  });
+
   it("saveMessage inserts with the job id", async () => {
     const queries: Query[] = [];
     const deps = createSupabaseTutorDeps(recordingSupabase(queries), USER, JOB_SCOPE);
     await deps.saveMessage({ role: "assistant", content: "hi", actions: [] });
     const [insert] = messageQueries(queries)[0].calls.filter((c) => c.method === "insert");
     expect(insert.args[0]).toMatchObject({ user_id: USER, job_id: JOB, role: "assistant" });
+    expect(insert.args[0]).not.toHaveProperty("id");
+  });
+
+  it("saves the opener under an id made from the user and the job, so each job has one", async () => {
+    const queries: Query[] = [];
+    const deps = createSupabaseTutorDeps(recordingSupabase(queries), USER, JOB_SCOPE);
+    await deps.saveMessage({ opener: true, role: "assistant", content: "hi", actions: [] });
+    const [insert] = messageQueries(queries)[0].calls.filter((c) => c.method === "insert");
+    expect(insert.args[0]).toMatchObject({ id: jobOpenerMessageId(USER, JOB), user_id: USER, job_id: JOB, role: "assistant" });
+    expect(insert.args[0]).not.toHaveProperty("opener");
+  });
+
+  it("makes a stable, valid uuid that differs by user and by job, and isn't the job's own id", () => {
+    const id = jobOpenerMessageId(USER, JOB);
+    expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(jobOpenerMessageId(USER, JOB)).toBe(id);
+    expect(id).not.toBe(JOB);
+    expect(jobOpenerMessageId("00000000-0000-4000-8000-000000000999", JOB)).not.toBe(id);
+  });
+
+  it("a unique violation on that insert is MessageIdTakenError: the job already has its opener", async () => {
+    const duplicate = { code: "23505", message: 'duplicate key value violates unique constraint "tutor_messages_pkey"' };
+    const deps = createSupabaseTutorDeps(recordingSupabase([], {}, duplicate), USER, JOB_SCOPE);
+    await expect(deps.saveMessage({ opener: true, role: "assistant", content: "hi", actions: [] })).rejects.toBeInstanceOf(MessageIdTakenError);
+  });
+
+  it("a unique violation on an ordinary message is not a taken opener", async () => {
+    const duplicate = { code: "23505", message: "duplicate key" };
+    const deps = createSupabaseTutorDeps(recordingSupabase([], {}, duplicate), USER, JOB_SCOPE);
+    const error = await deps.saveMessage({ role: "user", content: "hi", actions: [] }).catch((e: unknown) => e);
+    expect(error).not.toBeInstanceOf(MessageIdTakenError);
+  });
+
+  it("any other insert error is reported as before, not as a taken id", async () => {
+    const denied = { code: "42501", message: "permission denied for table tutor_messages" };
+    const deps = createSupabaseTutorDeps(recordingSupabase([], {}, denied), USER, JOB_SCOPE);
+    const error = await deps.saveMessage({ opener: true, role: "assistant", content: "hi", actions: [] }).catch((e: unknown) => e);
+    expect(error).not.toBeInstanceOf(MessageIdTakenError);
+    expect((error as Error).message).toBe("Couldn't save the message: permission denied for table tutor_messages");
   });
 });
 

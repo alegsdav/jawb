@@ -138,6 +138,13 @@ export class TutorSchemaMissingError extends Error {
   }
 }
 
+export class MessageIdTakenError extends Error {
+  constructor() {
+    super("That message is already saved.");
+    this.name = "MessageIdTakenError";
+  }
+}
+
 export type TutorBudgetAction = "tutor_message" | "tutor_onboard" | "tutor_job_opener";
 
 export type JobTutorData = {
@@ -163,12 +170,13 @@ export type TutorContextData = {
   job?: JobTutorData;
 };
 
-export type NewMessage = { role: "user" | "assistant"; content: string; actions: TutorStoredAction[] };
+export type NewMessage = { opener?: boolean; role: "user" | "assistant"; content: string; actions: TutorStoredAction[] };
 
 export type TutorDeps = {
   loadContext(): Promise<TutorContextData>;
   saveMessage(message: NewMessage): Promise<TutorMessage>;
   findOpener(): Promise<TutorMessage | null>;
+  hasAnyMessage(): Promise<boolean>;
   /**
    * Saves a fact the student stated (memory.ts saveTutorFact: ownership checks, dedupe, the message_id). A duplicate
    * returns the existing fact with duplicate: true and writes nothing. `embed` gives a new fact its vector.
@@ -1149,8 +1157,9 @@ export async function runJobOpener(deps: TutorDeps, model: LanguageModel, pages?
     meter.add(meterUsage(opener.totalUsage));
     const parsed = JobOpenerSchema.safeParse(parseJsonLoose(opener.text));
     if (!parsed.success) throw new Error("The AI returned an opener in the wrong shape. Try again.");
-    if (await deps.findOpener()) return { message: null };
-    const message = await deps.saveMessage({
+    if (await deps.hasAnyMessage()) return { message: null };
+    const row: NewMessage = {
+      opener: true,
       role: "assistant",
       content: parsed.data.message,
       actions: [
@@ -1159,8 +1168,14 @@ export async function runJobOpener(deps: TutorDeps, model: LanguageModel, pages?
           action: { type: "ask_question", question: "Where should we start?", chips: jobOpenerChips(plan, pages) },
         },
       ],
-    });
-    return { message };
+    };
+    try {
+      return { message: await deps.saveMessage(row) };
+    } catch (e) {
+      if (!(e instanceof MessageIdTakenError)) throw e;
+      if (await deps.hasAnyMessage()) return { message: null };
+      return { message: await deps.saveMessage({ ...row, opener: false }) };
+    }
   });
 }
 
