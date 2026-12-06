@@ -131,7 +131,7 @@ describe("weights and limits", () => {
     expect(AI_WEIGHTS).toMatchObject({
       parse_resume: "heavy",
       intake_meta: "light", cover_letter: "light",
-      tutor_message: "tutor", tutor_react: "tutor", tutor_onboard: "heavy",
+      tutor_message: "tutor", tutor_react: "tutor", tutor_onboard: "heavy", tutor_job_opener: "light",
     });
     expect(aiLimits({})).toEqual({
       heavy: { limit: 10, windowMs: 86400000, interval: "24 hours" },
@@ -246,7 +246,7 @@ describe("withAiBudget", () => {
     for (let i = 0; i < 5; i++) await withAiBudget(asClient(db), { action: "cover_letter", env, now: () => new Date(T0) }, async () => 1);
     const err = await withAiBudget(asClient(db), { action: "cover_letter", env, now: () => new Date(T0 + 50 * 60000) }, async () => 1).catch((e) => e);
     expect(err.message).toBe(
-      "You've reached your limit of 5 quick AI actions per hour (cover letters, job details and job prep). More open up in about 10 minutes.",
+      "You've reached your limit of 5 quick AI actions per hour (job details, job prep, company research, cover letters, facts pulled from documents and the job tutor's first message). More open up in about 10 minutes.",
     );
     expect(friendlyError(err.message)).toBe(err.message);
     const res = budgetErrorResponse(err)!;

@@ -151,8 +151,8 @@ Set these in `.env.local` for local development and in Vercel for production. `.
 | `ALLOWED_EMAILS` | Comma-separated emails allowed in without an invite (for example, the owner's account, made before invites). Invited accounts don't need to be listed |
 | `GEMINI_API_KEY` | Server only. Never commit it |
 | `GEMINI_MODEL` | Optional. Defaults to `gemini-4-hydrogen` |
-| `AI_HEAVY_PER_DAY` | Optional, default `10`. Resume imports and the tutor's first-run review per student per rolling 24 hours. Used as the fallback until migration 0008 |
-| `AI_LIGHT_PER_HOUR` | Optional, default `120`. Job prep, fact extraction, cover letters and posting details per student per rolling 60 minutes. Used as the fallback until migration 0008 |
+| `AI_HEAVY_PER_DAY` | Optional, default `10`. Resume imports and the tutor's first review of your master resume per student per rolling 24 hours. Used as the fallback until migration 0008 |
+| `AI_LIGHT_PER_HOUR` | Optional, default `120`. Job prep, company research, fact extraction, cover letters, posting details and the job tutor's first message per student per rolling 60 minutes. Used as the fallback until migration 0008 |
 
 Optional tutor tuning. Defaults live in `src/lib/tutor/config.ts` (the thinking budget in `src/lib/tutor/runtime.ts`). A bad value falls back to the default.
 

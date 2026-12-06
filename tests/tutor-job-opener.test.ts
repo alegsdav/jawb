@@ -187,7 +187,7 @@ describe("runJobOpener", () => {
       }),
     ]);
     expect(store.messages).toHaveLength(1);
-    expect(store.budgetCalls).toEqual(["tutor_onboard"]);
+    expect(store.budgetCalls).toEqual(["tutor_job_opener"]);
     expect(store.raw.claimOnboarding).not.toHaveBeenCalled();
     expect(store.raw.completeOnboarding).not.toHaveBeenCalled();
     expect(model.doGenerateCalls).toHaveLength(1);
@@ -203,12 +203,13 @@ describe("runJobOpener", () => {
     expect(store.budgetCalls).toEqual([]);
   });
 
-  it("saves nothing when another reply landed while the opener was being written", async () => {
+  it("saves nothing when another reply landed while the opener was being written, and still charges the call", async () => {
     const store = jobStore();
     const model = new MockLanguageModelV4({ doGenerate: [generate(JSON.stringify(opener))] as never });
     vi.mocked(store.raw.findOpener).mockResolvedValueOnce({ id: "x" } as never);
-    const out = await runJobOpener(store.deps, model as never);
-    expect(out.message).toBeNull();
+    await expect(runJobOpener(store.deps, model as never)).resolves.toEqual({ message: null });
+    expect(model.doGenerateCalls).toHaveLength(1);
+    expect(store.budgetCalls).toEqual(["tutor_job_opener"]);
     expect(store.messages).toHaveLength(0);
   });
 
