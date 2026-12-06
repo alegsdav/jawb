@@ -10,6 +10,7 @@ import {
   htmlToText,
   isListingTitle,
   JobClosedError,
+  looksLikeLoginWall,
   LISTING_MESSAGE,
 } from "@/lib/fetch-job";
 
@@ -287,27 +288,64 @@ describe("fetchPageFromUrl", () => {
 
   it("still refuses a paste-only site, with the research paste message", async () => {
     await expect(fetchPageFromUrl("https://www.linkedin.com/company/acme")).rejects.toThrow(
-      "LinkedIn pages can't be read automatically. Paste the text from it instead.",
+      "LinkedIn postings can't be read automatically.",
     );
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("still refuses a near-empty page", async () => {
     on("https://careers.acme.example/shell", () => html("<html><body><div id=\"root\"></div></body></html>"));
-    await expect(fetchPageFromUrl("https://careers.acme.example/shell")).rejects.toThrow(
-      "That page needs a login or loads with JavaScript. Paste the text from it instead.",
+    await expect(fetchPageFromUrl("https://careers.acme.example/shell")).rejects.toThrow("That page needs a login");
+  });
+
+  it("refuses a real sign-in page even when it has plenty of text", async () => {
+    on("https://careers.acme.example/login", () =>
+      html(`<html><head><title>Sign in | Acme</title></head><body><form><p>Email</p><p>Password</p></form><footer><p>${LONG}</p></footer></body></html>`),
+    );
+    await expect(fetchPageFromUrl("https://careers.acme.example/login")).rejects.toThrow("That page needs a login");
+  });
+
+  it("refuses a page that asks the visitor to log in to view it", async () => {
+    on("https://careers.acme.example/team", () =>
+      html(`<html><head><title>Our team</title></head><body><p>Log in to view this page.</p><p>${LONG}</p></body></html>`),
+    );
+    await expect(fetchPageFromUrl("https://careers.acme.example/team")).rejects.toThrow("That page needs a login");
+  });
+});
+
+describe("job links and the login-wall check", () => {
+  it("reads a job page whose top menu has a Sign in link", async () => {
+    on("https://jobs.acme.example/intern/7", () =>
+      html(`<html><head><title>Intern</title></head><body><nav><a>Sign in</a></nav><main><p>${LONG}</p></main></body></html>`),
+    );
+    const job = await fetchJobFromUrl("https://jobs.acme.example/intern/7");
+    expect(job.description).toContain("data pipelines in Python and SQL");
+  });
+
+  it("doesn't mistake \"design in\" for \"sign in\"", async () => {
+    on("https://jobs.acme.example/designer/3", () =>
+      html(`<html><head><title>Designer</title></head><body><main><p>You will design interfaces for our tools.</p><p>${LONG}</p></main></body></html>`),
+    );
+    const job = await fetchJobFromUrl("https://jobs.acme.example/designer/3");
+    expect(job.description).toContain("design interfaces");
+  });
+
+  it("still refuses a job page that asks the visitor to sign in to view it", async () => {
+    on("https://jobs.acme.example/intern/8", () =>
+      html(`<html><head><title>Intern</title></head><body><p>Sign in to view this job.</p><p>${LONG}</p></body></html>`),
+    );
+    await expect(fetchJobFromUrl("https://jobs.acme.example/intern/8")).rejects.toThrow(
+      "That page needs a login or loads with JavaScript. Paste the job description and keep the link.",
     );
   });
 });
 
-describe("job links with a Sign in menu", () => {
-  it("still refuses a job page with Sign in near the top", async () => {
-    on("https://jobs.acme.example/intern/7", () =>
-      html(`<html><head><title>Intern</title></head><body><nav><a>Sign in</a></nav><main><p>${LONG}</p></main></body></html>`),
-    );
-    await expect(fetchJobFromUrl("https://jobs.acme.example/intern/7")).rejects.toThrow(
-      "That page needs a login or loads with JavaScript. Paste the job description and keep the link.",
-    );
+describe("looksLikeLoginWall", () => {
+  it("flags a sign-in title or a log-in-to-view line, and passes a bare menu link", () => {
+    expect(looksLikeLoginWall("Log in | Acme", "")).toBe(true);
+    expect(looksLikeLoginWall("Careers", "Join now to see who you know")).toBe(true);
+    expect(looksLikeLoginWall("Careers", "Home Careers Sign in About us")).toBe(false);
+    expect(looksLikeLoginWall("Careers", "We design innovative tools")).toBe(false);
   });
 });
 

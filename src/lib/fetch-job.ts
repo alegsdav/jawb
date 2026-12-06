@@ -312,11 +312,11 @@ async function fetchPublic(url: URL, init: UndiciRequestInit, signal: AbortSigna
     try {
       current = new URL(location, current);
     } catch {
-      throw new JobFetchError(pasteMessage(null, false));
+      throw new JobFetchError(pasteMessage(null));
     }
     // A link can redirect to a login wall on another host (e.g. a short link to LinkedIn).
     const site = pasteOnlySite(current.href);
-    if (site) throw new JobFetchError(pasteMessage(site, false));
+    if (site) throw new JobFetchError(pasteMessage(site));
   }
 }
 
@@ -483,10 +483,10 @@ function fromJsonLd(html: string): FetchedJob | null {
   return null;
 }
 
-const pasteMessage = (site: string | null, anyPage: boolean) => {
-  const tail = anyPage ? "Paste the text from it instead." : "Paste the job description and keep the link.";
-  return site ? `${site} ${anyPage ? "pages" : "postings"} can't be read automatically. ${tail}` : `That page needs a login or loads with JavaScript. ${tail}`;
-};
+const pasteMessage = (site: string | null) =>
+  site
+    ? `${site} postings can't be read automatically. Paste the job description and keep the link.`
+    : "That page needs a login or loads with JavaScript. Paste the job description and keep the link.";
 
 export async function fetchJobFromUrl(rawUrl: string, timeoutMs = FETCH_TIMEOUT_MS): Promise<FetchedJob> {
   const job = await readJobLink(rawUrl, timeoutMs);
@@ -503,10 +503,16 @@ export async function fetchPageFromUrl(rawUrl: string, timeoutMs = FETCH_TIMEOUT
   return page.description;
 }
 
+const LOGIN_TITLE = /\b(sign in|sign up|log ?in)\b/i;
+const LOGIN_TEXT = /\b(?:(?:sign|log) in to (?:view|continue|apply|see)|join now to)\b/i;
+
+export const looksLikeLoginWall = (title: string, text: string): boolean =>
+  LOGIN_TITLE.test(title) || LOGIN_TEXT.test(text.slice(0, 600));
+
 async function readJobLink(rawUrl: string, timeoutMs: number, anyPage = false): Promise<FetchedJob> {
   const u = parseJobUrl(rawUrl);
   const site = pasteOnlySite(u.href);
-  if (site) throw new JobFetchError(pasteMessage(site, anyPage));
+  if (site) throw new JobFetchError(pasteMessage(site));
   const signal = AbortSignal.timeout(timeoutMs);
   if (!anyPage) {
     const known = await tryKnownBoards(u, signal).catch((e: unknown) => {
@@ -541,9 +547,6 @@ async function readJobLink(rawUrl: string, timeoutMs: number, anyPage = false): 
 
   const text = htmlToText(html.match(/<body[\s\S]*<\/body>/i)?.[0] ?? html);
   if (!anyPage && CLOSED_TEXT.test(text.slice(0, CLOSED_CHECK_CHARS))) throw new JobClosedError(CLOSED_MESSAGE);
-  const loginWall = !anyPage && /sign in|log in to view|join now/i.test(text.slice(0, 600));
-  if (text.length < 300 || loginWall) {
-    throw new JobFetchError(pasteMessage(pasteOnlySite(finalUrl.href), anyPage));
-  }
+  if (text.length < 300 || looksLikeLoginWall(title, text)) throw new JobFetchError(pasteMessage(null));
   return { source: "page", title, company: "", location: "", description: text.slice(0, 20000) };
 }
