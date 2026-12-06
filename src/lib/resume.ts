@@ -189,15 +189,16 @@ function normalizeBullet(v: unknown, legacy: boolean): Bullet {
  * Plain-text rendering with bullet ids, used in AI prompts. Plain text only: formatting never reaches the AI.
  * An inline item is one line: its title, then ": subtitle" when it has one (data from before version 3).
  */
-export function resumeToPromptText(r: Resume): string {
+export function resumeToPromptText(r: Resume, opts: { tagIds?: boolean } = {}): string {
   const lines = [r.header.name, r.header.contact, ""];
   for (const s of r.sections) {
-    lines.push(`## ${s.title}`);
+    lines.push(opts.tagIds ? `## ${s.title} [s:${s.id}]` : `## ${s.title}`);
     for (const it of s.items) {
       const head = isInlineItem(it)
         ? [it.title, it.subtitle].filter(Boolean).join(": ")
         : [it.title, it.subtitle, it.location, it.dates].filter(Boolean).join(" | ");
-      if (head) lines.push(`- ${head}`);
+      if (opts.tagIds) lines.push(`- [e:${it.id}] ${head || "(untitled entry)"}`);
+      else if (head) lines.push(`- ${head}`);
       for (const b of it.bullets) if (b.text.trim()) lines.push(`    [b:${b.id}] ${b.text}`);
     }
     lines.push("");

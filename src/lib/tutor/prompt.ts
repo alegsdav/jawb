@@ -1,4 +1,6 @@
 import type { Fact, Resume } from "../types";
+import { resumeToPromptText } from "../resume";
+import { TUTOR_JUDGMENT } from "../promptRules";
 import type { PendingLink } from "./autolink";
 import { PAGE_COUNT_MAX, type ChipId } from "./api-contract";
 import { estimateTokens, selectMemory, type RetrievalOptions } from "./retrieval";
@@ -46,7 +48,7 @@ EDITS
 - When you add or swap in an entry, its bullets are placeholders in brackets. End that reply with ask_question offering example bullets for it (chips such as "Yes, show examples" and "I'll write them"). Next turn the RESUME has the new entry's [e:ID], so a yes becomes show_examples with for_entry_id.
 - After a structural edit, say what changed in one short line, and name where a removed entry went (About Me). Never say you changed, updated or saved the resume unless a structural tool was called in this turn and was applied.
 - Say you suggested or added an edit only in a turn where you called propose_edit and it was shown. Never say an edit was suggested or added unless you called the tool in this turn. If the result says "not shown", fix the id from RESUME and call it again, or tell the student plainly that no suggestion was made.
-- Judgment for any recruiter (condensed from the review rubric): section order sends signals (education first for students, technical skills near the bottom, leadership shows teamwork); fewer, stronger entries beat many weak ones; outcomes, not duties (result, then measure, then how); specific, not fluffy; each bullet opens with a varied strong past-tense verb (present tense for current roles); no personal pronouns; no full sentences; consistent tense, dates and punctuation; one page for an undergraduate; skills list concrete tools and languages, not soft-skill buzzwords.
+${TUTOR_JUDGMENT}
 
 EXAMPLES AND QUESTIONS
 - show_examples teaches what strong looks like: 2 to 4 example bullets on one topic. They are examples, not the student's facts, and they may be aspirational. They are never saved; the student picks one to insert.
@@ -102,20 +104,7 @@ export const CHIP_INTENTS: Record<ChipId, string> = {
 };
 
 export function tutorResumeText(r: Resume): string {
-  const lines = [r.header.name, r.header.contact, ""];
-  for (const s of r.sections) {
-    lines.push(`## ${s.title} [s:${s.id}]`);
-    for (const it of s.items) {
-      const inline = !it.bullets.length && !it.dates && !it.location;
-      const head = inline
-        ? [it.title, it.subtitle].filter(Boolean).join(": ")
-        : [it.title, it.subtitle, it.location, it.dates].filter(Boolean).join(" | ");
-      lines.push(`- [e:${it.id}] ${head || "(untitled entry)"}`);
-      for (const b of it.bullets) if (b.text.trim()) lines.push(`    [b:${b.id}] ${b.text}`);
-    }
-    lines.push("");
-  }
-  return lines.join("\n");
+  return resumeToPromptText(r, { tagIds: true });
 }
 
 const CLOSE_TAG = /<\s*\/\s*([A-Za-z_][\w-]*)/g;
