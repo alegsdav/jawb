@@ -12,6 +12,7 @@
  */
 import { z } from "zod";
 import type { Fact } from "../types";
+import { dateEndKey, isNewestFirst } from "./chronology";
 import type { Experience, TutorScope } from "./types";
 
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -144,6 +145,10 @@ export const RemoveEntryInput = z.object({
 export const MoveEntryInput = z.object({
   entry_id: docId,
   direction: z.enum(["up", "down"]),
+  break_order: z
+    .boolean()
+    .optional()
+    .describe("Job copy only: true lets this move put an older entry above a newer one. Set it only after the student agreed."),
   requirement_ids: requirementIds,
 });
 
@@ -210,8 +215,9 @@ export function isJobOnlyAction(name: string): name is JobOnlyAction {
 
 export function toolSchemaFor(name: ActionName, scope: TutorScope): z.ZodObject {
   const schema: z.ZodObject = ACTION_TOOL_SCHEMAS[name];
-  if (scope.kind === "job" || !("requirement_ids" in schema.shape)) return schema;
-  return z.object(Object.fromEntries(Object.entries(schema.shape).filter(([key]) => key !== "requirement_ids")));
+  const jobOnlyKeys = ["requirement_ids", "break_order"];
+  if (scope.kind === "job" || !jobOnlyKeys.some((key) => key in schema.shape)) return schema;
+  return z.object(Object.fromEntries(Object.entries(schema.shape).filter(([key]) => !jobOnlyKeys.includes(key))));
 }
 
 export function toolNamesFor(scope: TutorScope): ActionName[] {
@@ -345,6 +351,7 @@ export type ValidationContext = {
   masterEntryIds: Set<string>;
   masterSectionIds: Set<string>;
   masterBulletsByEntry: Map<string, string[]>;
+  entriesBySection: Map<string, { id: string; dates: string }[]>;
   factsById: Map<string, Fact>;
   requirementIds: Set<string>;
   savedBullets: Map<string, string>;
@@ -354,6 +361,42 @@ export type ValidationContext = {
 export type ValidationResult = { ok: true; action: TutorAction } | { ok: false; reason: string };
 
 const wholeWord = (term: string) => new RegExp(`(?<!\\w)${escapeRegExp(term)}(?!\\w)`, "i");
+
+export const NEWEST_FIRST_BROKEN =
+  "move_entry would put an older entry above a newer one. Keep entries newest first: ask the student, and set break_order only after they agree in a later message";
+
+type DatedEntry = { id: string; dates: string };
+
+function sectionMove(sections: Map<string, DatedEntry[]>, entryId: string, direction: "up" | "down") {
+  for (const [sectionId, items] of sections) {
+    const at = items.findIndex((item) => item.id === entryId);
+    if (at < 0) continue;
+    const to = direction === "up" ? at - 1 : at + 1;
+    if (to < 0 || to >= items.length) return null;
+    const moved = [...items];
+    [moved[at], moved[to]] = [moved[to], moved[at]];
+    return { sectionId, before: items, after: moved };
+  }
+  return null;
+}
+
+export function recordEntryMove(sections: Map<string, DatedEntry[]>, entryId: string, direction: "up" | "down"): void {
+  const move = sectionMove(sections, entryId, direction);
+  if (move) sections.set(move.sectionId, move.after);
+}
+
+export function recordEntryRemoval(sections: Map<string, DatedEntry[]>, entryId: string): void {
+  for (const [sectionId, items] of sections) {
+    if (items.some((item) => item.id === entryId)) sections.set(sectionId, items.filter((item) => item.id !== entryId));
+  }
+}
+
+function movesOutOfNewestFirst(entryId: string, direction: "up" | "down", ctx: ValidationContext): boolean {
+  const move = sectionMove(ctx.entriesBySection, entryId, direction);
+  if (!move) return false;
+  const keysOf = (items: DatedEntry[]) => items.map((item) => dateEndKey(item.dates));
+  return isNewestFirst(keysOf(move.before)) && !isNewestFirst(keysOf(move.after));
+}
 
 export function validateAction(action: TutorAction, ctx: ValidationContext): ValidationResult {
   if (ctx.scope === "master" && "requirement_ids" in action && action.requirement_ids !== undefined) {
@@ -408,8 +451,13 @@ function checkAction(action: TutorAction, ctx: ValidationContext): ValidationRes
       if (!onMasterEntry(action.entry_id)) return bad("entry_id is not on the resume");
       return { ok: true, action };
     case "remove_entry":
+      if (!onMasterEntry(action.entry_id)) return bad("entry_id is not on the resume");
+      return { ok: true, action };
     case "move_entry":
       if (!onMasterEntry(action.entry_id)) return bad("entry_id is not on the resume");
+      if (ctx.scope === "job" && action.break_order !== true && movesOutOfNewestFirst(action.entry_id, action.direction, ctx)) {
+        return bad(NEWEST_FIRST_BROKEN);
+      }
       return { ok: true, action };
     case "add_bullet": {
       const bullets = ctx.masterBulletsByEntry.get(action.entry_id);

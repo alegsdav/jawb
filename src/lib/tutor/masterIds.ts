@@ -5,7 +5,7 @@ import type { ValidationContext } from "./actions";
 
 export type MasterIds = Pick<
   ValidationContext,
-  "masterSectionIds" | "masterEntryIds" | "masterBulletIds" | "masterBulletsByEntry"
+  "masterSectionIds" | "masterEntryIds" | "masterBulletIds" | "masterBulletsByEntry" | "entriesBySection"
 >;
 
 export function masterIdsOf(master: Resume): MasterIds {
@@ -14,8 +14,10 @@ export function masterIdsOf(master: Resume): MasterIds {
   const masterEntryIds = new Set<string>();
   const masterBulletIds = new Set<string>();
   const masterBulletsByEntry = new Map<string, string[]>();
+  const entriesBySection = new Map<string, { id: string; dates: string }[]>();
   for (const sec of outline.sections) {
     masterSectionIds.add(sec.id);
+    entriesBySection.set(sec.id, sec.items.map((it) => ({ id: it.id, dates: it.dates })));
     for (const it of sec.items) {
       masterEntryIds.add(it.id);
       const bullets = it.bullets.map((b) => b.id);
@@ -23,5 +25,5 @@ export function masterIdsOf(master: Resume): MasterIds {
       masterBulletsByEntry.set(it.id, bullets);
     }
   }
-  return { masterSectionIds, masterEntryIds, masterBulletIds, masterBulletsByEntry };
+  return { masterSectionIds, masterEntryIds, masterBulletIds, masterBulletsByEntry, entriesBySection };
 }

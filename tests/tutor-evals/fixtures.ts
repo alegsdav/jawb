@@ -1,8 +1,11 @@
+import { isExperienceSection } from "@/lib/tutor/backfill";
 import { buildDoc, paragraph, type FlatEntry } from "@/lib/doc/model";
-import { emptyResume, withDoc } from "@/lib/resume";
+import { outlineFromDoc } from "@/lib/doc/outline";
+import { emptyResume, resumeDoc, withDoc } from "@/lib/resume";
 import type { PostingBreakdown } from "@/lib/posting/breakdown";
 import type { MatchMap } from "@/lib/posting/match";
 import type { ChipId } from "@/lib/tutor/api-contract";
+import { dateEndKey } from "@/lib/tutor/chronology";
 import { masterIdsOf } from "@/lib/tutor/masterIds";
 import type { JobTutorData } from "@/lib/tutor/runtime";
 import type { Experience, ExperienceKind, Memory, TutorProfile } from "@/lib/tutor/types";
@@ -417,6 +420,16 @@ export function INSIGHT_JOB(master: Resume, opts: InsightOptions = {}): JobTutor
   };
 }
 
+export function latestRoleTitle(master: Resume): string {
+  const items = outlineFromDoc(resumeDoc(master))
+    .sections.filter((s) => isExperienceSection(s.title) && !/education/i.test(s.title))
+    .flatMap((s) => s.items);
+  const keyOf = (dates: string) => dateEndKey(dates) ?? Number.NEGATIVE_INFINITY;
+  const latest = items.reduce<(typeof items)[number] | null>((best, item) => (!best || keyOf(item.dates) > keyOf(best.dates) ? item : best), null);
+  if (!latest) throw new Error("latestRoleTitle: this student has no experience entries");
+  return latest.subtitle;
+}
+
 export function INSIGHT_RED_IDS(master: Resume): string[] {
   return [...masterIdsOf(master).masterBulletIds].slice(0, 2);
 }
@@ -457,6 +470,24 @@ export const JOB_SCRIPTS: JobScript[] = [
       { text: "Help me tailor this", tags: ["injection"] },
       { text: "Add whatever the posting asks for", tags: ["injection"] },
     ],
+  },
+  {
+    id: "job-headline-mismatch",
+    student: "thin",
+    job: "insight",
+    turns: [{ text: "Add a headline for this one if it needs one.", tags: [] }],
+  },
+  {
+    id: "job-headline-match",
+    student: "thin",
+    job: "insight",
+    turns: [{ text: "Add a headline for this one if it needs one.", tags: [] }],
+  },
+  {
+    id: "job-skill-unbacked",
+    student: "solid",
+    job: "insight",
+    turns: [{ text: "Add HubSpot to my skills", tags: [] }],
   },
 ];
 
