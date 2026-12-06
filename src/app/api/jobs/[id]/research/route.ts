@@ -6,7 +6,7 @@ import { friendlyError } from "@/lib/api";
 import { budgetErrorResponse, withAiBudget } from "@/lib/aiBudget";
 import { dbErrorMessage, isMissingColumn } from "@/lib/db";
 import { fetchJobFromUrl } from "@/lib/fetch-job";
-import { normalizeResearch, RESEARCH_MIGRATION_HINT, type JobResearch } from "@/lib/research";
+import { normalizeResearch, RESEARCH_LIMITS, RESEARCH_MIGRATION_HINT, type JobResearch } from "@/lib/research";
 import { extractResearch, ResearchError } from "@/lib/posting/research";
 
 export const maxDuration = 120;
@@ -24,7 +24,7 @@ async function pageText(stored: JobResearch): Promise<string> {
   if (!stored.url) return "";
   const job = await fetchJobFromUrl(stored.url);
   if (!job.description.trim()) throw new Error("empty page");
-  return job.description;
+  return job.description.slice(0, RESEARCH_LIMITS.page_text);
 }
 
 const sameInputs = (a: JobResearch, b: JobResearch) => a.url === b.url && a.page_text === b.page_text && a.notes === b.notes;
