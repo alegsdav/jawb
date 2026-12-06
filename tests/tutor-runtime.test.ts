@@ -76,6 +76,7 @@ function fakeStore(over: Partial<TutorContextData> & { profile?: Partial<TutorPr
       return row;
     }),
     findOpener: vi.fn(async () => messages.find((m) => m.role === "assistant") ?? null),
+    hasAnyMessage: vi.fn(async () => messages.length > 0),
     saveFact: vi.fn(async (f: Parameters<typeof saveTutorFact>[2], embed?: Parameters<typeof saveTutorFact>[3]) => {
       const saved = await saveTutorFact(mem.store, USER, f, embed);
       if (!saved.duplicate) state.facts.push(saved.fact);

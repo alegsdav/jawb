@@ -1,7 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { withAiBudget } from "../aiBudget";
-import { isMissingColumn, isMissingRelation } from "../db";
+import { isMissingColumn, isMissingRelation, isUniqueViolation } from "../db";
 import { FACT_COLS } from "../factStore";
 import { normalizeResume, emptyResume } from "../resume";
 import type { Fact, Resume } from "../types";
@@ -13,7 +13,7 @@ import type { ThreadQuery, ThreadResponse } from "./api-contract";
 import { embedText } from "./embed";
 import { saveTutorFact } from "./memory";
 import { supabaseMemoryStore } from "./memoryStore";
-import { TutorSchemaMissingError, type JobTutorData, type NewMessage, type TutorContextData, type TutorDeps } from "./runtime";
+import { MessageIdTakenError, TutorSchemaMissingError, type JobTutorData, type NewMessage, type TutorContextData, type TutorDeps } from "./runtime";
 import { MASTER_SCOPE, type Experience, type TutorMessage, type TutorPriorities, type TutorProfile, type TutorScope, type TutorSettings } from "./types";
 
 /**
@@ -197,6 +197,7 @@ export function createSupabaseTutorDeps(supabase: SupabaseClient, userId: string
       const { data, error } = await supabase
         .from("tutor_messages")
         .insert({
+          ...(m.id ? { id: m.id } : {}),
           user_id: userId,
           job_id: scope.kind === "job" ? scope.job_id : null,
           role: m.role,
@@ -205,6 +206,7 @@ export function createSupabaseTutorDeps(supabase: SupabaseClient, userId: string
         })
         .select(MESSAGE_COLS)
         .single();
+      if (isUniqueViolation(error)) throw new MessageIdTakenError();
       check(error, "save the message");
       return asMessage(data as Row);
     },
@@ -217,6 +219,12 @@ export function createSupabaseTutorDeps(supabase: SupabaseClient, userId: string
         .maybeSingle();
       check(error, "load the opener");
       return data ? asMessage(data as Row) : null;
+    },
+
+    async hasAnyMessage(): Promise<boolean> {
+      const { data, error } = await scopeThread(supabase.from("tutor_messages").select("id"), scope).limit(1).maybeSingle();
+      check(error, "load the conversation");
+      return data !== null;
     },
 
     async saveFact(input, embed) {

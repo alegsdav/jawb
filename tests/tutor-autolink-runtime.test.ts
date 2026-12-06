@@ -67,6 +67,7 @@ function harness(seed: Seed[] = []) {
       return row;
     },
     findOpener: async () => null,
+    hasAnyMessage: async () => false,
     saveFact: (f: Parameters<typeof saveTutorFact>[2], embed?: Parameters<typeof saveTutorFact>[3]) =>
       saveTutorFact(mem.store, USER, f, embed),
     updateFact: async () => {

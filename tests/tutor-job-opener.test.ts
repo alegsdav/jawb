@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MockLanguageModelV4 } from "ai/test";
 import { masterIdsOf } from "@/lib/tutor/masterIds";
 import { FIXTURE_MASTER, FIXTURE_PROFILE } from "@/lib/tutor/fixtures";
-import { TutorInputError, chipFromLabel, jobOpenerChips, jobPlan, runJobOpener, type JobTutorData, type TutorContextData, type TutorDeps } from "@/lib/tutor/runtime";
+import { MessageIdTakenError, TutorInputError, chipFromLabel, jobOpenerChips, jobPlan, runJobOpener, type JobTutorData, type NewMessage, type TutorContextData, type TutorDeps } from "@/lib/tutor/runtime";
 import { jobOpenerPrompt } from "@/lib/tutor/prompt";
 import type { PostingBreakdown } from "@/lib/posting/breakdown";
 import type { MatchMap } from "@/lib/posting/match";
@@ -89,12 +89,15 @@ function jobStore(job: JobTutorData | null = JOB) {
   const budgetCalls: string[] = [];
   const deps = {
     loadContext: vi.fn(async () => context()),
-    saveMessage: vi.fn(async (m: { role: "user" | "assistant"; content: string; actions: TutorMessage["actions"] }) => {
-      const row: TutorMessage = { id: uid(0x900 + ++n), created_at: new Date(Date.UTC(2026, 11, 1, 9, n)).toISOString(), ...m };
+    saveMessage: vi.fn(async (m: NewMessage) => {
+      if (m.id && messages.some((x) => x.id === m.id)) throw new MessageIdTakenError();
+      const seq = ++n;
+      const row: TutorMessage = { created_at: new Date(Date.UTC(2026, 11, 1, 9, seq)).toISOString(), ...m, id: m.id ?? uid(0x900 + seq) };
       messages.push(row);
       return row;
     }),
     findOpener: vi.fn(async () => messages.find((m) => m.role === "assistant") ?? null),
+    hasAnyMessage: vi.fn(async () => messages.length > 0),
     claimOnboarding: vi.fn(async () => true),
     completeOnboarding: vi.fn(async () => {}),
     withBudget: vi.fn(async <T,>(action: string, fn: (m: typeof meter) => Promise<T>): Promise<T> => {
@@ -214,14 +217,44 @@ describe("runJobOpener", () => {
     expect(store.budgetCalls).toEqual([]);
   });
 
-  it("saves nothing when another reply landed while the opener was being written, and still charges the call", async () => {
+  it("saves the opener with the job's id", async () => {
     const store = jobStore();
     const model = new MockLanguageModelV4({ doGenerate: [generate(JSON.stringify(opener))] as never });
-    vi.mocked(store.raw.findOpener).mockResolvedValueOnce({ id: "x" } as never);
-    await expect(runJobOpener(store.deps, model as never)).resolves.toEqual({ message: null });
+    const out = await runJobOpener(store.deps, model as never, 2);
+    expect(out.message?.id).toBe(JOB_ID);
+    expect(vi.mocked(store.raw.saveMessage).mock.calls[0][0]).toMatchObject({ id: JOB_ID, role: "assistant" });
+  });
+
+  it("saves no opener when a student message lands while the opener is being written, and still charges the call", async () => {
+    const store = jobStore();
+    const model = new MockLanguageModelV4({
+      doGenerate: async () => {
+        await store.raw.saveMessage({ role: "user", content: "Hi.", actions: [] });
+        return generate(JSON.stringify(opener));
+      },
+    } as never);
+    await expect(runJobOpener(store.deps, model as never, 2)).resolves.toEqual({ message: null });
     expect(model.doGenerateCalls).toHaveLength(1);
     expect(store.budgetCalls).toEqual(["tutor_job_opener"]);
-    expect(store.messages).toHaveLength(0);
+    expect(store.messages.map((m) => m.role)).toEqual(["user"]);
+  });
+
+  it("two openers for one job running at once save one opener, and both resolve and are charged", async () => {
+    const store = jobStore();
+    vi.mocked(store.raw.hasAnyMessage).mockResolvedValue(false);
+    const models = [0, 1].map(() => new MockLanguageModelV4({ doGenerate: [generate(JSON.stringify(opener))] as never }));
+    const outs = await Promise.all(models.map((model) => runJobOpener(store.deps, model as never, 2)));
+    expect(store.messages).toHaveLength(1);
+    expect(outs.filter((o) => o.message !== null)).toHaveLength(1);
+    expect(store.budgetCalls).toEqual(["tutor_job_opener", "tutor_job_opener"]);
+    expect(models.map((m) => m.doGenerateCalls.length)).toEqual([1, 1]);
+  });
+
+  it("rethrows a save error that is not a taken id", async () => {
+    const store = jobStore();
+    vi.mocked(store.raw.saveMessage).mockRejectedValueOnce(new Error("Couldn't save the message: boom"));
+    const model = new MockLanguageModelV4({ doGenerate: [generate(JSON.stringify(opener))] as never });
+    await expect(runJobOpener(store.deps, model as never, 2)).rejects.toThrow("Couldn't save the message: boom");
   });
 
   it("throws when the job has no breakdown, without calling the model", async () => {

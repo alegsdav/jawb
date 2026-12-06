@@ -10,4 +10,4 @@ When two requests race and the second finds an opener already saved, it saves no
 
 - Don't point the opener back at `tutor_onboard` or make `tutor_job_opener` heavy. `docs/specs/tutor-v2.md` predates this split; its "keep `tutor_onboard` heavy" still holds for the master review only.
 - The light limit message (`limitMessage` in `aiBudget.ts`) and `docs/features.md` name the job tutor's first message, so a change here changes what students are told.
-- Only one opener per job is not enforced by the database. Two requests at the same moment can both save one (JAWB-81).
+- The database enforces one opener per job: the opener's `tutor_messages.id` is the job's id, so a second insert for that job fails with a unique violation and saves nothing (JAWB-81). Two requests at the same moment can still both call the model, and both are charged.

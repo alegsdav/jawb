@@ -3,7 +3,7 @@ import type { TutorActionResult } from "@/lib/tutor/actions";
 import type { ChipId } from "@/lib/tutor/api-contract";
 import type { Memory, TutorMessage } from "@/lib/tutor/types";
 import type { Resume } from "@/lib/types";
-import { runTutorTurn, type JobTutorData, type TurnOptions, type TutorDeps } from "@/lib/tutor/runtime";
+import { MessageIdTakenError, runTutorTurn, type JobTutorData, type TurnOptions, type TutorDeps } from "@/lib/tutor/runtime";
 import { saveTutorFact } from "@/lib/tutor/memory";
 import type { Meter } from "@/lib/aiBudget";
 import { fakeMemoryStore, newUuid } from "../tutor-memory-fake";
@@ -70,13 +70,17 @@ function turnDeps(input: TurnInput): TutorDeps {
       };
     },
     async saveMessage(m) {
-      const row: TutorMessage = { id: newUuid(), created_at: new Date().toISOString(), ...m };
+      if (m.id && messages.some((x) => x.id === m.id)) throw new MessageIdTakenError();
+      const row: TutorMessage = { created_at: new Date().toISOString(), ...m, id: m.id ?? newUuid() };
       messages.push(row);
       mem.state.messages.push({ id: row.id, user_id: USER });
       return row;
     },
     async findOpener() {
       return messages.find((m) => m.role === "assistant") ?? null;
+    },
+    async hasAnyMessage() {
+      return messages.length > 0;
     },
     saveFact: (f, embed) => saveTutorFact(mem.store, USER, f, embed),
     async updateFact(fact_id, text) {
