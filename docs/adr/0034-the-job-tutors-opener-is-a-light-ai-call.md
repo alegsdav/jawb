@@ -1,0 +1,13 @@
+# The job tutor's opener is a light AI call
+
+The job tutor writes one opening message the first time a student opens it on a job. It used to share `tutor_onboard` with the first review of the master resume, which is a heavy call (10 per 24 hours). A student comparing a dozen postings in an afternoon used up their heavy allowance on openers alone, and then couldn't import a resume.
+
+The opener is one short `generateText` call over a breakdown the job page already computed. That is the size of the other light actions (job details, prep, cover letters). So it has its own action, `tutor_job_opener`, weighted `light` in `AI_WEIGHTS` (`src/lib/aiBudget.ts`). `tutor_onboard` stays heavy: the master review reads the whole resume.
+
+When two requests race and the second finds an opener already saved, it saves nothing but is still charged. The model call really ran, and a refund would let parallel requests make many calls for the price of one.
+
+## Consequences
+
+- Don't point the opener back at `tutor_onboard` or make `tutor_job_opener` heavy. `docs/specs/tutor-v2.md` predates this split; its "keep `tutor_onboard` heavy" still holds for the master review only.
+- The light limit message (`limitMessage` in `aiBudget.ts`) and `docs/features.md` name the job tutor's first message, so a change here changes what students are told.
+- Only one opener per job is not enforced by the database. Two requests at the same moment can both save one (JAWB-81).
