@@ -11,6 +11,7 @@ import {
 } from "@/lib/resume";
 import { PAGE_DEFAULTS } from "@/lib/doc/types";
 import type { Job, JobStatus, Resume } from "@/lib/types";
+import { emptyResearch, type JobResearch } from "@/lib/research";
 import { friendlyError, getApi, postApi } from "@/lib/api";
 import { countPlaceholders, hasPlaceholder, plural } from "@/lib/facts";
 import { snapshotPatch } from "@/lib/outcomes";
@@ -679,6 +680,29 @@ export default function JobPage() {
     if (el.dataset.bullet) setReveal({ id: el.dataset.bullet, n: Date.now() });
   }
 
+  async function pullResearch(): Promise<string> {
+    const started = id;
+    try {
+      await persistJob();
+    } catch (e) {
+      return friendlyError(e, "Couldn't save your research. Try again.");
+    }
+    const { data, error } = await postApi<{ research: JobResearch }>(`/api/jobs/${started}/research`, {});
+    if (letterFor.current !== started) return "";
+    if (error || !data?.research) return error ?? "Couldn't pull out their language. Try again in a minute.";
+    const server = await serial(async () => {
+      const fresh = await readJob(supabase, started);
+      if (fresh && letterFor.current === started) applyServerJob(fresh);
+      return fresh;
+    }).catch(() => null);
+    if (letterFor.current !== started) return "";
+    if (!server) {
+      const { phrases, values, extracted_at } = data.research;
+      updateJob((j) => ({ ...j, research: { ...emptyResearch(), ...(j.research ?? {}), phrases, values, extracted_at } }));
+    }
+    return "";
+  }
+
   async function writeCoverLetter() {
     if (job?.cover_letter && !confirm("Replace the current cover letter?")) return;
     setWriting(true);
@@ -1283,7 +1307,7 @@ export default function JobPage() {
           {panelTab !== "tutor" && (
             <div className="quiet-scroll min-h-0 flex-1 lg:overflow-y-auto">
               <div className="mx-auto w-full max-w-[760px] px-4 py-6 sm:px-6">
-                {panelTab === "job" && <PostingTab job={job} onPatch={patch} />}
+                {panelTab === "job" && <PostingTab job={job} quiet={quiet} onPatch={patch} onPullResearch={pullResearch} />}
                 {panelTab === "cover" && (
                   <CoverLetterTab
                     job={job}

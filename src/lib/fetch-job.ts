@@ -498,20 +498,27 @@ export async function fetchJobFromUrl(rawUrl: string, timeoutMs = FETCH_TIMEOUT_
   };
 }
 
-async function readJobLink(rawUrl: string, timeoutMs: number): Promise<FetchedJob> {
+export async function fetchPageFromUrl(rawUrl: string, timeoutMs = FETCH_TIMEOUT_MS): Promise<string> {
+  const page = await readJobLink(rawUrl, timeoutMs, true);
+  return page.description;
+}
+
+async function readJobLink(rawUrl: string, timeoutMs: number, anyPage = false): Promise<FetchedJob> {
   const u = parseJobUrl(rawUrl);
   const site = pasteOnlySite(u.href);
   if (site) throw new JobFetchError(pasteMessage(site));
   const signal = AbortSignal.timeout(timeoutMs);
-  const known = await tryKnownBoards(u, signal).catch((e: unknown) => {
-    if (e instanceof JobClosedError) throw e;
-    return null;
-  });
-  if (known?.description) return known;
-  await checkAshbyOpen(u, signal);
+  if (!anyPage) {
+    const known = await tryKnownBoards(u, signal).catch((e: unknown) => {
+      if (e instanceof JobClosedError) throw e;
+      return null;
+    });
+    if (known?.description) return known;
+    await checkAshbyOpen(u, signal);
+  }
 
   const { res, url: finalUrl } = await fetchPublic(u, { headers: { "User-Agent": UA, Accept: "text/html" } }, signal);
-  if (isClosedRedirect(u, finalUrl)) {
+  if (!anyPage && isClosedRedirect(u, finalUrl)) {
     await res.body?.cancel().catch(() => {});
     throw new JobClosedError(CLOSED_MESSAGE);
   }
@@ -525,15 +532,15 @@ async function readJobLink(rawUrl: string, timeoutMs: number): Promise<FetchedJo
   } catch {
     throw new JobFetchError(signal.aborted ? TIMEOUT_MESSAGE : UNREACHABLE_MESSAGE);
   }
-  const ld = fromJsonLd(html);
+  const ld = anyPage ? null : fromJsonLd(html);
   if (ld?.description && ld.description.length > 200) return ld;
 
   // A list of openings is refused at any length, so check the title before the text rules.
   const title = cleanField(html.match(/<title>([^<]*)<\/title>/i)?.[1] ?? "");
-  if (isListingTitle(title)) throw new JobClosedError(LISTING_MESSAGE);
+  if (!anyPage && isListingTitle(title)) throw new JobClosedError(LISTING_MESSAGE);
 
   const text = htmlToText(html.match(/<body[\s\S]*<\/body>/i)?.[0] ?? html);
-  if (CLOSED_TEXT.test(text.slice(0, CLOSED_CHECK_CHARS))) throw new JobClosedError(CLOSED_MESSAGE);
+  if (!anyPage && CLOSED_TEXT.test(text.slice(0, CLOSED_CHECK_CHARS))) throw new JobClosedError(CLOSED_MESSAGE);
   if (text.length < 300 || /sign in|log in to view|join now/i.test(text.slice(0, 600))) {
     throw new JobFetchError(pasteMessage(pasteOnlySite(finalUrl.href)));
   }

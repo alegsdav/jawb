@@ -147,6 +147,7 @@ export type JobTutorData = {
   breakdown: PostingBreakdown | null;
   match: MatchMap | null;
   savedBullets: { id: string; text: string }[];
+  research: { phrases: string[]; values: string[]; notes: string } | null;
 };
 
 export type { JobPlan } from "./jobPlan";

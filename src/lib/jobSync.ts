@@ -8,6 +8,7 @@ import {
 } from "./master";
 import { normalizeResume, resumeDoc, setOpt, withDoc } from "./resume";
 import { normalizeAnalysis } from "./analysis";
+import { emptyResearch, type JobResearch } from "./research";
 import { dbErrorMessage, isMissingColumn, OPTIONAL_JOB_COLUMNS } from "./db";
 import {
   diffFields, JOB_FIELDS, makeBaseline, missingOptionalColumns, omitKeys, readBaseline, readBaselineFormats, stripBaseline,
@@ -150,10 +151,23 @@ export function jobPatch(base: Job, local: Job): Partial<Job> {
   return patch;
 }
 
+const RESEARCH_KEYS = ["url", "page_text", "notes", "phrases", "values", "extracted_at"] as const;
+
+export function mergeResearch(base: JobResearch | null, local: JobResearch | null, server: JobResearch | null): JobResearch | null {
+  if (!local) return null;
+  const b = { ...emptyResearch(), ...(base ?? {}) };
+  const out: JobResearch = { ...emptyResearch(), ...(server ?? {}) };
+  for (const k of RESEARCH_KEYS) {
+    if (JSON.stringify(local[k]) !== JSON.stringify(b[k])) Object.assign(out, { [k]: local[k] });
+  }
+  return out;
+}
+
 export function rebaseJob(local: Job, base: Job, server: Job): Job {
   const dirty = diffFields(base, local, JOB_FIELDS);
   const analysis = mergeAnalyses(base.analysis ?? null, local.analysis ?? null, server.analysis ?? null);
-  return { ...server, ...dirty, analysis };
+  const merged = { ...server, ...dirty, analysis };
+  return "research" in dirty ? { ...merged, research: mergeResearch(base.research ?? null, local.research ?? null, server.research ?? null) } : merged;
 }
 
 export function jobFromRow(row: unknown): Job {

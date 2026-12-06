@@ -188,6 +188,15 @@ describe("rebaseJob / jobPatch", () => {
     expect(jobPatch(server, r)).toEqual({ notes: "Referral: Sam", deadline: "2026-12-01" });
   });
 
+  it("merges research per field, so an edit to the notes keeps phrases pulled on another device", () => {
+    const research = { url: "", page_text: "We are customer-obsessed.", notes: "", phrases: [], values: [], extracted_at: null };
+    const base = job({ research });
+    const local = job({ research: { ...research, notes: "They highlight launches." } });
+    const server = job({ research: { ...research, phrases: ["customer-obsessed"], extracted_at: "2026-12-06T00:00:00Z" }, updated_at: "t3" });
+    const r = rebaseJob(local, base, server);
+    expect(r.research).toEqual({ ...research, notes: "They highlight launches.", phrases: ["customer-obsessed"], extracted_at: "2026-12-06T00:00:00Z" });
+  });
+
   it("a stale tab with no edits takes everything from the server (status, snapshot, analysis)", () => {
     const base = job();
     const server = job({

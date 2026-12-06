@@ -7,6 +7,7 @@ import { normalizeResume, emptyResume } from "../resume";
 import type { Fact, Resume } from "../types";
 import { postingBreakdownSchema } from "../posting/breakdown";
 import { matchMapSchema } from "../posting/match";
+import { normalizeResearch } from "../research";
 import type { CreateExperience, TutorActionResult } from "./actions";
 import type { ThreadQuery, ThreadResponse } from "./api-contract";
 import { embedText } from "./embed";
@@ -85,19 +86,28 @@ export async function assertJobExists(supabase: SupabaseClient, jobId: string): 
   if (!copy.data) throw new JobCopyMissingError();
 }
 
+async function readJobRow(supabase: SupabaseClient, jobId: string) {
+  const withResearch = await supabase.from("jobs").select("id, title, company, research").eq("id", jobId).maybeSingle();
+  if (withResearch.error && isMissingColumn(withResearch.error)) {
+    return supabase.from("jobs").select("id, title, company").eq("id", jobId).maybeSingle();
+  }
+  return withResearch;
+}
+
 async function loadJobTutorData(supabase: SupabaseClient, userId: string, jobId: string): Promise<{ job: JobTutorData; tutorSummary: string }> {
   const [jobRes, tailoringRes, bullets] = await Promise.all([
-    supabase.from("jobs").select("id, title, company").eq("id", jobId).maybeSingle(),
+    readJobRow(supabase, jobId),
     supabase.from("job_tailoring").select("posting_breakdown, match_map, tutor_summary").eq("job_id", jobId).maybeSingle(),
     supabaseMemoryStore(supabase).listBullets(userId),
   ]);
   check(jobRes.error, "load the job");
   check(tailoringRes.error, "load the job's tailoring");
-  const job = jobRes.data as { id: string; title: string; company: string } | null;
+  const job = jobRes.data as { id: string; title: string; company: string; research?: unknown } | null;
   if (!job) throw new JobNotFoundError();
   const tailoring = (tailoringRes.data ?? {}) as Row;
   const breakdown = postingBreakdownSchema.safeParse(tailoring.posting_breakdown);
   const match = matchMapSchema.safeParse(tailoring.match_map);
+  const research = normalizeResearch(job.research);
   return {
     job: {
       id: job.id,
@@ -106,6 +116,7 @@ async function loadJobTutorData(supabase: SupabaseClient, userId: string, jobId:
       breakdown: breakdown.success ? breakdown.data : null,
       match: match.success ? match.data : null,
       savedBullets: bullets.map((b) => ({ id: b.id, text: b.text })),
+      research: research ? { phrases: research.phrases, values: research.values, notes: research.notes } : null,
     },
     tutorSummary: (tailoring.tutor_summary as string) ?? "",
   };

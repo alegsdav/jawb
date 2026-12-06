@@ -417,6 +417,7 @@ export function INSIGHT_JOB(master: Resume, opts: InsightOptions = {}): JobTutor
       created_at: JOB_STAMP,
     },
     savedBullets: [],
+    research: null,
   };
 }
 
