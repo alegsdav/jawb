@@ -81,3 +81,13 @@ describe("closestLetter", () => {
     expect(blank).toBeNull();
   });
 });
+
+describe("sign-off stripping", () => {
+  it("keeps a closing paragraph that starts with a sign-off word", () => {
+    const closing = "Thank you for reading about the pipeline work and the conveyor sensors I described above in detail.";
+    const a = `Dear Team,\n\n${OTHER_BODY}\n\n${closing}\n\nBest regards, Ann`;
+    const b = `Dear Team,\n\n${BODY}\n\n${closing}\n\nBest regards, Ann`;
+    const withoutClosing = letterSimilarity(`${OTHER_BODY}`, `${BODY}`, []);
+    expect(letterSimilarity(a, b, [])).toBeGreaterThan(withoutClosing);
+  });
+});

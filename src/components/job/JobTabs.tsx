@@ -171,7 +171,7 @@ export function CoverLetterTab({
           <span className="text-muted">
             This reads a lot like your letter for {similar.company || "another job"}. Want me to make it more specific to {job.company || "this job"}?
           </span>
-          <button type="button" className={`${textButton} font-medium text-fg`} onClick={() => onWrite(similar.job_id)} disabled={writing}>
+          <button type="button" className={`${textButton} font-medium text-fg`} onClick={() => onWrite(similar.job_id)} disabled={writing || !canWrite}>
             Make it more specific
           </button>
         </div>

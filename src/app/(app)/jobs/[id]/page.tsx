@@ -122,7 +122,7 @@ export default function JobPage() {
   const libraryRef = useRef<DocOpContext | null>(null);
   const [writing, setWriting] = useState(false);
   const [coverError, setCoverError] = useState("");
-  const [similar, setSimilar] = useState<SimilarLetter | null>(null);
+  const [similarDraft, setSimilar] = useState<(SimilarLetter & { letter: string }) | null>(null);
   const [showFeedback, setShowFeedback] = useState(true);
   const [measure, setMeasure] = useState({ pages: 1, overflowLines: 0 });
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
@@ -712,7 +712,7 @@ export default function JobPage() {
     setWriting(true);
     setCoverError("");
     setSimilar(null);
-    await persistResume().catch(() => {});
+    await Promise.all([persistResume().catch(() => {}), persistJob().catch(() => {})]);
     const { data, error } = await postApi<{ cover_letter: string; similar: SimilarLetter | null }>("/api/cover-letter", {
       jobId: id,
       ...(distinctFrom ? { distinctFrom } : {}),
@@ -721,13 +721,8 @@ export default function JobPage() {
     if (letterFor.current !== started) return;
     if (error || typeof data?.cover_letter !== "string") return setCoverError(error ?? "The letter didn't come back. Try again.");
     patch({ cover_letter: data.cover_letter });
-    setSimilar(data.similar ?? null);
+    setSimilar(data.similar ? { ...data.similar, letter: data.cover_letter } : null);
     setError("");
-  }
-
-  function editCoverLetter(p: Partial<Job>) {
-    if ("cover_letter" in p) setSimilar(null);
-    patch(p);
   }
 
   const onSelection = useCallback((sel: DocSelection | null) => {
@@ -1330,13 +1325,13 @@ export default function JobPage() {
                     writing={writing}
                     error={coverError}
                     canWrite={!!resume}
-                    similar={similar}
+                    similar={similarDraft && similarDraft.letter === job.cover_letter ? similarDraft : null}
                     onWrite={writeCoverLetter}
                     onCopy={copyCoverLetter}
                     onDownload={downloadLetter}
                     downloading={letterBusy}
                     downloadError={letterError}
-                    onPatch={editCoverLetter}
+                    onPatch={patch}
                   />
                 )}
                 {panelTab === "about" && <AboutMe onOpenInTutor={openInTutor} master={master} onCommitted={onMemoryCommitted} />}

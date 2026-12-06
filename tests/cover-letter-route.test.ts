@@ -40,7 +40,7 @@ function fakeSupabase() {
         select: () => b,
         update: (v: Record<string, unknown>) => ((values = v), b),
         eq: (k: string, v: unknown) => ((filters[k] = v), b),
-        neq: (_k: string, v: unknown) => ((excluded = String(v)), b),
+        neq: (k: string, v: unknown) => (k === "id" && (excluded = String(v)), b),
         not: () => b,
         order: () => b,
         limit: () => ((list = true), b),
@@ -91,6 +91,7 @@ vi.mock("@/lib/gemini", () => ({
 }));
 
 import { POST as coverLetter } from "@/app/api/cover-letter/route";
+import { postingHash } from "@/lib/posting/breakdown";
 
 const LETTER = `Dear [Hiring Manager],
 
@@ -111,7 +112,7 @@ const breakdown = {
     { id: "r2", kind: "responsibility", text: "Explain findings to non-technical teams", weight: "nice", order: 1, repeated: false },
   ],
   screening_terms: [],
-  source_hash: "h",
+  source_hash: postingHash("Founded in 2010."),
   created_at: "2026-01-01T00:00:00.000Z",
 };
 
@@ -178,6 +179,18 @@ describe("POST /api/cover-letter grounding", () => {
     await coverLetter(req({ jobId: JOB, distinctFrom: OTHER }));
     expect(h.gemini.prompt).toMatch(/<other_letter nonce="[^"]+">\nDear Globex,\n\nI admire your warehouse robots a great deal\./);
     expect(h.gemini.prompt).toContain("shares no sentences or openings with it");
+  });
+
+  it("refuses to redraft against another letter it can't load, without an AI call", async () => {
+    const res = await coverLetter(req({ jobId: JOB, distinctFrom: OTHER }));
+    expect(res.status).toBe(409);
+    expect(h.gemini.prompt).toBe("");
+  });
+
+  it("leaves out the top matches when the posting changed since the breakdown", async () => {
+    h.jobs[JOB].description = "A different posting now.";
+    await coverLetter(req({ jobId: JOB }));
+    expect(h.gemini.prompt).not.toContain("<top_matches");
   });
 
   it("rejects a malformed distinctFrom", async () => {

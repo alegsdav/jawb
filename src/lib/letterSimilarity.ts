@@ -15,7 +15,9 @@ function bodyLines(letter: string): string[] {
     .map((l) => l.trim())
     .filter(Boolean);
   if (lines[0] && SALUTATION.test(lines[0])) lines = lines.slice(1);
-  if (lines.slice(-2).some((l) => SIGN_OFF.test(l))) lines = lines.slice(0, -2);
+  const tail = Math.max(0, lines.length - 2);
+  const signOff = lines.slice(tail).findIndex((l) => SIGN_OFF.test(l) && l.split(/\s+/).length <= 4);
+  if (signOff !== -1) lines = lines.slice(0, tail + signOff);
   return lines;
 }
 

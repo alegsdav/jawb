@@ -14,7 +14,7 @@ import { isMissingRelation } from "@/lib/db";
 import { topMatches } from "@/lib/coverLetter";
 import { closestLetter, type LetterOther, type SimilarLetter } from "@/lib/letterSimilarity";
 import { normalizeResearch } from "@/lib/research";
-import { postingBreakdownSchema } from "@/lib/posting/breakdown";
+import { isBreakdownStale, postingBreakdownSchema } from "@/lib/posting/breakdown";
 import { matchMapSchema } from "@/lib/posting/match";
 
 export const maxDuration = 120;
@@ -61,8 +61,9 @@ export async function POST(req: Request) {
   const resumeText = resumeToPlainText(tailored);
   const facts = factRows.missing ? legacyFacts(master?.content) : factsForPrompt(factRows.facts, tailored).map((f) => f.text);
   const factText = new Map(factRows.facts.filter((f) => f.active).map((f) => [f.id, f.text]));
+  const freshBreakdown = breakdown.success && !isBreakdownStale(breakdown.data, job.description ?? "") ? breakdown.data : null;
   const matches = topMatches(
-    breakdown.success ? breakdown.data : null,
+    freshBreakdown,
     match.success ? match.data : null,
     bulletTextMap(tailored),
     factText,
@@ -76,7 +77,10 @@ export async function POST(req: Request) {
   if (distinctFrom) {
     const { data: other, error: eO } = await supabase.from("jobs").select("cover_letter").eq("id", distinctFrom).maybeSingle();
     if (eO) console.error("cover-letter: loading the other letter failed:", eO.message);
-    else avoid = (other as { cover_letter: string | null } | null)?.cover_letter || null;
+    else avoid = (other as { cover_letter: string | null } | null)?.cover_letter?.trim() || null;
+    if (!avoid) {
+      return NextResponse.json({ error: "Couldn't load the other letter. Reload the page and try again." }, { status: eO ? 503 : 409 });
+    }
   }
 
   try {
@@ -135,7 +139,7 @@ async function findSimilar(
       .from("jobs")
       .select("id, company, title, cover_letter")
       .neq("id", jobId)
-      .not("cover_letter", "is", null)
+      .neq("cover_letter", "")
       .order("updated_at", { ascending: false })
       .limit(OTHER_LETTERS_LIMIT);
     if (error) {
