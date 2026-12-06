@@ -125,7 +125,7 @@ describe("the 429 message with a quota row", () => {
     const err = await withAiBudget(client, { action: "parse_resume", env, now: () => now }, async () => "ok").catch((e) => e);
     expect(err).toMatchObject({ status: 429, weight: "heavy", resetAt: inTwoHours });
     expect(err.message).toBe(
-      "You've used all 4 of your AI runs for the last 24 hours (resume imports and the tutor's first-run review count). The next one opens up in about 2 hours.",
+      "You've used all 4 of your AI runs for the last 24 hours (resume imports and the tutor's first review of your master resume count). The next one opens up in about 2 hours.",
     );
   });
 });

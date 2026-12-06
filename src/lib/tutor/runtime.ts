@@ -138,7 +138,7 @@ export class TutorSchemaMissingError extends Error {
   }
 }
 
-export type TutorBudgetAction = "tutor_message" | "tutor_onboard";
+export type TutorBudgetAction = "tutor_message" | "tutor_onboard" | "tutor_job_opener";
 
 export type JobTutorData = {
   id: string;
@@ -1136,9 +1136,10 @@ export async function runJobOpener(deps: TutorDeps, model: LanguageModel): Promi
   const { job } = ctx;
   const { breakdown, match } = job;
   if (!breakdown || !match) throw new TutorInputError("This job isn't ready yet. Try again in a moment.");
+  if (await deps.findOpener()) return { message: null };
   const plan = jobPlan(job, masterIdsOf(ctx.master).masterBulletIds);
   const nonce = newNonce();
-  return deps.withBudget("tutor_onboard", async (meter) => {
+  return deps.withBudget("tutor_job_opener", async (meter) => {
     const opener = await generateText({
       model,
       system: TUTOR_RULES + "\n\n" + JOB_RULES,
