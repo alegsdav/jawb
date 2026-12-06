@@ -70,7 +70,7 @@ function JobHeading({
   );
 }
 
-const AI_RUN_LIMIT_RE = /^You've used all \d+ of your AI runs for the last 24 hours\b|^AI runs are turned off for your account\./;
+const AI_RUN_LIMIT_RE = /^You've used all \d+ of your AI runs for the last 24 hours\b|^You've reached your limit of \d+ quick AI actions per hour\b|^AI runs are turned off for your account\./;
 
 export type Prep = { kind: "idle" } | { kind: "running" } | { kind: "ready" } | { kind: "failed"; error: string };
 
