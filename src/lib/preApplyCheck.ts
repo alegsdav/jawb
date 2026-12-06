@@ -35,8 +35,7 @@ const OPEN_END = /\b(present|current|now)\b/gi;
 const OPEN_END_CANON: Record<string, string> = { present: "Present", current: "Current", now: "Now" };
 const OPEN_END_PREFERENCE = ["present", "current", "now"];
 
-const REPEATED_WORD = /\b([A-Za-z]+)[  ]+\1\b/i;
-const REPEATED_WORD_ALL = /\b([A-Za-z]+)[  ]+\1\b/gi;
+const REPEATED_WORD_ALL = /\b([A-Za-z]+)(?:[  ]+\1\b)+/gi;
 
 type DateToken = { start: number; end: number; text: string; numeric: boolean; month: number; year: string; form: MonthForm };
 
@@ -181,8 +180,14 @@ function plurality(values: string[]): string | null {
   return sorted[0][0];
 }
 
+const CORRECT_DOUBLES = new Set(["had had", "that that"]);
+
+function repeatedWordMatches(text: string) {
+  return [...text.matchAll(REPEATED_WORD_ALL)].filter((m) => !CORRECT_DOUBLES.has(m[0].replace(/\s+/g, " ").toLowerCase()));
+}
+
 function repeatedWordEdits(text: string): TextEdit[] {
-  return [...text.matchAll(REPEATED_WORD_ALL)].map((m) => {
+  return repeatedWordMatches(text).map((m) => {
     const start = (m.index ?? 0) + m[1].length;
     return { from: start, to: (m.index ?? 0) + m[0].length, text: "" };
   });
@@ -237,7 +242,7 @@ export function preApplyIssues(resume: Resume): PreApplyIssue[] {
         found.push({ kind: "style", message: "This bullet's font size differs from your other bullets.", paragraph_id: p.id });
       }
     }
-    const repeated = REPEATED_WORD.exec(p.text);
+    const repeated = repeatedWordMatches(p.text)[0];
     if (repeated) {
       found.push({
         kind: "repeated_word",
