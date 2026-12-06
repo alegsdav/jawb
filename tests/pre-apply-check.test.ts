@@ -153,7 +153,7 @@ describe("repeated_word", () => {
   });
 
   it("flags a three-word phrase with a repeat", () => {
-    expect(kinds(preApplyIssues(copy(line("a", "Designed that that feature"))))).toEqual(["repeated_word"]);
+    expect(kinds(preApplyIssues(copy(line("a", "Designed for for users"))))).toEqual(["repeated_word"]);
   });
 
   it("does not flag numbers", () => {
@@ -163,6 +163,22 @@ describe("repeated_word", () => {
   it("keeps the rest of the text exactly, tabs included", () => {
     const [issue] = preApplyIssues(copy(line("a", "Acme\tthe the  City")));
     expect(issue.fix?.text).toBe("Acme\tthe  City");
+  });
+
+  it("does not flag correct doubled words", () => {
+    expect(preApplyIssues(copy(line("a", "the team had had to rebuild")))).toEqual([]);
+    expect(preApplyIssues(copy(line("a", "the problem that that caused")))).toEqual([]);
+    expect(preApplyIssues(copy(line("a", "Had had to rebuild")))).toEqual([]);
+  });
+
+  it("still flags a real repeat after a correct doubled word", () => {
+    const [issue] = preApplyIssues(copy(line("a", "the team had had to fix the the bug")));
+    expect(issue).toMatchObject({ kind: "repeated_word", message: '"the the" repeats a word.', fix: { text: "the team had had to fix the bug" } });
+  });
+
+  it("fixes real repeats and leaves correct doubled words alone", () => {
+    const [issue] = preApplyIssues(copy(line("a", "Built the the dashboard and and docs; the team had had to rebuild")));
+    expect(issue.fix?.text).toBe("Built the dashboard and docs; the team had had to rebuild");
   });
 });
 
