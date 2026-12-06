@@ -42,6 +42,7 @@ import { REVIEW_SPLIT_KEY, ReviewPanelToggle, SplitPane } from "@/components/Spl
 import { AppliedNotice } from "@/components/job/AppliedNotice";
 import { jobLabel } from "@/lib/jobLabel";
 import { CoverLetterTab, PostingTab } from "@/components/job/JobTabs";
+import type { SimilarLetter } from "@/lib/letterSimilarity";
 import { StatusSelect } from "@/components/StatusSelect";
 import {
   countWords, DocToolbar, EditorToolbar, IconButton, MenuBar, MenuBarMenu, PageCount,
@@ -121,6 +122,7 @@ export default function JobPage() {
   const libraryRef = useRef<DocOpContext | null>(null);
   const [writing, setWriting] = useState(false);
   const [coverError, setCoverError] = useState("");
+  const [similarDraft, setSimilar] = useState<(SimilarLetter & { letter: string }) | null>(null);
   const [showFeedback, setShowFeedback] = useState(true);
   const [measure, setMeasure] = useState({ pages: 1, overflowLines: 0 });
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
@@ -236,6 +238,7 @@ export default function JobPage() {
     setRewritten(new Map());
     setLetterError("");
     setLetterBusy(false);
+    setSimilar(null);
     setTutorRequest(null);
     letterFor.current = id;
   }, [id]);
@@ -703,15 +706,22 @@ export default function JobPage() {
     return "";
   }
 
-  async function writeCoverLetter() {
-    if (job?.cover_letter && !confirm("Replace the current cover letter?")) return;
+  async function writeCoverLetter(distinctFrom?: string) {
+    if (!distinctFrom && job?.cover_letter && !confirm("Replace the current cover letter?")) return;
+    const started = id;
     setWriting(true);
     setCoverError("");
-    await persistResume().catch(() => {});
-    const { data, error } = await postApi<{ cover_letter: string }>("/api/cover-letter", { jobId: id });
+    setSimilar(null);
+    await Promise.all([persistResume().catch(() => {}), persistJob().catch(() => {})]);
+    const { data, error } = await postApi<{ cover_letter: string; similar: SimilarLetter | null }>("/api/cover-letter", {
+      jobId: id,
+      ...(distinctFrom ? { distinctFrom } : {}),
+    });
     setWriting(false);
+    if (letterFor.current !== started) return;
     if (error || typeof data?.cover_letter !== "string") return setCoverError(error ?? "The letter didn't come back. Try again.");
     patch({ cover_letter: data.cover_letter });
+    setSimilar(data.similar ? { ...data.similar, letter: data.cover_letter } : null);
     setError("");
   }
 
@@ -1315,6 +1325,7 @@ export default function JobPage() {
                     writing={writing}
                     error={coverError}
                     canWrite={!!resume}
+                    similar={similarDraft && similarDraft.letter === job.cover_letter ? similarDraft : null}
                     onWrite={writeCoverLetter}
                     onCopy={copyCoverLetter}
                     onDownload={downloadLetter}
