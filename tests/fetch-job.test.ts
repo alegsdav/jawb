@@ -347,6 +347,24 @@ describe("looksLikeLoginWall", () => {
     expect(looksLikeLoginWall("Careers", "Home Careers Sign in About us")).toBe(false);
     expect(looksLikeLoginWall("Careers", "We design innovative tools")).toBe(false);
   });
+
+  it("reads a title that only mentions logging in as part of a role or a page name", () => {
+    expect(looksLikeLoginWall("Software Engineer, Login & Identity | Acme", "")).toBe(false);
+    expect(looksLikeLoginWall("Sign Up Flow Designer - Acme", "")).toBe(false);
+    expect(looksLikeLoginWall("Sign up for job alerts | Acme Careers", "")).toBe(false);
+    expect(looksLikeLoginWall("Sign in to Acme", "")).toBe(true);
+    expect(looksLikeLoginWall("Acme | Login", "")).toBe(true);
+    expect(looksLikeLoginWall("Sign\u00a0in | Acme", "")).toBe(true);
+  });
+
+  it("passes an apply or salary button and catches common wall wording across line breaks", () => {
+    expect(looksLikeLoginWall("Intern", "Log in to apply. Log in to see salary. About the role")).toBe(false);
+    expect(looksLikeLoginWall("Careers", "Please sign in to your account")).toBe(true);
+    expect(looksLikeLoginWall("Careers", "Login to view this job")).toBe(true);
+    expect(looksLikeLoginWall("Careers", "You must be logged in to view this job")).toBe(true);
+    expect(looksLikeLoginWall("Careers", "Sign in\nto view this job")).toBe(true);
+    expect(looksLikeLoginWall("Careers", "Sign\u00a0in to continue")).toBe(true);
+  });
 });
 
 describe("htmlToText", () => {

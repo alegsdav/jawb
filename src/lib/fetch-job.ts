@@ -503,11 +503,13 @@ export async function fetchPageFromUrl(rawUrl: string, timeoutMs = FETCH_TIMEOUT
   return page.description;
 }
 
-const LOGIN_TITLE = /\b(sign in|sign up|log ?in)\b/i;
-const LOGIN_TEXT = /\b(?:(?:sign|log) in to (?:view|continue|apply|see)|join now to)\b/i;
+const LOGIN_TITLE_PART = /^(?:sign\s+(?:in|up)|log\s*in)(?:\s+to\b.*)?$/i;
+const LOGIN_TEXT =
+  /\b(?:(?:sign|log)\s*in\s+to\s+(?:view|continue|access|your\s+account)|logged\s+in\s+to\s+(?:view|continue|access)|join\s+now\s+to)\b/i;
 
 export const looksLikeLoginWall = (title: string, text: string): boolean =>
-  LOGIN_TITLE.test(title) || LOGIN_TEXT.test(text.slice(0, 600));
+  title.split(/\s[|\-–—:·]\s|\s*\|\s*/).some((part) => LOGIN_TITLE_PART.test(part.trim())) ||
+  LOGIN_TEXT.test(text.slice(0, 600));
 
 async function readJobLink(rawUrl: string, timeoutMs: number, anyPage = false): Promise<FetchedJob> {
   const u = parseJobUrl(rawUrl);
