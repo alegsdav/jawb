@@ -122,10 +122,10 @@ describe("usageSummary with a quota row", () => {
 describe("the 429 message with a quota row", () => {
   it("uses the quota's limit and reset time, not the env limit", async () => {
     const client = quotaDb({ data: row({ heavy_limit: 4, heavy_remaining: 0, heavy_resets_at: inTwoHours }) });
-    const err = await withAiBudget(client, { action: "analyze", env, now: () => now }, async () => "ok").catch((e) => e);
+    const err = await withAiBudget(client, { action: "parse_resume", env, now: () => now }, async () => "ok").catch((e) => e);
     expect(err).toMatchObject({ status: 429, weight: "heavy", resetAt: inTwoHours });
     expect(err.message).toBe(
-      "You've used all 4 of your analyses for the last 24 hours (job analyses, resume imports and resume drafts count). The next one opens up in about 2 hours.",
+      "You've used all 4 of your AI runs for the last 24 hours (resume imports and the tutor's first-run review count). The next one opens up in about 2 hours.",
     );
   });
 });

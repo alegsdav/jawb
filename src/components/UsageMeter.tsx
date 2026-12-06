@@ -45,8 +45,8 @@ export function usageLines(usage: Usage): UsageLine[] {
   const { heavy, light, tutor } = usage;
   const lines: UsageLine[] = [
     heavy.limit
-      ? { key: "heavy", text: `Analyses ${heavy.used} of ${heavy.limit} today`, resetsAt: heavy.resetAt }
-      : { key: "heavy", text: "Analyses are off for your account", resetsAt: null },
+      ? { key: "heavy", text: `AI runs ${heavy.used} of ${heavy.limit} today`, resetsAt: heavy.resetAt }
+      : { key: "heavy", text: "AI runs are off for your account", resetsAt: null },
     light.limit
       ? { key: "light", text: `Quick actions ${light.used} of ${light.limit} this hour`, resetsAt: light.resetAt }
       : { key: "light", text: "Quick actions are off for your account", resetsAt: null },

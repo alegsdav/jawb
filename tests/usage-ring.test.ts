@@ -21,7 +21,7 @@ describe("ringState", () => {
   it("fills toward the bucket closest to its limit, whichever it is", () => {
     const s = ringState(summary({ heavy: b(2, 10), light: b(0, 120) }));
     expect(s.fraction).toBeCloseTo(0.2);
-    expect(s.worst).toEqual({ label: "analyses today", used: 2, limit: 10 });
+    expect(s.worst).toEqual({ label: "AI runs today", used: 2, limit: 10 });
     expect(s.tone).toBe("ok");
   });
 
@@ -35,8 +35,8 @@ describe("ringState", () => {
 
   it("is missing tutor buckets before migration 0013 and still works on the other two", () => {
     const s = ringState(summary({ heavy: b(8, 10) }, false));
-    expect(ringBuckets(summary({}, false)).map((x) => x.label)).toEqual(["analyses today", "quick actions this hour"]);
-    expect(s.worst?.label).toBe("analyses today");
+    expect(ringBuckets(summary({}, false)).map((x) => x.label)).toEqual(["AI runs today", "quick actions this hour"]);
+    expect(s.worst?.label).toBe("AI runs today");
     expect(s.tone).toBe("warn");
   });
 
@@ -59,7 +59,7 @@ describe("ringState", () => {
   });
 
   it("keeps the first bucket when two are equally close to their limit", () => {
-    expect(ringState(summary({ heavy: b(5, 10), light: b(60, 120) })).worst?.label).toBe("analyses today");
+    expect(ringState(summary({ heavy: b(5, 10), light: b(60, 120) })).worst?.label).toBe("AI runs today");
   });
 });
 

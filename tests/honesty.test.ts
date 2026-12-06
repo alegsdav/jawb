@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { guardAnalysisNumbers, guardCoverLetter, guardNumbers, knownNumbers, normalizeAnalysis } from "@/lib/analysis";
-import type { Analysis } from "@/lib/types";
+import { guardCoverLetter, guardNumbers, knownNumbers } from "@/lib/analysis";
 
 const contact = "Boston, MA • jordan@example.edu • (555) 010-2000 • github.com/jlee";
 const gpaBullet = "GPA: 3.7/4.0; Dean's List";
@@ -94,42 +93,6 @@ describe("guardNumbers: false-positive guards", () => {
   it("dates, phone numbers and course codes never count as sources", () => {
     const k = knownNumbers([contact, ...facts, gpaBullet]);
     expect([...k.keys]).toEqual([]);
-  });
-});
-
-describe("guardAnalysisNumbers: per-bullet sources", () => {
-  const base = normalizeAnalysis({});
-  const analysis = (rewrite: string, original = "Cleaned lab survey data in Python"): Analysis => ({
-    ...base,
-    bullets: [
-      { bullet_id: "b1", rating: "weak", note: "", rewrite, original },
-      { bullet_id: "b2", rating: "strong", note: "", rewrite: "", original: "Presented findings to 3 faculty members" },
-    ],
-  });
-
-  it("numbers from other bullets don't count; the bullet's own, facts and answers do", () => {
-    const a = guardAnalysisNumbers(analysis("Cleaned survey data for 3 researchers, cutting prep 30%"), []);
-    expect(a.bullets[0].rewrite).toBe("Cleaned survey data for [N] researchers, cutting prep [X%]");
-    const ok = guardAnalysisNumbers(analysis("Cleaned data for 40 surveys, cutting prep 30%", "Cleaned 40 surveys"), ["about 30%"]);
-    expect(ok.bullets[0].rewrite).toBe("Cleaned data for 40 surveys, cutting prep 30%");
-    expect(ok.questions).toEqual([]);
-  });
-
-  it("falls back to the given bullet texts when an analysis has no originals", () => {
-    const a = { ...analysis("Cleaned 40 surveys"), bullets: [{ bullet_id: "b1", rating: "weak" as const, note: "", rewrite: "Cleaned 40 surveys" }] };
-    expect(guardAnalysisNumbers(a, [], new Map([["b1", "Cleaned 40 surveys"]])).bullets[0].rewrite).toBe("Cleaned 40 surveys");
-    expect(guardAnalysisNumbers(a, []).bullets[0].rewrite).toBe("Cleaned [N] surveys");
-  });
-
-  it("asks one question per placeholder, with bullet_id and the bracketed placeholder", () => {
-    const a = guardAnalysisNumbers(analysis("Sped up reporting 4x for five researchers, cutting 10%"), [gpaBullet, contact]);
-    expect(a.bullets[0].rewrite).toBe("Sped up reporting [N]x for [N2] researchers, cutting [X%]");
-    expect(a.questions.map((q) => [q.bullet_id, q.placeholder])).toEqual([
-      ["b1", "[N]"],
-      ["b1", "[N2]"],
-      ["b1", "[X%]"],
-    ]);
-    expect(a.questions[0].question).toContain("[N]");
   });
 });
 

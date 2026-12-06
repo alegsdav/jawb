@@ -1,30 +1,4 @@
-import type { Analysis, Job } from "./types";
-
-export const countRewrites = (a: Analysis) => a.bullets.filter((b) => b.rewrite.trim()).length;
-
-export function progressFields(analysis: Analysis | null, pendingCount: number): Pick<Job, "suggestions_total" | "suggestions_pending"> {
-  if (!analysis) return { suggestions_total: null, suggestions_pending: null };
-  const total = countRewrites(analysis);
-  return { suggestions_total: total, suggestions_pending: Math.min(total, Math.max(0, pendingCount)) };
-}
-
-export type Progress =
-  | { kind: "not-analyzed" }
-  /** Analyzed, but the page hasn't stored progress yet (or migration 0006 isn't run). */
-  | { kind: "unknown"; total: number }
-  | { kind: "known"; total: number; reviewed: number; pct: number };
-
-export function jobProgress(j: Pick<Job, "analysis" | "suggestions_total" | "suggestions_pending">): Progress {
-  if (!j.analysis) return { kind: "not-analyzed" };
-  const total = j.suggestions_total;
-  const pending = j.suggestions_pending;
-  if (typeof total !== "number" || typeof pending !== "number") {
-    const bullets = Array.isArray(j.analysis.bullets) ? j.analysis.bullets : [];
-    return { kind: "unknown", total: bullets.filter((b) => typeof b?.rewrite === "string" && b.rewrite.trim()).length };
-  }
-  const reviewed = Math.max(0, total - Math.min(pending, total));
-  return { kind: "known", total, reviewed, pct: total ? Math.round((reviewed / total) * 100) : 100 };
-}
+import type { Job } from "./types";
 
 export const inProgress = <T extends Pick<Job, "status" | "submitted_at">>(jobs: T[]) =>
   jobs.filter((j) => j.status === "to_apply" && !j.submitted_at);

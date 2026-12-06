@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { addFacts, countPlaceholders, hasPlaceholder } from "@/lib/facts";
 import { pasteOnlySite } from "@/lib/jobsites";
-import { fitFromScore, fitOf } from "@/lib/fit";
+import { fitFromScore } from "@/lib/fit";
 import { isTailored, snapshotPatch, tailoringStats } from "@/lib/outcomes";
 import { emptyResume } from "@/lib/resume";
 import type { Resume } from "@/lib/types";
@@ -66,12 +66,8 @@ describe("pasteOnlySite", () => {
 });
 
 describe("fit", () => {
-  it("buckets scores and reads stored analyses", () => {
+  it("buckets scores", () => {
     expect([fitFromScore(75), fitFromScore(74), fitFromScore(50), fitFromScore(49)]).toEqual(["strong", "possible", "possible", "stretch"]);
-    expect(fitOf({ fit: "stretch", fit_score: 99 })).toBe("stretch");
-    expect(fitOf({ fit_score: 80 })).toBe("strong");
-    expect(fitOf({})).toBeNull();
-    expect(fitOf(null)).toBeNull();
   });
 });
 

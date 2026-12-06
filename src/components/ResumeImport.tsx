@@ -171,7 +171,7 @@ export function ResumeImport({
       {mode !== "file" && (
         <textarea
           id={PASTE_BOX_ID}
-          title="Pasted text has no formatting to keep, so the AI lays it out in the Harvard template. That uses one of your daily AI analyses. To keep your own layout, upload the PDF instead."
+          title="Pasted text has no formatting to keep, so the AI lays it out in the Harvard template. That uses one of your daily AI runs. To keep your own layout, upload the PDF instead."
           className="input w-full h-36 font-mono text-xs"
           value={text}
           onChange={(e) => setText(e.target.value)}
@@ -191,7 +191,7 @@ export function ResumeImport({
       {error && errorFromFile && (
         <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border p-3 text-sm">
           <span className="flex-1 min-w-48 text-muted">
-            Paste the text from your resume instead. It is laid out in the clean Harvard template (uses one of your daily AI analyses).
+            Paste the text from your resume instead. It is laid out in the clean Harvard template (uses one of your daily AI runs).
           </span>
           <button type="button" className="btn btn-sm btn-primary min-h-10 sm:min-h-0" onClick={pasteInstead}>
             Paste your resume text instead

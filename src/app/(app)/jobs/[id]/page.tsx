@@ -934,8 +934,8 @@ export default function JobPage() {
       {migrationHint && (
         <div role="status" className="flex items-start gap-2 rounded-lg border border-border px-3 py-2 text-[13px]">
           <span className="flex-1 text-muted">
-            {MIGRATION_HINT} Until then, some details (deadlines, the copy of what you sent, interview tracking, progress on the
-            dashboard) aren&apos;t saved.
+            {MIGRATION_HINT} Until then, some details (deadlines, the copy of what you sent, interview tracking) aren&apos;t
+            saved.
           </span>
           <button type="button" className="px-1 text-muted hover:text-fg" aria-label="Dismiss" onClick={() => setMigrationHint(false)}>✕</button>
         </div>

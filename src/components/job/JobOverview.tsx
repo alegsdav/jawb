@@ -70,7 +70,7 @@ function JobHeading({
   );
 }
 
-const ANALYSIS_LIMIT_RE = /^You've used all \d+ of your analyses for the last 24 hours\b|^AI analyses are turned off for your account\./;
+const AI_RUN_LIMIT_RE = /^You've used all \d+ of your AI runs for the last 24 hours\b|^You've reached your limit of \d+ quick AI actions per hour\b|^(AI runs|Quick AI actions) are turned off for your account\./;
 
 export type Prep = { kind: "idle" } | { kind: "running" } | { kind: "ready" } | { kind: "failed"; error: string };
 
@@ -97,7 +97,7 @@ export function JobOverview(p: OverviewProps) {
   const { job, prep } = p;
   const running = prep.kind === "running";
   const failed = prep.kind === "failed" && !p.quiet;
-  const limit = failed && ANALYSIS_LIMIT_RE.test(prep.error);
+  const limit = failed && AI_RUN_LIMIT_RE.test(prep.error);
   const canCheck = !running && !p.quiet && !p.disabledReason && !p.loadingResume;
 
   return (

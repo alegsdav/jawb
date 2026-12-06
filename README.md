@@ -61,12 +61,12 @@ Versions come from `package.json`.
 
 | Path | What is there |
 |---|---|
-| `src/app/(app)/` | Signed-in pages, inside the app shell. `page.tsx` is the dashboard at `/`. `resume/` is the master resume and its tutor. `jobs/[id]/` is one job: its tailored copy, analysis, coaching and letter. `account/` is account settings and AI usage |
-| `src/app/api/` | Route handlers: `analyze`, `coach/examples`, `coach/questions`, `cover-letter`, `export`, `extract-facts`, `intake`, `parse-resume`, `tutor/` (`choice`, `facts/[id]/undo`, `memory`, `message`, `onboard`, `react`, `thread`) and `usage` |
+| `src/app/(app)/` | Signed-in pages, inside the app shell. `page.tsx` is the dashboard at `/`. `resume/` is the master resume and its tutor. `jobs/[id]/` is one job: its tailored copy, job tutor and letter. `account/` is account settings and AI usage |
+| `src/app/api/` | Route handlers: `cover-letter`, `export`, `intake`, `parse-resume`, `tutor/` (`choice`, `facts/[id]/undo`, `memory`, `message`, `onboard`, `react`, `thread`) and `usage` |
 | `src/app/login`, `signup`, `auth/callback` | Sign-in and invite sign-up pages, and the auth callback route |
 | `src/app/dev/` | Dev-only previews of the tutor and About Me on fixtures. They return 404 when `NODE_ENV` is `production` |
 | `src/components/` | UI. `tutor/` (the tutor pane, chat and cards), `dashboard/`, `job/` and `ui/` |
-| `src/lib/` | Logic shared by pages and routes. Notable files: `aiBudget.ts` (AI limits), `gemini.ts` (Gemini REST call), `fetch-job.ts` (job-link fetch and private-address guard), `db.ts` (error messages and migration fallbacks), `analysis.ts` (analysis normalization and merging) and `tailor.ts` (the job's tailored copy). Subfolders: `doc/` (resume document model), `import/` (PDF and DOCX import), `tutor/` (tutor runtime, memory, actions) and `supabase/` (clients and allow-list) |
+| `src/lib/` | Logic shared by pages and routes. Notable files: `aiBudget.ts` (AI limits), `gemini.ts` (Gemini REST call), `fetch-job.ts` (job-link fetch and private-address guard), `db.ts` (error messages and migration fallbacks), `analysis.ts` (the AI's normalization and the number guard) and `tailor.ts` (the job's tailored copy). Subfolders: `doc/` (resume document model), `import/` (PDF and DOCX import), `tutor/` (tutor runtime, memory, actions) and `supabase/` (clients and allow-list) |
 | `src/middleware.ts` | Checks the session on every request except static assets, fonts and the public pages (login, signup, auth), and applies the allow-list |
 | `supabase/migrations/` | SQL files `0001` to `0018`. See Setup |
 | `scripts/` | `create-invite.ts` (invite codes) and `copy-fonts.mjs` |
@@ -150,8 +150,8 @@ Set these in `.env.local` for local development and in Vercel for production. `.
 | `ALLOWED_EMAILS` | Comma-separated emails allowed in without an invite (for example, the owner's account, made before invites). Invited accounts don't need to be listed |
 | `GEMINI_API_KEY` | Server only. Never commit it |
 | `GEMINI_MODEL` | Optional. Defaults to `gemini-4-hydrogen` |
-| `AI_HEAVY_PER_DAY` | Optional, default `10`. Analyses, re-analyses, resume imports and the tutor's first-run review per student per rolling 24 hours. Used as the fallback until migration 0008 |
-| `AI_LIGHT_PER_HOUR` | Optional, default `120`. Coaching, fact extraction, cover letters and posting details per student per rolling 60 minutes. Used as the fallback until migration 0008 |
+| `AI_HEAVY_PER_DAY` | Optional, default `10`. Resume imports and the tutor's first-run review per student per rolling 24 hours. Used as the fallback until migration 0008 |
+| `AI_LIGHT_PER_HOUR` | Optional, default `120`. Job prep, fact extraction, cover letters and posting details per student per rolling 60 minutes. Used as the fallback until migration 0008 |
 
 Optional tutor tuning. Defaults live in `src/lib/tutor/config.ts` (the thinking budget in `src/lib/tutor/runtime.ts`). A bad value falls back to the default.
 
@@ -174,8 +174,8 @@ Optional tutor tuning. Defaults live in `src/lib/tutor/config.ts` (the thinking 
 The tests cover:
 
 - **Resume and document model**: normalization, id reconciliation, the document model and outline, PDF and DOCX import, PDF output, tab stops, fonts and page setup.
-- **Jobs and dashboard**: job-link fetching (timeouts, size cap, invalid links, the private-address guard), adding jobs, analysis merging, fit buckets, status changes and the duplicate check, outcome stats, progress and sorting, sidebar search, and the job write queue.
-- **AI routes and limits**: the budget (the cap, parallel reservations, failed calls, heavy and light windows), the quota functions, coaching, fact extraction and the number honesty guard.
+- **Jobs and dashboard**: job-link fetching (timeouts, size cap, invalid links, the private-address guard), adding jobs, status changes and the duplicate check, outcome stats, sorting, sidebar search, and the job write queue.
+- **AI routes and limits**: the budget (the cap, parallel reservations, failed calls, heavy and light windows), the quota functions, fact extraction and the number honesty guard.
 - **Auth and invites**: invite codes, the sign-up throttle, the allow-list in middleware and API routes, and auth error messages.
 - **Resume Tutor**: memory and facts, the About Me tree, tutor actions and their guard, the document bridge, the runtime, nudges, retrieval, and the tutor routes.
 
@@ -234,7 +234,7 @@ These apply to people and AI agents alike.
 - **Dashboard**: follow-ups and deadlines that need attention, jobs in progress with tailoring progress, and every application with filters, sorting and outcome stats.
 - **Master resume**: a document editor, and facts the AI uses so it doesn't ask again.
 - **Resume Tutor**: a chat on the master resume that asks about the student's experiences, keeps an About Me list of facts, and can edit the resume directly.
-- **Job page**: a tailored copy of the master resume, AI analysis with suggestions to accept or reject, a fit rating, coaching, a cover letter, and the posting details.
+- **Job page**: a tailored copy of the master resume, a fit check against the posting with its reasons, a job tutor that suggests edits, a cover letter, and the posting details.
 - **Sidebar**: pinned and recently visited jobs, synced across devices.
 - **Import and export**: upload a resume as PDF or DOCX, export a one-page PDF, copy plain text, and download a JSON backup of your data.
 - **Invites and AI limits**: invite-only sign-up with a throttle, and per-student AI limits you can edit in Supabase.

@@ -129,8 +129,8 @@ afterEach(() => vi.restoreAllMocks());
 describe("weights and limits", () => {
   it("keeps every action's weight in one table, with the documented defaults", () => {
     expect(AI_WEIGHTS).toMatchObject({
-      analyze: "heavy", reanalyze: "heavy", parse_resume: "heavy",
-      intake_meta: "light", cover_letter: "light", coach_examples: "light", coach_questions: "light", extract_facts: "light",
+      parse_resume: "heavy",
+      intake_meta: "light", cover_letter: "light",
       tutor_message: "tutor", tutor_react: "tutor", tutor_onboard: "heavy",
     });
     expect(aiLimits({})).toEqual({
@@ -148,27 +148,27 @@ describe("withAiBudget", () => {
     const run = vi.fn(async () => "ok");
     for (let i = 0; i < 3; i++) {
       clock.now = T0 + i * 3600000;
-      await expect(withAiBudget(asClient(db), { action: "analyze", env, now: () => new Date(clock.now) }, run)).resolves.toBe("ok");
+      await expect(withAiBudget(asClient(db), { action: "parse_resume", env, now: () => new Date(clock.now) }, run)).resolves.toBe("ok");
     }
     clock.now = T0 + 3 * 3600000;
-    const err = await withAiBudget(asClient(db), { action: "reanalyze", env, now: () => new Date(clock.now) }, run).catch((e) => e);
+    const err = await withAiBudget(asClient(db), { action: "tutor_onboard", env, now: () => new Date(clock.now) }, run).catch((e) => e);
     expect(err).toBeInstanceOf(AiBudgetError);
     expect(err.status).toBe(429);
     expect(err.weight).toBe("heavy");
     expect(err.resetAt).toBe(new Date(T0 + 86400000).toISOString());
-    expect(err.message).toMatch(/all 3 of your analyses/);
+    expect(err.message).toMatch(/all 3 of your AI runs/);
     expect(err.message).toMatch(/in about 21 hours/);
     expect(err.message).not.toBe(AI_LIMIT_MESSAGE);
     expect(run).toHaveBeenCalledTimes(3);
     clock.now = T0 + 86400000 + 1000;
-    await expect(withAiBudget(asClient(db), { action: "analyze", env }, run)).resolves.toBe("ok");
+    await expect(withAiBudget(asClient(db), { action: "parse_resume", env }, run)).resolves.toBe("ok");
   });
 
   it("parallel requests can't go over the cap (the reservation is atomic)", async () => {
     const db = fakeDb({ now: T0 });
     const run = vi.fn(async () => "ok");
     const results = await Promise.allSettled(
-      Array.from({ length: 8 }, () => withAiBudget(asClient(db), { action: "analyze", env }, run)),
+      Array.from({ length: 8 }, () => withAiBudget(asClient(db), { action: "parse_resume", env }, run)),
     );
     expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(3);
     expect(results.filter((r) => r.status === "rejected")).toHaveLength(5);
@@ -178,7 +178,7 @@ describe("withAiBudget", () => {
 
   it("(why the lock matters) without it, parallel requests overshoot", async () => {
     const db = fakeDb({ now: T0 }, { lock: false });
-    const results = await Promise.allSettled(Array.from({ length: 8 }, () => withAiBudget(asClient(db), { action: "analyze", env }, async () => 1)));
+    const results = await Promise.allSettled(Array.from({ length: 8 }, () => withAiBudget(asClient(db), { action: "parse_resume", env }, async () => 1)));
     expect(results.filter((r) => r.status === "fulfilled").length).toBeGreaterThan(3);
     const sql = readFileSync("supabase/migrations/0004_invites_usage.sql", "utf8");
     expect(sql).toMatch(/pg_advisory_xact_lock\(hashtextextended\('ai_usage:' \|\| v_uid::text \|\| ':' \|\| p_weight/);
@@ -189,28 +189,28 @@ describe("withAiBudget", () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     for (let i = 0; i < 5; i++) {
       await expect(
-        withAiBudget(asClient(db), { action: "analyze", env }, async () => {
+        withAiBudget(asClient(db), { action: "parse_resume", env }, async () => {
           throw new Error("The AI service is having trouble. Try again in a minute.");
         }),
       ).rejects.toThrow("The AI service is having trouble");
     }
     expect(db.rows.map((r) => r.status)).toEqual(["failed", "failed", "failed", "failed", "failed"]);
-    await expect(withAiBudget(asClient(db), { action: "analyze", env }, async () => "ok")).resolves.toBe("ok");
+    await expect(withAiBudget(asClient(db), { action: "parse_resume", env }, async () => "ok")).resolves.toBe("ok");
   });
 
   it("records token counts and the model from the meter", async () => {
     const db = fakeDb({ now: T0 });
-    await withAiBudget(asClient(db), { action: "coach_examples", env }, async (meter) => {
+    await withAiBudget(asClient(db), { action: "cover_letter", env }, async (meter) => {
       meter.add({ promptTokens: 100, outputTokens: 20, totalTokens: 120, cachedTokens: 0, model: "gemini-x" });
       meter.add({ promptTokens: 5, outputTokens: 5, totalTokens: 10, cachedTokens: 0 });
       return null;
     });
-    expect(db.rows[0]).toMatchObject({ weight: "light", action: "coach_examples", status: "ok", total_tokens: 130, model: "gemini-x" });
+    expect(db.rows[0]).toMatchObject({ weight: "light", action: "cover_letter", status: "ok", total_tokens: 130, model: "gemini-x" });
   });
 
   it("sums cached prompt tokens across the calls inside one budgeted call", async () => {
     const db = fakeDb({ now: T0 });
-    await withAiBudget(asClient(db), { action: "analyze", env }, async (meter) => {
+    await withAiBudget(asClient(db), { action: "parse_resume", env }, async (meter) => {
       meter.add({ promptTokens: 1000, outputTokens: 10, totalTokens: 1010, cachedTokens: 800 });
       meter.add({ promptTokens: 500, outputTokens: 10, totalTokens: 510, cachedTokens: 0 });
       meter.add({ promptTokens: 900, outputTokens: 10, totalTokens: 910, cachedTokens: 600 });
@@ -224,11 +224,11 @@ describe("withAiBudget", () => {
     const clock = { now: T0 };
     const db = fakeDb(clock);
     const ok = async () => "ok";
-    for (let i = 0; i < 5; i++) await withAiBudget(asClient(db), { action: "extract_facts", env }, ok);
+    for (let i = 0; i < 5; i++) await withAiBudget(asClient(db), { action: "extract_material", env }, ok);
     await expect(withAiBudget(asClient(db), { action: "cover_letter", env }, ok)).rejects.toMatchObject({ status: 429, weight: "light" });
     await expect(withAiBudget(asClient(db), { action: "parse_resume", env }, ok)).resolves.toBe("ok");
     clock.now = T0 + 3600000 + 1000;
-    await expect(withAiBudget(asClient(db), { action: "coach_questions", env }, ok)).resolves.toBe("ok");
+    await expect(withAiBudget(asClient(db), { action: "intake_meta", env }, ok)).resolves.toBe("ok");
     const sum = await usageSummary(asClient(db), new Date(clock.now), env);
     expect(sum).toEqual({
       available: true,
@@ -243,10 +243,10 @@ describe("withAiBudget", () => {
 
   it("the light-limit message names the quick actions", async () => {
     const db = fakeDb({ now: T0 });
-    for (let i = 0; i < 5; i++) await withAiBudget(asClient(db), { action: "coach_examples", env, now: () => new Date(T0) }, async () => 1);
-    const err = await withAiBudget(asClient(db), { action: "coach_examples", env, now: () => new Date(T0 + 50 * 60000) }, async () => 1).catch((e) => e);
+    for (let i = 0; i < 5; i++) await withAiBudget(asClient(db), { action: "cover_letter", env, now: () => new Date(T0) }, async () => 1);
+    const err = await withAiBudget(asClient(db), { action: "cover_letter", env, now: () => new Date(T0 + 50 * 60000) }, async () => 1).catch((e) => e);
     expect(err.message).toBe(
-      "You've reached your limit of 5 quick AI actions per hour (coaching, cover letters and job details). More open up in about 10 minutes.",
+      "You've reached your limit of 5 quick AI actions per hour (cover letters, job details and job prep). More open up in about 10 minutes.",
     );
     expect(friendlyError(err.message)).toBe(err.message);
     const res = budgetErrorResponse(err)!;
@@ -257,7 +257,7 @@ describe("withAiBudget", () => {
   it("without migration 0004 the call runs unmetered instead of breaking", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     const db = fakeDb({ now: T0 }, { missing: true });
-    await expect(withAiBudget(asClient(db), { action: "analyze", env }, async () => "ran")).resolves.toBe("ran");
+    await expect(withAiBudget(asClient(db), { action: "parse_resume", env }, async () => "ran")).resolves.toBe("ran");
     expect(await usageSummary(asClient(db), new Date(T0), env)).toEqual({ available: false });
   });
 
@@ -265,7 +265,7 @@ describe("withAiBudget", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const client = { rpc: async () => ({ data: null, error: { code: "08006", message: "connection failure" } }) } as unknown as SupabaseClient;
     const run = vi.fn();
-    const err = await withAiBudget(client, { action: "analyze", env }, run).catch((e) => e);
+    const err = await withAiBudget(client, { action: "parse_resume", env }, run).catch((e) => e);
     expect(err).toMatchObject({ status: 503, message: "Couldn't check your AI usage. Check your connection and try again." });
     expect(run).not.toHaveBeenCalled();
   });
@@ -319,7 +319,7 @@ describe("tutor bucket (migration 0013)", () => {
     expect(err.message).toBe("Tutor messages are turned off for your account.");
   });
 
-  it("tutor calls don't use up the quick-action or analysis buckets", async () => {
+  it("tutor calls don't use up the quick-action or AI run buckets", async () => {
     const clock = { now: T0 };
     const db = fakeDb(clock);
     await withAiBudget(asClient(db), { action: "tutor_message", env: tenv }, ok);

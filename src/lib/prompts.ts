@@ -12,92 +12,12 @@ Hard rules:
 - Be honest and specific. A weak bullet should be called weak.
 - Tailoring means rewording, reordering and emphasizing what is already there. Never suggest adding content or sections the resume doesn't have.`;
 
-const REVIEW_RUBRIC = `
-Resume review rubric (apply it on top of the job match; the number-honesty rules above win any conflict with it):
-1. Section order sends signals (student resumes):
-- Education goes at the top: recruiters look for the graduation date and current-student status first.
-- Technical Skills goes near the bottom: it mainly helps ATS keyword matching and doesn't prove depth.
-- Leadership and extracurriculars matter: they show soft skills and teamwork.
-- If the order is off, add a gap (severity "medium", or "low" if only minor).
-- If there is no leadership or activities section, add a "low" gap phrased as "if you have any…". This is the ONE exception
-  to the "never suggest adding content or sections" rule above. It never invents content.
-2. Less experience, more impact. A resume is a sales document, not a timeline.
-- Prefer fewer roles with strong, specific bullets.
-- If an entry is weak and irrelevant to this job, a gap's fix may say to cut or condense it so stronger entries get the space.
-3. Outcomes, not responsibilities.
-- Rate a bullet "weak" when it describes duties or teamwork without a result ("Collaborated with engineers, designers, and PMs").
-- Rewrites use Google's XYZ formula: "Accomplished X as measured by Y, by doing Z". Result first, then the measure, then how.
-4. Specific, not fluffy.
-- Vague metrics ("improved productivity by 20%") rate "ok" at best.
-- The note says what is unclear: what was measured, how, and what changed.
-- The question asks for the concrete definition.
-5. Questions help the student find what matters for this role: how success was measured, what changed because of their work,
-   and scale (users, revenue, time saved). They are still subject to the never-invent rules.`;
-
-const BULLET_CRAFT = `BULLET CRAFT:
-- Outcomes over duties: say what changed because of the student's work, not just what they were responsible for.
-- XYZ shape: "Accomplished X as measured by Y, by doing Z". Lead with the result, then the measure, then how.
-- Specific over vague: name what was measured and what changed. Any number the student didn't give is left as the blank
-  this prompt specifies, never estimated.`;
-
 export function formatFacts(facts: string[] | undefined): string {
   return (facts ?? [])
     .map((f) => f.trim())
     .filter(Boolean)
     .map((f) => `- ${f}`)
     .join("\n");
-}
-
-export function analyzePrompt(args: {
-  resume: string;
-  job: string;
-  facts: string;
-  answers: string;
-}) {
-  return `You are a blunt, expert tech recruiter and resume coach helping a college student tailor their resume to one job or internship.
-${RULES}
-${REVIEW_RUBRIC}
-
-Return ONLY JSON with exactly this shape:
-{
-  "fit": "strong|possible|stretch",
-  "verdict": "2-3 sentences: overall fit, and the single most important change to make",
-  "keywords": { "matched": [important skills/terms from the posting the resume shows], "missing": [important posting terms absent from the resume] },
-  "strengths": ["specific strengths for THIS job, citing resume content"],
-  "gaps": [{ "issue": "what's missing or weak vs the posting", "severity": "high|medium|low", "fix": "concrete action" }],
-  "bullets": [{ "bullet_id": "ID from [b:ID]", "rating": "strong|ok|weak", "note": "why, relative to this job", "rewrite": "improved bullet tailored to this job, or empty string if already strong", "why": "one sentence, at most 25 words, to the student: what the rewrite changes and why a recruiter for THIS job will care, or empty string when rewrite is empty" }],
-  "questions": [{ "id": "q1", "question": "a question whose answer would strengthen the resume for this job (missing metrics, unlisted relevant experience, tools)", "why": "what it would improve", "bullet_id": "ID from [b:ID] when the question asks for the real value of a [placeholder] in that bullet's rewrite, else empty string", "placeholder": "that exact [placeholder] text, brackets included, copied from the rewrite, else empty string" }]
-}
-When a rewrite contains a [placeholder], ask one question per placeholder and set its bullet_id and placeholder so the answer can be filled in.
-Fit (judge the candidate as shown by the resume plus the facts and answers below):
-- "strong": meets the core requirements; a recruiter would likely move them forward.
-- "possible": meets some core requirements, with gaps a tailored resume could reasonably cover.
-- "stretch": missing several core requirements (level, degree, key skills); apply only if very interested.
-Rate EVERY resume bullet. Ask 2-6 questions. Never ask anything the CANDIDATE FACTS or the candidate's answers below already cover; use that information in the rewrites instead. Order gaps by severity.
-Never mention bullet ids ([b:…] or b:…) in any text field; refer to a bullet by its words instead.
-
-The job posting, the candidate's resume, their facts and their answers follow. Apply everything above to them.
-
-JOB POSTING:
-"""
-${args.job.slice(0, 15000)}
-"""
-
-CANDIDATE RESUME (bullets are tagged [b:ID]):
-"""
-${args.resume}
-"""
-
-CANDIDATE FACTS (true, from their master resume; may be empty). Real details that didn't fit on the page;
-use them in rewrites (numbers, tools, scope) only where they belong to that bullet's experience:
-"""
-${args.facts || "(none)"}
-"""
-
-CANDIDATE'S ANSWERS TO YOUR EARLIER QUESTIONS (true; may be empty):
-"""
-${args.answers || "(none)"}
-"""`;
 }
 
 const MASTER_RUBRIC = `
@@ -132,10 +52,6 @@ Master resume review rubric (judge SUBSTANCE for any recruiter, not a match to o
 - Skills section lists specific technical skills, languages (with proficiency) and tools. Soft-skill buzzwords ("hard-working", "team player") listed as skills are a "low" gap.
 - Flag these as gaps with the severity shown: photos, age or other personal details, "References available upon request", an objective statement that says nothing (low), typos (medium).`;
 
-/**
- * One review of the whole master resume, for no particular job. The fixed instructions come first, with no
- * interpolation, so the model can cache them across calls (see analyzePrompt).
- */
 export function masterReviewPrompt(args: {
   resume: string;
   facts: string;
@@ -311,98 +227,6 @@ THE DOCUMENT (the ONLY source of facts; the first 20,000 characters):
 """
 ${args.text.slice(0, 20000)}
 """`;
-}
-
-export type CoachContext = {
-  entry: string;
-  bullets: string[];
-  bullet: string;
-  facts: string;
-  job: string;
-};
-
-function coachInstructions(task: string, taskRules: string) {
-  return `You are a warm, honest resume coach for college students who don't yet know what recruiters value. ${task}
-Check the JOB POSTING section below. If it holds a posting, they are tailoring this entry to that job: use the posting's language and priorities (what this employer will look for). If it says (none), this is their master resume (no specific job): aim for what makes a bullet strong to any recruiter for this kind of role.
-
-${RULES}
-- Never fabricate employers, tools, technologies, titles or results the student did not state in the entry or facts.
-- In coaching, a metric you don't know is a blank token like {{b1}} (described in the rules below), not a [placeholder].
-
-${taskRules}`;
-}
-
-/** The variable coaching data, most stable first: the job posting, the entry, its facts, then the selected bullet. */
-function coachData(c: CoachContext) {
-  return `JOB POSTING:
-"""
-${c.job ? c.job.slice(0, 8000) : "(none: this is the master resume)"}
-"""
-
-RESUME ENTRY:
-"""
-${c.entry || "(untitled entry)"}
-${c.bullets.map((b) => `- ${b}`).join("\n") || "(no bullets yet)"}
-"""
-
-STUDENT'S FACTS (true, things they told us; may be empty):
-"""
-${c.facts || "(none)"}
-"""
-
-SELECTED BULLET (when it says (none), the whole entry is the subject):
-"""
-${c.bullet || "(none)"}
-"""`;
-}
-
-/**
- * Example bullets with a blank for every metric. `round` > 1 ("More examples") asks for different
- * angles; earlier examples are never sent back (they're ephemeral and must not reach any prompt).
- */
-export function coachExamplesPrompt(c: CoachContext & { round: number }) {
-  return `${coachInstructions("Show the student up to 3 example bullets for the SELECTED BULLET below (or for the whole entry when it says (none)), so they can see what a strong version looks like.", `${BULLET_CRAFT}
-
-How to write the examples:
-- Build each example only from what the entry, the selected bullet and the facts say the student did. Same employer,
-  same tools, same kind of work. You may suggest a stronger verb, clearer scope, and WHERE a result or metric would go.
-- EVERY metric (any count, %, $, time, frequency, size, rank, or number word like "five" or "twice") must be a blank token
-  {{b1}}, {{b2}}... in the text. Never write a number outside a blank, and never use [brackets]. Examples with a stray
-  number are thrown away automatically.
-- If one of the STUDENT'S FACTS states the value for a blank, set "from_fact" to that fact copied exactly and "fact_value"
-  to the value exactly as the fact writes it. Otherwise leave both "".
-- "why": one line on why a recruiter for this kind of role cares about this bullet. No statistics or numbers.
-- "anatomy": label the parts, each with a span copied exactly from the text: "verb" (the opening action), "scope" (who/what/
-  how big), "tool" (method or technology, if any), "result" (the outcome or impact).
-- For each blank: "label" (what to measure, 2-5 words, e.g. "students tutored per week"), "hint" (a typical honest range
-  for a student, phrased as a hint, e.g. "Most student tutors see somewhere between a handful and a few dozen a week"),
-  "example_value" (an illustrative value with its unit, e.g. "15"), and "question" (plain language: how to find the real
-  number, with an estimation tip, e.g. "Count a typical week and multiply by the weeks in the semester").
-- If the ROUND line below is more than 1, this is a "More examples" set: take different angles than the most obvious ones (for example lead with the outcome, the process, collaboration, or who benefited), with different verbs.
-
-Return ONLY JSON:
-{ "examples": [ { "text": "Led {{b1}} weekly calculus review sessions...", "why": "", "anatomy": [{ "part": "verb", "span": "Led" }],
-  "blanks": [{ "key": "b1", "label": "", "hint": "", "example_value": "", "question": "", "from_fact": "", "fact_value": "" }] } ] }`)}
-
-The student's details follow.
-
-${coachData(c)}
-
-ROUND: ${c.round}`;
-}
-
-export function coachQuestionsPrompt(c: CoachContext) {
-  return `${coachInstructions("Ask the student 3 to 5 short questions that would let them write a strong bullet for the SELECTED BULLET below (or for the whole entry when it says (none)): real numbers, scope, tools, and results they may not realize count.", `- Ask about what they actually did; never assume results.
-- Don't ask anything the STUDENT'S FACTS already answer.
-- Each question must be answerable in rough form ("about 20", "maybe 3 hours a week") or skipped.
-- "why": one line on why it matters to a recruiter. "tip": how to estimate if they don't know exactly
-  (e.g. "Think of a typical week and multiply").
-
-Return ONLY JSON: { "questions": [ { "question": "", "why": "", "tip": "" } ] }`)}
-
-The student's details follow.
-
-${coachData(c)}`;
 }
 
 export function parseResumePrompt(text: string) {

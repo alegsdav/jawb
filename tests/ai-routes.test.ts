@@ -88,7 +88,6 @@ const fact = (text: string, over: Record<string, unknown> = {}) => ({
   created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z", ...over,
 });
 
-import { POST as analyze } from "@/app/api/analyze/route";
 import { POST as coverLetter } from "@/app/api/cover-letter/route";
 
 const req = (body: unknown) => new Request("http://x/api", { method: "POST", body: JSON.stringify(body) });
@@ -101,78 +100,6 @@ beforeEach(() => {
   h.reservation = "res1";
   h.rpcs = [];
   h.facts = [fact("Saved $1,200 a month (re: savings?)")];
-});
-
-describe("POST /api/analyze", () => {
-  beforeEach(() => {
-    h.gemini.json = {
-      fit: "possible",
-      verdict: "ok",
-      bullets: [{ bullet_id: "b1", rating: "weak", note: "", rewrite: "Built a tool for 300 students, cutting grading time 40% and saving $1,200" }],
-      questions: [],
-    };
-  });
-
-  it("turns invented numbers in rewrites into placeholders (numbers from the resume and facts stay)", async () => {
-    const res = await analyze(req({ jobId: "j1" }));
-    const body = await res.json();
-    expect(body.saved).toBe(true);
-    expect(body.analysis.bullets[0].rewrite).toBe("Built a tool for 300 students, cutting grading time [X%] and saving $1,200");
-    expect(body.analysis.questions).toEqual([expect.objectContaining({ bullet_id: "b1", placeholder: "[X%]" })]);
-    expect(h.updates[0].values.analysis).toEqual(body.analysis);
-  });
-
-  it("returns saved: false (with the analysis) when the server-side write fails", async () => {
-    h.updateError = { message: "upstream connect error or disconnect/reset before headers" };
-    const res = await analyze(req({ jobId: "j1" }));
-    expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body.saved).toBe(false);
-    expect(body.analysis.bullets).toHaveLength(1);
-  });
-
-  it("writes only over the row it read", async () => {
-    await analyze(req({ jobId: "j1" }));
-    expect(h.updates.map((u) => [u.ifUpdatedAt, u.matched])).toEqual([["t1", true]]);
-  });
-
-  it("an answer given on another device while the AI ran is kept: re-read, merge, write once more", async () => {
-    const phoneAnalysis = {
-      fit: "possible",
-      verdict: "",
-      questions: [{ id: "q1", question: "How many users?", why: "" }],
-      answers: { q1: "300" },
-    };
-    h.before = () => Object.assign(h.job, { analysis: phoneAnalysis, updated_at: "t-phone" });
-    const body = await (await analyze(req({ jobId: "j1" }))).json();
-    expect(h.updates.map((u) => [u.ifUpdatedAt, u.matched])).toEqual([
-      ["t1", false],
-      ["t-phone", true],
-    ]);
-    expect(body.saved).toBe(true);
-    expect(body.analysis.answers).toEqual({ q1: "300" });
-    expect(body.analysis.questions.map((q: { id: string }) => q.id)).toContain("q1");
-    expect((h.job.analysis as { answers: unknown }).answers).toEqual({ q1: "300" });
-  });
-
-  it("gives up after one retry and returns saved: false (the page stores it, merging)", async () => {
-    let n = 0;
-    const bump = () => Object.assign(h.job, { updated_at: `elsewhere${++n}` });
-    h.before = () => {
-      bump();
-      h.before = bump;
-    };
-    const body = await (await analyze(req({ jobId: "j1" }))).json();
-    expect(body.saved).toBe(false);
-    expect(h.updates).toHaveLength(2);
-    expect(h.updates.every((u) => !u.matched)).toBe(true);
-  });
-
-  it("errors are plain language", async () => {
-    const res = await analyze(req({}));
-    expect(res.status).toBe(400);
-    expect((await res.json()).error).not.toMatch(/undefined|null/);
-  });
 });
 
 describe("POST /api/cover-letter", () => {
@@ -199,27 +126,12 @@ describe("POST /api/cover-letter", () => {
 });
 
 describe("AI usage limits on these routes", () => {
-  it("a first analysis is metered as 'analyze', a later one as 'reanalyze'; both are recorded ok", async () => {
-    h.gemini.json = { fit: "possible", verdict: "", bullets: [], questions: [] };
-    await analyze(req({ jobId: "j1" }));
-    await analyze(req({ jobId: "j1" }));
-    const reserves = h.rpcs.filter((r) => r.name === "reserve_ai_call").map((r) => [r.args.p_action, r.args.p_weight]);
-    expect(reserves).toEqual([["analyze", "heavy"], ["reanalyze", "heavy"]]);
-    expect(h.rpcs.filter((r) => r.name === "finish_ai_call").map((r) => r.args.p_status)).toEqual(["ok", "ok"]);
-  });
-
   it("over the limit: 429 with a plain message, the AI isn't called and nothing is saved", async () => {
     h.reservation = null;
-    h.gemini.json = { fit: "strong", verdict: "should not appear", bullets: [], questions: [] };
-    const res = await analyze(req({ jobId: "j1" }));
-    expect(res.status).toBe(429);
-    const body = await res.json();
-    expect(body.error).toMatch(/^You've used all 10 of your analyses/);
-    expect(body.limit).toBe("heavy");
-    expect(h.updates).toHaveLength(0);
     const letter = await coverLetter(req({ jobId: "j1" }));
     expect(letter.status).toBe(429);
     expect((await letter.json()).error).toMatch(/quick AI actions per hour/);
+    expect(h.updates).toHaveLength(0);
   });
 });
 
@@ -231,26 +143,12 @@ describe("facts from the facts table", () => {
       fact("built a tool for 300 students", { source: "resume" }),
       fact("Fluent in Spanish", { source: "manual" }),
     ];
-    h.gemini.json = { fit: "possible", verdict: "", bullets: [], questions: [] };
-    await analyze(req({ jobId: "j1" }));
-    const factsBlock = h.gemini.prompt.split("\nCANDIDATE FACTS (true")[1].split("CANDIDATE'S ANSWERS")[0];
-    expect(factsBlock).toContain("- Saved $1,200 a month");
-    expect(factsBlock).toContain("- Fluent in Spanish");
-    expect(factsBlock).not.toContain("Grew sign-ups");
-    expect(factsBlock).not.toContain("300 students");
-  });
-
-  it("a fact linked to one bullet lends its numbers to that bullet only, not to the others", async () => {
-    h.facts = [fact("Built a tool for 300 students used by 45 TAs", { source: "coaching", resume_id: "r", bullet_id: "b1" })];
-    h.gemini.json = {
-      fit: "possible",
-      verdict: "",
-      bullets: [{ bullet_id: "b1", rating: "weak", note: "", rewrite: "Built a tool for 300 students and 45 TAs" }],
-      questions: [],
-    };
-    const body = await (await analyze(req({ jobId: "j1" }))).json();
-    // "45" is only in a fact linked to b1, which isn't b1's own text: it isn't a shared source.
-    expect(body.analysis.bullets[0].rewrite).toBe("Built a tool for 300 students and [N] TAs");
+    h.gemini.text = "Dear [Hiring Manager],\n\nThanks.";
+    await coverLetter(req({ jobId: "j1" }));
+    expect(h.gemini.prompt).toContain("- Saved $1,200 a month");
+    expect(h.gemini.prompt).toContain("- Fluent in Spanish");
+    expect(h.gemini.prompt).not.toContain("Grew sign-ups");
+    expect(h.gemini.prompt).not.toContain("- built a tool for 300 students");
   });
 
   it("the cover letter uses active facts as candidate numbers", async () => {
