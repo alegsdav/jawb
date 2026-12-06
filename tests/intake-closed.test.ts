@@ -197,13 +197,13 @@ describe("checkJobPagePrompt", () => {
   it("includes the page title and the page text, capped, and asks for the JSON shape", () => {
     const text = "x".repeat(7000);
     const p = checkJobPagePrompt(text, "Analyst - Acme");
-    expect(p).toContain("PAGE TITLE: Analyst - Acme");
+    expect(p).toMatch(/PAGE TITLE:\n<page_title nonce="[^"]+">\nAnalyst - Acme\n<\/page_title/);
     expect(p).toContain("x".repeat(6000));
     expect(p).not.toContain("x".repeat(6001));
     expect(p).toContain('{"status": "open" | "closed" | "not_a_posting", "company": "", "title": "", "location": ""}');
   });
 
   it("uses (none) when the page has no title", () => {
-    expect(checkJobPagePrompt("text", "")).toContain("PAGE TITLE: (none)");
+    expect(checkJobPagePrompt("text", "")).toMatch(/PAGE TITLE:\n<page_title nonce="[^"]+">\n\(none\)\n/);
   });
 });
