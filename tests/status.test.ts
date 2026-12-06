@@ -83,14 +83,14 @@ describe("applyStatusChange: first move into a sent status", () => {
     const withPh = resume("Cut costs by [X%] for [N] clients");
     const { p, confirm } = change(fresh, "applied", { sentResume: withPh, answer: true });
     const patch = await p;
-    expect(confirm).toHaveBeenCalledWith('Still has a [placeholder]: "Cut costs by [X%] for [N] clients…"\nMark it anyway?');
+    expect(confirm).toHaveBeenCalledWith('Before you mark it applied, check this copy:\n- Still has a [placeholder]: "Cut costs by [X%] for [N] clients…"\nMark it anyway?');
     expect(patch!.submitted_resume!.sections[0].items[0].bullets[0].text).toBe("Cut costs by [X%] for [N] clients");
   });
 
   it("asks before freezing [placeholders]; no cancels the whole change", async () => {
     const { p, confirm } = change(fresh, "interview", { sentResume: resume("Saved [X hrs]"), answer: false });
     expect(await p).toBeNull();
-    expect(confirm).toHaveBeenCalledWith('Still has a [placeholder]: "Saved [X hrs]…"\nMark it anyway?');
+    expect(confirm).toHaveBeenCalledWith('Before you mark it applied, check this copy:\n- Still has a [placeholder]: "Saved [X hrs]…"\nMark it anyway?');
   });
 
   it("counts placeholders in every visible field, not only bullets", async () => {
@@ -99,7 +99,7 @@ describe("applyStatusChange: first move into a sent status", () => {
     expect(visibleTexts(r)).toContain("[phone]");
     const { p, confirm } = change(fresh, "applied", { sentResume: r, answer: false });
     expect(await p).toBeNull();
-    expect(confirm.mock.calls[0][0]).toMatch(/^Still has a \[placeholder\]: .*\nStill has a \[placeholder\]: .*\nMark it anyway\?$/);
+    expect(confirm.mock.calls[0][0]).toMatch(/^Before you mark it applied, check this copy:\n- Still has a \[placeholder\]: .*\n- Still has a \[placeholder\]: .*\nMark it anyway\?$/);
   });
 
   it("ignores brackets in facts (never sent)", async () => {
@@ -121,7 +121,7 @@ describe("applyStatusChange: first move into a sent status", () => {
 
   it("lists at most three issues before asking", () => {
     const issues = ["a", "b", "c", "d"].map((message) => ({ kind: "placeholder" as const, message, paragraph_id: message }));
-    expect(preApplyQuestion(issues)).toBe("a\nb\nc\nMark it anyway?");
+    expect(preApplyQuestion(issues)).toBe("Before you mark it applied, check this copy:\n- a\n- b\n- c\n(and 1 more)\nMark it anyway?");
   });
 });
 

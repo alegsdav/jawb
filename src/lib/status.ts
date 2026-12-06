@@ -8,7 +8,7 @@ import { INTERVIEW_STATUSES, shouldOfferUnsubmit, shouldSnapshot, snapshotPatch,
 export const UNSUBMIT_QUESTION = "Clear the submitted copy and applied date?";
 
 export const preApplyQuestion = (issues: PreApplyIssue[]) =>
-  `${issues.slice(0, 3).map((i) => i.message).join("\n")}\nMark it anyway?`;
+  `Before you mark it applied, check this copy:\n${issues.slice(0, 3).map((i) => `- ${i.message}`).join("\n")}${issues.length > 3 ? `\n(and ${issues.length - 3} more)` : ""}\nMark it anyway?`;
 
 /**
  * Every visible paragraph of a resume's document (what an employer sees; never facts or baseline). The one
