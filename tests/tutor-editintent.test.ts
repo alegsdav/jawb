@@ -191,9 +191,9 @@ describe("asksForEdit: natural phrasings (v2.5)", () => {
   });
 });
 
-describe("job eval turns", () => {
-  it("reads the headline script's turn as an edit request, so the structural gate lets set_headline through", () => {
-    expect(asksForEdit("Add a headline for this one if it needs one.")).toBe(true);
-    expect(asksForEdit("Should I add a headline for this one?")).toBe(false);
+describe("asksForEdit: a conditional request and its question form", () => {
+  it("reads an \"if it needs it\" request as an edit request, and the question form as not one", () => {
+    expect(asksForEdit("Cut a bullet from this one if it needs it.")).toBe(true);
+    expect(asksForEdit("Should I cut a bullet from this one?")).toBe(false);
   });
 });

@@ -102,12 +102,6 @@ export const AddSkillInput = z.object({
   requirement_ids: requirementIds,
 });
 
-export const SetHeadlineInput = z.object({
-  text: text(120),
-  why: text(400),
-  requirement_ids: requirementIds,
-});
-
 export const CutInput = z.object({
   targets: z
     .array(z.union([z.strictObject({ bullet_id: docId }), z.strictObject({ entry_id: docId })]))
@@ -198,13 +192,12 @@ export const ACTION_TOOL_SCHEMAS = {
   swap_bullet: SwapBulletInput,
   move_section: MoveSectionInput,
   add_skill: AddSkillInput,
-  set_headline: SetHeadlineInput,
   cut: CutInput,
 } as const;
 
 export type ActionName = keyof typeof ACTION_TOOL_SCHEMAS;
 
-export const JOB_ONLY_ACTIONS = ["swap_bullet", "move_section", "add_skill", "set_headline", "cut"] as const;
+export const JOB_ONLY_ACTIONS = ["swap_bullet", "move_section", "add_skill", "cut"] as const;
 export type JobOnlyAction = (typeof JOB_ONLY_ACTIONS)[number];
 
 const JOB_ONLY_SET: ReadonlySet<string> = new Set<string>(JOB_ONLY_ACTIONS);
@@ -268,7 +261,6 @@ export const TutorActionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("swap_bullet"), ...SwapBulletInput.shape }),
   z.object({ type: z.literal("move_section"), ...MoveSectionInput.shape }),
   z.object({ type: z.literal("add_skill"), ...AddSkillInput.shape }),
-  z.object({ type: z.literal("set_headline"), ...SetHeadlineInput.shape }),
   z.object({ type: z.literal("cut"), ...CutInput.shape }),
 ]);
 
@@ -285,7 +277,6 @@ export type SetGoal = z.infer<typeof SetGoalInput>;
 export type SwapBullet = z.infer<typeof SwapBulletInput>;
 export type MoveSection = z.infer<typeof MoveSectionInput>;
 export type AddSkill = z.infer<typeof AddSkillInput>;
-export type SetHeadline = z.infer<typeof SetHeadlineInput>;
 export type Cut = z.infer<typeof CutInput>;
 
 /** One validated action as sent to the client. `id` is stable per action (the same action keeps its id on replay). */
@@ -336,8 +327,6 @@ export function jobActionLine(action: JobOnlyTutorAction): string {
       return `Move a section ${action.direction}.`;
     case "add_skill":
       return `Add skill: ${action.text.trim()}`;
-    case "set_headline":
-      return `New headline: ${endSentence(action.text)}${why}`;
     case "cut":
       return `${cutSummary(action.targets)}.${why}`;
   }
@@ -502,8 +491,6 @@ function checkAction(action: TutorAction, ctx: ValidationContext): ValidationRes
       if (!backed) return bad("a skill needs a cited fact or a resume line that names it");
       return { ok: true, action };
     }
-    case "set_headline":
-      return { ok: true, action };
     case "cut": {
       const cutEntries = action.targets.flatMap((t) => ("entry_id" in t ? [t.entry_id] : []));
       const seen = new Set<string>();

@@ -56,9 +56,6 @@ describe("jobActionLine", () => {
     expect(jobActionLine(swap)).toBe("Swap a bullet. Shows the outcome.");
     expect(jobActionLine({ type: "move_section", section_id: "s1", direction: "up" })).toBe("Move a section up.");
     expect(jobActionLine({ type: "add_skill", text: "SQL", fact_ids: [] })).toBe("Add skill: SQL");
-    expect(jobActionLine({ type: "set_headline", text: "Data engineer", why: "Matches the role." })).toBe(
-      "New headline: Data engineer. Matches the role.",
-    );
   });
 
   it("counts the cut targets, singular and plural", () => {
@@ -72,9 +69,9 @@ describe("jobActionLine", () => {
     expect(jobActionLine(three)).toBe("Cut 1 entry and 2 bullets. Off the page.");
   });
 
-  it("never doubles a period the text or reason already ends with", () => {
-    expect(jobActionLine({ type: "set_headline", text: "Data engineer.", why: "Matches the role" })).toBe(
-      "New headline: Data engineer. Matches the role.",
+  it("never doubles a period the reason already ends with", () => {
+    expect(jobActionLine({ type: "cut", targets: [{ bullet_id: "b1" }], why: "Matches the role." })).toBe(
+      "Cut 1 bullet. Matches the role.",
     );
   });
 });

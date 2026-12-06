@@ -137,18 +137,6 @@ describe("job scope: requirement ids", () => {
   });
 });
 
-describe("job scope: headline numbers", () => {
-  it("set_headline: a number the resume does not back is bracketed in the headline, not kept", async () => {
-    const out = await jobTurn("Add a headline for this job.", [
-      call("set_headline", { text: "Sales Associate with 10+ years of client experience", why: "The posting asks for client experience." }),
-    ]);
-    expect(out.rejected).toEqual([]);
-    expect(out.actions.map((a) => a.action)).toMatchObject([
-      { type: "set_headline", text: "Sales Associate with [# years — strong: 10+] of client experience" },
-    ]);
-  });
-});
-
 describe("job scope: entry order", () => {
   const ordered = (): Resume => {
     const { master, memory } = studentFixture("polished");
