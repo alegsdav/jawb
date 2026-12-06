@@ -2,9 +2,9 @@ import { cutSummary, type JobOnlyAction, type TutorAction } from "./actions";
 import { membersOf, toEntry } from "./docOps";
 import { headingKey, outlineFromDoc, type Outline } from "../doc/outline";
 import {
-  buildDoc, flattenDoc, insertParagraphsAfter, paragraph, removeParagraphs, setParagraphText, type FlatEntry,
+  buildDoc, flattenDoc, removeParagraphs, setParagraphText, type FlatEntry,
 } from "../doc/model";
-import type { DocJSON, DocMark, DocParagraph, FlatParagraph, ParagraphAttrs } from "../doc/types";
+import type { DocJSON, DocMark, DocParagraph, FlatParagraph } from "../doc/types";
 import type { Resume } from "../types";
 import { resumeDoc, withDoc } from "../resume";
 
@@ -14,10 +14,6 @@ export type JobOpResult = { resume: Resume; inserted: string[]; removed: string[
 export class JobOpError extends Error {}
 
 const SKILLS_HEADINGS = new Set(["skills", "technical skills", "skills & interests", "skills and interests"]);
-
-const CONTACT_RE = /@|https?:|www\.|linkedin|github|\d{3}\D{0,3}\d{3}\D{0,3}\d{4}|[•|·]/i;
-
-export const looksLikeContact = (text: string): boolean => CONTACT_RE.test(text);
 
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -47,11 +43,6 @@ function lastTextMarks(node: DocParagraph): DocMark[] | undefined {
   return last?.type === "text" ? withoutLinks(last.marks) : undefined;
 }
 
-function firstTextMarks(node: DocParagraph): DocMark[] | undefined {
-  const first = (node.content ?? []).find((n) => n.type === "text");
-  return first?.type === "text" ? withoutLinks(first.marks) : undefined;
-}
-
 const skillSeparator = (before: string): string => (/[:,;]$/.test(before) ? " " : ", ");
 
 function appendSkill(node: DocParagraph, text: string, skill: string): DocParagraph {
@@ -66,17 +57,6 @@ function appendSkill(node: DocParagraph, text: string, skill: string): DocParagr
     content.push(marks ? { type: "text", text: added, marks } : { type: "text", text: added });
   }
   return { ...node, content };
-}
-
-const LOCATION_RE = /^[A-Z][\p{L} .'-]*,\s*[A-Z]{2}\b|^remote$/iu;
-
-const looksLikeHeadline = (text: string): boolean =>
-  !looksLikeContact(text) && !LOCATION_RE.test(text.trim());
-
-function paragraphLike(p: FlatParagraph | undefined): Partial<ParagraphAttrs> {
-  if (!p) return {};
-  const { textAlign, spaceBefore, spaceAfter, lineHeight, tabStops } = p.node.attrs;
-  return { textAlign, spaceBefore, spaceAfter, lineHeight, tabStops };
 }
 
 export function applyJobAction(resume: Resume, action: JobAction): JobOpResult {
@@ -128,22 +108,6 @@ export function applyJobAction(resume: Resume, action: JobAction): JobOpResult {
       return done(buildDoc(entries));
     }
 
-    case "set_headline": {
-      const flat = flattenDoc(doc);
-      const spans = sectionSpans(flat, outlineFromDoc(doc));
-      const lines = flat.filter((p) => p.listType === null && p.text.trim() !== "");
-      const header = spans.length
-        ? flat.slice(0, spans[0].start).filter((p) => p.listType === null && p.text.trim() !== "")
-        : lines.slice(0, 1);
-      const [name, ...rest] = header;
-      const current = rest.find((p) => looksLikeHeadline(p.text));
-      if (current) return done(setParagraphText(doc, current.id, action.text));
-      const last = rest[rest.length - 1] ?? name;
-      const node = paragraph(action.text, { marks: last && firstTextMarks(last.node), attrs: paragraphLike(last) });
-      const entry: FlatEntry = { node, listType: null, depth: 0, bullet: false };
-      return done(insertParagraphsAfter(doc, last?.id ?? null, [entry]), [node.attrs.id]);
-    }
-
     case "cut": {
       const outline = outlineFromDoc(doc);
       const ids = new Set<string>();
@@ -173,8 +137,6 @@ export function jobActionNote(action: JobAction, before: Resume): string {
     }
     case "add_skill":
       return `Added ${action.text.trim()} to Skills`;
-    case "set_headline":
-      return "Set the headline";
     case "cut": {
       const [only] = action.targets;
       if (action.targets.length === 1 && only && "entry_id" in only) {

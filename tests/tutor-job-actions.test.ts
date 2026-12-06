@@ -77,7 +77,7 @@ const jobActions = (requirement_ids?: string[]): TutorAction[] => [
   { type: "swap_bullet", bullet_id: "job-bulletl2", text: "Cut the export to 2 minutes", fact_ids: [FACT], why: "Stronger", requirement_ids },
   { type: "move_section", section_id: "job-secexper", direction: "down", requirement_ids },
   { type: "add_skill", text: "pandas", fact_ids: [ETL_FACT], requirement_ids },
-  { type: "set_headline", text: "Data intern", why: "Matches the role", requirement_ids },
+  { type: "cut", targets: [{ bullet_id: "job-bulletl2" }], why: "Page length", requirement_ids },
 ];
 
 describe("the new action schemas", () => {
@@ -85,12 +85,11 @@ describe("the new action schemas", () => {
     swap_bullet: { bullet_id: "bulletl2", text: "Cut the export", saved_bullet_id: SAVED, why: "Stronger" },
     move_section: { section_id: "secexper", direction: "up" },
     add_skill: { text: "Python", fact_ids: [FACT] },
-    set_headline: { text: "Data intern", why: "Matches the role" },
     cut: { targets: [{ bullet_id: "bulletl2" }, { entry_id: "entcampu" }], why: "One page" },
   };
 
   it("parses each new action in TutorActionSchema and ACTION_TOOL_SCHEMAS", () => {
-    expect(JOB_ONLY_ACTIONS).toEqual(["swap_bullet", "move_section", "add_skill", "set_headline", "cut"]);
+    expect(JOB_ONLY_ACTIONS).toEqual(["swap_bullet", "move_section", "add_skill", "cut"]);
     for (const name of JOB_ONLY_ACTIONS) {
       expect(Object.keys(ACTION_TOOL_SCHEMAS)).toContain(name);
       expect(ACTION_TOOL_SCHEMAS[name].safeParse(samples[name]).success, name).toBe(true);
@@ -107,15 +106,14 @@ describe("the new action schemas", () => {
     const five = Array.from({ length: 5 }, (_, i) => uid(0x100 + i));
     expect(TutorActionSchema.safeParse({ type: "add_skill", text: "Go", fact_ids: five }).success).toBe(false);
     const nine = Array.from({ length: 9 }, (_, i) => `r${i + 1}`);
-    expect(TutorActionSchema.safeParse({ type: "set_headline", text: "x", why: "y", requirement_ids: nine }).success).toBe(false);
-    expect(TutorActionSchema.safeParse({ type: "set_headline", text: "x", why: "y", requirement_ids: ["x".repeat(17)] }).success).toBe(false);
-    expect(TutorActionSchema.safeParse({ type: "set_headline", text: "x", why: "y", requirement_ids: ["r1"] }).success).toBe(true);
+    expect(TutorActionSchema.safeParse({ type: "add_skill", text: "x", fact_ids: [], requirement_ids: nine }).success).toBe(false);
+    expect(TutorActionSchema.safeParse({ type: "add_skill", text: "x", fact_ids: [], requirement_ids: ["x".repeat(17)] }).success).toBe(false);
+    expect(TutorActionSchema.safeParse({ type: "add_skill", text: "x", fact_ids: [], requirement_ids: ["r1"] }).success).toBe(true);
   });
 
-  it("checks the text limits on add_skill and set_headline", () => {
+  it("checks the text limit on add_skill", () => {
     expect(TutorActionSchema.safeParse({ type: "add_skill", text: "x".repeat(61), fact_ids: [] }).success).toBe(false);
-    expect(TutorActionSchema.safeParse({ type: "set_headline", text: "x".repeat(121), why: "y" }).success).toBe(false);
-    expect(TutorActionSchema.safeParse({ type: "set_headline", text: "x".repeat(120), why: "y" }).success).toBe(true);
+    expect(TutorActionSchema.safeParse({ type: "add_skill", text: "x".repeat(60), fact_ids: [] }).success).toBe(true);
   });
 
   it("limits cut to one to six targets, each naming exactly one id", () => {
@@ -153,7 +151,6 @@ describe("master scope", () => {
       { type: "swap_bullet", bullet_id: "bulletl2", text: "Cut the export", fact_ids: [FACT], why: "Stronger" },
       { type: "move_section", section_id: "secexper", direction: "up" },
       { type: "add_skill", text: "Python", fact_ids: [FACT] },
-      { type: "set_headline", text: "Data intern", why: "Matches the role" },
       { type: "cut", targets: [{ bullet_id: "bulletl2" }], why: "One page" },
     ];
     for (const action of refused) expect(reasonOf(action, masterCtx), action.type).toBe("only a job's tutor can do that");
@@ -195,7 +192,7 @@ describe("job scope requirement ids", () => {
 
   it("refuses any requirement id when the posting has none", () => {
     const noPosting = contextFor(jobCopy, "job");
-    expect(reasonOf({ type: "set_headline", text: "Data intern", why: "x", requirement_ids: ["r1"] }, noPosting))
+    expect(reasonOf({ type: "add_skill", text: "Data intern", fact_ids: [FACT], requirement_ids: ["r1"] }, noPosting))
       .toBe("a requirement id is not in this posting");
   });
 });
@@ -406,11 +403,6 @@ describe("the number guard on job text", () => {
   it("takes a saved bullet's text from the student's library, not the model", () => {
     const action = accepted({ bullet_id: "job-bulletl2", saved_bullet_id: SAVED, text: "Invented 99% win", why: "Stronger" }, "swap_bullet");
     expect(action.type === "swap_bullet" && action.text).toBe("Saved bullet text");
-  });
-
-  it("replaces a number on set_headline that the resume doesn't back", () => {
-    const action = accepted({ text: "Data engineer with 7 years of experience", why: "Matches" }, "set_headline");
-    expect(action.type === "set_headline" && action.text).toMatch(/with \[#/);
   });
 });
 

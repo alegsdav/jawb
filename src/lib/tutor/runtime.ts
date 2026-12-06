@@ -329,7 +329,6 @@ const JOB_ACTION_DESCRIPTIONS: Record<JobOnlyAction, string> = {
   move_section: "Move a section of this job's copy up or down as a whole block. direction is \"up\" or \"down\".",
   add_skill:
     "Add a skill to this job's copy, only when a fact or text already on the copy backs it (fact_ids or the copy's text). Never add a screening term the student doesn't have.",
-  set_headline: "Replace the headline on this job's copy with one built from the student's real roles and titles; cite requirement_ids it serves.",
   cut: "Remove bullets or entries that don't serve this posting, to fit one page.",
 };
 

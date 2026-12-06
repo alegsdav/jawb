@@ -77,11 +77,6 @@ export function fullValidate(raw: { toolName: string; input: unknown }, ctx: Gua
       action = { ...action, text: guarded.text };
     }
   }
-  if (action.type === "set_headline") {
-    const guarded = guardEditNumbers(action.text, [ctx.docText]);
-    if (guarded.text.length > 120) return { ok: false, reason: "text is too long once its placeholders are added" };
-    action = { ...action, text: guarded.text };
-  }
   return { ok: true, action };
 }
 

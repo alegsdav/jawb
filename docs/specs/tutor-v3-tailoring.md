@@ -22,7 +22,7 @@ so it mostly rephrases what the student already wrote. The master tutor (v1 to v
 3. **Highlights stay.** Bullets on the job copy are tinted by fit to the posting (red, yellow, green). The tutor
    starts with the red ones.
 4. **Allowed changes:** reword a bullet toward the posting's keywords, swap in a bullet from the library, swap a
-   whole experience, reorder sections and bullets, add skills the student has, set a headline, cut to one page.
+   whole experience, reorder sections and bullets, add skills the student has, cut to one page.
 5. **Fit is shown as reasons**, never as a number or a Strong / Possible / Stretch bucket. The dashboard drops both
    the fit badge and the tailoring progress bar (owner, 2026-12-05).
 6. **About Me replaces the job's Facts tab**, and About Me shows on job pages too.
@@ -39,6 +39,8 @@ so it mostly rephrases what the student already wrote. The master tutor (v1 to v
 12. **Rollout:** each PR ships to production as it lands, with no feature flag. The owner is the only user. Every PR
     still leaves the rest of the app working.
 13. **Later, separate projects:** the public playbook page, and the example library (waits on JAWB-30).
+14. **Headlines removed** (owner, 2026-12-06): the job tutor no longer suggests a headline under the student's name.
+    See ADR 0035.
 
 ## 3. The tailoring process and its tickets
 
@@ -48,7 +50,7 @@ so it mostly rephrases what the student already wrote. The master tutor (v1 to v
 | 2. Research the company (optional) | The student pastes notes on the company's language and values | JAWB-48 |
 | 3. Break down the posting | Overview, responsibilities, qualifications (must-have or nice-to-have), screening terms | JAWB-32 |
 | 4. Match requirements to experience | The match map: each requirement paired with the student's evidence and a reason | JAWB-34 |
-| 5. Line up the title | Suggest a headline when the student's titles don't match the role | JAWB-40 |
+| 5. ~~Line up the title~~ | Removed 2026-12-06: the tutor no longer suggests a headline (ADR 0035) | JAWB-40 |
 | 6. Keywords, naturally | Reword with the posting's terms, each tied to a real fact; swap, reorder, add skills, cut | JAWB-36, 37, 38, 39, 41 |
 | 7. Check before applying | Dates, formatting, typos, leftover `[placeholders]`, a cover letter that isn't another job's | JAWB-49, JAWB-50 |
 
@@ -202,7 +204,6 @@ runtime deps, the thread and message routes, and the client hook. In job scope:
 | Swap an experience | `replace_entry` | reused |
 | Reorder | `move_entry`, `reorder_bullets`, `move_section { section_id, direction }` | reused, plus one new |
 | Add a skill | `add_skill { text, fact_ids }` | new |
-| Headline | `set_headline { text }` | new |
 | Cut to one page | `cut { targets: (bullet_id \| entry_id)[] }` | new |
 
 - Every tailoring action carries `requirement_ids` (checked against the breakdown) so the highlight can update
@@ -233,7 +234,7 @@ it on open when anything is missing or stale and shows the liquid orb until the 
   breakdown, the fenced company notes (JAWB-48, when present), the match map, the job copy, and shared memory.
 - Priorities: red bullets first, then must-haves that are `not_shown` and could be covered from the library.
 - Opener: `POST /api/tutor/job/[id]/opener`, called by the page after the prep run when the job thread has no
-  message yet. A short plan ("Here's how to fit this to Insight: 3 swaps, 4 keyword rewrites, and a headline."). When
+  message yet. A short plan ("Here's how to fit this to Insight: 3 swaps and 4 keyword rewrites."). When
   every must-have responsibility is matched, it encourages the student to apply even with nice-to-haves missing.
 - Chips: the master chips that make sense on a job, plus "Fix the red ones", "Cover a missing must-have" and
   "Fit to one page".
@@ -249,7 +250,6 @@ Each ticket adds its action to the prompt, the guard and the client apply path, 
 - **38 Reorder:** by relevance to must-haves. Sections move as whole blocks.
 - **39 Add a skill:** only a skill backed by a fact or by text already on the copy. A screening term the student
   doesn't have is never added; the tutor asks instead.
-- **40 Headline:** proposed when the student's titles don't match the role. Uses the student's real roles.
 - **41 Cut:** proposes the lowest-fit bullets or entries when the copy runs past one page.
 
 ### 6.3 Evals (JAWB-42)

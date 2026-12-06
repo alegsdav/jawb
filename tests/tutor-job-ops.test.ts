@@ -43,7 +43,6 @@ const paraOf = (r: Resume, id: string) => flattenDoc(resumeDoc(r)).find((p) => p
 const swap = (bullet_id: string, text: string): JobAction => ({ type: "swap_bullet", bullet_id, text, fact_ids: [], why: "test" });
 const move = (section_id: string, direction: "up" | "down"): JobAction => ({ type: "move_section", section_id, direction });
 const skill = (text: string): JobAction => ({ type: "add_skill", text, fact_ids: [] });
-const headline = (text: string): JobAction => ({ type: "set_headline", text, why: "test" });
 const cut = (...targets: ({ bullet_id: string } | { entry_id: string })[]): JobAction => ({ type: "cut", targets, why: "test" });
 
 describe("swap_bullet", () => {
@@ -169,91 +168,6 @@ describe("add_skill", () => {
   });
 });
 
-describe("set_headline", () => {
-  it("inserts a headline after the contact line, copying its alignment", () => {
-    const result = applyJobAction(COPY, headline("Data analyst with two years of SQL and Python"));
-    expect(texts(result.resume).slice(0, 4)).toEqual([
-      "Jordan Lee",
-      "Boston, MA • jordan@example.com",
-      "Data analyst with two years of SQL and Python",
-      "EXPERIENCE",
-    ]);
-    const [id] = result.inserted;
-    expect(ids(COPY)).not.toContain(id);
-    expect(paraOf(result.resume, id)?.node.attrs).toEqual({ id, textAlign: "center" });
-    expect(result.removed).toEqual([]);
-  });
-
-  it("replaces the headline line when the copy already has one, keeping its id and attributes", () => {
-    const withHeadline = copyOf([
-      line("hname", "Jordan Lee"),
-      line("hcont", "Boston, MA"),
-      line("hhead", "Old headline", { textAlign: "center" }),
-      heading("secexp", "EXPERIENCE"),
-      line("entacme", "Acme Corp\tBoston, MA"),
-    ]);
-    const result = applyJobAction(withHeadline, headline("New headline"));
-    expect(texts(result.resume).slice(0, 3)).toEqual(["Jordan Lee", "Boston, MA", "New headline"]);
-    expect(ids(result.resume)).toEqual(ids(withHeadline));
-    expect(paraOf(result.resume, "hhead")?.node.attrs).toEqual({ id: "hhead", textAlign: "center" });
-    expect(result.inserted).toEqual([]);
-  });
-
-  it("replaces the headline it wrote earlier instead of adding another", () => {
-    const first = applyJobAction(COPY, headline("First headline"));
-    const second = applyJobAction(first.resume, headline("Second headline"));
-    expect(texts(second.resume).filter((t) => t.includes("headline"))).toEqual(["Second headline"]);
-    expect(second.inserted).toEqual([]);
-  });
-
-  it("never overwrites a second contact line: it inserts the headline after it", () => {
-    const twoContacts = copyOf([
-      line("hname", "Jordan Lee"),
-      line("hcont", "Boston, MA"),
-      line("hcon2", "jordan@example.com | github.com/jlee"),
-      heading("secexp", "EXPERIENCE"),
-      line("entacme", "Acme Corp\tBoston, MA"),
-    ]);
-    const result = applyJobAction(twoContacts, headline("Data analyst"));
-    expect(texts(result.resume).slice(0, 4)).toEqual(["Jordan Lee", "Boston, MA", "jordan@example.com | github.com/jlee", "Data analyst"]);
-    expect(result.inserted).toHaveLength(1);
-  });
-
-  it("never overwrites a location line that is not contact details: it inserts after it", () => {
-    const located = copyOf([
-      line("hname", "Jordan Lee"),
-      line("hcont", "jordan@example.com"),
-      line("hloc", "Boston, MA"),
-      heading("secexp", "EXPERIENCE"),
-    ]);
-    const result = applyJobAction(located, headline("Data analyst"));
-    expect(texts(result.resume)).toEqual(["Jordan Lee", "jordan@example.com", "Boston, MA", "Data analyst", "EXPERIENCE"]);
-    expect(result.inserted).toHaveLength(1);
-  });
-
-  it("with no sections, inserts after the first line instead of scanning the whole document", () => {
-    const loose = copyOf([line("hname", "Jordan Lee"), line("p1", "Built dashboards"), line("p2", "Cleaned data")]);
-    const result = applyJobAction(loose, headline("Data analyst"));
-    expect(texts(result.resume)).toEqual(["Jordan Lee", "Data analyst", "Built dashboards", "Cleaned data"]);
-  });
-
-  it("gives an inserted headline the marks of the line above it", () => {
-    const styled = copyOf([
-      line("hname", "Jordan Lee"),
-      { node: paragraph("jordan@example.com", { attrs: { id: "hcont" }, marks: [{ type: "italic" }] }), listType: null, depth: 0, bullet: false },
-      heading("secexp", "EXPERIENCE"),
-    ]);
-    const result = applyJobAction(styled, headline("Data analyst"));
-    expect(paraOf(result.resume, result.inserted[0])?.node.content).toEqual([
-      { type: "text", text: "Data analyst", marks: [{ type: "italic" }] },
-    ]);
-  });
-
-  it("is named in the chat note", () => {
-    expect(jobActionNote(headline("x"), COPY)).toBe("Set the headline");
-  });
-});
-
 describe("cut", () => {
   it("removes a bullet", () => {
     const result = applyJobAction(COPY, cut({ bullet_id: "b1" }));
@@ -290,7 +204,6 @@ describe("applyJobAction, for every action", () => {
     swap("b1", "Built a dashboard"),
     move("secproj", "up"),
     skill("Go"),
-    headline("Data analyst"),
     cut({ entry_id: "entacme" }),
   ];
 
@@ -310,7 +223,6 @@ describe("applyJobAction, for every action", () => {
     expect(jobActionNote(swap("b2", "x"), COPY)).toBe("Swapped a bullet in Acme Corp");
     expect(jobActionNote(move("secexp", "down"), COPY)).toBe("Moved EXPERIENCE down");
     expect(jobActionNote(skill("Go"), COPY)).toBe("Added Go to Skills");
-    expect(jobActionNote(headline("x"), COPY)).toBe("Set the headline");
     expect(jobActionNote(cut({ entry_id: "entproj" }), COPY)).toBe("Cut Campus app");
   });
 });

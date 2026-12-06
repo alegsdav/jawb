@@ -19,4 +19,9 @@ describe("live auto structural actions are applied only during a turn of this pa
   it("still ignores results that are not auto structural actions", () => {
     expect(autoArrivals([plainSave("f1"), autoRemove("a2")], true).map((r) => r.id)).toEqual(["a2"]);
   });
+
+  it("ignores a stored set_headline action from before the feature was removed", () => {
+    const stored = { id: "h1", action: { type: "set_headline", text: "Data analyst", why: "Matches" }, applied: { auto: true } } as unknown as TutorActionResult;
+    expect(autoArrivals([stored, autoRemove("a3")], true).map((r) => r.id)).toEqual(["a3"]);
+  });
 });

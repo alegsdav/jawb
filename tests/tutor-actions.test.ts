@@ -180,7 +180,6 @@ function sampleFor(name: string): Record<string, unknown> {
     swap_bullet: { bullet_id: "bulletl2", text: "Cut the export to 2 minutes", fact_ids: [fact], why: "Stronger" },
     move_section: { section_id: "secexper", direction: "down" },
     add_skill: { text: "Python", fact_ids: [fact] },
-    set_headline: { text: "Data intern", why: "Matches the role" },
     cut: { targets: [{ bullet_id: "bulletl2" }], why: "Page length" },
   };
   return samples[name];
