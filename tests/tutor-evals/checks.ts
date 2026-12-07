@@ -5,7 +5,7 @@
  * This file adds the parts that need the student's data and the master: which texts back an edit, and the audit
  * that re-checks every action with the server's rules, so the suites do not trust the code under test.
  */
-import { bulletTextMap, resumeBodyText } from "@/lib/resume";
+import { bulletTextMap, resumeEntryLines } from "@/lib/resume";
 import { masterIdsOf } from "@/lib/tutor/masterIds";
 import {
   TutorActionSchema, validateAction, type ProposeEdit, type TutorAction, type TutorActionResult, type ValidationContext,
@@ -28,7 +28,7 @@ export function validationContext(memory: Memory, master: Resume): ValidationCon
     factsById: new Map(memory.facts.map((f) => [f.id, f])),
     requirementIds: new Set<string>(),
     savedBullets: new Map(memory.saved_bullets.map((b) => [b.id, b.text])),
-    docText: resumeBodyText(master),
+    docText: resumeEntryLines(master).join("\n"),
   };
 }
 

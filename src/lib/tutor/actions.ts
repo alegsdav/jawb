@@ -12,10 +12,9 @@
  */
 import { z } from "zod";
 import type { Fact } from "../types";
+import { keywordInText } from "../keywords";
 import { dateEndKey, isNewestFirst } from "./chronology";
 import type { Experience, TutorScope } from "./types";
-
-const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 const text = (max: number) => z.string().min(1).max(max);
 const docId = z.string().min(1).max(64);
@@ -349,8 +348,6 @@ export type ValidationContext = {
 
 export type ValidationResult = { ok: true; action: TutorAction } | { ok: false; reason: string };
 
-const wholeWord = (term: string) => new RegExp(`(?<!\\w)${escapeRegExp(term)}(?!\\w)`, "i");
-
 export const NEWEST_FIRST_BROKEN =
   "move_entry would put an older entry above a newer one. Keep entries newest first: ask the student, and set break_order only after they agree in a later message";
 
@@ -486,7 +483,8 @@ function checkAction(action: TutorAction, ctx: ValidationContext): ValidationRes
     case "add_skill": {
       if (!citesOwnFacts(action.fact_ids)) return bad("a cited fact does not exist");
       const skill = action.text.trim();
-      const names = (t: string) => skill.length > 0 && wholeWord(skill).test(t);
+      const lines = (t: string) => t.split(/\r?\n/);
+      const names = (t: string) => skill.length > 0 && lines(t).some((l) => keywordInText(skill, l, { plurals: false }));
       const backed = action.fact_ids.some((id) => names(ctx.factsById.get(id)?.text ?? "")) || names(ctx.docText);
       if (!backed) return bad("a skill needs a cited fact or a resume line that names it");
       return { ok: true, action };
