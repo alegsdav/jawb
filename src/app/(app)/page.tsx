@@ -193,8 +193,8 @@ export default function TrackerPage() {
 
   useEffect(() => {
     const onRenamed = (e: Event) => {
-      const d = (e as CustomEvent<{ id: string; title: string }>).detail;
-      if (d) setJobs((cur) => cur.map((j) => (j.id === d.id ? { ...j, title: d.title } : j)));
+      const d = (e as CustomEvent<{ id: string; name: string | null }>).detail;
+      if (d) setJobs((cur) => cur.map((j) => (j.id === d.id ? { ...j, name: d.name } : j)));
     };
     const onChanged = (e: Event) => {
       const d = (e as CustomEvent<{ id?: string }>).detail;

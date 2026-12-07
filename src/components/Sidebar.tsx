@@ -7,11 +7,12 @@ import { createClient } from "@/lib/supabase/client";
 import { signOut } from "@/app/login/actions";
 import { STATUSES, type JobStatus } from "@/lib/types";
 import {
-  NAV_JOB_COLS, clearLocalNav, localNavPresent, navJob, navStateFromRows, readPins, readVisits, savePins,
+  NAV_JOB_COLS, NAV_JOB_COLS_NAMED, clearLocalNav, localNavPresent, navJob, navStateFromRows, readPins, readVisits, savePins,
   saveVisits, sidebarJobs, visitsToUpload, withPin, withoutPin, withoutVisit,
   type NavJob, type NavRow, type Visits,
 } from "@/lib/jobNav";
-import { jobLabel } from "@/lib/jobLabel";
+import { jobName } from "@/lib/jobLabel";
+import { isMissingColumn } from "@/lib/db";
 import { UNTITLED, type PendingJob } from "@/lib/pendingJob";
 import { useAddJobFlow } from "./PendingJobProvider";
 import { WORD_MS } from "./FlowText";
@@ -67,14 +68,14 @@ function FadeText({ text, className = "" }: { text: string; className?: string }
 function JobRow({
   j, active, pinned, renaming, a,
 }: { j: NavJob; active: boolean; pinned: boolean; renaming: boolean; a: RowActions }) {
-  const label = jobLabel(j);
+  const label = jobName(j);
   return (
     <li data-job-id={j.id} className="group relative">
       {renaming ? (
         <input
           autoFocus
-          defaultValue={j.title}
-          aria-label="Job title"
+          defaultValue={jobName(j)}
+          aria-label="Job name"
           onFocus={(e) => e.currentTarget.select()}
           onKeyDown={(e) => {
             if (e.key === "Enter") {
@@ -187,6 +188,7 @@ export function Sidebar({ peek = false, onExpand }: { peek?: boolean; onExpand?:
   // Bumped by every write to job_nav, and counted while in flight: a read that overlaps a write can't put back older state.
   const navWrites = useRef(0);
   const navInFlight = useRef(0);
+  const drafts = useRef(new Map<string, string | null>());
   const clickedId = useRef<string | null>(null);
   useEffect(() => {
     try {
@@ -250,12 +252,16 @@ export function Sidebar({ peek = false, onExpand }: { peek?: boolean; onExpand?:
       const quiet = navInFlight.current === 0;
       const writes = navWrites.current;
       const [jobsRes, navRes] = await Promise.all([
-        supabase.from("jobs").select(NAV_JOB_COLS).order("created_at", { ascending: false }),
+        supabase.from("jobs").select(NAV_JOB_COLS_NAMED).order("created_at", { ascending: false }),
         supabase.from("job_nav").select("job_id, visited_at, pinned_at"),
       ]);
       if (!alive) return;
-      if (jobsRes.error) return console.warn("Sidebar: loading jobs failed:", jobsRes.error.message);
-      const list = ((jobsRes.data ?? []) as unknown as Record<string, unknown>[]).map(navJob);
+      const named = !jobsRes.error || !isMissingColumn(jobsRes.error)
+        ? jobsRes
+        : await supabase.from("jobs").select(NAV_JOB_COLS).order("created_at", { ascending: false });
+      if (!alive) return;
+      if (named.error) return console.warn("Sidebar: loading jobs failed:", named.error.message);
+      const list = withDrafts(((named.data ?? []) as unknown as Record<string, unknown>[]).map(navJob));
       // The jobs go on screen together with the account's pins and visits, so the Pinned section doesn't pop in
       // above the recent list a moment later (and push it down).
       const showJobs = () => {
@@ -325,6 +331,29 @@ export function Sidebar({ peek = false, onExpand }: { peek?: boolean; onExpand?:
     };
   }, [supabase, path]);
 
+  useEffect(() => {
+    const onDraft = (e: Event) => {
+      const d = (e as CustomEvent<{ id: string; name: string | null }>).detail;
+      if (!d) return;
+      drafts.current.set(d.id, d.name);
+      setJobs((cur) => cur.map((j) => (j.id === d.id ? { ...j, name: d.name } : j)));
+    };
+    window.addEventListener("jawb:job-name-draft", onDraft);
+    return () => window.removeEventListener("jawb:job-name-draft", onDraft);
+  }, []);
+
+  function withDrafts(list: NavJob[]): NavJob[] {
+    return list.map((j) => {
+      if (!drafts.current.has(j.id)) return j;
+      const draft = drafts.current.get(j.id) ?? null;
+      if ((j.name ?? null) === draft) {
+        drafts.current.delete(j.id);
+        return j;
+      }
+      return { ...j, name: draft };
+    });
+  }
+
   function openJob(id: string) {
     clickedId.current = id;
     recordOpen(id);
@@ -362,24 +391,25 @@ export function Sidebar({ peek = false, onExpand }: { peek?: boolean; onExpand?:
     if (renamingRef.current !== id) return;
     renamingRef.current = null;
     setRenamingId(null);
-    const title = value?.trim() ?? "";
+    const name = value?.trim() || null;
     const was = jobs.find((j) => j.id === id);
-    if (!title || !was || title === was.title) return;
-    void renameJob(id, title, was.title);
+    if (!was || name === jobName(was) || (name === null && !was.name?.trim())) return;
+    void renameJob(id, name, was.name ?? null);
   }
 
-  async function renameJob(id: string, title: string, was: string) {
-    const show = (t: string, updatedAt?: string) =>
-      setJobs((cur) => cur.map((j) => (j.id === id ? { ...j, title: t, updated_at: updatedAt ?? j.updated_at } : j)));
-    show(title);
-    const { data, error } = await supabase.from("jobs").update({ title }).eq("id", id).select("id, updated_at").single();
+  async function renameJob(id: string, name: string | null, was: string | null) {
+    drafts.current.delete(id);
+    const show = (n: string | null, updatedAt?: string) =>
+      setJobs((cur) => cur.map((j) => (j.id === id ? { ...j, name: n, updated_at: updatedAt ?? j.updated_at } : j)));
+    show(name);
+    const { data, error } = await supabase.from("jobs").update({ name }).eq("id", id).select("id, updated_at").single();
     if (error || !data) {
       console.warn("Sidebar: renaming the job failed:", error?.message);
       show(was);
       return;
     }
-    show(title, String(data.updated_at));
-    window.dispatchEvent(new CustomEvent("jawb:job-renamed", { detail: { id, title } }));
+    show(name, String(data.updated_at));
+    window.dispatchEvent(new CustomEvent("jawb:job-renamed", { detail: { id, name } }));
   }
 
   async function deleteJob(j: NavJob) {

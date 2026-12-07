@@ -4,7 +4,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type 
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { recentJobs, searchJobs, type NavJob } from "@/lib/jobNav";
-import { jobLabel } from "@/lib/jobLabel";
+import { jobName } from "@/lib/jobLabel";
 import { STATUSES, type JobStatus } from "@/lib/types";
 import { useFocusTrap } from "@/lib/useFocusTrap";
 import { BriefcaseIcon, CloseIcon, DocIcon, PlusIcon } from "./icons";
@@ -90,7 +90,7 @@ function SearchPanel({ jobs, onClose, onOpen }: Omit<Props, "open">) {
   const items: Item[] = [
     ...shownJobs.map((j) => ({
       key: j.id,
-      label: jobLabel(j),
+      label: jobName(j),
       icon: BriefcaseIcon,
       status: STATUS_LABEL[j.status],
       onPick: () => pick(j),

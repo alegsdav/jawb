@@ -188,6 +188,7 @@ export type Job = {
   /** Set the first time the status enters Interview or Offer; stays true after a later Rejected (migration 0003). */
   reached_interview?: boolean | null;
   research?: JobResearch | null;
+  name?: string | null;
   created_at: string;
   updated_at: string;
 };

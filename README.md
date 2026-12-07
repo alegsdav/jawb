@@ -68,7 +68,7 @@ Versions come from `package.json`.
 | `src/components/` | UI. `tutor/` (the tutor pane, chat and cards), `dashboard/`, `job/` and `ui/` |
 | `src/lib/` | Logic shared by pages and routes. Notable files: `aiBudget.ts` (AI limits), `gemini.ts` (Gemini REST call), `fetch-job.ts` (job-link fetch and private-address guard), `db.ts` (error messages and migration fallbacks), `analysis.ts` (the AI's normalization and the number guard) and `tailor.ts` (the job's tailored copy). Subfolders: `doc/` (resume document model), `import/` (PDF and DOCX import), `tutor/` (tutor runtime, memory, actions) and `supabase/` (clients and allow-list) |
 | `src/middleware.ts` | Checks the session on every request except static assets, fonts and the public pages (login, signup, auth), and applies the allow-list |
-| `supabase/migrations/` | SQL files `0001` to `0019`. See Setup |
+| `supabase/migrations/` | SQL files `0001` to `0020`. See Setup |
 | `scripts/` | `create-invite.ts` (invite codes) and `copy-fonts.mjs` |
 | `tests/` | Vitest suites (`*.test.ts`), `server-only-stub.ts` and `tutor-evals/` (the tutor evals) |
 | `docs/specs/` | Build specs for larger features: the Resume Tutor (v1 to v2.5) and tailoring v3, the job tutor |
@@ -108,6 +108,7 @@ Versions come from `package.json`.
    | `0017_job_tailoring.sql` | The `job_tailoring` table: each job's posting breakdown, match map and job tutor summary, with RLS | The job tutor's prep run answers 503 with "Run supabase/migrations/0017_job_tailoring.sql first." The rest of the job page keeps working |
    | `0018_job_tutor.sql` | `tutor_messages.job_id`, so a tutor thread can belong to a job, an index, and a chat policy that ties a job thread to the student's own job | Required. The master tutor filters on `job_id`, so without it the tutor can't load its conversation |
    | `0019_job_research.sql` | `jobs.research`, the optional company research on a job (the careers page link, pasted text, notes on people in the role, and the phrases and values pulled out of them) | Optional. The Posting tab's research section isn't saved, and its "Pull out their language" button answers 503. The rest of the job page keeps working |
+   | `0020_job_name.sql` | `jobs.name`, the job's own name, edited in the job page's top bar and the sidebar's rename. It replaces the generated "Company – Job title" label when set | Renames don't save, and the generated label shows. The rest of the job page keeps working |
 
 2. **Auth redirect URLs**: under Authentication → URL Configuration, set the Site URL to your deployed URL
    (e.g. `https://your-app.vercel.app`) and add `https://your-app.vercel.app/**` and `http://localhost:3000/**`

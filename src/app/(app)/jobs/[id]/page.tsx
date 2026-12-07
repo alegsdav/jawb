@@ -39,7 +39,8 @@ import { EMPTY_FORMAT_STATE, NOOP_COMMANDS, type DocCommands, type DocSelection,
 import { FormatMenu } from "@/components/FormatMenus";
 import { JobOverview, type Prep } from "@/components/job/JobOverview";
 import { AppliedNotice } from "@/components/job/AppliedNotice";
-import { jobLabel } from "@/lib/jobLabel";
+import { jobName } from "@/lib/jobLabel";
+import { JobNameField } from "@/components/job/JobNameField";
 import { CoverLetterTab, PostingTab } from "@/components/job/JobTabs";
 import type { SimilarLetter } from "@/lib/letterSimilarity";
 import { StatusSelect } from "@/components/StatusSelect";
@@ -526,7 +527,7 @@ export default function JobPage() {
     return () => window.removeEventListener("jawb:job-renamed", onRenamed);
   }, [serial, supabase, id, applyServerJob]);
 
-  const tabTitle = job ? `${jobLabel(job)} · Jawb` : null;
+  const tabTitle = job ? `${jobName(job)} · Jawb` : null;
   useEffect(() => {
     if (tabTitle) document.title = tabTitle;
   }, [tabTitle]);
@@ -679,6 +680,11 @@ export default function JobPage() {
   };
 
   const patch = (p: Partial<Job>) => updateJob((j) => ({ ...j, ...p }));
+
+  const renameDraft = (name: string | null) => {
+    patch({ name });
+    window.dispatchEvent(new CustomEvent("jawb:job-name-draft", { detail: { id, name } }));
+  };
 
   async function pullResearch(): Promise<string> {
     const started = id;
@@ -1136,6 +1142,7 @@ export default function JobPage() {
     <div className="flex min-h-[calc(100dvh-7rem)] flex-col sm:min-h-[calc(100dvh-7.5rem)] lg:h-full lg:min-h-0">
       <ResumeWorkspace
         editorActive={tab === "resume"}
+        title={job ? <JobNameField job={job} onName={renameDraft} /> : null}
         menus={
           needsMaster ? null : (
             <MenuBar>

@@ -5,12 +5,14 @@ export type NavJob = {
   title: string;
   company: string;
   location: string;
+  name?: string | null;
   status: JobStatus;
   updated_at: string;
   created_at: string;
 };
 
 export const NAV_JOB_COLS = "id, title, company, location, status, updated_at, created_at";
+export const NAV_JOB_COLS_NAMED = "id, title, company, location, status, updated_at, created_at, name";
 
 export function navJob(row: Record<string, unknown>): NavJob {
   return {
@@ -18,6 +20,7 @@ export function navJob(row: Record<string, unknown>): NavJob {
     title: String(row.title ?? ""),
     company: String(row.company ?? ""),
     location: String(row.location ?? ""),
+    name: row.name == null ? null : String(row.name),
     status: (row.status as JobStatus) ?? "to_apply",
     updated_at: String(row.updated_at ?? ""),
     created_at: String(row.created_at ?? ""),
