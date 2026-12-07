@@ -1174,14 +1174,10 @@ export default function JobPage() {
         showToolbar={!needsMaster}
         toolbarEnd={
           <>
-            {docBar && (
-              <>
-                {!quiet && prep.kind === "failed" ? (
-                  <button type="button" className={`${quietText} text-bad lg:hidden`} onClick={() => selectTab("tutor")}>
-                    Analysis failed
-                  </button>
-                ) : null}
-              </>
+            {docBar && !quiet && prep.kind === "failed" && (
+              <button type="button" className={`${quietText} text-bad lg:hidden`} onClick={() => selectTab("tutor")}>
+                Analysis failed
+              </button>
             )}
             <IconButton label={pdfBusy ? "Building PDF…" : "Download PDF"} onClick={downloadPdf} disabled={pdfBusy || !resume}>
               <DownloadIcon />
