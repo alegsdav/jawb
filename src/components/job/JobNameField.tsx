@@ -14,7 +14,7 @@ export function JobNameField({
   const text = "text-sm font-medium";
   return (
     <span className="relative ml-px inline-grid max-w-[min(40vw,28rem)] shrink-0">
-      <span aria-hidden className={`invisible max-w-full overflow-hidden whitespace-pre border border-transparent px-1 py-0.5 ${text}`}>
+      <span aria-hidden className={`invisible max-w-full overflow-hidden whitespace-pre border border-transparent px-1 py-0.5 ${text} max-sm:!text-[16px]`}>
         {shown || UNTITLED}
       </span>
       <input
