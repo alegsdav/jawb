@@ -96,3 +96,7 @@ export const RevertIcon = ({ className }: P) => (
 export function Wordmark({ className = "text-[24px]" }: { className?: string }) {
   return <span className={`font-brand leading-none tracking-[-0.01em] text-fg ${className}`}>Jawb</span>;
 }
+
+export const TagIcon = ({ className }: P) => (
+  <svg {...base} className={className}><path d="M3 12V4h8l9 9-8 8z" /><circle cx="7.5" cy="8.5" r="1.3" /></svg>
+);

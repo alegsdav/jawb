@@ -23,8 +23,8 @@ function metaLine(job: Job): string {
 }
 
 export function JobBrief({
-  job, quiet, coverage, children,
-}: { job: Job; quiet: boolean; coverage: Coverage | null; children?: ReactNode }) {
+  job, quiet, coverage, keywords, children,
+}: { job: Job; quiet: boolean; coverage: Coverage | null; keywords?: ReactNode; children?: ReactNode }) {
   return (
     <section aria-label="Job overview" className="text-sm leading-relaxed text-fg">
       <h2 className="text-base font-semibold">{jobName(job)}</h2>
@@ -41,6 +41,7 @@ export function JobBrief({
           )}
         </div>
       )}
+      {keywords && <div className="mt-3">{keywords}</div>}
       <div className="mt-3 space-y-3 empty:hidden">{children}</div>
     </section>
   );

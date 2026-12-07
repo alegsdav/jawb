@@ -1,10 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 export const MAX_MESSAGE = 2000;
 
-export function Composer({ onSend, disabled, onEscape }: { onSend(text: string): void; disabled: boolean; onEscape?(): void }) {
+export function Composer({ onSend, disabled, onEscape, extra }: { onSend(text: string): void; disabled: boolean; onEscape?(): void; extra?: ReactNode }) {
   const [value, setValue] = useState("");
   const text = value.trim();
   const canSend = !disabled && text.length > 0;
@@ -47,6 +47,7 @@ export function Composer({ onSend, disabled, onEscape }: { onSend(text: string):
         placeholder="Ask the tutor, or tell it what changed"
         className="field-sizing-content max-h-32 min-h-11 flex-1 resize-none rounded-lg border border-border bg-surface px-3 py-2.5 text-sm max-lg:text-base text-fg placeholder:text-muted focus:border-accent focus:outline-none disabled:opacity-60"
       />
+      {extra}
       {/* aria-disabled (not disabled) keeps the button focusable, so its focus ring shows; submit() ignores the click. */}
       <button
         type="submit"
