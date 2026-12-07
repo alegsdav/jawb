@@ -1,3 +1,4 @@
+import { jobName } from "@/lib/jobLabel";
 import type { JobStatus } from "./types";
 
 export type NavJob = {
@@ -128,12 +129,32 @@ const newestCreated = (a: NavJob, b: NavJob) =>
 
 export const recentJobs = (jobs: NavJob[]): NavJob[] => [...jobs].sort(newestCreated);
 
+export function renameTo(was: NavJob, value: string | null): { name: string | null } | null {
+  if (value === null) return null;
+  const name = value.trim() || null;
+  if (name === jobName(was)) return null;
+  if (name === null && !was.name?.trim()) return null;
+  return { name };
+}
+
+export function withNameDrafts(list: NavJob[], drafts: Map<string, string | null>): NavJob[] {
+  return list.map((j) => {
+    if (!drafts.has(j.id)) return j;
+    const draft = drafts.get(j.id) ?? null;
+    if ((j.name ?? null) === draft) {
+      drafts.delete(j.id);
+      return j;
+    }
+    return { ...j, name: draft };
+  });
+}
+
 export function searchJobs(jobs: NavJob[], query: string, n = 20): NavJob[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length) return [];
   return recentJobs(jobs)
     .filter((j) => {
-      const hay = `${j.title} ${j.company} ${j.location}`.toLowerCase();
+      const hay = `${j.name ?? ""} ${j.title} ${j.company} ${j.location}`.toLowerCase();
       return words.every((w) => hay.includes(w));
     })
     .slice(0, n);

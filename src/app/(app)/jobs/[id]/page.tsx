@@ -685,6 +685,7 @@ export default function JobPage() {
     patch({ name });
     window.dispatchEvent(new CustomEvent("jawb:job-name-draft", { detail: { id, name } }));
   };
+  const renameDone = () => window.dispatchEvent(new CustomEvent("jawb:job-name-draft", { detail: { id, done: true } }));
 
   async function pullResearch(): Promise<string> {
     const started = id;
@@ -1142,7 +1143,7 @@ export default function JobPage() {
     <div className="flex min-h-[calc(100dvh-7rem)] flex-col sm:min-h-[calc(100dvh-7.5rem)] lg:h-full lg:min-h-0">
       <ResumeWorkspace
         editorActive={tab === "resume"}
-        title={job ? <JobNameField job={job} onName={renameDraft} /> : null}
+        title={job ? <JobNameField job={job} onName={renameDraft} onDone={renameDone} /> : null}
         menus={
           needsMaster ? null : (
             <MenuBar>

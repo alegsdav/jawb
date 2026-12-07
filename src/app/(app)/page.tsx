@@ -192,18 +192,12 @@ export default function TrackerPage() {
   }, []);
 
   useEffect(() => {
-    const onRenamed = (e: Event) => {
-      const d = (e as CustomEvent<{ id: string; name: string | null }>).detail;
-      if (d) setJobs((cur) => cur.map((j) => (j.id === d.id ? { ...j, name: d.name } : j)));
-    };
     const onChanged = (e: Event) => {
       const d = (e as CustomEvent<{ id?: string }>).detail;
       if (d?.id) setJobs((cur) => cur.filter((j) => j.id !== d.id));
     };
-    window.addEventListener("jawb:job-renamed", onRenamed);
     window.addEventListener("jawb:jobs-changed", onChanged);
     return () => {
-      window.removeEventListener("jawb:job-renamed", onRenamed);
       window.removeEventListener("jawb:jobs-changed", onChanged);
     };
   }, []);

@@ -9,6 +9,7 @@ import { STATUSES, type JobStatus } from "@/lib/types";
 import {
   NAV_JOB_COLS, NAV_JOB_COLS_NAMED, clearLocalNav, localNavPresent, navJob, navStateFromRows, readPins, readVisits, savePins,
   saveVisits, sidebarJobs, visitsToUpload, withPin, withoutPin, withoutVisit,
+  renameTo, withNameDrafts,
   type NavJob, type NavRow, type Visits,
 } from "@/lib/jobNav";
 import { jobName } from "@/lib/jobLabel";
@@ -261,7 +262,7 @@ export function Sidebar({ peek = false, onExpand }: { peek?: boolean; onExpand?:
         : await supabase.from("jobs").select(NAV_JOB_COLS).order("created_at", { ascending: false });
       if (!alive) return;
       if (named.error) return console.warn("Sidebar: loading jobs failed:", named.error.message);
-      const list = withDrafts(((named.data ?? []) as unknown as Record<string, unknown>[]).map(navJob));
+      const list = withNameDrafts(((named.data ?? []) as unknown as Record<string, unknown>[]).map(navJob), drafts.current);
       // The jobs go on screen together with the account's pins and visits, so the Pinned section doesn't pop in
       // above the recent list a moment later (and push it down).
       const showJobs = () => {
@@ -333,26 +334,19 @@ export function Sidebar({ peek = false, onExpand }: { peek?: boolean; onExpand?:
 
   useEffect(() => {
     const onDraft = (e: Event) => {
-      const d = (e as CustomEvent<{ id: string; name: string | null }>).detail;
+      const d = (e as CustomEvent<{ id: string; name?: string | null; done?: boolean }>).detail;
       if (!d) return;
-      drafts.current.set(d.id, d.name);
-      setJobs((cur) => cur.map((j) => (j.id === d.id ? { ...j, name: d.name } : j)));
+      if (d.done) {
+        drafts.current.delete(d.id);
+        return;
+      }
+      const name = d.name ?? null;
+      drafts.current.set(d.id, name);
+      setJobs((cur) => cur.map((j) => (j.id === d.id ? { ...j, name } : j)));
     };
     window.addEventListener("jawb:job-name-draft", onDraft);
     return () => window.removeEventListener("jawb:job-name-draft", onDraft);
   }, []);
-
-  function withDrafts(list: NavJob[]): NavJob[] {
-    return list.map((j) => {
-      if (!drafts.current.has(j.id)) return j;
-      const draft = drafts.current.get(j.id) ?? null;
-      if ((j.name ?? null) === draft) {
-        drafts.current.delete(j.id);
-        return j;
-      }
-      return { ...j, name: draft };
-    });
-  }
 
   function openJob(id: string) {
     clickedId.current = id;
@@ -391,10 +385,11 @@ export function Sidebar({ peek = false, onExpand }: { peek?: boolean; onExpand?:
     if (renamingRef.current !== id) return;
     renamingRef.current = null;
     setRenamingId(null);
-    const name = value?.trim() || null;
     const was = jobs.find((j) => j.id === id);
-    if (!was || name === jobName(was) || (name === null && !was.name?.trim())) return;
-    void renameJob(id, name, was.name ?? null);
+    if (!was) return;
+    const next = renameTo(was, value);
+    if (!next) return;
+    void renameJob(id, next.name, was.name ?? null);
   }
 
   async function renameJob(id: string, name: string | null, was: string | null) {
