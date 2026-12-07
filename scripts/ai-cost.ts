@@ -40,7 +40,7 @@ export type JobTurns = { jobs: number; userMessages: number; allUserMessages: nu
 export function parseArgs(argv: string[]): { days: number; turnsPerJob: number | null } {
   const [rawDays, rawTurns] = argv;
   const days = rawDays === undefined ? DEFAULT_DAYS : Number(rawDays);
-  if (!Number.isInteger(days) || days < 1) throw new Error("days must be a positive whole number.");
+  if (!Number.isInteger(days) || days < 1 || days > 36500) throw new Error("days must be a whole number from 1 to 36500.");
   let turnsPerJob: number | null = null;
   if (rawTurns !== undefined && rawTurns !== "-") {
     turnsPerJob = Number(rawTurns);
@@ -181,9 +181,10 @@ export function costPerJob(summary: Summary, jobTurns: JobTurns, assumedTurns: n
     return entry && entry.calls > 0 ? entry : undefined;
   };
   const missingSetup = SETUP_ACTIONS.filter((a) => !called(a));
+  const breakdowns = called("posting_breakdown")?.calls ?? 0;
   const setup =
-    jobTurns.jobs > 0
-      ? perJob(sumOrNull(SETUP_ACTIONS.map((a) => (called(a) ? called(a)!.totalCost : 0))), jobTurns.jobs)
+    breakdowns > 0
+      ? perJob(sumOrNull(SETUP_ACTIONS.map((a) => (called(a) ? called(a)!.totalCost : 0))), breakdowns)
       : sumOrNull(SETUP_ACTIONS.map((a) => (called(a) ? called(a)!.avgCost : 0)));
   const tutorPerTurn = tutorSpendPerTurn(byAction.get("tutor_message"), jobTurns.allUserMessages);
   const measuredTurns = jobTurns.jobs > 0 ? jobTurns.userMessages / jobTurns.jobs : 0;
@@ -259,7 +260,7 @@ function printReport(report: {
   );
   console.log("");
   console.log("Cost per job");
-  console.log(`  Setup per job (posting_breakdown + match_map + tutor_job_opener, reruns included): ${money(cost.setup)}`);
+  console.log(`  Setup per job (posting_breakdown + match_map + tutor_job_opener spend / posting_breakdown calls, so reruns count): ${money(cost.setup)}`);
   if (cost.missingSetup.length > 0) console.log(`  Missing setup actions (counted as $0): ${cost.missingSetup.join(", ")}`);
   console.log(`  Tutor $ per turn: ${money(cost.tutorPerTurn)}`);
   if (cost.allUserMessages > 0) {
@@ -280,7 +281,7 @@ function printReport(report: {
   const optional = OPTIONAL_ACTIONS.map(
     (a) => `${a} ${money(summary.actions.find((x) => x.action === a)?.avgCost ?? null)}`,
   ).join(", ");
-  console.log(`Optional per job (not in cost per job): ${optional}`);
+  console.log(`Optional, avg per call (not in cost per job): ${optional}`);
   console.log("");
   console.log(
     `Empty model rows were priced as ${defaultModel}. Tutor rows have no thinking count (their thinking is 0).`,
