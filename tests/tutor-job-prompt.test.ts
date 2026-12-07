@@ -161,6 +161,22 @@ describe("buildJobTutorContext", () => {
     expect(posting).toContain("Screening terms missing from the copy: SQL\n");
   });
 
+  it("counts a term as missing when only the header or a section title names it", () => {
+    const copy = withDoc(emptyResume(), buildDoc([
+      plain("hdr", "Maya Okafor, Seattle"),
+      heading("sec", "LEADERSHIP"),
+      plain("ent", "Lumen Analytics"),
+      bullet(BULLET, "Built Python pipelines for weekly reports"),
+    ]));
+    const ctx = buildJobTutorContext({
+      ...input(jobData({ breakdown: breakdown({ screening_terms: ["Python", "Leadership", "Seattle"] }) })),
+      master: copy,
+    });
+    const posting = fenceBody(ctx.system, "posting_breakdown") ?? "";
+    expect(posting).toContain("Screening terms on the copy: Python\n");
+    expect(posting).toContain("Screening terms missing from the copy: Leadership, Seattle\n");
+  });
+
   it("says (none) for both lists when the posting has no screening terms", () => {
     const ctx = buildJobTutorContext(input(jobData({ breakdown: breakdown({ screening_terms: [] }) })));
     const posting = fenceBody(ctx.system, "posting_breakdown") ?? "";
