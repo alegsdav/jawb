@@ -685,7 +685,10 @@ export default function JobPage() {
     patch({ name });
     window.dispatchEvent(new CustomEvent("jawb:job-name-draft", { detail: { id, name } }));
   };
-  const renameDone = () => window.dispatchEvent(new CustomEvent("jawb:job-name-draft", { detail: { id, done: true } }));
+  const renameDone = () => {
+    const done = () => window.dispatchEvent(new CustomEvent("jawb:job-name-draft", { detail: { id, done: true } }));
+    void persistJob().then(done, done);
+  };
 
   async function pullResearch(): Promise<string> {
     const started = id;
