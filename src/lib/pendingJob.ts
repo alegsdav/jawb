@@ -1,6 +1,6 @@
 import { GENERIC_MESSAGE, type ApiResult } from "./api";
 import { addedOn, type IntakeBody } from "./addJob";
-import { jobLabel } from "./jobLabel";
+import { jobName } from "./jobLabel";
 
 export const UNTITLED = "Untitled";
 
@@ -69,7 +69,7 @@ export function settle(current: PendingJob | null, key: string, result: ApiResul
       body: current.body,
       status: "named",
       id: data.id,
-      label: jobLabel({ company: data.company, title: data.title }),
+      label: jobName({ company: data.company, title: data.title }),
     };
   }
   return { key, body: current.body, status: "failed", failure: failureFromIntake(result, current.body) };
