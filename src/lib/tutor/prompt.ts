@@ -458,7 +458,7 @@ export function buildJobTutorContext(i: TutorContextInput & { job: JobTutorData;
   const system = [
     base.system,
     JOB_RULES,
-    [`OVERVIEW (shown to the student at the top of this chat; data):`, fenceData("job_overview", nonce, overviewLines(i.job))].join("\n"),
+    [`OVERVIEW (the job as the student sees it at the top of this chat; the Fit lines may be hidden; data):`, fenceData("job_overview", nonce, overviewLines(i.job))].join("\n"),
     fenceData("posting_breakdown", nonce, breakdownLines(i.job, resumeTextFields(i.master))),
     ...companyResearchSection(i.job, nonce),
     fenceData("match_map", nonce, matchLines(i.job.match)),

@@ -1184,7 +1184,7 @@ export default function JobPage() {
               ? "Loading your resume…"
               : !job.description.trim()
                 ? "Paste the posting to start"
-                : "Start tailoring from the Tutor tab";
+                : "Tap Start tailoring to begin";
 
   return (
     <div className="flex min-h-[calc(100dvh-7rem)] flex-col sm:min-h-[calc(100dvh-7.5rem)] lg:h-full lg:min-h-0">
