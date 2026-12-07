@@ -1271,14 +1271,12 @@ export default function JobPage() {
                 <JobOverview
                   job={job}
                   quiet={quiet}
-                  applied={applied}
                   prep={prep}
                   tutorReady={!!plan}
                   coverage={coverage}
                   disabledReason={needsMaster ? "Import your resume first, then the fit check runs automatically." : undefined}
                   loadingResume={!needsMaster && !resume}
                   notices={notices}
-                  statusControl={statusQuiet}
                   onPatch={patch}
                   onDelete={deleteJob}
                   onCheckAgain={() => void runPrep(true)}
@@ -1305,7 +1303,15 @@ export default function JobPage() {
           {panelTab !== "tutor" && (
             <div className="quiet-scroll min-h-0 flex-1 lg:overflow-y-auto">
               <div className="mx-auto w-full max-w-[760px] px-4 py-6 sm:px-6">
-                {panelTab === "job" && <PostingTab job={job} quiet={quiet} onPatch={patch} onPullResearch={pullResearch} />}
+                {panelTab === "job" && (
+                  <PostingTab
+                    job={job}
+                    quiet={quiet}
+                    statusControl={statusQuiet}
+                    onPatch={patch}
+                    onPullResearch={pullResearch}
+                  />
+                )}
                 {panelTab === "cover" && (
                   <CoverLetterTab
                     job={job}

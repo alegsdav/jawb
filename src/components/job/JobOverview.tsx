@@ -2,28 +2,9 @@
 
 import type { ReactNode } from "react";
 import type { Job } from "@/lib/types";
-import { SUBMITTED_STATUSES } from "@/lib/outcomes";
-import { DeadlineField } from "../DeadlineField";
 import { Menu, MenuItem } from "../Menu";
 import { LoadingState } from "@/components/ui/loading-state";
 import type { Coverage } from "@/lib/posting/coverage";
-
-function FitInput({ value, placeholder, onChange }: { value: string; placeholder: string; onChange: (v: string) => void }) {
-  return (
-    <span className="relative inline-grid max-w-full shrink-0 -mx-[5px]">
-      <span aria-hidden className="invisible max-w-full overflow-hidden whitespace-pre border border-transparent px-1 py-0.5 text-[16px] sm:text-[15px]">
-        {value || placeholder}
-      </span>
-      <input
-        className="ghost-input absolute inset-0 w-full min-w-0 text-[15px]"
-        value={value}
-        placeholder={placeholder}
-        aria-label={placeholder}
-        onChange={(e) => onChange(e.target.value)}
-      />
-    </span>
-  );
-}
 
 const TITLE_TEXT = "text-[28px] font-semibold leading-tight tracking-tight";
 
@@ -77,14 +58,12 @@ export type Prep = { kind: "idle" } | { kind: "running" } | { kind: "ready" } | 
 export type OverviewProps = {
   job: Job;
   quiet: boolean;
-  applied: boolean;
   prep: Prep;
   tutorReady: boolean;
   coverage: Coverage | null;
   disabledReason?: string;
   loadingResume?: boolean;
   notices: ReactNode;
-  statusControl: ReactNode;
   onPatch: (p: Partial<Job>) => void;
   onDelete: () => void;
   onCheckAgain: () => void;
@@ -111,32 +90,7 @@ export function JobOverview(p: OverviewProps) {
         onTitle={(v) => p.onPatch({ title: v })}
       />
 
-      <div className="mt-2 flex min-w-0 flex-wrap items-center gap-x-1 text-[15px] text-muted">
-        <FitInput value={job.location} placeholder="Location" onChange={(v) => p.onPatch({ location: v })} />
-      </div>
-
-      <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px] text-muted">
-        {!p.applied && p.statusControl}
-        <div className="[&_input]:border-transparent [&_input]:hover:border-border [&_input]:focus:border-fg/40">
-          <DeadlineField compact value={job.deadline ?? null} status={job.status} onChange={(v) => p.onPatch({ deadline: v })} />
-        </div>
-        {SUBMITTED_STATUSES.has(job.status) && (
-          <label className="inline-flex items-center gap-2">
-            <span>Follow up</span>
-            <input
-              type="date"
-              aria-label="Follow-up date"
-              className="ghost-input border-transparent hover:border-border focus:border-fg/40 text-[13px]"
-              value={job.follow_up_date ?? ""}
-              onChange={(e) => p.onPatch({ follow_up_date: e.target.value || null })}
-            />
-          </label>
-        )}
-        {job.url && (
-          <a href={job.url} target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-fg">
-            Open posting ↗
-          </a>
-        )}
+      <div className="mt-2 flex min-w-0 flex-wrap items-center text-[15px] text-muted">
         <Menu
           label="⋯"
           title="More actions"

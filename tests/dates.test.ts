@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { addDays, applyDates, daysUntil, localToday } from "@/lib/dates";
+import { addDays, applyDates, daysUntil, deadlineLabel, localToday, shortDate } from "@/lib/dates";
 
 describe("dates", () => {
   const tz = process.env.TZ;
@@ -25,5 +25,13 @@ describe("dates", () => {
   it("counts whole days until a date", () => {
     expect(daysUntil("2026-11-20", "2026-11-13")).toBe(7);
     expect(daysUntil("2026-11-12", "2026-11-13")).toBe(-1);
+  });
+
+  it("labels a deadline, adding the year only when it is not this year", () => {
+    expect(deadlineLabel(null, "2026-06-01")).toBe("Deadline");
+    expect(deadlineLabel("2026-12-12", "2026-06-01")).toBe(`Deadline · ${shortDate("2026-12-12")}`);
+    expect(deadlineLabel("2026-12-12", "2026-06-01")).not.toMatch(/2026/);
+    expect(deadlineLabel("2027-01-04", "2026-06-01")).toBe(`Deadline · ${shortDate("2027-01-04", true)}`);
+    expect(deadlineLabel("2027-01-04", "2026-06-01")).toMatch(/2027/);
   });
 });

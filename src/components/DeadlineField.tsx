@@ -1,6 +1,8 @@
 "use client";
 
-import { daysUntil, localToday, shortDate } from "@/lib/dates";
+import { useEffect, useRef, useState } from "react";
+import { daysUntil, deadlineLabel, localToday } from "@/lib/dates";
+import { CalendarIcon } from "@/components/icons";
 
 export type Urgency = "overdue" | "soon" | null;
 
@@ -22,38 +24,66 @@ function flagText(deadline: string, today: string) {
   return d === 0 ? "Due today" : d === 1 ? "Due tomorrow" : `Due in ${d} days`;
 }
 
-export function DeadlineField({
-  value, status, onChange, today = localToday(), compact = false,
+export function DeadlineButton({
+  value, status, onChange, today = localToday(),
 }: {
   value: string | null;
   status: string;
   onChange: (v: string | null) => void;
   today?: string;
-  compact?: boolean;
 }) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [typing, setTyping] = useState(false);
+  useEffect(() => {
+    if (typing) inputRef.current?.focus();
+  }, [typing]);
   const urgency = deadlineUrgency(value, status, today);
-  if (compact && status !== "to_apply") {
-    return value ? <span className="text-xs text-muted">Deadline {shortDate(value)}</span> : null;
-  }
+  const tone = urgency === "overdue" ? "text-bad" : urgency === "soon" ? "text-ok" : "";
+
+  const openPicker = () => {
+    const input = inputRef.current;
+    if (!input) return;
+    try {
+      input.showPicker();
+    } catch {
+      setTyping(true);
+    }
+  };
+
   return (
-    <div className={compact ? "flex flex-wrap items-center gap-x-2 gap-y-1" : "flex flex-col items-start gap-0.5"}>
-      <label className="inline-flex items-center gap-1.5">
-        {compact && <span className="text-xs text-muted">Deadline</span>}
-        <input
-          type="date"
-          aria-label="Application deadline"
-          className={`ghost-input text-xs ${compact ? "border-border" : ""} ${urgency === "overdue" ? "text-bad" : urgency === "soon" ? "text-ok" : ""}`}
-          value={value ?? ""}
-          onChange={(e) => onChange(e.target.value || null)}
-        />
-      </label>
-      {urgency && value && (
-        <span
-          className={`whitespace-nowrap text-xs font-medium ${urgency === "overdue" ? "text-bad" : "text-ok"}`}
-        >
-          {flagText(value, today)}
-        </span>
+    <span className="relative inline-flex items-center gap-0.5">
+      <button
+        type="button"
+        onClick={openPicker}
+        className={`inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 hover:bg-surface-2 hover:text-fg ${tone}`}
+      >
+        <CalendarIcon className="shrink-0" />
+        <span className="whitespace-nowrap">{deadlineLabel(value, today)}</span>
+      </button>
+      <input
+        ref={inputRef}
+        type="date"
+        tabIndex={typing ? 0 : -1}
+        aria-hidden={!typing}
+        aria-label="Application deadline"
+        className={typing ? "ghost-input border-border text-[13px]" : "sr-only"}
+        value={value ?? ""}
+        onChange={(e) => onChange(e.target.value || null)}
+        onBlur={() => setTyping(false)}
+      />
+      {value && urgency && (
+        <span className={`whitespace-nowrap px-1 font-medium ${tone}`}>{flagText(value, today)}</span>
       )}
-    </div>
+      {value && (
+        <button
+          type="button"
+          aria-label="Clear deadline"
+          onClick={() => onChange(null)}
+          className="rounded-md px-1 leading-none hover:bg-surface-2 hover:text-fg"
+        >
+          ×
+        </button>
+      )}
+    </span>
   );
 }

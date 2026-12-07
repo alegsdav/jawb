@@ -26,7 +26,12 @@ export function applyDates(now = new Date()) {
   return { date_applied: today, follow_up_date: addDays(today, FOLLOW_UP_DAYS) };
 }
 
-export function shortDate(date: string) {
+export function shortDate(date: string, withYear = false) {
   const d = new Date(+date.slice(0, 4), +date.slice(5, 7) - 1, +date.slice(8, 10));
-  return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  return d.toLocaleDateString(undefined, { month: "short", day: "numeric", ...(withYear ? { year: "numeric" } : {}) });
+}
+
+export function deadlineLabel(deadline: string | null, today = localToday()) {
+  if (!deadline) return "Deadline";
+  return `Deadline · ${shortDate(deadline, deadline.slice(0, 4) !== today.slice(0, 4))}`;
 }
