@@ -133,9 +133,9 @@ export default function JobPage() {
   const [coverError, setCoverError] = useState("");
   const [similarDraft, setSimilar] = useState<(SimilarLetter & { letter: string }) | null>(null);
   const [showFeedback, setShowFeedback] = useState(true);
-  const [measure, setMeasure] = useState({ pages: 1, overflowLines: 0 });
+  const [measure, setMeasure] = useState({ pages: 1 });
   const [pagesMeasured, setPagesMeasured] = useState(false);
-  const onMeasure = useCallback((m: { pages: number; overflowLines: number }) => {
+  const onMeasure = useCallback((m: { pages: number }) => {
     setMeasure(m);
     setPagesMeasured(true);
   }, []);

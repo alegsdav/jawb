@@ -188,7 +188,7 @@ export default function MasterResumePage() {
   const [dismissedError, setDismissedError] = useState("");
   const [pageSetupOpen, setPageSetupOpen] = useState(false);
   const [justImported, setJustImported] = useState(false);
-  const [measure, setMeasure] = useState({ pages: 1, overflowLines: 0 });
+  const [measure, setMeasure] = useState({ pages: 1 });
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
   const [commentEl, setCommentEl] = useState<HTMLDivElement | null>(null);
   const commandsRef = useRef<DocCommands | null>(null);
