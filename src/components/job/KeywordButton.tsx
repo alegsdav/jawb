@@ -16,18 +16,8 @@ export function KeywordButton({ items }: { items: KeywordItem[] }) {
     const onDown = (e: PointerEvent) => {
       if (!wrap.current?.contains(e.target as Node)) setOpen(false);
     };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setOpen(false);
-        button.current?.focus();
-      }
-    };
     document.addEventListener("pointerdown", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("pointerdown", onDown);
-      document.removeEventListener("keydown", onKey);
-    };
+    return () => document.removeEventListener("pointerdown", onDown);
   }, [open]);
 
   if (items.length === 0) return null;
@@ -36,7 +26,20 @@ export function KeywordButton({ items }: { items: KeywordItem[] }) {
   const label = missing > 0 ? `Keywords from the posting, ${missing} missing` : "Keywords from the posting, all on your resume";
 
   return (
-    <div ref={wrap} className="relative shrink-0">
+    <div
+      ref={wrap}
+      className="relative shrink-0"
+      onKeyDown={(e) => {
+        if (open && e.key === "Escape") {
+          e.stopPropagation();
+          setOpen(false);
+          button.current?.focus();
+        }
+      }}
+      onBlur={(e) => {
+        if (open && !wrap.current?.contains(e.relatedTarget as Node)) setOpen(false);
+      }}
+    >
       <button
         ref={button}
         type="button"
@@ -60,6 +63,7 @@ export function KeywordButton({ items }: { items: KeywordItem[] }) {
       {open && (
         <div
           role="dialog"
+          tabIndex={-1}
           aria-label="Keywords from the posting"
           id={id}
           className="float-dark absolute bottom-full right-0 z-40 mb-2 max-h-[50dvh] w-72 max-w-[calc(100vw-2rem)] overflow-y-auto p-3"
