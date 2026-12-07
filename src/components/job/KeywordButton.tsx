@@ -9,10 +9,12 @@ export function KeywordButton({ items }: { items: KeywordItem[] }) {
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
+  const dialog = useRef<HTMLDivElement>(null);
   const id = useId();
 
   useEffect(() => {
     if (!open) return;
+    dialog.current?.focus({ preventScroll: true });
     const onDown = (e: PointerEvent) => {
       if (!wrap.current?.contains(e.target as Node)) setOpen(false);
     };
@@ -37,7 +39,7 @@ export function KeywordButton({ items }: { items: KeywordItem[] }) {
         }
       }}
       onBlur={(e) => {
-        if (open && !wrap.current?.contains(e.relatedTarget as Node)) setOpen(false);
+        if (open && e.relatedTarget && !wrap.current?.contains(e.relatedTarget as Node)) setOpen(false);
       }}
     >
       <button
@@ -62,6 +64,7 @@ export function KeywordButton({ items }: { items: KeywordItem[] }) {
       </button>
       {open && (
         <div
+          ref={dialog}
           role="dialog"
           tabIndex={-1}
           aria-label="Keywords from the posting"
