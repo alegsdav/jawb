@@ -517,24 +517,24 @@ export function ResumeDocument({
     (editor.view.nodeDOM(hit.pos) as HTMLElement | null)?.scrollIntoView({ block: "center", behavior: "smooth" });
   }, [reveal, editor]);
 
+  const marginTop = value.page?.marginTop ?? PAGE_DEFAULTS.marginTop;
+  const marginBottom = value.page?.marginBottom ?? PAGE_DEFAULTS.marginBottom;
   useEffect(() => {
     const el = contentRef.current;
-    const pageEl = pageRef.current;
-    if (!el || !pageEl || !onMeasure) return;
-    const ro = new ResizeObserver(() => {
+    if (!el || !onMeasure) return;
+    const measure = () => {
       if (el.offsetWidth < 600) return; // reflowed phone layout isn't page-accurate
-      const page = valueRef.current.page ?? PAGE_DEFAULTS;
-      const usable = PAGE_HEIGHT_IN * PX_PER_IN - (page.marginTop + page.marginBottom) * PX_PER_IN;
-      const h = el.scrollHeight;
-      onMeasure({ pages: Math.max(1, Math.ceil(h / usable)) });
-    });
+      const usable = PAGE_HEIGHT_IN * PX_PER_IN - (marginTop + marginBottom) * PX_PER_IN;
+      onMeasure({ pages: Math.max(1, Math.ceil(el.scrollHeight / usable)) });
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [onMeasure]);
+  }, [onMeasure, marginTop, marginBottom]);
 
   // Page 2 starts at the first line that does not fit above the bottom margin (the PDF moves that line whole). The
   // line boxes change with every edit, with a resize or a font load, so the marker is measured again on each.
-  const marginBottom = value.page?.marginBottom ?? PAGE_DEFAULTS.marginBottom;
   useEffect(() => {
     const content = contentRef.current;
     const pageEl = pageRef.current;
