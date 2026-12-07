@@ -88,11 +88,11 @@ export async function assertJobExists(supabase: SupabaseClient, jobId: string): 
 }
 
 async function readJobRow(supabase: SupabaseClient, jobId: string) {
-  const withResearch = await supabase.from("jobs").select("id, title, company, research").eq("id", jobId).maybeSingle();
-  if (withResearch.error && isMissingColumn(withResearch.error)) {
-    return supabase.from("jobs").select("id, title, company").eq("id", jobId).maybeSingle();
-  }
-  return withResearch;
+  const full = await supabase.from("jobs").select("id, title, company, location, status, deadline, name, research").eq("id", jobId).maybeSingle();
+  if (!full.error || !isMissingColumn(full.error)) return full;
+  const withResearch = await supabase.from("jobs").select("id, title, company, location, status, research").eq("id", jobId).maybeSingle();
+  if (!withResearch.error || !isMissingColumn(withResearch.error)) return withResearch;
+  return supabase.from("jobs").select("id, title, company, location, status").eq("id", jobId).maybeSingle();
 }
 
 async function loadJobTutorData(supabase: SupabaseClient, userId: string, jobId: string): Promise<{ job: JobTutorData; tutorSummary: string }> {
@@ -103,7 +103,16 @@ async function loadJobTutorData(supabase: SupabaseClient, userId: string, jobId:
   ]);
   check(jobRes.error, "load the job");
   check(tailoringRes.error, "load the job's tailoring");
-  const job = jobRes.data as { id: string; title: string; company: string; research?: unknown } | null;
+  const job = jobRes.data as {
+    id: string;
+    title: string;
+    company: string;
+    location?: string | null;
+    status?: string | null;
+    deadline?: string | null;
+    name?: string | null;
+    research?: unknown;
+  } | null;
   if (!job) throw new JobNotFoundError();
   const tailoring = (tailoringRes.data ?? {}) as Row;
   const breakdown = postingBreakdownSchema.safeParse(tailoring.posting_breakdown);
@@ -114,6 +123,10 @@ async function loadJobTutorData(supabase: SupabaseClient, userId: string, jobId:
       id: job.id,
       title: job.title,
       company: job.company,
+      name: job.name ?? null,
+      location: job.location ?? "",
+      status: job.status ?? "",
+      deadline: job.deadline ?? null,
       breakdown: breakdown.success ? breakdown.data : null,
       match: match.success ? match.data : null,
       savedBullets: bullets.map((b) => ({ id: b.id, text: b.text })),

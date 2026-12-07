@@ -23,6 +23,7 @@ type Props<T extends string> = {
     tab: T;
     onTab: (tab: T) => void;
     latestLine: string | null;
+    hint?: string;
   };
   notices: ReactNode;
   commentSlotRef: (el: HTMLDivElement | null) => void;

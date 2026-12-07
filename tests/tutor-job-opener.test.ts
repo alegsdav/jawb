@@ -52,6 +52,10 @@ const JOB: JobTutorData = {
   match,
   savedBullets: [],
   research: null,
+  name: null,
+  location: "",
+  status: "to_apply",
+  deadline: null,
 };
 
 const usage = {
