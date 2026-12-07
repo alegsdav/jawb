@@ -4,6 +4,7 @@ import { requireUser } from "@/lib/supabase/server";
 import { MessageRequestSchema, messageRequestError } from "@/lib/tutor/api-contract";
 import { JobCopyMissingError, JobNotFoundError, assertJobExists, createSupabaseTutorDeps } from "@/lib/tutor/runtimeStore";
 import { runTutorTurn, tutorErrorResponse, tutorModel } from "@/lib/tutor/runtime";
+import { threadNonce } from "@/lib/tutor/threadNonce";
 
 export const maxDuration = 120;
 
@@ -21,6 +22,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     await assertJobExists(supabase, id);
     return await runTutorTurn(createSupabaseTutorDeps(supabase, user.id, { kind: "job", job_id: id }), parsed.data, tutorModel(), {
       schedule: (task) => after(task),
+      nonce: threadNonce(user.id, id),
     });
   } catch (e) {
     if (e instanceof JobNotFoundError) return NextResponse.json({ error: "That job wasn't found." }, { status: 404 });

@@ -214,6 +214,7 @@ export type TurnOptions = {
   embedder?: EmbeddingModel;
   config?: TutorConfig;
   turnId?: string;
+  nonce?: string;
   /**
    * Called for each action the pipeline dropped, with the raw tool input and the reason. Never shown to the student;
    * the evals use it to check that rejected actions never reach the client.
@@ -700,6 +701,7 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
         retrieval,
         pendingLink: pendingLinkFrom(history, loaded.facts),
         buildMode,
+        nonce: opts.nonce,
       };
       const built = loaded.job
         ? buildJobTutorContext({ ...contextInput, job: loaded.job, pages: input.pages })

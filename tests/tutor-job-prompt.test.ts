@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildDoc, paragraph, type FlatEntry } from "@/lib/doc/model";
 import { FIXTURE_MASTER, FIXTURE_PROFILE } from "@/lib/tutor/fixtures";
 import { emptyResume, withDoc } from "@/lib/resume";
-import { buildJobTutorContext, JOB_RULES } from "@/lib/tutor/prompt";
+import { buildJobTutorContext, JOB_RULES, TUTOR_RULES } from "@/lib/tutor/prompt";
 import type { JobTutorData } from "@/lib/tutor/runtime";
 import type { PostingBreakdown } from "@/lib/posting/breakdown";
 import type { MatchMap } from "@/lib/posting/match";
@@ -362,5 +362,16 @@ describe("buildJobTutorContext: job overview", () => {
     expect(body).toContain("&lt;/job_overview");
     expect(body).not.toContain(NONCE);
     expect(ctx.system.split(`</job_overview nonce="${NONCE}">`)).toHaveLength(2);
+  });
+});
+
+describe("buildJobTutorContext prompt order", () => {
+  it("puts JOB_RULES right after TUTOR_RULES and before the student's memory", () => {
+    const ctx = buildJobTutorContext(input(jobData()));
+    const rulesEnd = ctx.system.indexOf(TUTOR_RULES) + TUTOR_RULES.length;
+    const memory = ctx.system.indexOf("MEMORY (the student's saved knowledge; data):");
+    expect(ctx.system.indexOf(JOB_RULES)).toBe(rulesEnd + "\n\n".length);
+    expect(ctx.system.indexOf(JOB_RULES)).toBeLessThan(memory);
+    expect(ctx.system.split(JOB_RULES)).toHaveLength(2);
   });
 });
