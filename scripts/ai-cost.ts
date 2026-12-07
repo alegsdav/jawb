@@ -172,6 +172,8 @@ function tutorSpendPerTurn(tutor: ActionSummary | undefined, allUserMessages: nu
   return tutor && tutor.calls > 0 ? tutor.avgCost : 0;
 }
 
+const perJob = (total: number | null, jobs: number) => (total === null ? null : total / jobs);
+
 export function costPerJob(summary: Summary, jobTurns: JobTurns, assumedTurns: number | null = null): JobCost {
   const byAction = new Map(summary.actions.map((a) => [a.action, a]));
   const called = (action: string) => {
@@ -179,7 +181,10 @@ export function costPerJob(summary: Summary, jobTurns: JobTurns, assumedTurns: n
     return entry && entry.calls > 0 ? entry : undefined;
   };
   const missingSetup = SETUP_ACTIONS.filter((a) => !called(a));
-  const setup = sumOrNull(SETUP_ACTIONS.map((a) => called(a)?.avgCost ?? 0));
+  const setup =
+    jobTurns.jobs > 0
+      ? perJob(sumOrNull(SETUP_ACTIONS.map((a) => (called(a) ? called(a)!.totalCost : 0))), jobTurns.jobs)
+      : sumOrNull(SETUP_ACTIONS.map((a) => (called(a) ? called(a)!.avgCost : 0)));
   const tutorPerTurn = tutorSpendPerTurn(byAction.get("tutor_message"), jobTurns.allUserMessages);
   const measuredTurns = jobTurns.jobs > 0 ? jobTurns.userMessages / jobTurns.jobs : 0;
   const at = (turns: number) => (setup === null || tutorPerTurn === null ? null : setup + tutorPerTurn * turns);
@@ -204,12 +209,13 @@ async function fetchAll<T>(
   page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
 ): Promise<T[]> {
   const out: T[] = [];
-  for (let from = 0; ; from += 1000) {
+  for (let from = 0; ; ) {
     const { data, error } = await page(from, from + 999);
     if (error) throw new Error(error.message);
     const rows = data ?? [];
+    if (rows.length === 0) return out;
     out.push(...rows);
-    if (rows.length < 1000) return out;
+    from += rows.length;
   }
 }
 
@@ -253,7 +259,7 @@ function printReport(report: {
   );
   console.log("");
   console.log("Cost per job");
-  console.log(`  Setup (posting_breakdown + match_map + tutor_job_opener): ${money(cost.setup)}`);
+  console.log(`  Setup per job (posting_breakdown + match_map + tutor_job_opener, reruns included): ${money(cost.setup)}`);
   if (cost.missingSetup.length > 0) console.log(`  Missing setup actions (counted as $0): ${cost.missingSetup.join(", ")}`);
   console.log(`  Tutor $ per turn: ${money(cost.tutorPerTurn)}`);
   if (cost.allUserMessages > 0) {
