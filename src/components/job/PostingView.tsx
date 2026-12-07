@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type TextareaHTMLAttributes } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type TextareaHTMLAttributes } from "react";
 import type { Job } from "@/lib/types";
 import { formatPosting, splitLinks } from "@/lib/postingFormat";
 
@@ -47,7 +47,7 @@ export function GrowTextarea({ className = "", ...props }: TextareaHTMLAttribute
 const HEADING = "mt-6 text-[15px] font-semibold text-fg first:mt-0";
 const PARA = "mt-2 text-[14px] leading-relaxed text-fg";
 
-export function PostingView({ job, onPatch }: { job: Job; onPatch: (p: Partial<Job>) => void }) {
+export function PostingView({ job, onPatch, properties }: { job: Job; onPatch: (p: Partial<Job>) => void; properties?: ReactNode }) {
   const [editing, setEditing] = useState(() => !job.description.trim());
   const blocks = useMemo(() => formatPosting(job.description), [job.description]);
   const url = job.url.trim();
@@ -90,6 +90,8 @@ export function PostingView({ job, onPatch }: { job: Job; onPatch: (p: Partial<J
           {editing ? "Done" : "Edit"}
         </button>
       </div>
+
+      {properties && <div className="mt-3">{properties}</div>}
 
       {editing ? (
         <div className="mt-4">

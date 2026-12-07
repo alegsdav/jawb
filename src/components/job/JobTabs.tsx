@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { Job } from "@/lib/types";
 import { countPlaceholders, plural } from "@/lib/facts";
 import { emptyResearch, RESEARCH_LIMITS, type JobResearch } from "@/lib/research";
@@ -10,18 +10,42 @@ import { Menu, MenuItem } from "@/components/Menu";
 import type { CoverLetterKind } from "@/components/coverLetterDownload";
 import type { SimilarLetter } from "@/lib/letterSimilarity";
 import { GrowTextarea, PostingView } from "./PostingView";
+import { InlineInput } from "./InlineInput";
+import { DeadlineButton } from "../DeadlineField";
+import { SUBMITTED_STATUSES } from "@/lib/outcomes";
 
 export function PostingTab({
-  job, quiet, onPatch, onPullResearch,
+  job, quiet, applied, statusControl, onPatch, onPullResearch,
 }: {
   job: Job;
   quiet: boolean;
+  applied: boolean;
+  statusControl: ReactNode;
   onPatch: (p: Partial<Job>) => void;
   onPullResearch: () => Promise<string>;
 }) {
+  const properties = (
+    <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px] text-muted">
+      <InlineInput value={job.location} placeholder="Location" className="text-[13px]" onChange={(v) => onPatch({ location: v })} />
+      {!applied && statusControl}
+      <DeadlineButton value={job.deadline ?? null} status={job.status} onChange={(v) => onPatch({ deadline: v })} />
+      {SUBMITTED_STATUSES.has(job.status) && (
+        <label className="inline-flex items-center gap-2">
+          <span>Follow up</span>
+          <input
+            type="date"
+            aria-label="Follow-up date"
+            className="ghost-input border-transparent hover:border-border focus:border-fg/40 text-[13px]"
+            value={job.follow_up_date ?? ""}
+            onChange={(e) => onPatch({ follow_up_date: e.target.value || null })}
+          />
+        </label>
+      )}
+    </div>
+  );
   return (
     <div>
-      <PostingView job={job} onPatch={onPatch} />
+      <PostingView job={job} onPatch={onPatch} properties={properties} />
       <CompanyResearch job={job} quiet={quiet} onPatch={onPatch} onPullResearch={onPullResearch} />
     </div>
   );

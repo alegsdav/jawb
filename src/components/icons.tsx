@@ -32,6 +32,9 @@ export const ChatIcon = ({ className }: P) => (
 export const ClockIcon = ({ className }: P) => (
   <svg {...base} className={className}><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></svg>
 );
+export const CalendarIcon = ({ className }: P) => (
+  <svg {...base} width={16} height={16} className={className}><rect x="3.5" y="5" width="17" height="15.5" rx="2.5" /><path d="M3.5 10h17M8 3v4M16 3v4" /></svg>
+);
 
 export const LinkIcon = ({ className }: P) => (
   <svg {...base} className={className}><path d="M10 14a3.5 3.5 0 0 0 5 0l3-3a3.5 3.5 0 0 0-5-5l-1 1" /><path d="M14 10a3.5 3.5 0 0 0-5 0l-3 3a3.5 3.5 0 0 0 5 5l1-1" /></svg>
