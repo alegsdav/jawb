@@ -665,26 +665,24 @@ export default function MasterResumePage() {
         <ResumeWorkspace
           editorActive={tab === "resume"}
           menus={
-            <div className="ml-2 whitespace-normal sm:whitespace-nowrap [&>div]:gap-0 [&_button[aria-haspopup]]:px-1.5 [&_[role=menu]]:min-w-44 sm:[&>div]:gap-0.5 sm:[&_button[aria-haspopup]]:px-2 sm:[&_[role=menu]]:min-w-56">
-              <MenuBar>
-                <MenuBarMenu label="File">
-                  <MenuItem onSelect={() => void actions.download()} disabled={actions.busy}>
-                    Download PDF
-                  </MenuItem>
-                  <MenuItem onSelect={() => void actions.copy()}>Copy as text</MenuItem>
-                  <MenuItem onSelect={() => window.print()} shortcut="Ctrl+P">Print…</MenuItem>
-                  <MenuItem onSelect={() => setPageSetupOpen(true)} disabled={!resume}>
-                    Page setup…
-                  </MenuItem>
-                  <MenuSeparator />
-                  <MenuItem onSelect={() => setImportOpen(true)}>Re-import resume</MenuItem>
-                  <MenuItem onSelect={() => void rebuildInTemplate()} disabled={empty || rebuilding}>
-                    {rebuilding ? <LoadingState label="Rebuilding" /> : "Rebuild in a clean template…"}
-                  </MenuItem>
-                </MenuBarMenu>
-                <FormatMenu commandsRef={commandsRef} fmt={formatState} />
-              </MenuBar>
-            </div>
+            <MenuBar>
+              <MenuBarMenu label="File">
+                <MenuItem onSelect={() => void actions.download()} disabled={actions.busy}>
+                  Download PDF
+                </MenuItem>
+                <MenuItem onSelect={() => void actions.copy()}>Copy as text</MenuItem>
+                <MenuItem onSelect={() => window.print()} shortcut="Ctrl+P">Print…</MenuItem>
+                <MenuItem onSelect={() => setPageSetupOpen(true)} disabled={!resume}>
+                  Page setup…
+                </MenuItem>
+                <MenuSeparator />
+                <MenuItem onSelect={() => setImportOpen(true)}>Re-import resume</MenuItem>
+                <MenuItem onSelect={() => void rebuildInTemplate()} disabled={empty || rebuilding}>
+                  {rebuilding ? <LoadingState label="Rebuilding" /> : "Rebuild in a clean template…"}
+                </MenuItem>
+              </MenuBarMenu>
+              <FormatMenu commandsRef={commandsRef} fmt={formatState} />
+            </MenuBar>
           }
           toolbarSlotRef={setSlot}
           toolbarEnd={

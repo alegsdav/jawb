@@ -35,7 +35,7 @@ export function ResumeWorkspace({
         <div className="sticky top-0 z-10 shrink-0">
           <DocToolbar>
             {title}
-            {menus}
+            <div className="ml-2 whitespace-normal sm:whitespace-nowrap [&>div]:gap-0 [&_button[aria-haspopup]]:px-1.5 [&_[role=menu]]:min-w-44 sm:[&>div]:gap-0.5 sm:[&_button[aria-haspopup]]:px-2 sm:[&_[role=menu]]:min-w-56">{menus}</div>
             <ReviewPanelToggle placement="editor" />
           </DocToolbar>
         </div>
