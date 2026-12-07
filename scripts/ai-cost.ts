@@ -18,6 +18,7 @@ export const PRICES: Record<string, { input: number; output: number; cachedInput
 export const DEFAULT_MODEL = "gemini-4-hydrogen";
 
 const SETUP_ACTIONS = ["posting_breakdown", "match_map", "tutor_job_opener"];
+const OPTIONAL_ACTIONS = ["company_research", "cover_letter"];
 const DEFAULT_DAYS = 30;
 
 export type UsageRow = {
@@ -32,7 +33,9 @@ export type UsageRow = {
   user_id: string;
 };
 
-export type JobTurns = { jobs: number; userMessages: number };
+export type TutorTurnRow = { job_id: string | null; role: string };
+
+export type JobTurns = { jobs: number; userMessages: number; allUserMessages: number };
 
 export function parseArgs(argv: string[]): { days: number; turnsPerJob: number | null } {
   const [rawDays, rawTurns] = argv;
@@ -48,22 +51,41 @@ export function parseArgs(argv: string[]): { days: number; turnsPerJob: number |
   return { days, turnsPerJob };
 }
 
+export function countJobTurns(rows: TutorTurnRow[]): JobTurns {
+  const jobIds = new Set(rows.flatMap((r) => (r.job_id === null ? [] : [r.job_id])));
+  return {
+    jobs: jobIds.size,
+    userMessages: rows.filter((r) => r.role === "user" && r.job_id !== null).length,
+    allUserMessages: rows.filter((r) => r.role === "user").length,
+  };
+}
+
 export function thinkingTokens(row: Pick<UsageRow, "prompt_tokens" | "output_tokens" | "total_tokens">): number {
   return Math.max(0, row.total_tokens - row.prompt_tokens - row.output_tokens);
 }
 
-export function effectiveModel(row: Pick<UsageRow, "model">): string {
-  return row.model === "" ? DEFAULT_MODEL : row.model;
+export function effectiveModel(row: Pick<UsageRow, "model">, defaultModel = DEFAULT_MODEL): string {
+  return row.model === "" ? defaultModel : row.model;
 }
 
-export function rowCost(row: Pick<UsageRow, "model" | "prompt_tokens" | "output_tokens" | "total_tokens" | "cached_tokens">): number | null {
-  const price = PRICES[effectiveModel(row)];
+type CostRow = Pick<UsageRow, "model" | "prompt_tokens" | "output_tokens" | "total_tokens" | "cached_tokens">;
+
+export function rowCost(row: CostRow, defaultModel = DEFAULT_MODEL): number | null {
+  const price = PRICES[effectiveModel(row, defaultModel)];
   if (!price) return null;
   const cached = row.cached_tokens;
   const uncached = row.prompt_tokens - cached;
   const cachedRate = price.cachedInput ?? price.input;
   const output = row.output_tokens + thinkingTokens(row);
   return (uncached * price.input + cached * cachedRate + output * price.output) / 1e6;
+}
+
+export function unpricedModels(rows: UsageRow[], defaultModel = DEFAULT_MODEL): string[] {
+  const models = rows
+    .filter((r) => r.total_tokens > 0)
+    .map((r) => effectiveModel(r, defaultModel))
+    .filter((m) => !PRICES[m]);
+  return [...new Set(models)].sort();
 }
 
 export type ActionSummary = {
@@ -81,6 +103,7 @@ export type ActionSummary = {
 export type Summary = {
   actions: ActionSummary[];
   failed: number;
+  pending: number;
   cachedShare: number | null;
 };
 
@@ -93,32 +116,39 @@ function sumOrNull(values: (number | null)[]): number | null {
   return total;
 }
 
-export function summarize(rows: UsageRow[]): Summary {
-  const ok = rows.filter((r) => r.status === "ok");
-  const failed = rows.length - ok.length;
+export function summarize(rows: UsageRow[], defaultModel = DEFAULT_MODEL): Summary {
   const groups = new Map<string, UsageRow[]>();
-  for (const r of ok) groups.set(r.action, [...(groups.get(r.action) ?? []), r]);
+  for (const r of rows) {
+    if (r.status !== "ok" && r.total_tokens === 0) continue;
+    groups.set(r.action, [...(groups.get(r.action) ?? []), r]);
+  }
   const actions: ActionSummary[] = [...groups].map(([action, list]) => {
-    const n = list.length;
-    const avg = (f: (r: UsageRow) => number) => list.reduce((s, r) => s + f(r), 0) / n;
-    const costs = list.map(rowCost);
-    const totalCost = sumOrNull(costs);
+    const oks = list.filter((r) => r.status === "ok");
+    const calls = oks.length;
+    const avg = (f: (r: UsageRow) => number) => (calls === 0 ? 0 : oks.reduce((s, r) => s + f(r), 0) / calls);
+    const priced = list.filter((r) => r.total_tokens > 0);
+    const totalCost = sumOrNull(priced.map((r) => rowCost(r, defaultModel)));
     return {
       action,
-      models: [...new Set(list.map(effectiveModel))].sort(),
-      calls: n,
+      models: [...new Set(list.map((r) => effectiveModel(r, defaultModel)))].sort(),
+      calls,
       avgInput: avg((r) => r.prompt_tokens),
       avgCached: avg((r) => r.cached_tokens),
       avgOutput: avg((r) => r.output_tokens),
       avgThinking: avg(thinkingTokens),
-      avgCost: totalCost === null ? null : totalCost / n,
+      avgCost: totalCost === null || calls === 0 ? null : totalCost / calls,
       totalCost,
     };
   });
-  const tutor = ok.filter((r) => r.action === "tutor_message");
+  const tutor = rows.filter((r) => r.status === "ok" && r.action === "tutor_message");
   const prompt = tutor.reduce((s, r) => s + r.prompt_tokens, 0);
   const cached = tutor.reduce((s, r) => s + r.cached_tokens, 0);
-  return { actions, failed, cachedShare: prompt === 0 ? null : cached / prompt };
+  return {
+    actions,
+    failed: rows.filter((r) => r.status === "failed").length,
+    pending: rows.filter((r) => r.status === "pending").length,
+    cachedShare: prompt === 0 ? null : cached / prompt,
+  };
 }
 
 export type JobCost = {
@@ -126,6 +156,7 @@ export type JobCost = {
   missingSetup: string[];
   jobs: number;
   userMessages: number;
+  allUserMessages: number;
   measuredTurns: number;
   tutorPerTurn: number | null;
   measuredCost: number | null;
@@ -133,16 +164,23 @@ export type JobCost = {
   assumedCost: number | null;
 };
 
+function tutorSpendPerTurn(tutor: ActionSummary | undefined, allUserMessages: number): number | null {
+  if (allUserMessages > 0) {
+    const total = tutor ? tutor.totalCost : 0;
+    return total === null ? null : total / allUserMessages;
+  }
+  return tutor && tutor.calls > 0 ? tutor.avgCost : 0;
+}
+
 export function costPerJob(summary: Summary, jobTurns: JobTurns, assumedTurns: number | null = null): JobCost {
   const byAction = new Map(summary.actions.map((a) => [a.action, a]));
-  const missingSetup = SETUP_ACTIONS.filter((a) => !byAction.has(a));
-  const setupCosts = SETUP_ACTIONS.map((a) => {
-    const entry = byAction.get(a);
-    return entry ? entry.avgCost : 0;
-  });
-  const setup = sumOrNull(setupCosts);
-  const tutor = byAction.get("tutor_message");
-  const tutorPerTurn = tutor ? tutor.avgCost : 0;
+  const called = (action: string) => {
+    const entry = byAction.get(action);
+    return entry && entry.calls > 0 ? entry : undefined;
+  };
+  const missingSetup = SETUP_ACTIONS.filter((a) => !called(a));
+  const setup = sumOrNull(SETUP_ACTIONS.map((a) => called(a)?.avgCost ?? 0));
+  const tutorPerTurn = tutorSpendPerTurn(byAction.get("tutor_message"), jobTurns.allUserMessages);
   const measuredTurns = jobTurns.jobs > 0 ? jobTurns.userMessages / jobTurns.jobs : 0;
   const at = (turns: number) => (setup === null || tutorPerTurn === null ? null : setup + tutorPerTurn * turns);
   return {
@@ -150,6 +188,7 @@ export function costPerJob(summary: Summary, jobTurns: JobTurns, assumedTurns: n
     missingSetup,
     jobs: jobTurns.jobs,
     userMessages: jobTurns.userMessages,
+    allUserMessages: jobTurns.allUserMessages,
     measuredTurns,
     tutorPerTurn,
     measuredCost: at(measuredTurns),
@@ -174,14 +213,16 @@ async function fetchAll<T>(
   }
 }
 
-function printReport(
-  days: number,
-  since: Date,
-  summary: Summary,
-  cost: JobCost,
-  unpriced: string[],
-  hasAssumed: boolean,
-) {
+function printReport(report: {
+  days: number;
+  since: Date;
+  summary: Summary;
+  cost: JobCost;
+  unpriced: string[];
+  hasAssumed: boolean;
+  defaultModel: string;
+}) {
+  const { days, since, summary, cost, unpriced, hasAssumed, defaultModel } = report;
   const now = new Date();
   console.log(`AI cost, ${since.toISOString().slice(0, 10)} to ${now.toISOString().slice(0, 10)} (last ${days} days)`);
   console.log("");
@@ -202,26 +243,41 @@ function printReport(
   const table = [header, ...rows];
   const widths = header.map((_, i) => Math.max(...table.map((r) => r[i].length)));
   for (const r of table) console.log(r.map((c, i) => c.padEnd(widths[i])).join("  "));
-  if (rows.length === 0) console.log("(no successful AI calls in this range)");
+  if (rows.length === 0) console.log("(no AI calls in this range)");
   console.log("");
   console.log(
     `Tutor cached share: ${summary.cachedShare === null ? "n/a" : `${(summary.cachedShare * 100).toFixed(1)}%`}`,
   );
-  console.log(`Failed calls (not counted above): ${summary.failed}`);
+  console.log(
+    `Failed calls: ${summary.failed}. Pending calls: ${summary.pending}. Both are left out of calls and averages; their tokens are priced into total $ and retries are in avg $.`,
+  );
   console.log("");
   console.log("Cost per job");
   console.log(`  Setup (posting_breakdown + match_map + tutor_job_opener): ${money(cost.setup)}`);
   if (cost.missingSetup.length > 0) console.log(`  Missing setup actions (counted as $0): ${cost.missingSetup.join(", ")}`);
   console.log(`  Tutor $ per turn: ${money(cost.tutorPerTurn)}`);
-  console.log(`  Measured: ${cost.jobs} jobs, ${cost.userMessages} user turns, ${cost.measuredTurns.toFixed(2)} turns per job`);
+  if (cost.allUserMessages > 0) {
+    console.log(
+      "  Tutor $ per turn = all tutor_message spend (chat turns and daily summaries) / all student messages, master and job. Job turns carry the posting data, so they cost somewhat more than this average.",
+    );
+  } else {
+    console.log("  No student messages in this range: tutor $ per turn is the average tutor_message call cost.");
+  }
+  console.log(
+    `  Measured: ${cost.jobs} jobs, ${cost.userMessages} job turns, ${cost.allUserMessages} student messages in all, ${cost.measuredTurns.toFixed(2)} job turns per job`,
+  );
   console.log(`  Cost per job at measured turns: ${money(cost.measuredCost)}`);
   if (hasAssumed) console.log(`  Cost per job at assumed ${cost.assumedTurns} turns: ${money(cost.assumedCost)}`);
   if (!hasAssumed && cost.jobs === 0) {
     console.log("  No job-page tutor messages in this range: pass turnsPerJob to estimate");
   }
+  const optional = OPTIONAL_ACTIONS.map(
+    (a) => `${a} ${money(summary.actions.find((x) => x.action === a)?.avgCost ?? null)}`,
+  ).join(", ");
+  console.log(`Optional per job (not in cost per job): ${optional}`);
   console.log("");
   console.log(
-    `Empty model rows were priced as ${DEFAULT_MODEL}. Tutor rows have no thinking count (their thinking is 0).`,
+    `Empty model rows were priced as ${defaultModel}. Tutor rows have no thinking count (their thinking is 0).`,
   );
   console.log(`Models with no price (cost shown as n/a): ${unpriced.length > 0 ? unpriced.join(", ") : "none"}`);
   console.log("");
@@ -249,10 +305,11 @@ async function main() {
     console.error("Set NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY (e.g. node --env-file=.env.local ...).");
     process.exit(1);
   }
+  const defaultModel = process.env.GEMINI_MODEL || DEFAULT_MODEL;
   const admin = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
   const since = new Date(Date.now() - args.days * 86400000).toISOString();
   let usage: UsageRow[];
-  let userTurns: { job_id: string }[];
+  let turnRows: TutorTurnRow[];
   try {
     usage = await fetchAll<UsageRow>((from, to) =>
       admin
@@ -263,12 +320,10 @@ async function main() {
         .order("id")
         .range(from, to),
     );
-    userTurns = await fetchAll<{ job_id: string }>((from, to) =>
+    turnRows = await fetchAll<TutorTurnRow>((from, to) =>
       admin
         .from("tutor_messages")
-        .select("job_id")
-        .eq("role", "user")
-        .not("job_id", "is", null)
+        .select("job_id, role")
         .gte("created_at", since)
         .order("created_at")
         .order("id")
@@ -278,11 +333,17 @@ async function main() {
     console.error(`Couldn't read the usage log: ${(e as Error).message}`);
     process.exit(1);
   }
-  const summary = summarize(usage);
-  const jobs = new Set(userTurns.map((t) => t.job_id)).size;
-  const cost = costPerJob(summary, { jobs, userMessages: userTurns.length }, args.turnsPerJob);
-  const unpriced = [...new Set(usage.map(effectiveModel).filter((m) => !PRICES[m]))].sort();
-  printReport(args.days, new Date(since), summary, cost, unpriced, args.turnsPerJob !== null);
+  const summary = summarize(usage, defaultModel);
+  const cost = costPerJob(summary, countJobTurns(turnRows), args.turnsPerJob);
+  printReport({
+    days: args.days,
+    since: new Date(since),
+    summary,
+    cost,
+    unpriced: unpricedModels(usage, defaultModel),
+    hasAssumed: args.turnsPerJob !== null,
+    defaultModel,
+  });
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) void main();
