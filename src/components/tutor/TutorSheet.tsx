@@ -67,7 +67,8 @@ export function TutorSheet<T extends string>({ snap, onSnap, tabs, tab, onTab, l
   useEffect(() => {
     const prev = prevLine.current;
     prevLine.current = latestLine;
-    if (prev !== null && latestLine !== prev && snapRef.current === "peek") setUnread(true);
+    if (latestLine === null) setUnread(false);
+    else if (prev !== null && latestLine !== prev && snapRef.current === "peek") setUnread(true);
   }, [latestLine]);
   useEffect(() => {
     if (snap !== "peek") setUnread(false);
