@@ -9,7 +9,8 @@ import { applyDocOp, type DocOpContext } from "@/lib/tutor/docOps";
 import { FIXTURE_EXPERIENCES, FIXTURE_FACTS, FIXTURE_MASTER } from "@/lib/tutor/fixtures";
 import { masterIdsOf } from "@/lib/tutor/masterIds";
 import { fullValidate, type GuardContext } from "@/lib/tutor/guard";
-import { bulletTextMap, resumeDoc, resumeBodyText, withDoc } from "@/lib/resume";
+import { bulletTextMap, emptyResume, resumeDoc, resumeEntryLines, withDoc } from "@/lib/resume";
+import { buildDoc, paragraph, type FlatEntry } from "@/lib/doc/model";
 import type { DocJSON } from "@/lib/doc/types";
 import type { Resume } from "@/lib/types";
 import type { TutorScope } from "@/lib/tutor/types";
@@ -54,7 +55,7 @@ function contextFor(
     ...masterIdsOf(resume),
     requirementIds: new Set(requirementIds),
     savedBullets: new Map(savedBulletIds.map((id) => [id, "Saved bullet text"])),
-    docText: resumeBodyText(resume),
+    docText: resumeEntryLines(resume).join("\n"),
   };
 }
 
@@ -314,6 +315,12 @@ describe("add_skill", () => {
     expect(reasonOf({ type: "add_skill", text: "github", fact_ids: [] }, jobCtx)).toBe(NO_SKILL);
   });
 
+  it("does not count a skill named only in the contact line", () => {
+    const resume = resumeWithLines("Shipped C++ firmware");
+    const ctx = contextFor({ ...resume, header: { ...resume.header, contact: "jane@example.com | GitHub | LinkedIn" } }, "job");
+    expect(reasonOf({ type: "add_skill", text: "GitHub", fact_ids: [] }, ctx)).toBe(NO_SKILL);
+  });
+
   it("refuses a blank skill even though a blank string is in every text", () => {
     expect(reasonOf({ type: "add_skill", text: "   ", fact_ids: [] }, jobCtx)).toBe(NO_SKILL);
   });
@@ -321,7 +328,49 @@ describe("add_skill", () => {
   it("refuses a fact the student does not own", () => {
     expect(reasonOf({ type: "add_skill", text: "Haskell", fact_ids: [NOT_OWNED] }, jobCtx)).toBe("a cited fact does not exist");
   });
+
+  it("refuses C when the resume only says C++", () => {
+    const ctx = contextFor(resumeWithLines("Shipped C++ firmware"), "job");
+    expect(reasonOf({ type: "add_skill", text: "C", fact_ids: [] }, ctx)).toBe(NO_SKILL);
+  });
+
+  it("accepts Tableau when it is only in an entry's location", () => {
+    const ctx = contextFor(resumeWithLines("Analytics Desk\tTableau", "Analyst\tJun 2025 – Aug 2025"), "job");
+    expect(reasonOf({ type: "add_skill", text: "Tableau", fact_ids: [] }, ctx)).toBe("ok");
+  });
+
+  it("accepts Tableau when it is on a skills line", () => {
+    const ctx = contextFor(resumeWithLines("Tools\tTableau, Git"), "job");
+    expect(reasonOf({ type: "add_skill", text: "Tableau", fact_ids: [] }, ctx)).toBe("ok");
+  });
+
+  it("refuses Google Cloud when Google and Cloud sit on different lines", () => {
+    const ctx = contextFor(resumeWithLines("Interned at Google", "Cloud infrastructure notes"), "job");
+    expect(reasonOf({ type: "add_skill", text: "Google Cloud", fact_ids: [] }, ctx)).toBe(NO_SKILL);
+  });
+
+  it("accepts dashboard when the resume says dashboards", () => {
+    expect(reasonOf({ type: "add_skill", text: "dashboard", fact_ids: [] }, jobCtx)).toBe("ok");
+  });
+
+  it("accepts a skill that a cited fact names even when the resume does not", () => {
+    const ctx = contextFor(resumeWithLines("Shipped C++ firmware"), "job");
+    expect(reasonOf({ type: "add_skill", text: "pandas", fact_ids: [ETL_FACT] }, ctx)).toBe("ok");
+  });
 });
+
+function resumeWithLines(...texts: string[]): Resume {
+  const para = (id: string, text: string): FlatEntry => ({
+    node: paragraph(text, { attrs: { id } }), listType: null, depth: 0, bullet: false,
+  });
+  const heading = (id: string, text: string): FlatEntry => ({
+    node: paragraph(text, { attrs: { id, borderBottom: true } }), listType: null, depth: 0, bullet: false,
+  });
+  return withDoc(emptyResume(), buildDoc([
+    heading("secskill", "SKILLS"),
+    ...texts.map((text, i) => para(`skill${i}`, text)),
+  ]));
+}
 
 describe("cut", () => {
   it("refuses a bullet of an entry the same cut removes", () => {

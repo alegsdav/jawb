@@ -211,9 +211,14 @@ export function resumeToPlainText(r: Resume): string {
   return resumeToPromptText(r).replace(/\[b:[^\]]+\] /g, "• ");
 }
 
+const fieldLines = (fields: (string | undefined)[]) => fields.flatMap((f) => (f ? f.split(/\r?\n/) : [])).filter((f) => f.trim());
+
+export function resumeEntryLines(r: Resume): string[] {
+  return fieldLines(r.sections.flatMap((s) => s.items.flatMap((it) => [it.title, it.subtitle, it.location, it.dates, ...it.bullets.map((b) => b.text)])));
+}
+
 export function resumeTextFields(r: Resume): string[] {
-  const items = r.sections.flatMap((s) => s.items.flatMap((it) => [it.title, it.subtitle, it.location, it.dates, ...it.bullets.map((b) => b.text)]));
-  return [r.header.name, r.header.contact, ...items].flatMap((f) => (f ? f.split(/\r?\n/) : [])).filter((f) => f.trim());
+  return [...fieldLines([r.header.name, r.header.contact]), ...resumeEntryLines(r)];
 }
 
 export function resumeBodyText(r: Resume): string {

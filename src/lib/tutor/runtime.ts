@@ -23,7 +23,7 @@ import { normalizeMasterAnalysis } from "../analysis";
 import { clampPriorityList } from "./priorities";
 import { jobPlan as planFor, type JobPlan } from "./jobPlan";
 import type { TokenUsage } from "../gemini";
-import { bulletTextMap, isEmptyResume, resumeBodyText, resumeDoc, resumeToPromptText } from "../resume";
+import { bulletTextMap, isEmptyResume, resumeDoc, resumeEntryLines, resumeToPromptText } from "../resume";
 import { outlineFromDoc } from "../doc/outline";
 import type { Fact, Resume } from "../types";
 import type { PostingBreakdown } from "../posting/breakdown";
@@ -431,7 +431,7 @@ function guardContext(ctx: TutorContextData): GuardContext {
     factsById: new Map(ctx.facts.map((f) => [f.id, f])),
     requirementIds: new Set((ctx.job?.breakdown?.requirements ?? []).map((r) => r.id)),
     savedBullets: new Map((ctx.job?.savedBullets ?? []).map((b) => [b.id, b.text])),
-    docText: ctx.job ? resumeBodyText(ctx.master) : "",
+    docText: ctx.job ? resumeEntryLines(ctx.master).join("\n") : "",
     bulletTexts: bulletTextMap(ctx.master),
   };
 }
