@@ -90,8 +90,10 @@ export async function assertJobExists(supabase: SupabaseClient, jobId: string): 
 async function readJobRow(supabase: SupabaseClient, jobId: string) {
   const full = await supabase.from("jobs").select("id, title, company, location, status, deadline, name, research").eq("id", jobId).maybeSingle();
   if (!full.error || !isMissingColumn(full.error)) return full;
-  const withResearch = await supabase.from("jobs").select("id, title, company, location, status, research").eq("id", jobId).maybeSingle();
+  const withResearch = await supabase.from("jobs").select("id, title, company, location, status, deadline, research").eq("id", jobId).maybeSingle();
   if (!withResearch.error || !isMissingColumn(withResearch.error)) return withResearch;
+  const withDeadline = await supabase.from("jobs").select("id, title, company, location, status, deadline").eq("id", jobId).maybeSingle();
+  if (!withDeadline.error || !isMissingColumn(withDeadline.error)) return withDeadline;
   return supabase.from("jobs").select("id, title, company, location, status").eq("id", jobId).maybeSingle();
 }
 

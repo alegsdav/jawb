@@ -335,9 +335,16 @@ describe("buildJobTutorContext: job overview", () => {
     expect(ctx.system.indexOf("<job_overview")).toBeLessThan(ctx.system.indexOf("<posting_breakdown"));
   });
 
-  it("falls back to 'title at company' when the job has no name", () => {
+  it("falls back to the sidebar label when the job has no name", () => {
     const ctx = buildJobTutorContext(input(jobData({ name: null, location: "Remote", deadline: "2027-01-15" })));
-    expect(fenceBody(ctx.system, "job_overview")).toContain("Job name: Account Executive at Insight\n");
+    expect(fenceBody(ctx.system, "job_overview")).toContain("Job name: Insight – Account Executive\n");
+  });
+
+  it("names a job with no company by its title alone", () => {
+    const ctx = buildJobTutorContext(input(jobData({ name: null, company: "" })));
+    const body = fenceBody(ctx.system, "job_overview");
+    expect(body).toContain("Role: Account Executive\n");
+    expect(body).toContain("Job name: Account Executive\n");
   });
 
   it("says 'none' for a missing deadline and 'not given' for a missing location", () => {

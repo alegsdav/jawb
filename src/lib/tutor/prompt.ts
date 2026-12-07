@@ -2,6 +2,7 @@ import { STATUSES, type Fact, type Resume } from "../types";
 import { coverageSummary } from "../posting/coverage";
 import { resumeTextFields, resumeToPromptText } from "../resume";
 import { keywordInText } from "../keywords";
+import { jobLabel } from "../jobLabel";
 import { BULLET_VERB, RUBRIC } from "../promptRules";
 import type { PendingLink } from "./autolink";
 import { PAGE_COUNT_MAX, type ChipId } from "./api-contract";
@@ -345,8 +346,10 @@ function breakdownLines(job: JobTutorData, copyFields: string[]): string {
 }
 
 function overviewLines(job: JobTutorData): string {
-  const role = `${oneLine(job.title)} at ${oneLine(job.company)}`;
-  const name = oneLine(job.name ?? "") || role;
+  const t = oneLine(job.title);
+  const c = oneLine(job.company);
+  const role = t && c ? `${t} at ${c}` : t || c || "not given";
+  const name = oneLine(job.name ?? "") || oneLine(jobLabel({ company: job.company, title: job.title }));
   const status = STATUSES.find((s) => s.value === job.status)?.label ?? job.status;
   const lines = [
     `Job name: ${name}`,

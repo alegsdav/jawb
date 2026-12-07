@@ -970,18 +970,21 @@ export default function JobPage() {
   const quietText = "whitespace-nowrap rounded-md px-2 py-1 text-xs text-muted hover:bg-surface-2 hover:text-fg";
   const canCheck = !running && !quiet && !needsMaster && !!resume;
 
+  const prepStatus = (
+    <PrepStatus
+      job={job}
+      quiet={quiet}
+      prep={prep}
+      tutorReady={!!plan}
+      disabledReason={needsMaster ? "Import your resume first, then the fit check runs automatically." : undefined}
+      loadingResume={!needsMaster && !resume}
+      onCheckAgain={() => void runPrep(true)}
+      onOpenPosting={() => selectTab("job")}
+    />
+  );
   const brief = (
     <JobBrief job={job} quiet={quiet} coverage={coverage}>
-      <PrepStatus
-        job={job}
-        quiet={quiet}
-        prep={prep}
-        tutorReady={!!plan}
-        disabledReason={needsMaster ? "Import your resume first, then the fit check runs automatically." : undefined}
-        loadingResume={!needsMaster && !resume}
-        onCheckAgain={() => void runPrep(true)}
-        onOpenPosting={() => selectTab("job")}
-      />
+      {plan ? null : prepStatus}
     </JobBrief>
   );
 
@@ -1156,13 +1159,21 @@ export default function JobPage() {
     />
   );
 
-  const sheetHint = needsMaster
-    ? "Import your resume first"
-    : prep.kind === "failed"
-      ? "The fit check didn't finish"
-      : plan
-        ? "Ask about this job"
-        : "Checking your fit…";
+  const sheetHint = quiet
+    ? "You've applied with this copy"
+    : prep.kind === "running"
+      ? "Checking your fit…"
+      : prep.kind === "failed"
+        ? "The fit check didn't finish"
+        : needsMaster
+          ? "Import your resume first"
+          : plan
+            ? "Ask about this job"
+            : !resume
+              ? "Loading your resume…"
+              : !job.description.trim()
+                ? "Paste the posting to start"
+                : "Start tailoring from the Tutor tab";
 
   return (
     <div className="flex min-h-[calc(100dvh-7rem)] flex-col sm:min-h-[calc(100dvh-7.5rem)] lg:h-full lg:min-h-0">
@@ -1286,13 +1297,14 @@ export default function JobPage() {
             )}
         panelTabs={tabList(PANEL_TABS, panelTab, "flex h-full min-w-0 items-stretch gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden")}
         sheet={{ snap: sheet, onSnap: setSheet, tabs: SHEET_TABS, tab: panelTab, onTab: selectTab, latestLine, hint: sheetHint }}
-        notices={<div className="shrink-0 space-y-3 px-4 pt-4 empty:hidden sm:px-6">{notices}</div>}
+        notices={<div className="shrink-0 space-y-3 px-4 pt-4 empty:hidden quiet-scroll max-lg:max-h-[30%] max-lg:overflow-y-auto sm:px-6">{notices}</div>}
         commentSlotRef={setCommentEl}
         panel={
           <>
             <div id="tutor-panel-tutor" role="tabpanel" aria-label="Tutor" className={panelTab === "tutor" ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
               {plan ? (
                 <div className="flex min-h-0 w-full flex-1 flex-col px-4 pb-4 sm:px-6">
+                  <div className="shrink-0 space-y-3 pt-4 text-sm empty:hidden">{prepStatus}</div>
                   <TutorPane
                     bridge={bridge}
                     tab="tutor"
