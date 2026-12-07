@@ -250,6 +250,8 @@ export default function JobPage() {
     setLetterBusy(false);
     setSimilar(null);
     setTutorRequest(null);
+    setLatestLine(null);
+    setSheet("peek");
     letterFor.current = id;
   }, [id]);
 
@@ -1246,8 +1248,8 @@ export default function JobPage() {
         commentSlotRef={setCommentEl}
         panel={
           <>
-            <div id="tutor-panel-tutor" role="tabpanel" aria-labelledby="sheet-tab-tutor" className={panelTab === "tutor" ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
-              <div className="quiet-scroll shrink-0 px-4 pt-6 pb-3 sm:px-6 max-lg:max-h-[45%] max-lg:overflow-y-auto">
+            <div id="tutor-panel-tutor" role="tabpanel" aria-label="Tutor" className={panelTab === "tutor" ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
+              <div className={`shrink-0 px-4 pt-6 pb-3 sm:px-6 ${plan ? "quiet-scroll max-lg:max-h-[45%] max-lg:overflow-y-auto" : "max-lg:min-h-0 max-lg:flex-1 max-lg:overflow-y-auto"}`}>
                 <JobOverview
                   job={job}
                   quiet={quiet}
@@ -1279,7 +1281,7 @@ export default function JobPage() {
               )}
             </div>
             {panelTab !== "tutor" && (
-              <div id={`tutor-panel-${panelTab}`} role="tabpanel" aria-labelledby={`sheet-tab-${panelTab}`} className="quiet-scroll min-h-0 flex-1 overflow-y-auto">
+              <div id={`tutor-panel-${panelTab}`} role="tabpanel" aria-label={SHEET_TABS.find((t) => t.id === panelTab)?.label} className="quiet-scroll min-h-0 flex-1 overflow-y-auto">
                 <div className="px-4 py-6 sm:px-6">
                   {panelTab === "job" && (
                     <PostingTab

@@ -175,13 +175,13 @@ export function TutorSheet<T extends string>({ snap, onSnap, tabs, tab, onTab, l
           {snap === "peek" ? (
             <p className="flex min-w-0 flex-1 items-center gap-2 text-left text-sm">
               <span className="shrink-0 font-medium text-fg">{tabs.find((t) => t.id === tab)?.label ?? "Tutor"}</span>
-              {unread ? <span aria-label="New message" role="status" className="h-2 w-2 shrink-0 rounded-full bg-accent" /> : null}
+              {unread && tab === "tutor" ? <span aria-label="New message" role="status" className="h-2 w-2 shrink-0 rounded-full bg-accent" /> : null}
               {tab === "tutor" && <span className="min-w-0 truncate text-muted">{latestLine ?? "Ask about your resume"}</span>}
             </p>
           ) : (
             <TabChips
               ariaLabel="Right pane"
-              className="flex min-w-0 flex-1 items-stretch gap-1"
+              className="flex min-w-0 flex-1 items-stretch gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
               tabClassName="min-h-11 text-sm"
               activeClassName="font-medium"
               active={tab}
