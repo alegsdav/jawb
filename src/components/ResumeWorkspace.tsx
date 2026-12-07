@@ -7,7 +7,7 @@ import { TutorSheet, type SheetSnap } from "@/components/tutor/TutorSheet";
 import type { TutorTab } from "@/components/tutor/contracts";
 
 type Props = {
-  tab: "resume" | "tutor" | "about";
+  editorActive: boolean;
   title?: ReactNode;
   menus: ReactNode;
   toolbarSlotRef: (el: HTMLDivElement | null) => void;
@@ -27,11 +27,11 @@ type Props = {
 };
 
 export function ResumeWorkspace({
-  tab, title, menus, toolbarSlotRef, toolbarEnd, editor, panelTabs, sheet, notices, commentSlotRef, panel,
+  editorActive, title, menus, toolbarSlotRef, toolbarEnd, editor, panelTabs, sheet, notices, commentSlotRef, panel,
 }: Props) {
   return (
     <SplitPane storageKey={REVIEW_SPLIT_KEY}>
-      <section className={`flex min-w-0 flex-col lg:min-h-0 ${tab === "resume" ? "flex-1" : "max-lg:flex-none"}`}>
+      <section className={`flex min-w-0 flex-col lg:min-h-0 ${editorActive ? "flex-1" : "max-lg:flex-none"}`}>
         <div className="sticky top-0 z-10 shrink-0">
           <DocToolbar>
             {title}
