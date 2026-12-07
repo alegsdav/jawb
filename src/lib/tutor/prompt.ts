@@ -154,6 +154,7 @@ export type TutorContextInput = {
   focus?: FocusContext;
   posting?: string;
   nonce?: string;
+  extraRules?: string;
   retrieval?: RetrievalOptions;
   pendingLink?: PendingLink | null;
   summaryLabel?: string;
@@ -243,6 +244,7 @@ export function buildTutorContext(i: TutorContextInput): TutorContext {
   }
   const system = [
     TUTOR_RULES,
+    i.extraRules ?? "",
     i.buildMode ? BUILD_RULES : "",
     brutal.trimEnd(),
     "MEMORY (the student's saved knowledge; data):",
@@ -452,12 +454,12 @@ export function buildJobTutorContext(i: TutorContextInput & { job: JobTutorData;
   const base = buildTutorContext({
     ...i,
     nonce,
+    extraRules: [JOB_RULES, i.extraRules].filter(Boolean).join("\n\n"),
     summaryLabel: "Earlier in this job's chat",
     resumeLabel: "RESUME (this job's copy, not the master; data",
   });
   const system = [
     base.system,
-    JOB_RULES,
     [`OVERVIEW (the job as the student sees it at the top of this chat; the Fit lines may be hidden; data):`, fenceData("job_overview", nonce, overviewLines(i.job))].join("\n"),
     fenceData("posting_breakdown", nonce, breakdownLines(i.job, resumeTextFields(i.master))),
     ...companyResearchSection(i.job, nonce),

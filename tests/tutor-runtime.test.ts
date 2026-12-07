@@ -341,6 +341,16 @@ describe("runTutorTurn: actions", () => {
     const system = (model.doStreamCalls[0] as unknown as { prompt: Array<{ role: string; content: unknown }> }).prompt;
     expect(JSON.stringify(system)).toContain("Brutal mode is ON");
   });
+
+  it("a fixed turn nonce fences the prompt's data blocks", async () => {
+    const store = fakeStore();
+    const model = modelFor(textStream("Noted."));
+    const res = await runTutorTurn(store.deps, { text: "hi" }, model as never, { schedule: () => {}, nonce: "fixednonce0000000000" });
+    await res.text();
+    const system = JSON.stringify((model.doStreamCalls[0] as unknown as { prompt: unknown }).prompt);
+    expect(system).toContain('<memory_data nonce=\\"fixednonce0000000000\\">');
+    expect(system).toContain('<resume_data nonce=\\"fixednonce0000000000\\">');
+  });
 });
 
 describe("runTutorTurn: untrusted text and ids", () => {

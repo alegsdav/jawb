@@ -4,6 +4,7 @@ import { requireUser } from "@/lib/supabase/server";
 import { MessageRequestSchema, messageRequestError } from "@/lib/tutor/api-contract";
 import { createSupabaseTutorDeps } from "@/lib/tutor/runtimeStore";
 import { runTutorTurn, tutorErrorResponse, tutorModel } from "@/lib/tutor/runtime";
+import { threadNonce } from "@/lib/tutor/threadNonce";
 
 export const maxDuration = 120;
 
@@ -16,6 +17,7 @@ export async function POST(req: Request) {
   try {
     return await runTutorTurn(createSupabaseTutorDeps(supabase, user.id), parsed.data, tutorModel(), {
       schedule: (task) => after(task),
+      nonce: threadNonce(user.id, null),
     });
   } catch (e) {
     return tutorErrorResponse(e);
