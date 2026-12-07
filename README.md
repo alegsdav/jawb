@@ -55,6 +55,7 @@ Versions come from `package.json`.
 | `npx tsc --noEmit` | Type check |
 | `npm run eval:tutor` | Live tutor evals. Needs `GEMINI_API_KEY`. Without it, every case is skipped |
 | `node --env-file=.env.local scripts/create-invite.ts ...` | Creates an invite code. See Setup, step 7 |
+| `node --env-file=.env.local scripts/ai-cost.ts [days] [turnsPerJob]` | Prints AI cost per action and per tailored job over the last N days (default 30). Pass `turnsPerJob` to estimate the job tutor's cost when there are no job-page messages yet. Read-only |
 | `node scripts/copy-fonts.mjs` | Copies web fonts into `public/fonts`. Run it after upgrading `@fontsource/*` or `computer-modern` |
 
 ## Project layout
@@ -69,7 +70,7 @@ Versions come from `package.json`.
 | `src/lib/` | Logic shared by pages and routes. Notable files: `aiBudget.ts` (AI limits), `gemini.ts` (Gemini REST call), `fetch-job.ts` (job-link fetch and private-address guard), `db.ts` (error messages and migration fallbacks), `analysis.ts` (the AI's normalization and the number guard) and `tailor.ts` (the job's tailored copy). Subfolders: `doc/` (resume document model), `import/` (PDF and DOCX import), `tutor/` (tutor runtime, memory, actions) and `supabase/` (clients and allow-list) |
 | `src/middleware.ts` | Checks the session on every request except static assets, fonts and the public pages (login, signup, auth), and applies the allow-list |
 | `supabase/migrations/` | SQL files `0001` to `0020`. See Setup |
-| `scripts/` | `create-invite.ts` (invite codes) and `copy-fonts.mjs` |
+| `scripts/` | `create-invite.ts` (invite codes), `ai-cost.ts` (AI cost report) and `copy-fonts.mjs` |
 | `tests/` | Vitest suites (`*.test.ts`), `server-only-stub.ts` and `tutor-evals/` (the tutor evals) |
 | `docs/specs/` | Build specs for larger features: the Resume Tutor (v1 to v2.5) and tailoring v3, the job tutor |
 | `docs/privacy/` | Draft privacy text, for example for suggestion-choice logging |
