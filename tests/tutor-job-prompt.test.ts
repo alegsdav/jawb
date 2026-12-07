@@ -195,6 +195,27 @@ describe("buildJobTutorContext", () => {
     expect(posting).toContain("Screening terms missing from the copy: SQL\n");
   });
 
+  it("matches a term within one line, never across two", () => {
+    const copy = withDoc(emptyResume(), buildDoc([
+      plain("hdr", "Maya Okafor"),
+      heading("sec", "SKILLS"),
+      plain("l1", "Languages\tPython, Java"),
+      plain("l2", "Tools\tTableau, Git"),
+      heading("sec2", "EXPERIENCE"),
+      plain("ent", "Google\tSeattle, WA"),
+      plain("role", "Cloud intern"),
+      bullet(BULLET, "Tuned queries using SQL"),
+      bullet("b2", "Server upgrades for the team"),
+    ]));
+    const ctx = buildJobTutorContext({
+      ...input(jobData({ breakdown: breakdown({ screening_terms: ["Tableau", "Git", "Google Cloud", "SQL Server"] }) })),
+      master: copy,
+    });
+    const posting = fenceBody(ctx.system, "posting_breakdown") ?? "";
+    expect(posting).toContain("Screening terms on the copy: Tableau, Git\n");
+    expect(posting).toContain("Screening terms missing from the copy: Google Cloud, SQL Server\n");
+  });
+
   it("says (none) for both lists when the posting has no screening terms", () => {
     const ctx = buildJobTutorContext(input(jobData({ breakdown: breakdown({ screening_terms: [] }) })));
     const posting = fenceBody(ctx.system, "posting_breakdown") ?? "";
