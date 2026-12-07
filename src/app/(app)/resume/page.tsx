@@ -26,20 +26,20 @@ import { findParagraph, flattenDoc, setParagraphText } from "@/lib/doc/model";
 import type { DocJSON } from "@/lib/doc/types";
 import type { AboutMeProps, DocBridge, TutorRequest, TutorTab } from "@/components/tutor/contracts";
 import { TutorPane, type TutorNudge } from "@/components/tutor/TutorPane";
-import { TutorSheet, type SheetSnap } from "@/components/tutor/TutorSheet";
+import { type SheetSnap } from "@/components/tutor/TutorSheet";
+import { ResumeWorkspace } from "@/components/ResumeWorkspace";
 import { AboutMe } from "@/components/tutor/AboutMe";
 import { openInTutorRequest } from "@/lib/tutor/chips";
 import { useEditWatcher, type MaterialChange } from "@/lib/tutor/editWatch";
 import { postReact } from "@/lib/tutor/nudgeClient";
 import { ResumeDocument, type TypeInRequest } from "@/components/ResumeDocument";
 import { EditorSkeleton } from "@/components/EditorSkeleton";
-import { REVIEW_SPLIT_KEY, ReviewPanelToggle, SplitPane } from "@/components/SplitPane";
 import { EMPTY_FORMAT_STATE, type DocCommands, type DocSelection, type FormatState } from "@/components/editorTypes";
 import { FormatMenu } from "@/components/FormatMenus";
 import { useResumeActions } from "@/components/ResumeActions";
 import { resumeFileBase } from "@/lib/fileName";
 import {
-  countWords, DocToolbar, EditorToolbar, IconButton, MenuBar, MenuBarMenu, StatusBar, useEditorShortcuts, useZoom,
+  countWords, IconButton, MenuBar, MenuBarMenu, StatusBar, useEditorShortcuts, useZoom,
 } from "@/components/DocToolbar";
 import { MenuItem, MenuSeparator } from "@/components/Menu";
 import { PageSetupDialog } from "@/components/PageSetupDialog";
@@ -645,32 +645,6 @@ export default function MasterResumePage() {
   const errorText = error || actions.error;
   const errorToast = !!errorText && errorText !== dismissedError;
 
-  const topBar = (
-    <DocToolbar>
-      <div className="ml-2 whitespace-normal sm:whitespace-nowrap [&>div]:gap-0 [&_button[aria-haspopup]]:px-1.5 [&_[role=menu]]:min-w-44 sm:[&>div]:gap-0.5 sm:[&_button[aria-haspopup]]:px-2 sm:[&_[role=menu]]:min-w-56">
-        <MenuBar>
-          <MenuBarMenu label="File">
-            <MenuItem onSelect={() => void actions.download()} disabled={actions.busy}>
-              Download PDF
-            </MenuItem>
-            <MenuItem onSelect={() => void actions.copy()}>Copy as text</MenuItem>
-            <MenuItem onSelect={() => window.print()} shortcut="Ctrl+P">Print…</MenuItem>
-            <MenuItem onSelect={() => setPageSetupOpen(true)} disabled={!resume}>
-              Page setup…
-            </MenuItem>
-            <MenuSeparator />
-            <MenuItem onSelect={() => setImportOpen(true)}>Re-import resume</MenuItem>
-            <MenuItem onSelect={() => void rebuildInTemplate()} disabled={empty || rebuilding}>
-              {rebuilding ? <LoadingState label="Rebuilding" /> : "Rebuild in a clean template…"}
-            </MenuItem>
-          </MenuBarMenu>
-          <FormatMenu commandsRef={commandsRef} fmt={formatState} />
-        </MenuBar>
-      </div>
-      <ReviewPanelToggle placement="editor" />
-    </DocToolbar>
-  );
-
   const tutorTab: TutorTab = tab === "about" ? "about" : "tutor";
   const openInTutor: AboutMeProps["onOpenInTutor"] = (target) => {
     requestSeq.current += 1;
@@ -688,21 +662,38 @@ export default function MasterResumePage() {
           </div>
         </div>
       ) : (
-        <SplitPane storageKey={REVIEW_SPLIT_KEY}>
-          <section className={`flex min-w-0 flex-col lg:min-h-0 ${tab === "resume" ? "flex-1" : "max-lg:flex-none"}`}>
-            <div className="sticky top-0 z-10 shrink-0">{topBar}</div>
-
-            <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-              <div className="shrink-0">
-                <EditorToolbar>
-                  <div ref={setSlot} className="flex shrink-0 items-center" />
-                  <div className="ml-auto flex shrink-0 items-center gap-1">
-                    <IconButton label={actions.busy ? "Building PDF…" : "Download PDF"} onClick={() => void actions.download()} disabled={actions.busy}>
-                      <DownloadIcon />
-                    </IconButton>
-                  </div>
-                </EditorToolbar>
-              </div>
+        <ResumeWorkspace
+          tab={tab}
+          menus={
+            <div className="ml-2 whitespace-normal sm:whitespace-nowrap [&>div]:gap-0 [&_button[aria-haspopup]]:px-1.5 [&_[role=menu]]:min-w-44 sm:[&>div]:gap-0.5 sm:[&_button[aria-haspopup]]:px-2 sm:[&_[role=menu]]:min-w-56">
+              <MenuBar>
+                <MenuBarMenu label="File">
+                  <MenuItem onSelect={() => void actions.download()} disabled={actions.busy}>
+                    Download PDF
+                  </MenuItem>
+                  <MenuItem onSelect={() => void actions.copy()}>Copy as text</MenuItem>
+                  <MenuItem onSelect={() => window.print()} shortcut="Ctrl+P">Print…</MenuItem>
+                  <MenuItem onSelect={() => setPageSetupOpen(true)} disabled={!resume}>
+                    Page setup…
+                  </MenuItem>
+                  <MenuSeparator />
+                  <MenuItem onSelect={() => setImportOpen(true)}>Re-import resume</MenuItem>
+                  <MenuItem onSelect={() => void rebuildInTemplate()} disabled={empty || rebuilding}>
+                    {rebuilding ? <LoadingState label="Rebuilding" /> : "Rebuild in a clean template…"}
+                  </MenuItem>
+                </MenuBarMenu>
+                <FormatMenu commandsRef={commandsRef} fmt={formatState} />
+              </MenuBar>
+            </div>
+          }
+          toolbarSlotRef={setSlot}
+          toolbarEnd={
+            <IconButton label={actions.busy ? "Building PDF…" : "Download PDF"} onClick={() => void actions.download()} disabled={actions.busy}>
+              <DownloadIcon />
+            </IconButton>
+          }
+          editor={
+            <>
               <EditorCanvas
                 zoom={zoom}
                 className="min-w-0 flex-1 pb-6 max-lg:pb-36 lg:min-h-0 lg:overflow-auto quiet-scroll"
@@ -730,48 +721,42 @@ export default function MasterResumePage() {
                 zoom={zoom}
                 onZoom={setZoom}
               />
-            </div>
-          </section>
-
-          <TutorSheet snap={sheet} onSnap={setSheet} tab={tutorTab} onTab={pickTutorTab} latestLine={latestLine}>
-            <div className="hidden app-bar shrink-0 items-stretch border-b border-border pl-6 pr-1.5 lg:flex">
-              <TabChips
-                ariaLabel="Right pane"
-                className="flex min-w-0 flex-1 items-stretch gap-1"
-                tabClassName="-mb-px text-[13px]"
-                active={tutorTab}
-                onSelect={pickTutorTab}
-                tabs={DESKTOP_TUTOR_TABS.map(([key, label]) => ({
-                  key,
-                  label,
-                  id: `tutor-tab-${key}`,
-                  controls: `tutor-panel-${key}`,
-                  extra: key === "tutor" && tutorUnseen ? <span role="img" aria-label="New message from the tutor" className="h-1.5 w-1.5 rounded-full bg-accent" /> : null,
-                }))}
-              />
-              <ReviewPanelToggle placement="panel" />
-            </div>
-            {notices}
-            <div
-              ref={setCommentEl}
-              className="empty:hidden shrink-0 px-4 pt-4 sm:px-6 max-lg:fixed max-lg:inset-x-2 max-lg:bottom-[calc(var(--sheet-h)+4.25rem+env(safe-area-inset-bottom))] max-lg:z-30 max-lg:max-h-[45dvh] max-lg:overflow-y-auto max-lg:rounded-lg max-lg:shadow-lg"
+            </>
+          }
+          panelTabs={
+            <TabChips
+              ariaLabel="Right pane"
+              className="flex min-w-0 flex-1 items-stretch gap-1"
+              tabClassName="-mb-px text-[13px]"
+              active={tutorTab}
+              onSelect={pickTutorTab}
+              tabs={DESKTOP_TUTOR_TABS.map(([key, label]) => ({
+                key,
+                label,
+                id: `tutor-tab-${key}`,
+                controls: `tutor-panel-${key}`,
+                extra: key === "tutor" && tutorUnseen ? <span role="img" aria-label="New message from the tutor" className="h-1.5 w-1.5 rounded-full bg-accent" /> : null,
+              }))}
             />
-            <div className="flex min-h-0 flex-1 flex-col">
-              <TutorPane
-                bridge={bridge}
-                tab={tutorTab}
-                onTab={pickTutorTab}
-                showTabs={false}
-                outline={outlineCounts}
-                aboutMe={<AboutMe onOpenInTutor={openInTutor} master={resume} onShowInResume={showInResume} bridge={bridge} />}
-                request={tutorRequest}
-                nudge={nudge}
-                onUnseenChange={setTutorUnseen}
-                onLatestLine={setLatestLine}
-              />
-            </div>
-          </TutorSheet>
-        </SplitPane>
+          }
+          sheet={{ snap: sheet, onSnap: setSheet, tab: tutorTab, onTab: pickTutorTab, latestLine }}
+          notices={notices}
+          commentSlotRef={setCommentEl}
+          panel={
+            <TutorPane
+              bridge={bridge}
+              tab={tutorTab}
+              onTab={pickTutorTab}
+              showTabs={false}
+              outline={outlineCounts}
+              aboutMe={<AboutMe onOpenInTutor={openInTutor} master={resume} onShowInResume={showInResume} bridge={bridge} />}
+              request={tutorRequest}
+              nudge={nudge}
+              onUnseenChange={setTutorUnseen}
+              onLatestLine={setLatestLine}
+            />
+          }
+        />
       )}
 
       {importOpen && <ReimportDialog onImported={onImported} onClose={() => setImportOpen(false)} />}
