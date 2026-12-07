@@ -213,7 +213,7 @@ export function resumeToPlainText(r: Resume): string {
 
 export function resumeTextFields(r: Resume): string[] {
   const items = r.sections.flatMap((s) => s.items.flatMap((it) => [it.title, it.subtitle, it.location, it.dates, ...it.bullets.map((b) => b.text)]));
-  return [r.header.contact, ...items].filter(Boolean);
+  return [r.header.name, r.header.contact, ...items].flatMap((f) => (f ? f.split(/\r?\n/) : [])).filter((f) => f.trim());
 }
 
 export function resumeBodyText(r: Resume): string {

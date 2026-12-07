@@ -161,20 +161,20 @@ describe("buildJobTutorContext", () => {
     expect(posting).toContain("Screening terms missing from the copy: SQL\n");
   });
 
-  it("counts a term as missing when only the header or a section title names it", () => {
+  it("counts a term as missing when only a section title names it", () => {
     const copy = withDoc(emptyResume(), buildDoc([
-      plain("hdr", "Maya Okafor, Seattle"),
+      plain("hdr", "Maya Okafor"),
       heading("sec", "LEADERSHIP"),
       plain("ent", "Lumen Analytics"),
       bullet(BULLET, "Built Python pipelines for weekly reports"),
     ]));
     const ctx = buildJobTutorContext({
-      ...input(jobData({ breakdown: breakdown({ screening_terms: ["Python", "Leadership", "Seattle"] }) })),
+      ...input(jobData({ breakdown: breakdown({ screening_terms: ["Python", "Leadership"] }) })),
       master: copy,
     });
     const posting = fenceBody(ctx.system, "posting_breakdown") ?? "";
     expect(posting).toContain("Screening terms on the copy: Python\n");
-    expect(posting).toContain("Screening terms missing from the copy: Leadership, Seattle\n");
+    expect(posting).toContain("Screening terms missing from the copy: Leadership\n");
   });
 
   it("counts terms in an entry's right-hand column and in a summary under the name", () => {
@@ -214,6 +214,22 @@ describe("buildJobTutorContext", () => {
     const posting = fenceBody(ctx.system, "posting_breakdown") ?? "";
     expect(posting).toContain("Screening terms on the copy: Tableau, Git\n");
     expect(posting).toContain("Screening terms missing from the copy: Google Cloud, SQL Server\n");
+  });
+
+  it("counts a credential after the name and never matches across a line break", () => {
+    const copy = withDoc(emptyResume(), buildDoc([
+      plain("hdr", "Jane Doe, PMP"),
+      heading("sec", "EXPERIENCE"),
+      plain("ent", "Google\nCloud intern"),
+      bullet(BULLET, "Ran weekly planning"),
+    ]));
+    const ctx = buildJobTutorContext({
+      ...input(jobData({ breakdown: breakdown({ screening_terms: ["PMP", "Google Cloud"] }) })),
+      master: copy,
+    });
+    const posting = fenceBody(ctx.system, "posting_breakdown") ?? "";
+    expect(posting).toContain("Screening terms on the copy: PMP\n");
+    expect(posting).toContain("Screening terms missing from the copy: Google Cloud\n");
   });
 
   it("says (none) for both lists when the posting has no screening terms", () => {
