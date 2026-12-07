@@ -38,7 +38,7 @@ type Props = {
   baseline?: Map<string, string> | null;
   showChanges?: boolean;
   onReject?: (bulletId: string) => void;
-  onMeasure?: (m: { pages: number; overflowLines: number }) => void;
+  onMeasure?: (m: { pages: number }) => void;
   actionsSlot?: HTMLElement | null;
   commentSlot?: HTMLElement | null;
   /** Put the caret at the end of a paragraph (a bullet's id), scroll to it and show its card. Pass a new object each time. */
@@ -526,10 +526,7 @@ export function ResumeDocument({
       const page = valueRef.current.page ?? PAGE_DEFAULTS;
       const usable = PAGE_HEIGHT_IN * PX_PER_IN - (page.marginTop + page.marginBottom) * PX_PER_IN;
       const h = el.scrollHeight;
-      // Lines are counted from their own boxes: a 9pt line is shorter than an 11pt one, so a height gives the wrong count.
-      const pageBottom = (PAGE_HEIGHT_IN - page.marginBottom) * PX_PER_IN;
-      const overflowLines = lineBoxesOf(el, pageEl).filter((b) => b.bottom > pageBottom).length;
-      onMeasure({ pages: Math.max(1, Math.ceil(h / usable)), overflowLines });
+      onMeasure({ pages: Math.max(1, Math.ceil(h / usable)) });
     });
     ro.observe(el);
     return () => ro.disconnect();
