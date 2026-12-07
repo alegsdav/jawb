@@ -94,7 +94,7 @@ describe("buildJobTutorContext", () => {
     expect(ctx.nonce).toBe(NONCE);
     expect(ctx.system).toContain(JOB_RULES);
     expect(fenceBody(ctx.system, "posting_breakdown")).toBe(
-      "JOB: Account Executive at Insight\nOverview: Sales role at a software company.\nScreening terms: Salesforce\nr1 [must] qualification: 1-3 years of sales experience\nr2 [nice] responsibility: Cold calling",
+      "JOB: Account Executive at Insight\nOverview: Sales role at a software company.\nScreening terms on the copy: (none)\nScreening terms missing from the copy: Salesforce\nr1 [must] qualification: 1-3 years of sales experience\nr2 [nice] responsibility: Cold calling",
     );
     const matchBody = fenceBody(ctx.system, "match_map")!;
     expect(matchBody).toContain("r1 not_shown on_page=no evidence: fact 00000000-0000-4000-8000-000000000001. Ran outreach.");
@@ -141,7 +141,107 @@ describe("buildJobTutorContext", () => {
     expect(fenceBody(ctx.system, "saved_bullets")).toBe("sb-1: Saved bullet");
     const posting = fenceBody(ctx.system, "posting_breakdown") ?? "";
     expect(posting).toContain(`Overview: ${breakdown().overview}`);
-    expect(posting).toContain("Screening terms:");
+    expect(posting).toContain("Screening terms on the copy:");
+    expect(posting).toContain("Screening terms missing from the copy:");
+  });
+
+  it("splits the screening terms into the ones on the job copy and the ones missing from it", () => {
+    const copy = withDoc(emptyResume(), buildDoc([
+      plain("hdr", "Maya Okafor"),
+      heading("sec", "EXPERIENCE"),
+      plain("ent", "Lumen Analytics\tSeattle, WA"),
+      bullet(BULLET, "Built Python pipelines for weekly reports"),
+    ]));
+    const ctx = buildJobTutorContext({
+      ...input(jobData({ breakdown: breakdown({ screening_terms: ["Python", "SQL"] }) })),
+      master: copy,
+    });
+    const posting = fenceBody(ctx.system, "posting_breakdown") ?? "";
+    expect(posting).toContain("Screening terms on the copy: Python\n");
+    expect(posting).toContain("Screening terms missing from the copy: SQL\n");
+  });
+
+  it("counts a term as missing when only a section title names it", () => {
+    const copy = withDoc(emptyResume(), buildDoc([
+      plain("hdr", "Maya Okafor"),
+      heading("sec", "LEADERSHIP"),
+      plain("ent", "Lumen Analytics"),
+      bullet(BULLET, "Built Python pipelines for weekly reports"),
+    ]));
+    const ctx = buildJobTutorContext({
+      ...input(jobData({ breakdown: breakdown({ screening_terms: ["Python", "Leadership"] }) })),
+      master: copy,
+    });
+    const posting = fenceBody(ctx.system, "posting_breakdown") ?? "";
+    expect(posting).toContain("Screening terms on the copy: Python\n");
+    expect(posting).toContain("Screening terms missing from the copy: Leadership\n");
+  });
+
+  it("counts terms in an entry's right-hand column and in a summary under the name", () => {
+    const copy = withDoc(emptyResume(), buildDoc([
+      plain("hdr", "Maya Okafor"),
+      plain("contact", "maya@example.com | 555-0100"),
+      plain("summary", "Data analyst skilled in Tableau"),
+      heading("sec", "PROJECTS"),
+      plain("ent", "Weather App\tReact, Node.js"),
+      bullet(BULLET, "Built a forecast dashboard"),
+    ]));
+    const ctx = buildJobTutorContext({
+      ...input(jobData({ breakdown: breakdown({ screening_terms: ["React", "Node.js", "Tableau", "SQL"] }) })),
+      master: copy,
+    });
+    const posting = fenceBody(ctx.system, "posting_breakdown") ?? "";
+    expect(posting).toContain("Screening terms on the copy: React, Node.js, Tableau\n");
+    expect(posting).toContain("Screening terms missing from the copy: SQL\n");
+  });
+
+  it("matches a term within one line, never across two", () => {
+    const copy = withDoc(emptyResume(), buildDoc([
+      plain("hdr", "Maya Okafor"),
+      heading("sec", "SKILLS"),
+      plain("l1", "Languages\tPython, Java"),
+      plain("l2", "Tools\tTableau, Git"),
+      heading("sec2", "EXPERIENCE"),
+      plain("ent", "Google\tSeattle, WA"),
+      plain("role", "Cloud intern"),
+      bullet(BULLET, "Tuned queries using SQL"),
+      bullet("b2", "Server upgrades for the team"),
+    ]));
+    const ctx = buildJobTutorContext({
+      ...input(jobData({ breakdown: breakdown({ screening_terms: ["Tableau", "Git", "Google Cloud", "SQL Server"] }) })),
+      master: copy,
+    });
+    const posting = fenceBody(ctx.system, "posting_breakdown") ?? "";
+    expect(posting).toContain("Screening terms on the copy: Tableau, Git\n");
+    expect(posting).toContain("Screening terms missing from the copy: Google Cloud, SQL Server\n");
+  });
+
+  it("counts a credential after the name and never matches across a line break", () => {
+    const copy = withDoc(emptyResume(), buildDoc([
+      plain("hdr", "Jane Doe, PMP"),
+      heading("sec", "EXPERIENCE"),
+      plain("ent", "Google\nCloud intern"),
+      bullet(BULLET, "Ran weekly planning"),
+    ]));
+    const ctx = buildJobTutorContext({
+      ...input(jobData({ breakdown: breakdown({ screening_terms: ["PMP", "Google Cloud"] }) })),
+      master: copy,
+    });
+    const posting = fenceBody(ctx.system, "posting_breakdown") ?? "";
+    expect(posting).toContain("Screening terms on the copy: PMP\n");
+    expect(posting).toContain("Screening terms missing from the copy: Google Cloud\n");
+  });
+
+  it("says (none) for both lists when the posting has no screening terms", () => {
+    const ctx = buildJobTutorContext(input(jobData({ breakdown: breakdown({ screening_terms: [] }) })));
+    const posting = fenceBody(ctx.system, "posting_breakdown") ?? "";
+    expect(posting).toContain("Screening terms on the copy: (none)\nScreening terms missing from the copy: (none)\n");
+  });
+
+  it("states the keyword rule in JOB_RULES", () => {
+    expect(JOB_RULES).toContain(
+      "- Keywords: work in the screening terms missing from the copy wherever a cited fact or the bullet's own words back them.",
+    );
   });
 
   const twoEntryCopy = withDoc(emptyResume(), buildDoc([
