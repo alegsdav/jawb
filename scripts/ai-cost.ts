@@ -262,7 +262,7 @@ function printReport(report: {
   console.log("");
   console.log("Cost per job");
   console.log(`  Setup per job (posting_breakdown + match_map + tutor_job_opener spend / jobs with a tutor opener, so reruns count): ${money(cost.setup)}`);
-  if (cost.missingSetup.length > 0) console.log(`  Missing setup actions (counted as $0): ${cost.missingSetup.join(", ")}`);
+  if (cost.missingSetup.length > 0) console.log(`  Setup actions with no successful call (only failed spend counted): ${cost.missingSetup.join(", ")}`);
   console.log(`  Tutor $ per turn: ${money(cost.tutorPerTurn)}`);
   if (cost.allUserMessages > 0) {
     console.log(
@@ -282,6 +282,9 @@ function printReport(report: {
   const optional = OPTIONAL_ACTIONS.map(
     (a) => `${a} ${money(summary.actions.find((x) => x.action === a)?.avgCost ?? null)}`,
   ).join(", ");
+  console.log(
+    "  Estimate: ai_usage has no job id, so spend and jobs are matched by date range. Jobs set up before the range, deleted jobs or chats, and rows written while this runs skew the per-job figures.",
+  );
   console.log(`Optional, avg per call (not in cost per job): ${optional}`);
   console.log("");
   console.log(
