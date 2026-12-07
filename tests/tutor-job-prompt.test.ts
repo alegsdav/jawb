@@ -374,4 +374,9 @@ describe("buildJobTutorContext prompt order", () => {
     expect(ctx.system.indexOf(JOB_RULES)).toBeLessThan(memory);
     expect(ctx.system.split(JOB_RULES)).toHaveLength(2);
   });
+
+  it("keeps a caller's extraRules after JOB_RULES", () => {
+    const ctx = buildJobTutorContext({ ...input(jobData()), extraRules: "EXTRA RULE TEXT" });
+    expect(ctx.system).toContain(`${JOB_RULES}\n\nEXTRA RULE TEXT`);
+  });
 });

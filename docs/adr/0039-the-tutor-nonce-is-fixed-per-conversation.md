@@ -18,3 +18,4 @@ Providers discount a prompt's start when it matches one they saw recently (promp
 - The nonce is the same for every message in a conversation. A model reply that echoed it could be reused within that conversation. Closing-tag escaping still blocks that.
 - Don't put anything per-turn ahead of the rules in the system prompt. It would break the cache again.
 - Don't make the nonce depend on anything that changes during a conversation.
+- Once a student's memory is over the retrieval budget, the memory picked for the prompt depends on the latest message, so the cached prefix ends at the rules. Everything before the memory still caches.

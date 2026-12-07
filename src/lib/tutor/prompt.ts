@@ -454,7 +454,7 @@ export function buildJobTutorContext(i: TutorContextInput & { job: JobTutorData;
   const base = buildTutorContext({
     ...i,
     nonce,
-    extraRules: JOB_RULES,
+    extraRules: [JOB_RULES, i.extraRules].filter(Boolean).join("\n\n"),
     summaryLabel: "Earlier in this job's chat",
     resumeLabel: "RESUME (this job's copy, not the master; data",
   });
