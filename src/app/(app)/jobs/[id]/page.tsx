@@ -38,18 +38,19 @@ import { ResumeDocument } from "@/components/ResumeDocument";
 import { EMPTY_FORMAT_STATE, NOOP_COMMANDS, type DocCommands, type DocSelection, type FormatState } from "@/components/editorTypes";
 import { FormatMenu } from "@/components/FormatMenus";
 import { JobOverview, type Prep } from "@/components/job/JobOverview";
-import { REVIEW_SPLIT_KEY, ReviewPanelToggle, SplitPane } from "@/components/SplitPane";
 import { AppliedNotice } from "@/components/job/AppliedNotice";
 import { jobLabel } from "@/lib/jobLabel";
 import { CoverLetterTab, PostingTab } from "@/components/job/JobTabs";
 import type { SimilarLetter } from "@/lib/letterSimilarity";
 import { StatusSelect } from "@/components/StatusSelect";
 import {
-  countWords, DocToolbar, EditorToolbar, IconButton, MenuBar, MenuBarMenu,
+  countWords, IconButton, MenuBar, MenuBarMenu,
   StatusBar, Toggle, ToolbarSep, useEditorShortcuts, useZoom,
 } from "@/components/DocToolbar";
 import { EditorCanvas } from "@/components/ZoomFrame";
-import { BlankDocument, EditorSkeleton, JOB_TABS, PANEL_TABS, StatusBarFrame } from "@/components/EditorSkeleton";
+import { BlankDocument, EditorSkeleton, PANEL_TABS, StatusBarFrame } from "@/components/EditorSkeleton";
+import { ResumeWorkspace } from "@/components/ResumeWorkspace";
+import { type SheetSnap } from "@/components/tutor/TutorSheet";
 import { useAddJobFlow } from "@/components/PendingJobProvider";
 import { OrbDocument } from "@/components/ui/liquid-orb";
 import { TabChips } from "@/components/ui/tab-chips";
@@ -80,6 +81,8 @@ import { MEMORY_CHANGED_EVENT } from "@/lib/tutor/aboutMeTree";
 import { findParagraph, setParagraphText } from "@/lib/doc/model";
 
 type Tab = "resume" | "tutor" | "job" | "cover" | "about";
+type PanelTab = Exclude<Tab, "resume">;
+const SHEET_TABS = PANEL_TABS.map(([id, label]) => ({ id, label }));
 type Flash = { message: string; action?: { label: string; onClick: () => void } | null };
 type Conflict = { server: Resume; serverUpdatedAt: string; conflicts: MergeConflict[] };
 
@@ -114,6 +117,8 @@ export default function JobPage() {
   const [mapLoaded, setMapLoaded] = useState(false);
   const [needsMaster, setNeedsMaster] = useState(false);
   const [tab, setTab] = useState<Tab>("resume");
+  const [sheet, setSheet] = useState<SheetSnap>("peek");
+  const [latestLine, setLatestLine] = useState<string | null>(null);
   const [prep, setPrep] = useState<Prep>({ kind: "idle" });
   const [breakdown, setBreakdown] = useState<PostingBreakdown | null>(null);
   const [selection, setSelection] = useState<Selection>(null);
@@ -653,6 +658,7 @@ export default function JobPage() {
   function selectTab(t: Tab) {
     setTab(t);
     setError("");
+    if (t !== "resume") setSheet((s) => (s === "peek" ? "half" : s));
   }
 
   const openInTutor: AboutMeProps["onOpenInTutor"] = (target) => {
@@ -949,7 +955,7 @@ export default function JobPage() {
   const orbDone = orbSeen && !firstRun && prep.kind === "ready" && !orbFilled;
   const showOrb = firstRun || orbDone;
   const docBar = !!resume && !needsMaster && !showOrb;
-  const panelTab: Tab = tab === "resume" ? "tutor" : tab;
+  const panelTab: PanelTab = tab === "resume" ? "tutor" : tab;
   const quietText = "whitespace-nowrap rounded-md px-2 py-1 text-xs text-muted hover:bg-surface-2 hover:text-fg";
 
   const notices = (
@@ -1124,80 +1130,65 @@ export default function JobPage() {
     />
   );
 
-  const topBar = (
-    <DocToolbar>
-      {!needsMaster && (
-        <div className="ml-2 whitespace-normal sm:whitespace-nowrap [&>div]:gap-0 [&_button[aria-haspopup]]:px-1.5 [&_[role=menu]]:min-w-44 sm:[&>div]:gap-0.5 sm:[&_button[aria-haspopup]]:px-2 sm:[&_[role=menu]]:min-w-56">
-          <MenuBar>
-            <MenuBarMenu label="File">
-              <MenuItem onSelect={downloadPdf} disabled={pdfBusy}>
-                {pdfBusy ? <LoadingState label="Building PDF" /> : "Download PDF"}
-              </MenuItem>
-              <MenuItem onSelect={copyText}>Copy as text</MenuItem>
-              <MenuItem onSelect={() => window.print()} shortcut="Ctrl+P">Print…</MenuItem>
-              <MenuItem onSelect={() => setPageSetupOpen(true)} disabled={!resume}>
-                Page setup…
-              </MenuItem>
-              <MenuSeparator />
-              <MenuItem onSelect={makeMaster}>
-                Save this tailored copy as my master resume…
-              </MenuItem>
-              <MenuItem
-                onSelect={resetToMaster}
-                disabled={applied || running}
-                hint={applied ? "Locked: this job is marked Applied" : undefined}
-                danger
-              >
-                Reset to master resume…
-              </MenuItem>
-            </MenuBarMenu>
-            <FormatMenu commandsRef={commandsRef} fmt={formatState} />
-          </MenuBar>
-        </div>
-      )}
-      <ReviewPanelToggle placement="editor" />
-    </DocToolbar>
-  );
-
   return (
     <div className="flex min-h-[calc(100dvh-7rem)] flex-col sm:min-h-[calc(100dvh-7.5rem)] lg:h-full lg:min-h-0">
-      <SplitPane storageKey={REVIEW_SPLIT_KEY}>
-        <section className={`flex min-w-0 flex-col lg:min-h-0 ${tab === "resume" ? "flex-1" : "max-lg:flex-none"}`}>
-          <div className="sticky top-0 z-10 shrink-0">
-            {topBar}
-            <div className="flex h-9 items-center border-b border-border bg-surface px-3 lg:hidden">
-              {tabList(JOB_TABS, tab, "flex h-full min-w-0 flex-1 items-stretch gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden")}
-            </div>
-          </div>
-
-          <div className={`flex min-h-0 min-w-0 flex-1 flex-col ${tab === "resume" ? "" : "max-lg:hidden"}`}>
-            {!needsMaster && (
-              <div className="shrink-0">
-                <EditorToolbar>
-                  <div ref={setSlot} className="flex shrink-0 items-center">
-                    {(!resume || showOrb) && <FormatToolbar fmt={EMPTY_FORMAT_STATE} commands={NOOP_COMMANDS} />}
-                  </div>
-                  <ToolbarSep />
-                  {docBar && !quiet && <Toggle on={showFeedback} onChange={setShowFeedback} label="Highlights" />}
-                  <div className="ml-auto flex shrink-0 items-center gap-1">
-                    {docBar && (
-                      <>
-                        {!quiet && prep.kind === "failed" ? (
-                          <button type="button" className={`${quietText} text-bad lg:hidden`} onClick={() => selectTab("tutor")}>
-                            Analysis failed
-                          </button>
-                        ) : null}
-                      </>
-                    )}
-                    <IconButton label={pdfBusy ? "Building PDF…" : "Download PDF"} onClick={downloadPdf} disabled={pdfBusy || !resume}>
-                      <DownloadIcon />
-                    </IconButton>
-                  </div>
-                </EditorToolbar>
-              </div>
+      <ResumeWorkspace
+        editorActive={tab === "resume"}
+        menus={
+          needsMaster ? null : (
+            <MenuBar>
+              <MenuBarMenu label="File">
+                <MenuItem onSelect={downloadPdf} disabled={pdfBusy}>
+                  {pdfBusy ? <LoadingState label="Building PDF" /> : "Download PDF"}
+                </MenuItem>
+                <MenuItem onSelect={copyText}>Copy as text</MenuItem>
+                <MenuItem onSelect={() => window.print()} shortcut="Ctrl+P">Print…</MenuItem>
+                <MenuItem onSelect={() => setPageSetupOpen(true)} disabled={!resume}>
+                  Page setup…
+                </MenuItem>
+                <MenuSeparator />
+                <MenuItem onSelect={makeMaster}>
+                  Save this tailored copy as my master resume…
+                </MenuItem>
+                <MenuItem
+                  onSelect={resetToMaster}
+                  disabled={applied || running}
+                  hint={applied ? "Locked: this job is marked Applied" : undefined}
+                  danger
+                >
+                  Reset to master resume…
+                </MenuItem>
+              </MenuBarMenu>
+              <FormatMenu commandsRef={commandsRef} fmt={formatState} />
+            </MenuBar>
+          )
+        }
+        toolbarSlotRef={setSlot}
+        toolbarSlotContent={!resume || showOrb ? <FormatToolbar fmt={EMPTY_FORMAT_STATE} commands={NOOP_COMMANDS} /> : null}
+        toolbarMiddle={
+          <>
+            <ToolbarSep />
+            {docBar && !quiet && <Toggle on={showFeedback} onChange={setShowFeedback} label="Highlights" />}
+          </>
+        }
+        showToolbar={!needsMaster}
+        toolbarEnd={
+          <>
+            {docBar && (
+              <>
+                {!quiet && prep.kind === "failed" ? (
+                  <button type="button" className={`${quietText} text-bad lg:hidden`} onClick={() => selectTab("tutor")}>
+                    Analysis failed
+                  </button>
+                ) : null}
+              </>
             )}
-
-            {needsMaster ? (
+            <IconButton label={pdfBusy ? "Building PDF…" : "Download PDF"} onClick={downloadPdf} disabled={pdfBusy || !resume}>
+              <DownloadIcon />
+            </IconButton>
+          </>
+        }
+        editor={needsMaster ? (
               <div className="mx-4 my-4 rounded-lg border border-border p-6 text-center space-y-3 sm:mx-8 sm:p-10">
                 <h2 className="text-lg font-semibold">Import your resume first</h2>
                 <p className="text-sm text-muted max-w-md mx-auto">
@@ -1221,12 +1212,12 @@ export default function JobPage() {
               </>
             ) : !resume ? (
               <>
-                <BlankDocument zoom={zoom} className="min-w-0 flex-1 pb-6 lg:min-h-0 lg:overflow-auto quiet-scroll" />
+                <BlankDocument zoom={zoom} className="min-w-0 flex-1 pb-6 max-lg:pb-36 lg:min-h-0 lg:overflow-auto quiet-scroll" />
                 <StatusBarFrame />
               </>
             ) : (
               <>
-                <EditorCanvas zoom={zoom} className="min-w-0 flex-1 pb-6 lg:min-h-0 lg:overflow-auto quiet-scroll">
+                <EditorCanvas zoom={zoom} className="min-w-0 flex-1 pb-6 max-lg:pb-36 lg:min-h-0 lg:overflow-auto quiet-scroll">
                   <ResumeDocument
                     value={resume}
                     onChange={setResume}
@@ -1253,21 +1244,14 @@ export default function JobPage() {
                 />
               </>
             )}
-          </div>
-        </section>
-
-        <section
-          className={`flex min-w-0 flex-col lg:min-h-0 ${
-            tab === "resume" ? "max-lg:invisible max-lg:h-0 max-lg:overflow-hidden" : "max-lg:flex-1"
-          }`}
-        >
-          <div className="hidden app-bar shrink-0 items-stretch border-b border-border pl-6 pr-1.5 lg:flex">
-            {tabList(PANEL_TABS, panelTab, "flex h-full min-w-0 items-stretch gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden")}
-            <ReviewPanelToggle placement="panel" />
-          </div>
-          <div className={panelTab === "tutor" ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
-            <div className="shrink-0 px-4 pt-6 pb-3 sm:px-6">
-              <div className="mx-auto w-full max-w-[760px]">
+        panelTabs={tabList(PANEL_TABS, panelTab, "flex h-full min-w-0 items-stretch gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden")}
+        sheet={{ snap: sheet, onSnap: setSheet, tabs: SHEET_TABS, tab: panelTab, onTab: selectTab, latestLine }}
+        notices={null}
+        commentSlotRef={setCommentEl}
+        panel={
+          <>
+            <div id="tutor-panel-tutor" className={panelTab === "tutor" ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
+              <div className="shrink-0 px-4 pt-6 pb-3 sm:px-6">
                 <JobOverview
                   job={job}
                   quiet={quiet}
@@ -1281,59 +1265,58 @@ export default function JobPage() {
                   onDelete={deleteJob}
                   onCheckAgain={() => void runPrep(true)}
                   onOpenPosting={() => selectTab("job")}
-                  commentSheet={tab === "resume"}
-                  onCommentSlot={setCommentEl}
                 />
               </div>
+              {plan && (
+                <div className="flex min-h-0 w-full flex-1 flex-col px-4 pb-4 sm:px-6">
+                  <TutorPane
+                    bridge={bridge}
+                    tab="tutor"
+                    onTab={() => {}}
+                    showTabs={false}
+                    scope={{ kind: "job", job_id: id }}
+                    jobPlan={plan}
+                    request={tutorRequest}
+                    onLatestLine={setLatestLine}
+                  />
+                </div>
+              )}
             </div>
-            {plan && (
-              <div className="mx-auto flex min-h-0 w-full max-w-[760px] flex-1 flex-col px-4 pb-4 sm:px-6">
-                <TutorPane
-                  bridge={bridge}
-                  tab="tutor"
-                  onTab={() => {}}
-                  showTabs={false}
-                  scope={{ kind: "job", job_id: id }}
-                  jobPlan={plan}
-                  request={tutorRequest}
-                />
+            {panelTab !== "tutor" && (
+              <div id={`tutor-panel-${panelTab}`} className="quiet-scroll min-h-0 flex-1 overflow-y-auto">
+                <div className="px-4 py-6 sm:px-6">
+                  {panelTab === "job" && (
+                    <PostingTab
+                      job={job}
+                      quiet={quiet}
+                      statusControl={statusQuiet}
+                      onPatch={patch}
+                      onPullResearch={pullResearch}
+                    />
+                  )}
+                  {panelTab === "cover" && (
+                    <CoverLetterTab
+                      job={job}
+                      quiet={quiet}
+                      writing={writing}
+                      error={coverError}
+                      canWrite={!!resume}
+                      similar={similarDraft && similarDraft.letter === job.cover_letter ? similarDraft : null}
+                      onWrite={writeCoverLetter}
+                      onCopy={copyCoverLetter}
+                      onDownload={downloadLetter}
+                      downloading={letterBusy}
+                      downloadError={letterError}
+                      onPatch={patch}
+                    />
+                  )}
+                  {panelTab === "about" && <AboutMe onOpenInTutor={openInTutor} master={master} onCommitted={onMemoryCommitted} />}
+                </div>
               </div>
             )}
-          </div>
-          {panelTab !== "tutor" && (
-            <div className="quiet-scroll min-h-0 flex-1 lg:overflow-y-auto">
-              <div className="mx-auto w-full max-w-[760px] px-4 py-6 sm:px-6">
-                {panelTab === "job" && (
-                  <PostingTab
-                    job={job}
-                    quiet={quiet}
-                    statusControl={statusQuiet}
-                    onPatch={patch}
-                    onPullResearch={pullResearch}
-                  />
-                )}
-                {panelTab === "cover" && (
-                  <CoverLetterTab
-                    job={job}
-                    quiet={quiet}
-                    writing={writing}
-                    error={coverError}
-                    canWrite={!!resume}
-                    similar={similarDraft && similarDraft.letter === job.cover_letter ? similarDraft : null}
-                    onWrite={writeCoverLetter}
-                    onCopy={copyCoverLetter}
-                    onDownload={downloadLetter}
-                    downloading={letterBusy}
-                    downloadError={letterError}
-                    onPatch={patch}
-                  />
-                )}
-                {panelTab === "about" && <AboutMe onOpenInTutor={openInTutor} master={master} onCommitted={onMemoryCommitted} />}
-              </div>
-            </div>
-          )}
-        </section>
-      </SplitPane>
+          </>
+        }
+      />
 
       {viewingSubmitted && job.submitted_resume && job.submitted_at && (
         <SubmittedView

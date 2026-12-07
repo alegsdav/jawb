@@ -14,8 +14,8 @@ import { CHIP_TAB_CLASS, StaticChip } from "./ui/tab-chips";
 export type EditorKind = "job" | "master";
 
 /**
- * The job page's tabs. The page and its loading state both read them from here, so they can't drift apart.
- * PANEL_TABS is the right-hand panel's row (desktop); JOB_TABS is the phone row, which starts with Resume.
+ * The job and master pages' panel tabs. The page and its loading state both read them from here, so they can't drift apart.
+ * On phones they are the tutor sheet's tabs; on desktop, the right-hand panel's row.
  */
 export const PANEL_TABS = [
   ["tutor", "Tutor"],
@@ -23,12 +23,10 @@ export const PANEL_TABS = [
   ["cover", "Letter"],
   ["about", "About Me"],
 ] as const;
-export const JOB_TABS = [["resume", "Resume"], ...PANEL_TABS] as const;
 export const MASTER_PANEL_TABS = [
   ["tutor", "Tutor"],
   ["about", "About Me"],
 ] as const;
-export const MASTER_TABS = [["resume", "Resume"], ...MASTER_PANEL_TABS] as const;
 
 const noop = () => {};
 
@@ -81,10 +79,8 @@ function SkeletonTabs({
  * Shell of an editor page: the same frame as the real page (document column, panel column), with no data. The job and
  * master pages share it; only the tab lists and the document's zoom key differ, and the zoom key is shared too.
  */
-function SkeletonFrame({ tabs, panelTabs, active, panelActive, orb, orbStartedAt }: {
-  tabs: readonly (readonly [string, string])[];
+function SkeletonFrame({ panelTabs, panelActive, orb, orbStartedAt }: {
   panelTabs: readonly (readonly [string, string])[];
-  active: string;
   panelActive: string;
   orb: boolean;
   orbStartedAt?: number;
@@ -103,16 +99,9 @@ function SkeletonFrame({ tabs, panelTabs, active, panelActive, orb, orbStartedAt
                 </MenuBar>
               </div>
             </DocToolbar>
-            <div className="flex h-9 items-center border-b border-border bg-surface px-3 lg:hidden">
-              <SkeletonTabs
-                tabList={tabs}
-                active={active}
-                className="flex h-full min-w-0 flex-1 items-stretch gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-              />
-            </div>
           </div>
 
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col max-lg:hidden lg:flex">
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
             <div className="shrink-0">
               <EditorToolbar>
                 <div className="flex shrink-0 items-center">
@@ -129,13 +118,13 @@ function SkeletonFrame({ tabs, panelTabs, active, panelActive, orb, orbStartedAt
             {orb ? (
               <OrbDocument className="pb-6" startedAt={orbStartedAt} />
             ) : (
-              <BlankDocument zoom={zoom} className="min-w-0 flex-1 pb-6 lg:min-h-0 lg:overflow-auto quiet-scroll" />
+              <BlankDocument zoom={zoom} className="min-w-0 flex-1 pb-6 max-lg:pb-36 lg:min-h-0 lg:overflow-auto quiet-scroll" />
             )}
             <StatusBarFrame />
           </div>
         </section>
 
-        <section className="hidden min-w-0 flex-col lg:flex lg:min-h-0">
+        <section className="flex min-w-0 flex-col max-lg:fixed max-lg:inset-x-0 max-lg:bottom-[calc(4.25rem+env(safe-area-inset-bottom))] max-lg:z-30 max-lg:h-16 max-lg:overflow-hidden max-lg:rounded-t-2xl max-lg:border-t max-lg:border-border max-lg:bg-surface lg:min-h-0">
           <div className="app-bar flex shrink-0 items-stretch border-b border-border pl-6 pr-1.5">
             <SkeletonTabs tabList={panelTabs} active={panelActive} className="flex h-full min-w-0 items-stretch gap-1 overflow-hidden" />
           </div>
@@ -148,8 +137,8 @@ function SkeletonFrame({ tabs, panelTabs, active, panelActive, orb, orbStartedAt
 export function EditorSkeleton({ kind, orb = false, orbStartedAt }: { kind: EditorKind; orb?: boolean; orbStartedAt?: number }) {
   const masterTab = useMasterPanelTab();
   return kind === "job" ? (
-    <SkeletonFrame tabs={JOB_TABS} panelTabs={PANEL_TABS} active="resume" panelActive="tutor" orb={orb} orbStartedAt={orbStartedAt} />
+    <SkeletonFrame panelTabs={PANEL_TABS} panelActive="tutor" orb={orb} orbStartedAt={orbStartedAt} />
   ) : (
-    <SkeletonFrame tabs={MASTER_TABS} panelTabs={MASTER_PANEL_TABS} active="resume" panelActive={masterTab} orb={false} />
+    <SkeletonFrame panelTabs={MASTER_PANEL_TABS} panelActive={masterTab} orb={false} />
   );
 }

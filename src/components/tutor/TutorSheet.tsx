@@ -10,10 +10,10 @@ import {
 
 export type { SheetSnap } from "./sheetMath";
 
-const TABS: { id: TutorTab; label: string }[] = [
+export const MASTER_SHEET_TABS = [
   { id: "tutor", label: "Tutor" },
   { id: "about", label: "About Me" },
-];
+] as const satisfies readonly { id: TutorTab; label: string }[];
 
 const TAP_SLOP_PX = 6;
 const BULLET_MARGIN_PX = 16;
@@ -25,11 +25,12 @@ function onPhone(): boolean {
   return typeof window !== "undefined" && window.matchMedia(PHONE_QUERY).matches;
 }
 
-type Props = {
+type Props<T extends string> = {
   snap: SheetSnap;
   onSnap(snap: SheetSnap): void;
-  tab: TutorTab;
-  onTab(tab: TutorTab): void;
+  tabs: readonly { id: T; label: string }[];
+  tab: T;
+  onTab(tab: T): void;
   latestLine: string | null;
   children: ReactNode;
 };
@@ -43,7 +44,7 @@ type Props = {
  * Focusing the composer opens the sheet to full, and while the keyboard is up the sheet and its composer sit above it
  * (visualViewport). With the sheet at half, the bullet the student selects is scrolled above the sheet's top edge.
  */
-export function TutorSheet({ snap, onSnap, tab, onTab, latestLine, children }: Props) {
+export function TutorSheet<T extends string>({ snap, onSnap, tabs, tab, onTab, latestLine, children }: Props<T>) {
   const rootRef = useRef<HTMLElement>(null);
 
   const [viewportH, setViewportH] = useState(0);
@@ -185,7 +186,7 @@ export function TutorSheet({ snap, onSnap, tab, onTab, latestLine, children }: P
               activeClassName="font-medium"
               active={tab}
               onSelect={onTab}
-              tabs={TABS.map((t) => ({ key: t.id, label: t.label, id: `sheet-tab-${t.id}`, controls: `tutor-panel-${t.id}` }))}
+              tabs={tabs.map((t) => ({ key: t.id, label: t.label, id: `sheet-tab-${t.id}`, controls: `tutor-panel-${t.id}` }))}
             />
           )}
           <button

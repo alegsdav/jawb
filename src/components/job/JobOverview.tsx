@@ -68,8 +68,6 @@ export type OverviewProps = {
   onDelete: () => void;
   onCheckAgain: () => void;
   onOpenPosting: () => void;
-  commentSheet: boolean;
-  onCommentSlot: (el: HTMLDivElement | null) => void;
 };
 
 export function JobOverview(p: OverviewProps) {
@@ -159,17 +157,6 @@ export function JobOverview(p: OverviewProps) {
             </button>
           </p>
         )}
-      </div>
-
-      <div data-doc-keep-selection className="mt-6">
-        <div
-          ref={p.onCommentSlot}
-          className={`empty:hidden ${
-            p.commentSheet
-              ? "max-lg:visible max-lg:fixed max-lg:inset-x-2 max-lg:bottom-[calc(4.25rem+env(safe-area-inset-bottom))] max-lg:z-30 max-lg:max-h-[45dvh] max-lg:overflow-y-auto max-lg:rounded-lg max-lg:shadow-lg"
-              : ""
-          }`}
-        />
       </div>
     </div>
   );
