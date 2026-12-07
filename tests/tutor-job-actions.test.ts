@@ -349,8 +349,12 @@ describe("add_skill", () => {
     expect(reasonOf({ type: "add_skill", text: "Google Cloud", fact_ids: [] }, ctx)).toBe(NO_SKILL);
   });
 
-  it("accepts dashboard when the resume says dashboards", () => {
-    expect(reasonOf({ type: "add_skill", text: "dashboard", fact_ids: [] }, jobCtx)).toBe("ok");
+  it("needs the skill's exact form, so an English verb or a plural does not back it", () => {
+    const ctx = contextFor(resumeWithLines("The weekly report goes to leadership", "Excels at mentoring", "Built dashboards"), "job");
+    expect(reasonOf({ type: "add_skill", text: "Go", fact_ids: [] }, ctx)).toBe(NO_SKILL);
+    expect(reasonOf({ type: "add_skill", text: "Excel", fact_ids: [] }, ctx)).toBe(NO_SKILL);
+    expect(reasonOf({ type: "add_skill", text: "dashboard", fact_ids: [] }, ctx)).toBe(NO_SKILL);
+    expect(reasonOf({ type: "add_skill", text: "dashboards", fact_ids: [] }, ctx)).toBe("ok");
   });
 
   it("accepts a skill that a cited fact names even when the resume does not", () => {

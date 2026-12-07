@@ -14,20 +14,20 @@ const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
  * - A plain plural is allowed after a keyword that ends in a letter: "API" matches "APIs", "dashboard"
  *   matches "dashboards", "class" matches "classes".
  */
-function keywordRegExp(keyword: string): RegExp | null {
+function keywordRegExp(keyword: string, plurals = true): RegExp | null {
   const words = keyword.trim().split(/[\s-]+/).filter(Boolean);
   if (!words.length) return null;
   const body = words.map(escapeRegExp).join("[\\s\\-]+");
   const endsInLetter = /[\p{L}\p{N}]$/u.test(words[words.length - 1]);
-  const plural = endsInLetter ? "(?:e?s)?" : "";
+  const plural = plurals && endsInLetter ? "(?:e?s)?" : "";
   return new RegExp(
     `(?<![${TOKEN_CHARS}.])${body}${plural}(?![${TOKEN_CHARS}]|\\.[\\p{L}\\p{N}])`,
     "iu",
   );
 }
 
-export function keywordInText(keyword: string, text: string): boolean {
-  const re = keywordRegExp(keyword);
+export function keywordInText(keyword: string, text: string, { plurals = true }: { plurals?: boolean } = {}): boolean {
+  const re = keywordRegExp(keyword, plurals);
   return re ? re.test(text) : false;
 }
 

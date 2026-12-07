@@ -484,7 +484,7 @@ function checkAction(action: TutorAction, ctx: ValidationContext): ValidationRes
       if (!citesOwnFacts(action.fact_ids)) return bad("a cited fact does not exist");
       const skill = action.text.trim();
       const lines = (t: string) => t.split(/\r?\n/);
-      const names = (t: string) => skill.length > 0 && lines(t).some((l) => keywordInText(skill, l));
+      const names = (t: string) => skill.length > 0 && lines(t).some((l) => keywordInText(skill, l, { plurals: false }));
       const backed = action.fact_ids.some((id) => names(ctx.factsById.get(id)?.text ?? "")) || names(ctx.docText);
       if (!backed) return bad("a skill needs a cited fact or a resume line that names it");
       return { ok: true, action };

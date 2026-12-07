@@ -221,13 +221,6 @@ export function resumeTextFields(r: Resume): string[] {
   return [...fieldLines([r.header.name, r.header.contact]), ...resumeEntryLines(r)];
 }
 
-export function resumeBodyText(r: Resume): string {
-  return r.sections
-    .flatMap((s) => s.items.flatMap((it) => [it.title, it.subtitle, ...it.bullets.map((b) => b.text)]))
-    .filter(Boolean)
-    .join("\n");
-}
-
 export function bulletTextMap(r: Resume): Map<string, string> {
   const m = new Map<string, string>();
   for (const s of r.sections) for (const it of s.items) for (const b of it.bullets) m.set(b.id, b.text);
