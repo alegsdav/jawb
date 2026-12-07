@@ -1,5 +1,5 @@
 import type { Fact, Resume } from "../types";
-import { resumeBodyText, resumeToPromptText } from "../resume";
+import { resumeToPromptText } from "../resume";
 import { keywordInText } from "../keywords";
 import { BULLET_VERB, RUBRIC } from "../promptRules";
 import type { PendingLink } from "./autolink";
@@ -307,7 +307,7 @@ export const JOB_RULES = `JOB TAILORING (this chat is about ONE posting: the job
 - To swap in a saved bullet, use its id from saved_bullets as saved_bullet_id. Its text is used as it is.
 - Add a skill only from the posting's screening terms or requirements, and only when a fact or a resume line names it.
 - Priorities, in order: first the red bullets (bullet fit "red" in the match map). Then the must-have requirements that are "not_shown" but could be covered from the student's facts or saved bullets.
-- Keywords: work in the screening terms missing from the copy wherever a cited fact or the bullet's own words back them. The lists check the posting's exact wording: a bullet that already says a missing term in other words needs only that wording, not new evidence. A missing term with no backing is a question for the student, never a line to write.
+- Keywords: work in the screening terms missing from the copy wherever a cited fact or the bullet's own words back them. The lists check the posting's exact wording: a bullet that already says a missing term in other words can take that wording through propose_edit, with no new evidence. Adding a missing term as a skill still needs a cited fact. A missing term with no backing is a question for the student, never a line to write.
 - Never claim a requirement the student's facts don't support. A requirement with no evidence is a gap to ask about, not a line to write.
 - Cite requirement_ids (the r-ids in the posting breakdown) on every action that takes them, and say which requirement the change serves.
 - Reword (swap_bullet, propose_edit): every keyword added to a bullet is tied to a cited fact or the bullet's own words. Numbers come only from the student.
@@ -324,6 +324,11 @@ const evidenceLabel = (e: Evidence): string => {
   return `saved bullet ${e.saved_bullet_id}`;
 };
 
+function keywordText(r: Resume): string {
+  const items = r.sections.flatMap((s) => s.items.flatMap((it) => [it.title, it.subtitle, it.location, ...it.bullets.map((b) => b.text)]));
+  return [r.header.contact, ...items].filter(Boolean).join("\n");
+}
+
 function breakdownLines(job: JobTutorData, copyText: string): string {
   const lines = [`JOB: ${oneLine(job.title)} at ${oneLine(job.company)}`];
   const requirements: Requirement[] = job.breakdown?.requirements ?? [];
@@ -331,8 +336,9 @@ function breakdownLines(job: JobTutorData, copyText: string): string {
   if (job.breakdown) {
     lines.push(`Overview: ${oneLine(job.breakdown.overview)}`);
     const terms = job.breakdown.screening_terms;
-    const onCopy = terms.filter((t) => keywordInText(t, copyText)).map(oneLine);
-    const missing = terms.filter((t) => !keywordInText(t, copyText)).map(oneLine);
+    const found = terms.map((t) => keywordInText(t, copyText));
+    const onCopy = terms.filter((_, k) => found[k]).map(oneLine);
+    const missing = terms.filter((_, k) => !found[k]).map(oneLine);
     lines.push(`Screening terms on the copy: ${onCopy.join(", ") || "(none)"}`);
     lines.push(`Screening terms missing from the copy: ${missing.join(", ") || "(none)"}`);
   }
@@ -434,7 +440,7 @@ export function buildJobTutorContext(i: TutorContextInput & { job: JobTutorData;
   const system = [
     base.system,
     JOB_RULES,
-    fenceData("posting_breakdown", nonce, breakdownLines(i.job, resumeBodyText(i.master))),
+    fenceData("posting_breakdown", nonce, breakdownLines(i.job, keywordText(i.master))),
     ...companyResearchSection(i.job, nonce),
     fenceData("match_map", nonce, matchLines(i.job.match)),
     ...(i.pages !== undefined && i.pages > 1 ? [lengthSection(i.pages, i.master, i.job.match, nonce)] : []),

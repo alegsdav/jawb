@@ -177,6 +177,24 @@ describe("buildJobTutorContext", () => {
     expect(posting).toContain("Screening terms missing from the copy: Leadership, Seattle\n");
   });
 
+  it("counts terms in an entry's right-hand column and in a summary under the name", () => {
+    const copy = withDoc(emptyResume(), buildDoc([
+      plain("hdr", "Maya Okafor"),
+      plain("contact", "maya@example.com | 555-0100"),
+      plain("summary", "Data analyst skilled in Tableau"),
+      heading("sec", "PROJECTS"),
+      plain("ent", "Weather App\tReact, Node.js"),
+      bullet(BULLET, "Built a forecast dashboard"),
+    ]));
+    const ctx = buildJobTutorContext({
+      ...input(jobData({ breakdown: breakdown({ screening_terms: ["React", "Node.js", "Tableau", "SQL"] }) })),
+      master: copy,
+    });
+    const posting = fenceBody(ctx.system, "posting_breakdown") ?? "";
+    expect(posting).toContain("Screening terms on the copy: React, Node.js, Tableau\n");
+    expect(posting).toContain("Screening terms missing from the copy: SQL\n");
+  });
+
   it("says (none) for both lists when the posting has no screening terms", () => {
     const ctx = buildJobTutorContext(input(jobData({ breakdown: breakdown({ screening_terms: [] }) })));
     const posting = fenceBody(ctx.system, "posting_breakdown") ?? "";
