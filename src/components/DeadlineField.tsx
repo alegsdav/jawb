@@ -57,7 +57,6 @@ export function DeadlineButton({
     <span className="relative inline-flex items-center gap-0.5">
       <button
         type="button"
-        aria-label="Application deadline"
         onClick={openPicker}
         className={`inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 hover:bg-surface-2 hover:text-fg ${tone}`}
       >

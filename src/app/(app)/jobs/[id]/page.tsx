@@ -1307,7 +1307,6 @@ export default function JobPage() {
                   <PostingTab
                     job={job}
                     quiet={quiet}
-                    applied={applied}
                     statusControl={statusQuiet}
                     onPatch={patch}
                     onPullResearch={pullResearch}

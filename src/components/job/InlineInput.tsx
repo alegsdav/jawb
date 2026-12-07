@@ -5,7 +5,7 @@ export function InlineInput({
 }: { value: string; placeholder: string; onChange: (v: string) => void; className?: string }) {
   return (
     <span className="relative inline-grid max-w-full shrink-0 -mx-[5px]">
-      <span aria-hidden className={`invisible max-w-full overflow-hidden whitespace-pre border border-transparent px-1 py-0.5 ${className}`}>
+      <span aria-hidden className={`invisible max-w-full overflow-hidden whitespace-pre border border-transparent px-1 py-0.5 ${className} max-sm:!text-[16px]`}>
         {value || placeholder}
       </span>
       <input

@@ -82,6 +82,16 @@ export function PostingView({ job, onPatch, properties }: { job: Job; onPatch: (
             )
           )}
         </div>
+        {editing && href && (
+          <a
+            href={href}
+            target="_blank"
+            rel="noreferrer"
+            className="shrink-0 py-1 text-xs text-muted underline underline-offset-2 hover:text-fg"
+          >
+            Open ↗
+          </a>
+        )}
         <button
           type="button"
           className="shrink-0 py-1 text-xs text-muted underline underline-offset-2 hover:text-fg"

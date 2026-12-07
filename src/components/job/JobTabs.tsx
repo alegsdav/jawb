@@ -15,11 +15,10 @@ import { DeadlineButton } from "../DeadlineField";
 import { SUBMITTED_STATUSES } from "@/lib/outcomes";
 
 export function PostingTab({
-  job, quiet, applied, statusControl, onPatch, onPullResearch,
+  job, quiet, statusControl, onPatch, onPullResearch,
 }: {
   job: Job;
   quiet: boolean;
-  applied: boolean;
   statusControl: ReactNode;
   onPatch: (p: Partial<Job>) => void;
   onPullResearch: () => Promise<string>;
@@ -27,7 +26,7 @@ export function PostingTab({
   const properties = (
     <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px] text-muted">
       <InlineInput value={job.location} placeholder="Location" className="text-[13px]" onChange={(v) => onPatch({ location: v })} />
-      {!applied && statusControl}
+      {statusControl}
       <DeadlineButton value={job.deadline ?? null} status={job.status} onChange={(v) => onPatch({ deadline: v })} />
       {SUBMITTED_STATUSES.has(job.status) && (
         <label className="inline-flex items-center gap-2">
