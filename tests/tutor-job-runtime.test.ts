@@ -47,6 +47,10 @@ const JOB: JobTutorData = {
   match,
   savedBullets: [{ id: SAVED_BULLET, text: "Saved bullet" }],
   research: null,
+  name: null,
+  location: "",
+  status: "to_apply",
+  deadline: null,
 };
 
 function jobStore(job: JobTutorData | null = JOB) {

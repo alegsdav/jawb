@@ -37,7 +37,7 @@ import {
 import { ResumeDocument } from "@/components/ResumeDocument";
 import { EMPTY_FORMAT_STATE, NOOP_COMMANDS, type DocCommands, type DocSelection, type FormatState } from "@/components/editorTypes";
 import { FormatMenu } from "@/components/FormatMenus";
-import { JobOverview, type Prep } from "@/components/job/JobOverview";
+import { JobBrief, PrepStatus, type Prep } from "@/components/job/JobBrief";
 import { AppliedNotice } from "@/components/job/AppliedNotice";
 import { jobName } from "@/lib/jobLabel";
 import { JobNameField } from "@/components/job/JobNameField";
@@ -957,7 +957,6 @@ export default function JobPage() {
     return <EditorSkeleton kind="job" orb={addPending?.status === "named" && addPending.id === id} orbStartedAt={orbClockStart(id)} />;
   }
   const showHighlights = showFeedback && !quiet;
-  const statusSelect = <StatusSelect value={job.status} onChange={changeStatus} form />;
   const statusQuiet = <StatusSelect value={job.status} onChange={changeStatus} />;
   const firstRun = prep.kind === "running" && mapLoaded && !matchMap;
   if (firstRun && !orbSeen) {
@@ -969,6 +968,25 @@ export default function JobPage() {
   const docBar = !!resume && !needsMaster && !showOrb;
   const panelTab: PanelTab = tab === "resume" ? "tutor" : tab;
   const quietText = "whitespace-nowrap rounded-md px-2 py-1 text-xs text-muted hover:bg-surface-2 hover:text-fg";
+  const canCheck = !running && !quiet && !needsMaster && !!resume;
+
+  const prepStatus = (
+    <PrepStatus
+      job={job}
+      quiet={quiet}
+      prep={prep}
+      tutorReady={!!plan}
+      disabledReason={needsMaster ? "Import your resume first, then the fit check runs automatically." : undefined}
+      loadingResume={!needsMaster && !resume}
+      onCheckAgain={() => void runPrep(true)}
+      onOpenPosting={() => selectTab("job")}
+    />
+  );
+  const brief = (
+    <JobBrief job={job} quiet={quiet} coverage={coverage}>
+      {plan ? null : prepStatus}
+    </JobBrief>
+  );
 
   const notices = (
     <>
@@ -990,7 +1008,6 @@ export default function JobPage() {
       <AppliedNotice
         job={job}
         applied={applied}
-        statusSelect={statusSelect}
         reapply={reapply}
         onReapply={setReapply}
         onViewSubmitted={() => setViewingSubmitted(true)}
@@ -1142,39 +1159,64 @@ export default function JobPage() {
     />
   );
 
+  const sheetHint = quiet
+    ? "You've applied with this copy"
+    : prep.kind === "running"
+      ? "Checking your fit…"
+      : prep.kind === "failed"
+        ? "The fit check didn't finish"
+        : needsMaster
+          ? "Import your resume first"
+          : plan
+            ? "Ask about this job"
+            : !resume
+              ? "Loading your resume…"
+              : !job.description.trim()
+                ? "Paste the posting to start"
+                : "Start tailoring from the Tutor tab";
+
   return (
     <div className="flex min-h-[calc(100dvh-7rem)] flex-col sm:min-h-[calc(100dvh-7.5rem)] lg:h-full lg:min-h-0">
       <ResumeWorkspace
         editorActive={tab === "resume"}
         title={job ? <JobNameField job={job} onName={renameDraft} onDone={renameDone} /> : null}
         menus={
-          needsMaster ? null : (
-            <MenuBar>
-              <MenuBarMenu label="File">
-                <MenuItem onSelect={downloadPdf} disabled={pdfBusy}>
-                  {pdfBusy ? <LoadingState label="Building PDF" /> : "Download PDF"}
-                </MenuItem>
-                <MenuItem onSelect={copyText}>Copy as text</MenuItem>
-                <MenuItem onSelect={() => window.print()} shortcut="Ctrl+P">Print…</MenuItem>
-                <MenuItem onSelect={() => setPageSetupOpen(true)} disabled={!resume}>
-                  Page setup…
-                </MenuItem>
-                <MenuSeparator />
-                <MenuItem onSelect={makeMaster}>
-                  Save this tailored copy as my master resume…
-                </MenuItem>
-                <MenuItem
-                  onSelect={resetToMaster}
-                  disabled={applied || running}
-                  hint={applied ? "Locked: this job is marked Applied" : undefined}
-                  danger
-                >
-                  Reset to master resume…
-                </MenuItem>
-              </MenuBarMenu>
-              <FormatMenu commandsRef={commandsRef} fmt={formatState} />
-            </MenuBar>
-          )
+          <MenuBar>
+            <MenuBarMenu label="File">
+              {!needsMaster && (
+                <>
+                  <MenuItem onSelect={downloadPdf} disabled={pdfBusy}>
+                    {pdfBusy ? <LoadingState label="Building PDF" /> : "Download PDF"}
+                  </MenuItem>
+                  <MenuItem onSelect={copyText}>Copy as text</MenuItem>
+                  <MenuItem onSelect={() => window.print()} shortcut="Ctrl+P">Print…</MenuItem>
+                  <MenuItem onSelect={() => setPageSetupOpen(true)} disabled={!resume}>
+                    Page setup…
+                  </MenuItem>
+                  <MenuSeparator />
+                  <MenuItem onSelect={makeMaster}>
+                    Save this tailored copy as my master resume…
+                  </MenuItem>
+                  <MenuItem
+                    onSelect={resetToMaster}
+                    disabled={applied || running}
+                    hint={applied ? "Locked: this job is marked Applied" : undefined}
+                    danger
+                  >
+                    Reset to master resume…
+                  </MenuItem>
+                  <MenuSeparator />
+                  <MenuItem onSelect={() => void runPrep(true)} disabled={!canCheck}>
+                    {running ? <LoadingState label="Checking" /> : "Check fit again"}
+                  </MenuItem>
+                </>
+              )}
+              <MenuItem onSelect={deleteJob} danger>
+                Delete job…
+              </MenuItem>
+            </MenuBarMenu>
+            {!needsMaster && <FormatMenu commandsRef={commandsRef} fmt={formatState} />}
+          </MenuBar>
         }
         toolbarSlotRef={setSlot}
         toolbarSlotContent={!resume || showOrb ? <FormatToolbar fmt={EMPTY_FORMAT_STATE} commands={NOOP_COMMANDS} /> : null}
@@ -1254,30 +1296,15 @@ export default function JobPage() {
               </>
             )}
         panelTabs={tabList(PANEL_TABS, panelTab, "flex h-full min-w-0 items-stretch gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden")}
-        sheet={{ snap: sheet, onSnap: setSheet, tabs: SHEET_TABS, tab: panelTab, onTab: selectTab, latestLine }}
-        notices={null}
+        sheet={{ snap: sheet, onSnap: setSheet, tabs: SHEET_TABS, tab: panelTab, onTab: selectTab, latestLine, hint: sheetHint }}
+        notices={<div className="shrink-0 space-y-3 px-4 pt-4 empty:hidden quiet-scroll max-lg:max-h-[30%] max-lg:overflow-y-auto sm:px-6">{notices}</div>}
         commentSlotRef={setCommentEl}
         panel={
           <>
             <div id="tutor-panel-tutor" role="tabpanel" aria-label="Tutor" className={panelTab === "tutor" ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
-              <div className={`shrink-0 px-4 pt-6 pb-3 sm:px-6 ${plan ? "quiet-scroll max-lg:max-h-[45%] max-lg:overflow-y-auto" : "max-lg:min-h-0 max-lg:flex-1 max-lg:overflow-y-auto"}`}>
-                <JobOverview
-                  job={job}
-                  quiet={quiet}
-                  prep={prep}
-                  tutorReady={!!plan}
-                  coverage={coverage}
-                  disabledReason={needsMaster ? "Import your resume first, then the fit check runs automatically." : undefined}
-                  loadingResume={!needsMaster && !resume}
-                  notices={notices}
-                  onPatch={patch}
-                  onDelete={deleteJob}
-                  onCheckAgain={() => void runPrep(true)}
-                  onOpenPosting={() => selectTab("job")}
-                />
-              </div>
-              {plan && (
+              {plan ? (
                 <div className="flex min-h-0 w-full flex-1 flex-col px-4 pb-4 sm:px-6">
+                  <div className="shrink-0 space-y-3 pt-4 text-sm empty:hidden">{prepStatus}</div>
                   <TutorPane
                     bridge={bridge}
                     tab="tutor"
@@ -1287,8 +1314,11 @@ export default function JobPage() {
                     jobPlan={plan}
                     request={tutorRequest}
                     onLatestLine={setLatestLine}
+                    lead={brief}
                   />
                 </div>
+              ) : (
+                <div className="quiet-scroll min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-6">{brief}</div>
               )}
             </div>
             {panelTab !== "tutor" && (

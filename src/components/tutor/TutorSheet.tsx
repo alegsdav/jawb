@@ -32,6 +32,7 @@ type Props<T extends string> = {
   tab: T;
   onTab(tab: T): void;
   latestLine: string | null;
+  hint?: string;
   children: ReactNode;
 };
 
@@ -44,7 +45,7 @@ type Props<T extends string> = {
  * Focusing the composer opens the sheet to full, and while the keyboard is up the sheet and its composer sit above it
  * (visualViewport). With the sheet at half, the bullet the student selects is scrolled above the sheet's top edge.
  */
-export function TutorSheet<T extends string>({ snap, onSnap, tabs, tab, onTab, latestLine, children }: Props<T>) {
+export function TutorSheet<T extends string>({ snap, onSnap, tabs, tab, onTab, latestLine, hint = "Ask about your resume", children }: Props<T>) {
   const rootRef = useRef<HTMLElement>(null);
 
   const [viewportH, setViewportH] = useState(0);
@@ -177,7 +178,7 @@ export function TutorSheet<T extends string>({ snap, onSnap, tabs, tab, onTab, l
             <p className="flex min-w-0 flex-1 items-center gap-2 text-left text-sm">
               <span className="shrink-0 font-medium text-fg">{tabs.find((t) => t.id === tab)?.label ?? "Tutor"}</span>
               {unread && tab === "tutor" ? <span aria-label="New message" role="status" className="h-2 w-2 shrink-0 rounded-full bg-accent" /> : null}
-              {tab === "tutor" && <span className="min-w-0 truncate text-muted">{latestLine ?? "Ask about your resume"}</span>}
+              {tab === "tutor" && <span className="min-w-0 truncate text-muted">{latestLine ?? hint}</span>}
             </p>
           ) : (
             <TabChips

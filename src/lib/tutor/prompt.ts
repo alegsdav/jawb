@@ -1,6 +1,8 @@
-import type { Fact, Resume } from "../types";
+import { STATUSES, type Fact, type Resume } from "../types";
+import { coverageSummary } from "../posting/coverage";
 import { resumeTextFields, resumeToPromptText } from "../resume";
 import { keywordInText } from "../keywords";
+import { jobLabel } from "../jobLabel";
 import { BULLET_VERB, RUBRIC } from "../promptRules";
 import type { PendingLink } from "./autolink";
 import { PAGE_COUNT_MAX, type ChipId } from "./api-contract";
@@ -343,6 +345,27 @@ function breakdownLines(job: JobTutorData, copyFields: string[]): string {
   return lines.join("\n");
 }
 
+function overviewLines(job: JobTutorData): string {
+  const t = oneLine(job.title);
+  const c = oneLine(job.company);
+  const role = t && c ? `${t} at ${c}` : t || c || "not given";
+  const name = oneLine(job.name ?? "") || oneLine(jobLabel({ company: job.company, title: job.title }));
+  const status = STATUSES.find((s) => s.value === job.status)?.label ?? job.status;
+  const lines = [
+    `Job name: ${name}`,
+    `Role: ${role}`,
+    `Location: ${oneLine(job.location) || "not given"}`,
+    `Status: ${oneLine(status)}`,
+    `Deadline: ${job.deadline ? oneLine(job.deadline) : "none"}`,
+  ];
+  const coverage = coverageSummary(job.breakdown, job.match);
+  if (coverage) {
+    lines.push(`Fit: ${oneLine(coverage.sentence)}`);
+    for (const reason of coverage.reasons) lines.push(`- ${oneLine(reason)}`);
+  }
+  return lines.join("\n");
+}
+
 function researchLines(research: JobTutorData["research"]): string | null {
   if (!research || (!research.phrases.length && !research.values.length && !research.notes.trim())) return null;
   const bullets = (items: string[]) => (items.length ? items.map((s) => `- ${oneLine(s)}`) : ["(none)"]);
@@ -435,6 +458,7 @@ export function buildJobTutorContext(i: TutorContextInput & { job: JobTutorData;
   const system = [
     base.system,
     JOB_RULES,
+    [`OVERVIEW (shown to the student at the top of this chat; data):`, fenceData("job_overview", nonce, overviewLines(i.job))].join("\n"),
     fenceData("posting_breakdown", nonce, breakdownLines(i.job, resumeTextFields(i.master))),
     ...companyResearchSection(i.job, nonce),
     fenceData("match_map", nonce, matchLines(i.job.match)),

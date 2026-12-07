@@ -25,6 +25,8 @@ export function PostingTab({
 }) {
   const properties = (
     <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px] text-muted">
+      <InlineInput value={job.title} placeholder="Job title" className="text-[13px]" onChange={(v) => onPatch({ title: v })} />
+      <InlineInput value={job.company} placeholder="Company" className="text-[13px]" onChange={(v) => onPatch({ company: v })} />
       <InlineInput value={job.location} placeholder="Location" className="text-[13px]" onChange={(v) => onPatch({ location: v })} />
       {statusControl}
       <DeadlineButton value={job.deadline ?? null} status={job.status} onChange={(v) => onPatch({ deadline: v })} />

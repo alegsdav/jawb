@@ -415,6 +415,10 @@ export function INSIGHT_JOB(master: Resume, opts: InsightOptions = {}): JobTutor
     },
     savedBullets: [],
     research: null,
+    name: null,
+    location: "",
+    status: "to_apply",
+    deadline: null,
   };
 }
 

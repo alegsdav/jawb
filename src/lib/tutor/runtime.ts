@@ -156,6 +156,10 @@ export type JobTutorData = {
   match: MatchMap | null;
   savedBullets: { id: string; text: string }[];
   research: { phrases: string[]; values: string[]; notes: string } | null;
+  name: string | null;
+  location: string;
+  status: string;
+  deadline: string | null;
 };
 
 export type { JobPlan } from "./jobPlan";

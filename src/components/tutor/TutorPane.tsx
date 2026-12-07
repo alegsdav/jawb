@@ -57,6 +57,7 @@ type TutorPaneAllProps = TutorPaneProps & {
   onLatestLine?: (line: string | null) => void;
   scope?: TutorScope;
   jobPlan?: JobPlan;
+  lead?: ReactNode;
 };
 
 export function TutorPane(props: TutorPaneAllProps) {
@@ -79,6 +80,7 @@ function TutorPaneBody({
   onLatestLine,
   scope = MASTER_SCOPE,
   jobPlan,
+  lead,
 }: TutorPaneAllProps) {
   const isJob = scope.kind === "job";
   const activeTab: TutorTab = isJob ? "tutor" : tab;
@@ -228,6 +230,7 @@ function TutorPaneBody({
           hasMore={chat.hasMore}
           loadingEarlier={chat.loadingEarlier}
           onLoadEarlier={chat.loadEarlier}
+          lead={lead}
         />
         {chat.loadError ? (
           <div role="status" className="mx-4 mb-3 flex flex-wrap items-center gap-3 text-sm text-muted">

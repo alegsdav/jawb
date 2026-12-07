@@ -336,6 +336,10 @@ describe("job tutor context: company_research", () => {
     match: null,
     savedBullets: [],
     research,
+    name: null,
+    location: "",
+    status: "to_apply",
+    deadline: null,
   });
   const input = (job: JobTutorData) => ({
     profile: { ...FIXTURE_PROFILE, settings: {} },

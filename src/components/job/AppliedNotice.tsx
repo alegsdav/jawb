@@ -5,11 +5,10 @@ import { Toggle } from "../DocToolbar";
 import { formatSubmitted } from "../SubmittedView";
 
 export function AppliedNotice({
-  job, applied, statusSelect, reapply, onReapply, onViewSubmitted,
+  job, applied, reapply, onReapply, onViewSubmitted,
 }: {
   job: Job;
   applied: boolean;
-  statusSelect: React.ReactNode;
   reapply: boolean;
   onReapply: (v: boolean) => void;
   onViewSubmitted: () => void;
@@ -31,9 +30,6 @@ export function AppliedNotice({
                 View what you sent
               </button>
             )}
-            <label className="text-[13px] text-muted flex items-center gap-1.5">
-              Status {statusSelect}
-            </label>
             <span className="sm:ml-auto">
               <Toggle on={reapply} onChange={onReapply} label="Keep editing (for a re-apply)" />
             </span>
