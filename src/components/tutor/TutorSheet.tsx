@@ -10,10 +10,10 @@ import {
 
 export type { SheetSnap } from "./sheetMath";
 
-const TABS: { id: TutorTab; label: string }[] = [
+export const MASTER_SHEET_TABS = [
   { id: "tutor", label: "Tutor" },
   { id: "about", label: "About Me" },
-];
+] as const satisfies readonly { id: TutorTab; label: string }[];
 
 const TAP_SLOP_PX = 6;
 const BULLET_MARGIN_PX = 16;
@@ -25,11 +25,12 @@ function onPhone(): boolean {
   return typeof window !== "undefined" && window.matchMedia(PHONE_QUERY).matches;
 }
 
-type Props = {
+type Props<T extends string> = {
   snap: SheetSnap;
   onSnap(snap: SheetSnap): void;
-  tab: TutorTab;
-  onTab(tab: TutorTab): void;
+  tabs: readonly { id: T; label: string }[];
+  tab: T;
+  onTab(tab: T): void;
   latestLine: string | null;
   children: ReactNode;
 };
@@ -43,7 +44,7 @@ type Props = {
  * Focusing the composer opens the sheet to full, and while the keyboard is up the sheet and its composer sit above it
  * (visualViewport). With the sheet at half, the bullet the student selects is scrolled above the sheet's top edge.
  */
-export function TutorSheet({ snap, onSnap, tab, onTab, latestLine, children }: Props) {
+export function TutorSheet<T extends string>({ snap, onSnap, tabs, tab, onTab, latestLine, children }: Props<T>) {
   const rootRef = useRef<HTMLElement>(null);
 
   const [viewportH, setViewportH] = useState(0);
@@ -66,7 +67,8 @@ export function TutorSheet({ snap, onSnap, tab, onTab, latestLine, children }: P
   useEffect(() => {
     const prev = prevLine.current;
     prevLine.current = latestLine;
-    if (prev !== null && latestLine !== prev && snapRef.current === "peek") setUnread(true);
+    if (latestLine === null) setUnread(false);
+    else if (prev !== null && latestLine !== prev && snapRef.current === "peek") setUnread(true);
   }, [latestLine]);
   useEffect(() => {
     if (snap !== "peek") setUnread(false);
@@ -173,19 +175,19 @@ export function TutorSheet({ snap, onSnap, tab, onTab, latestLine, children }: P
         <div className="flex min-h-11 items-center gap-2 pl-4 pr-2">
           {snap === "peek" ? (
             <p className="flex min-w-0 flex-1 items-center gap-2 text-left text-sm">
-              <span className="shrink-0 font-medium text-fg">Tutor</span>
-              {unread ? <span aria-label="New message" role="status" className="h-2 w-2 shrink-0 rounded-full bg-accent" /> : null}
-              <span className="min-w-0 truncate text-muted">{latestLine ?? "Ask about your resume"}</span>
+              <span className="shrink-0 font-medium text-fg">{tabs.find((t) => t.id === tab)?.label ?? "Tutor"}</span>
+              {unread && tab === "tutor" ? <span aria-label="New message" role="status" className="h-2 w-2 shrink-0 rounded-full bg-accent" /> : null}
+              {tab === "tutor" && <span className="min-w-0 truncate text-muted">{latestLine ?? "Ask about your resume"}</span>}
             </p>
           ) : (
             <TabChips
               ariaLabel="Right pane"
-              className="flex min-w-0 flex-1 items-stretch gap-1"
+              className="flex min-w-0 flex-1 items-stretch gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
               tabClassName="min-h-11 text-sm"
               activeClassName="font-medium"
               active={tab}
               onSelect={onTab}
-              tabs={TABS.map((t) => ({ key: t.id, label: t.label, id: `sheet-tab-${t.id}`, controls: `tutor-panel-${t.id}` }))}
+              tabs={tabs.map((t) => ({ key: t.id, label: t.label, id: `sheet-tab-${t.id}`, controls: `tutor-panel-${t.id}` }))}
             />
           )}
           <button

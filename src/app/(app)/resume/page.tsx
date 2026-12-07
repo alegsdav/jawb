@@ -26,7 +26,7 @@ import { findParagraph, flattenDoc, setParagraphText } from "@/lib/doc/model";
 import type { DocJSON } from "@/lib/doc/types";
 import type { AboutMeProps, DocBridge, TutorRequest, TutorTab } from "@/components/tutor/contracts";
 import { TutorPane, type TutorNudge } from "@/components/tutor/TutorPane";
-import { type SheetSnap } from "@/components/tutor/TutorSheet";
+import { MASTER_SHEET_TABS, type SheetSnap } from "@/components/tutor/TutorSheet";
 import { ResumeWorkspace } from "@/components/ResumeWorkspace";
 import { AboutMe } from "@/components/tutor/AboutMe";
 import { openInTutorRequest } from "@/lib/tutor/chips";
@@ -737,7 +737,7 @@ export default function MasterResumePage() {
               }))}
             />
           }
-          sheet={{ snap: sheet, onSnap: setSheet, tab: tutorTab, onTab: pickTutorTab, latestLine }}
+          sheet={{ snap: sheet, onSnap: setSheet, tabs: MASTER_SHEET_TABS, tab: tutorTab, onTab: pickTutorTab, latestLine }}
           notices={notices}
           commentSlotRef={setCommentEl}
           panel={

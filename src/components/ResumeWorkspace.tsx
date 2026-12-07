@@ -4,21 +4,24 @@ import type { ReactNode } from "react";
 import { DocToolbar, EditorToolbar } from "@/components/DocToolbar";
 import { REVIEW_SPLIT_KEY, ReviewPanelToggle, SplitPane } from "@/components/SplitPane";
 import { TutorSheet, type SheetSnap } from "@/components/tutor/TutorSheet";
-import type { TutorTab } from "@/components/tutor/contracts";
 
-type Props = {
+type Props<T extends string> = {
   editorActive: boolean;
   title?: ReactNode;
   menus: ReactNode;
   toolbarSlotRef: (el: HTMLDivElement | null) => void;
+  toolbarSlotContent?: ReactNode;
+  toolbarMiddle?: ReactNode;
   toolbarEnd: ReactNode;
+  showToolbar?: boolean;
   editor: ReactNode;
   panelTabs: ReactNode;
   sheet: {
     snap: SheetSnap;
     onSnap: (snap: SheetSnap) => void;
-    tab: TutorTab;
-    onTab: (tab: TutorTab) => void;
+    tabs: readonly { id: T; label: string }[];
+    tab: T;
+    onTab: (tab: T) => void;
     latestLine: string | null;
   };
   notices: ReactNode;
@@ -26,9 +29,10 @@ type Props = {
   panel: ReactNode;
 };
 
-export function ResumeWorkspace({
-  editorActive, title, menus, toolbarSlotRef, toolbarEnd, editor, panelTabs, sheet, notices, commentSlotRef, panel,
-}: Props) {
+export function ResumeWorkspace<T extends string>({
+  editorActive, title, menus, toolbarSlotRef, toolbarSlotContent, toolbarMiddle, toolbarEnd, showToolbar = true, editor,
+  panelTabs, sheet, notices, commentSlotRef, panel,
+}: Props<T>) {
   return (
     <SplitPane storageKey={REVIEW_SPLIT_KEY}>
       <section className={`flex min-w-0 flex-col lg:min-h-0 ${editorActive ? "flex-1" : "max-lg:flex-none"}`}>
@@ -41,12 +45,15 @@ export function ResumeWorkspace({
         </div>
 
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          <div className="shrink-0">
-            <EditorToolbar>
-              <div ref={toolbarSlotRef} className="flex shrink-0 items-center" />
-              <div className="ml-auto flex shrink-0 items-center gap-1">{toolbarEnd}</div>
-            </EditorToolbar>
-          </div>
+          {showToolbar && (
+            <div className="shrink-0">
+              <EditorToolbar>
+                <div ref={toolbarSlotRef} className="flex shrink-0 items-center">{toolbarSlotContent}</div>
+                {toolbarMiddle}
+                <div className="ml-auto flex shrink-0 items-center gap-1">{toolbarEnd}</div>
+              </EditorToolbar>
+            </div>
+          )}
           {editor}
         </div>
       </section>
