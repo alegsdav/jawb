@@ -13,7 +13,7 @@ import { PAGE_DEFAULTS } from "@/lib/doc/types";
 import type { Job, JobStatus, Resume } from "@/lib/types";
 import { emptyResearch, type JobResearch } from "@/lib/research";
 import { friendlyError, getApi, postApi } from "@/lib/api";
-import { countPlaceholders, hasPlaceholder, plural } from "@/lib/facts";
+import { countPlaceholders, plural } from "@/lib/facts";
 import { snapshotPatch } from "@/lib/outcomes";
 import { applyStatusChange } from "@/lib/status";
 import type { PreApplyIssue } from "@/lib/preApplyCheck";
@@ -45,8 +45,8 @@ import { CoverLetterTab, PostingTab } from "@/components/job/JobTabs";
 import type { SimilarLetter } from "@/lib/letterSimilarity";
 import { StatusSelect } from "@/components/StatusSelect";
 import {
-  countWords, DocToolbar, EditorToolbar, IconButton, MenuBar, MenuBarMenu, PageCount,
-  PlaceholderCount, StatusBar, Toggle, ToolbarSep, useEditorShortcuts, useZoom,
+  countWords, DocToolbar, EditorToolbar, IconButton, MenuBar, MenuBarMenu,
+  StatusBar, Toggle, ToolbarSep, useEditorShortcuts, useZoom,
 } from "@/components/DocToolbar";
 import { EditorCanvas } from "@/components/ZoomFrame";
 import { BlankDocument, EditorSkeleton, JOB_TABS, PANEL_TABS, StatusBarFrame } from "@/components/EditorSkeleton";
@@ -672,22 +672,6 @@ export default function JobPage() {
 
   const patch = (p: Partial<Job>) => updateJob((j) => ({ ...j, ...p }));
 
-  function showDocument() {
-    if (!window.matchMedia("(min-width: 1024px)").matches) selectTab("resume");
-  }
-
-  function goToPlaceholder() {
-    showDocument();
-    const fields = document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(".doc-canvas input, .doc-canvas textarea");
-    const el = Array.from(fields).find((f) => hasPlaceholder(f.value));
-    if (!el) return;
-    el.scrollIntoView({ block: "center" });
-    el.focus({ preventScroll: true });
-    const m = /\[[^\]\n]+\]/.exec(el.value);
-    if (m) el.setSelectionRange(m.index, m.index + m[0].length);
-    if (el.dataset.bullet) setReveal({ id: el.dataset.bullet, n: Date.now() });
-  }
-
   async function pullResearch(): Promise<string> {
     const started = id;
     try {
@@ -1203,8 +1187,6 @@ export default function JobPage() {
                             Analysis failed
                           </button>
                         ) : null}
-                        {!quiet && <PlaceholderCount count={placeholderCount} onClick={goToPlaceholder} />}
-                        <span className="hidden md:inline-flex"><PageCount {...measure} /></span>
                       </>
                     )}
                     <IconButton label={pdfBusy ? "Building PDF…" : "Download PDF"} onClick={downloadPdf} disabled={pdfBusy || !resume}>
