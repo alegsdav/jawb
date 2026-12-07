@@ -7,7 +7,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import {
-  bulletTextMap, emptyResume, isEmptyResume, normalizeResume, resumeDoc, resumeToPlainText, uid, withDoc,
+  bulletTextMap, emptyResume, isEmptyResume, normalizeResume, resumeDoc, resumeTextFields, resumeToPlainText, uid, withDoc,
 } from "@/lib/resume";
 import { PAGE_DEFAULTS } from "@/lib/doc/types";
 import type { Job, JobStatus, Resume } from "@/lib/types";
@@ -576,8 +576,8 @@ export default function JobPage() {
   const replaced = useMemo(() => !!resume && !!master && masterReplacedSince(resume, master), [resume, master]);
   const placeholderCount = useMemo(() => (resume ? countPlaceholders(resumeTexts(resume)) : 0), [resume]);
   const deferredResume = useDeferredValue(resume);
-  const liveText = useMemo(() => (deferredResume ? resumeToPlainText(deferredResume) : ""), [deferredResume]);
-  const keywordItems = useMemo(() => keywordStatus(breakdown?.screening_terms ?? [], liveText), [breakdown, liveText]);
+  const liveFields = useMemo(() => (deferredResume ? resumeTextFields(deferredResume) : []), [deferredResume]);
+  const keywordItems = useMemo(() => keywordStatus(breakdown?.screening_terms ?? [], liveFields), [breakdown, liveFields]);
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
