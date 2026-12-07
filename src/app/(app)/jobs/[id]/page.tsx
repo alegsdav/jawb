@@ -4,10 +4,10 @@ import { DownloadIcon } from "@/components/icons";
 import { LoadingState } from "@/components/ui/loading-state";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import {
-  bulletTextMap, emptyResume, isEmptyResume, normalizeResume, resumeDoc, resumeToPlainText, uid, withDoc,
+  bulletTextMap, emptyResume, isEmptyResume, normalizeResume, resumeDoc, resumeTextFields, resumeToPlainText, uid, withDoc,
 } from "@/lib/resume";
 import { PAGE_DEFAULTS } from "@/lib/doc/types";
 import type { Job, JobStatus, Resume } from "@/lib/types";
@@ -38,6 +38,9 @@ import { ResumeDocument } from "@/components/ResumeDocument";
 import { EMPTY_FORMAT_STATE, NOOP_COMMANDS, type DocCommands, type DocSelection, type FormatState } from "@/components/editorTypes";
 import { FormatMenu } from "@/components/FormatMenus";
 import { JobBrief, PrepStatus, type Prep } from "@/components/job/JobBrief";
+import { KeywordChips } from "@/components/job/KeywordChips";
+import { keywordStatus } from "@/lib/keywordStatus";
+import { KeywordButton } from "@/components/job/KeywordButton";
 import { AppliedNotice } from "@/components/job/AppliedNotice";
 import { jobName } from "@/lib/jobLabel";
 import { JobNameField } from "@/components/job/JobNameField";
@@ -572,6 +575,9 @@ export default function JobPage() {
   const pull = useMemo(() => planPull(resume, master), [resume, master]);
   const replaced = useMemo(() => !!resume && !!master && masterReplacedSince(resume, master), [resume, master]);
   const placeholderCount = useMemo(() => (resume ? countPlaceholders(resumeTexts(resume)) : 0), [resume]);
+  const deferredResume = useDeferredValue(resume);
+  const liveFields = useMemo(() => (deferredResume ? resumeTextFields(deferredResume) : []), [deferredResume]);
+  const keywordItems = useMemo(() => keywordStatus(breakdown?.screening_terms ?? [], liveFields), [breakdown, liveFields]);
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -983,7 +989,12 @@ export default function JobPage() {
     />
   );
   const brief = (
-    <JobBrief job={job} quiet={quiet} coverage={coverage}>
+    <JobBrief
+      job={job}
+      quiet={quiet}
+      coverage={coverage}
+      keywords={keywordItems.length > 0 ? <KeywordChips items={keywordItems} /> : undefined}
+    >
       {plan ? null : prepStatus}
     </JobBrief>
   );
@@ -1173,7 +1184,7 @@ export default function JobPage() {
               ? "Loading your resume…"
               : !job.description.trim()
                 ? "Paste the posting to start"
-                : "Start tailoring from the Tutor tab";
+                : "Tap Start tailoring to begin";
 
   return (
     <div className="flex min-h-[calc(100dvh-7rem)] flex-col sm:min-h-[calc(100dvh-7.5rem)] lg:h-full lg:min-h-0">
@@ -1315,6 +1326,7 @@ export default function JobPage() {
                     request={tutorRequest}
                     onLatestLine={setLatestLine}
                     lead={brief}
+                    composerExtra={<KeywordButton items={keywordItems} />}
                   />
                 </div>
               ) : (

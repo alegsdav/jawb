@@ -87,7 +87,7 @@ export async function assertJobExists(supabase: SupabaseClient, jobId: string): 
   if (!copy.data) throw new JobCopyMissingError();
 }
 
-async function readJobRow(supabase: SupabaseClient, jobId: string) {
+export async function readJobRow(supabase: SupabaseClient, jobId: string) {
   const full = await supabase.from("jobs").select("id, title, company, location, status, deadline, name, research").eq("id", jobId).maybeSingle();
   if (!full.error || !isMissingColumn(full.error)) return full;
   const withResearch = await supabase.from("jobs").select("id, title, company, location, status, deadline, research").eq("id", jobId).maybeSingle();

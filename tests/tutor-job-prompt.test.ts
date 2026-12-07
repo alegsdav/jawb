@@ -323,7 +323,7 @@ describe("buildJobTutorContext: job overview", () => {
 
   it("fences the overview after JOB_RULES, with the name, location, status, deadline and fit", () => {
     const ctx = buildJobTutorContext(input(jobData({ name: "Insight AE push", location: "Seattle, WA", status: "interview", deadline: "2027-01-15" })));
-    expect(ctx.system).toContain("OVERVIEW (shown to the student at the top of this chat; data):");
+    expect(ctx.system).toContain("OVERVIEW (the job as the student sees it at the top of this chat; the Fit lines may be hidden; data):");
     const body = fenceBody(ctx.system, "job_overview");
     expect(body).toContain("Job name: Insight AE push\n");
     expect(body).toContain("Role: Account Executive at Insight\n");

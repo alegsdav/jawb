@@ -58,6 +58,7 @@ type TutorPaneAllProps = TutorPaneProps & {
   scope?: TutorScope;
   jobPlan?: JobPlan;
   lead?: ReactNode;
+  composerExtra?: ReactNode;
 };
 
 export function TutorPane(props: TutorPaneAllProps) {
@@ -81,6 +82,7 @@ function TutorPaneBody({
   scope = MASTER_SCOPE,
   jobPlan,
   lead,
+  composerExtra,
 }: TutorPaneAllProps) {
   const isJob = scope.kind === "job";
   const activeTab: TutorTab = isJob ? "tutor" : tab;
@@ -274,7 +276,7 @@ function TutorPaneBody({
               </span>
             </div>
           ) : null}
-          <Composer onSend={(text) => submit(text)} disabled={chat.busy || !chat.loaded} onEscape={clearFocus} />
+          <Composer onSend={(text) => submit(text)} disabled={chat.busy || !chat.loaded} onEscape={clearFocus} extra={composerExtra} />
         </div>
       </div>
 
