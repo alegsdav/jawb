@@ -1185,7 +1185,7 @@ export default function JobPage() {
           </>
         }
         editor={needsMaster ? (
-              <div className="mx-4 my-4 rounded-lg border border-border p-6 text-center space-y-3 sm:mx-8 sm:p-10">
+              <div className="mx-4 my-4 rounded-lg border border-border p-6 text-center space-y-3 sm:mx-8 sm:p-10 max-lg:mb-36">
                 <h2 className="text-lg font-semibold">Import your resume first</h2>
                 <p className="text-sm text-muted max-w-md mx-auto">
                   Each job gets its own tailored copy of your master resume. Your master resume is empty, so there&apos;s
@@ -1196,7 +1196,7 @@ export default function JobPage() {
             ) : showOrb ? (
               <>
                 <OrbDocument
-                  className="pb-6"
+                  className="pb-6 max-lg:pb-36"
                   startedAt={orbStart ?? orbSince}
                   done={orbDone}
                   onFilled={() => {
@@ -1246,8 +1246,8 @@ export default function JobPage() {
         commentSlotRef={setCommentEl}
         panel={
           <>
-            <div id="tutor-panel-tutor" className={panelTab === "tutor" ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
-              <div className="shrink-0 px-4 pt-6 pb-3 sm:px-6">
+            <div id="tutor-panel-tutor" role="tabpanel" aria-labelledby="sheet-tab-tutor" className={panelTab === "tutor" ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
+              <div className="quiet-scroll shrink-0 px-4 pt-6 pb-3 sm:px-6 max-lg:max-h-[45%] max-lg:overflow-y-auto">
                 <JobOverview
                   job={job}
                   quiet={quiet}
@@ -1279,7 +1279,7 @@ export default function JobPage() {
               )}
             </div>
             {panelTab !== "tutor" && (
-              <div id={`tutor-panel-${panelTab}`} className="quiet-scroll min-h-0 flex-1 overflow-y-auto">
+              <div id={`tutor-panel-${panelTab}`} role="tabpanel" aria-labelledby={`sheet-tab-${panelTab}`} className="quiet-scroll min-h-0 flex-1 overflow-y-auto">
                 <div className="px-4 py-6 sm:px-6">
                   {panelTab === "job" && (
                     <PostingTab

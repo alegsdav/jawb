@@ -174,9 +174,9 @@ export function TutorSheet<T extends string>({ snap, onSnap, tabs, tab, onTab, l
         <div className="flex min-h-11 items-center gap-2 pl-4 pr-2">
           {snap === "peek" ? (
             <p className="flex min-w-0 flex-1 items-center gap-2 text-left text-sm">
-              <span className="shrink-0 font-medium text-fg">Tutor</span>
+              <span className="shrink-0 font-medium text-fg">{tabs.find((t) => t.id === tab)?.label ?? "Tutor"}</span>
               {unread ? <span aria-label="New message" role="status" className="h-2 w-2 shrink-0 rounded-full bg-accent" /> : null}
-              <span className="min-w-0 truncate text-muted">{latestLine ?? "Ask about your resume"}</span>
+              {tab === "tutor" && <span className="min-w-0 truncate text-muted">{latestLine ?? "Ask about your resume"}</span>}
             </p>
           ) : (
             <TabChips

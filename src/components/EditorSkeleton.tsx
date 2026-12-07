@@ -13,10 +13,6 @@ import { CHIP_TAB_CLASS, StaticChip } from "./ui/tab-chips";
 
 export type EditorKind = "job" | "master";
 
-/**
- * The job and master pages' panel tabs. The page and its loading state both read them from here, so they can't drift apart.
- * On phones they are the tutor sheet's tabs; on desktop, the right-hand panel's row.
- */
 export const PANEL_TABS = [
   ["tutor", "Tutor"],
   ["job", "Posting"],
@@ -116,7 +112,7 @@ function SkeletonFrame({ panelTabs, panelActive, orb, orbStartedAt }: {
               </EditorToolbar>
             </div>
             {orb ? (
-              <OrbDocument className="pb-6" startedAt={orbStartedAt} />
+              <OrbDocument className="pb-6 max-lg:pb-36" startedAt={orbStartedAt} />
             ) : (
               <BlankDocument zoom={zoom} className="min-w-0 flex-1 pb-6 max-lg:pb-36 lg:min-h-0 lg:overflow-auto quiet-scroll" />
             )}
@@ -125,7 +121,13 @@ function SkeletonFrame({ panelTabs, panelActive, orb, orbStartedAt }: {
         </section>
 
         <section className="flex min-w-0 flex-col max-lg:fixed max-lg:inset-x-0 max-lg:bottom-[calc(4.25rem+env(safe-area-inset-bottom))] max-lg:z-30 max-lg:h-16 max-lg:overflow-hidden max-lg:rounded-t-2xl max-lg:border-t max-lg:border-border max-lg:bg-surface lg:min-h-0">
-          <div className="app-bar flex shrink-0 items-stretch border-b border-border pl-6 pr-1.5">
+          <div aria-hidden="true" className="flex shrink-0 flex-col lg:hidden">
+            <div className="flex h-5 items-center justify-center">
+              <span className="h-1 w-10 rounded-full bg-border" />
+            </div>
+            <p className="flex min-h-11 items-center pl-4 text-sm font-medium text-fg">Tutor</p>
+          </div>
+          <div className="app-bar flex shrink-0 items-stretch border-b border-border pl-6 pr-1.5 max-lg:hidden">
             <SkeletonTabs tabList={panelTabs} active={panelActive} className="flex h-full min-w-0 items-stretch gap-1 overflow-hidden" />
           </div>
         </section>

@@ -204,9 +204,9 @@ function TutorPaneBody({
 
       <div
         ref={tutorPanelRef}
-        role="tabpanel"
+        role={isJob ? undefined : "tabpanel"}
         id={isJob ? undefined : "tutor-panel-tutor"}
-        aria-labelledby="tutor-tab-tutor"
+        aria-labelledby={isJob ? undefined : "tutor-tab-tutor"}
         hidden={activeTab !== "tutor"}
         className={`min-h-0 flex-1 flex-col ${activeTab === "tutor" ? "flex" : "hidden"}`}
       >
