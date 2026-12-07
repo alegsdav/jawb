@@ -1314,8 +1314,8 @@ export default function JobPage() {
           <>
             <div id="tutor-panel-tutor" role="tabpanel" aria-label="Tutor" className={panelTab === "tutor" ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
               {plan ? (
-                <div className="flex min-h-0 w-full flex-1 flex-col px-4 pb-4 sm:px-6">
-                  <div className="shrink-0 space-y-3 pt-4 text-sm empty:hidden">{prepStatus}</div>
+                <div className="flex min-h-0 w-full flex-1 flex-col">
+                  <div className="shrink-0 space-y-3 px-4 pt-4 text-sm empty:hidden">{prepStatus}</div>
                   <TutorPane
                     bridge={bridge}
                     tab="tutor"
