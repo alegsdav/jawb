@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { daysUntil, deadlineLabel, localToday } from "@/lib/dates";
 import { CalendarIcon } from "@/components/icons";
 
@@ -33,24 +33,21 @@ export function DeadlineButton({
   today?: string;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const [typing, setTyping] = useState(false);
+  useEffect(() => {
+    if (typing) inputRef.current?.focus();
+  }, [typing]);
   const urgency = deadlineUrgency(value, status, today);
   const tone = urgency === "overdue" ? "text-bad" : urgency === "soon" ? "text-ok" : "";
 
   const openPicker = () => {
     const input = inputRef.current;
     if (!input) return;
-    if (typeof input.showPicker === "function") {
-      try {
-        input.showPicker();
-        return;
-      } catch {
-        input.focus();
-        input.click();
-        return;
-      }
+    try {
+      input.showPicker();
+    } catch {
+      setTyping(true);
     }
-    input.focus();
-    input.click();
   };
 
   return (
@@ -66,11 +63,13 @@ export function DeadlineButton({
       <input
         ref={inputRef}
         type="date"
-        tabIndex={-1}
-        aria-hidden
-        className="sr-only"
+        tabIndex={typing ? 0 : -1}
+        aria-hidden={!typing}
+        aria-label="Application deadline"
+        className={typing ? "ghost-input border-border text-[13px]" : "sr-only"}
         value={value ?? ""}
         onChange={(e) => onChange(e.target.value || null)}
+        onBlur={() => setTyping(false)}
       />
       {value && urgency && (
         <span className={`whitespace-nowrap px-1 font-medium ${tone}`}>{flagText(value, today)}</span>
