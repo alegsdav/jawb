@@ -276,15 +276,6 @@ export function UndoRedo({ undo, redo }: { undo: () => void; redo: () => void })
   );
 }
 
-export function PageCount({ pages, overflowLines }: { pages: number; overflowLines: number }) {
-  if (pages <= 1) return null;
-  return (
-    <span className="px-1 text-xs text-bad" title="Most internship resumes should be one page">
-      {pages} pages · ~{overflowLines} lines over
-    </span>
-  );
-}
-
 export function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
   return (
     <button
@@ -295,22 +286,6 @@ export function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boo
       className="h-8 shrink-0 whitespace-nowrap rounded-md px-2 text-xs text-muted transition-colors hover:bg-surface-2 hover:text-fg aria-pressed:bg-surface-2 aria-pressed:font-medium aria-pressed:text-fg"
     >
       {label}
-    </button>
-  );
-}
-
-export function PlaceholderCount({ count, onClick }: { count: number; onClick: () => void }) {
-  if (!count) return null;
-  return (
-    <button
-      type="button"
-      className="btn btn-sm border-[#e0b100] bg-[#fff6d6] text-[#5c4300] hover:border-[#a57f00]"
-      onClick={onClick}
-      title="Replace each [placeholder] with your real number before you apply"
-      aria-label={`${count} placeholder${count > 1 ? "s" : ""} left: go to the first one`}
-    >
-      <span className="sm:hidden">{count} to fill</span>
-      <span className="hidden sm:inline">{count} placeholder{count > 1 ? "s" : ""} left</span>
     </button>
   );
 }
