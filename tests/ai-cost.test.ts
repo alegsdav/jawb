@@ -250,6 +250,18 @@ describe("costPerJob", () => {
     expect(c.assumedCost).toBeNull();
   });
 
+  it("counts the spend of a setup action whose calls all failed", () => {
+    const summary = {
+      actions: [priced("posting_breakdown", 0.01, 2), { ...priced("tutor_job_opener", 0, 0), avgCost: null, totalCost: 0.04 }],
+      failed: 2,
+      pending: 0,
+      cachedShare: null,
+    };
+    const c = costPerJob(summary, { jobs: 2, userMessages: 0, allUserMessages: 0 });
+    expect(c.setup).toBeCloseTo((0.02 + 0.04) / 2, 12);
+    expect(c.missingSetup).toEqual(["match_map", "tutor_job_opener"]);
+  });
+
   it("shows an unpriced setup action as n/a, not $0", () => {
     const summary = {
       actions: [priced("posting_breakdown", 0.01), { ...priced("match_map", 0), avgCost: null, totalCost: null }],

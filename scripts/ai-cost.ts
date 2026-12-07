@@ -184,7 +184,7 @@ export function costPerJob(summary: Summary, jobTurns: JobTurns, assumedTurns: n
   const breakdowns = called("posting_breakdown")?.calls ?? 0;
   const setup =
     breakdowns > 0
-      ? perJob(sumOrNull(SETUP_ACTIONS.map((a) => (called(a) ? called(a)!.totalCost : 0))), breakdowns)
+      ? perJob(sumOrNull(SETUP_ACTIONS.map((a) => (byAction.has(a) ? byAction.get(a)!.totalCost : 0))), breakdowns)
       : sumOrNull(SETUP_ACTIONS.map((a) => (called(a) ? called(a)!.avgCost : 0)));
   const tutorPerTurn = tutorSpendPerTurn(byAction.get("tutor_message"), jobTurns.allUserMessages);
   const measuredTurns = jobTurns.jobs > 0 ? jobTurns.userMessages / jobTurns.jobs : 0;
