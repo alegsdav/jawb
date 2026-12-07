@@ -181,7 +181,7 @@ describe("countJobTurns", () => {
 });
 
 describe("costPerJob", () => {
-  it("spreads all setup spend, reruns included, over the posting breakdowns, and tutor spend over student messages", () => {
+  it("spreads all setup spend, reruns included, over the jobs, and tutor spend over student messages", () => {
     const summary = {
       actions: [priced("posting_breakdown", 0.01, 2), priced("match_map", 0.02, 6), priced("tutor_job_opener", 0.03, 2), priced("tutor_message", 0.005, 4)],
       failed: 0,
@@ -190,7 +190,7 @@ describe("costPerJob", () => {
     };
     const c = costPerJob(summary, { jobs: 2, userMessages: 6, allUserMessages: 8 });
     expect(c.setup).toBeCloseTo((0.02 + 0.12 + 0.06) / 2, 12);
-    expect(costPerJob(summary, { jobs: 9, userMessages: 6, allUserMessages: 8 }).setup).toBeCloseTo(0.1, 12);
+    expect(costPerJob(summary, { jobs: 4, userMessages: 6, allUserMessages: 8 }).setup).toBeCloseTo(0.05, 12);
     expect(c.missingSetup).toEqual([]);
     expect(c.measuredTurns).toBe(3);
     expect(c.tutorPerTurn).toBeCloseTo(0.02 / 8, 12);

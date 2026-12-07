@@ -120,7 +120,9 @@ export function summarize(rows: UsageRow[], defaultModel = DEFAULT_MODEL): Summa
   const groups = new Map<string, UsageRow[]>();
   for (const r of rows) {
     if (r.status !== "ok" && r.total_tokens === 0) continue;
-    groups.set(r.action, [...(groups.get(r.action) ?? []), r]);
+    const list = groups.get(r.action);
+    if (list) list.push(r);
+    else groups.set(r.action, [r]);
   }
   const actions: ActionSummary[] = [...groups].map(([action, list]) => {
     const oks = list.filter((r) => r.status === "ok");
@@ -181,10 +183,9 @@ export function costPerJob(summary: Summary, jobTurns: JobTurns, assumedTurns: n
     return entry && entry.calls > 0 ? entry : undefined;
   };
   const missingSetup = SETUP_ACTIONS.filter((a) => !called(a));
-  const breakdowns = called("posting_breakdown")?.calls ?? 0;
   const setup =
-    breakdowns > 0
-      ? perJob(sumOrNull(SETUP_ACTIONS.map((a) => (byAction.has(a) ? byAction.get(a)!.totalCost : 0))), breakdowns)
+    jobTurns.jobs > 0
+      ? perJob(sumOrNull(SETUP_ACTIONS.map((a) => (byAction.has(a) ? byAction.get(a)!.totalCost : 0))), jobTurns.jobs)
       : sumOrNull(SETUP_ACTIONS.map((a) => (called(a) ? called(a)!.avgCost : 0)));
   const tutorPerTurn = tutorSpendPerTurn(byAction.get("tutor_message"), jobTurns.allUserMessages);
   const measuredTurns = jobTurns.jobs > 0 ? jobTurns.userMessages / jobTurns.jobs : 0;
@@ -260,7 +261,7 @@ function printReport(report: {
   );
   console.log("");
   console.log("Cost per job");
-  console.log(`  Setup per job (posting_breakdown + match_map + tutor_job_opener spend / posting_breakdown calls, so reruns count): ${money(cost.setup)}`);
+  console.log(`  Setup per job (posting_breakdown + match_map + tutor_job_opener spend / jobs with a tutor opener, so reruns count): ${money(cost.setup)}`);
   if (cost.missingSetup.length > 0) console.log(`  Missing setup actions (counted as $0): ${cost.missingSetup.join(", ")}`);
   console.log(`  Tutor $ per turn: ${money(cost.tutorPerTurn)}`);
   if (cost.allUserMessages > 0) {

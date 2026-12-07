@@ -149,7 +149,7 @@ Set these in `.env.local` for local development and in Vercel for production. `.
 |---|---|
 | `NEXT_PUBLIC_SUPABASE_URL` | Supabase → Project Settings → API |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Publishable / anon key. Safe in the browser, because RLS protects the data |
-| `SUPABASE_SERVICE_ROLE_KEY` | Server only (Supabase → Project Settings → API → service_role / secret key). Used only to redeem invite codes, throttle sign-ups, create invited accounts and write opt-in suggestion choices ([ADR 0011](docs/adr/0011-suggestion-choice-logging-is-decided-on-the-server.md)). Never prefix it with `NEXT_PUBLIC_` |
+| `SUPABASE_SERVICE_ROLE_KEY` | Server only (Supabase → Project Settings → API → service_role / secret key). Used only to redeem invite codes, throttle sign-ups, create invited accounts, write opt-in suggestion choices, and read the usage log for the AI cost report (`scripts/ai-cost.ts`) ([ADR 0011](docs/adr/0011-suggestion-choice-logging-is-decided-on-the-server.md)). Never prefix it with `NEXT_PUBLIC_` |
 | `ALLOWED_EMAILS` | Comma-separated emails allowed in without an invite (for example, the owner's account, made before invites). Invited accounts don't need to be listed |
 | `GEMINI_API_KEY` | Server only. Never commit it |
 | `GEMINI_MODEL` | Optional. Defaults to `gemini-4-hydrogen` |
