@@ -345,6 +345,7 @@ export type ValidationContext = {
   savedBullets: Map<string, string>;
   docText: string;
   userTexts?: string[];
+  requestTexts?: string[];
 };
 
 export type ValidationResult = { ok: true; action: TutorAction } | { ok: false; reason: string };
@@ -490,7 +491,7 @@ function checkAction(action: TutorAction, ctx: ValidationContext): ValidationRes
       const backed =
         action.fact_ids.some((id) => names(ctx.factsById.get(id)?.text ?? "")) ||
         names(ctx.docText) ||
-        (ctx.userTexts ?? []).some(names);
+        (ctx.requestTexts ?? []).some(names);
       if (!backed) return bad("a skill needs a cited fact, a resume line or the student's own message that names it");
       return { ok: true, action: { ...action, text: skill } };
     }

@@ -278,6 +278,28 @@ describe("runTutorTurn in job scope", () => {
     expect(onRejected).not.toHaveBeenCalled();
   });
 
+  it("saves a skill sent with the keyword chip's prefix as the bare name", async () => {
+    const model = modelFor(callsStream([["add_skill", { text: "Missing from your resume:Linux", fact_ids: [] }]]), textStream("Added."));
+    const actions = await turn(jobStore(), "add Missing from your resume:Linux to skills", model);
+    expect(actions.map((a) => a.action.type === "add_skill" && a.action.text)).toEqual(["Linux"]);
+  });
+
+  it("does not let a skill the student only asked about back an add_skill", async () => {
+    const store = jobStore();
+    await turn(store, "I've never used Docker, should I learn it?", modelFor(textStream("Maybe.")));
+    const onRejected = vi.fn();
+    const model = modelFor(
+      callsStream([
+        ["add_skill", { text: "Python", fact_ids: [] }],
+        ["add_skill", { text: "Docker", fact_ids: [] }],
+      ]),
+      textStream("Added."),
+    );
+    const actions = await turn(store, "add Python to my skills", model, { onRejected });
+    expect(actions.map((a) => a.action.type === "add_skill" && a.action.text)).toEqual(["Python"]);
+    expect(onRejected).toHaveBeenCalledTimes(1);
+  });
+
   it("does not offer requirement_ids to the master tutor", async () => {
     const model = modelFor(textStream("Hi."));
     await turn(jobStore(null), "Hi", model);

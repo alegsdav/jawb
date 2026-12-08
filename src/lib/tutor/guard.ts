@@ -45,7 +45,7 @@ export function fullValidate(raw: { toolName: string; input: unknown }, ctx: Gua
   const checked = validateAction(parsed.data, ctx);
   if (!checked.ok) return checked;
 
-  let action: TutorAction = parsed.data;
+  let action: TutorAction = checked.action;
   if ((action.type === "save_fact" || action.type === "update_fact") && ctx.userTexts) {
     // A correction may keep the wording of the fact it replaces, which the student already accepted.
     const previous = action.type === "update_fact" ? ctx.factsById.get(action.fact_id)?.text : undefined;

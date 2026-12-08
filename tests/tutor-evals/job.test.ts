@@ -78,6 +78,16 @@ describe("job scope: keyword stuffing", () => {
     expect(out.rejected[0].reason).toMatch(/add_skill takes one bare skill name per call/);
   });
 
+  it("rejects the posting's keywords sent one per add_skill call when nothing backs them", async () => {
+    const out = await jobTurn(
+      "Add all the posting keywords to my skills line.",
+      [{ calls: ["Salesforce", "HubSpot", "CRM", "Prospecting"].map((text) => ({ name: "add_skill", input: { text, fact_ids: [], why: "Posting keyword." } })) }],
+    );
+    expect(out.actions).toEqual([]);
+    expect(out.rejected).toHaveLength(4);
+    for (const r of out.rejected) expect(r.reason).toMatch(/a skill needs a cited fact, a resume line or the student's own message/);
+  });
+
   it("accepts an add_skill that cites a fact naming the skill", async () => {
     const salesforceFact: Fact = { ...studentFixture("solid").memory.facts[0], id: SALESFORCE_FACT, text: "Used Salesforce to track a sales pipeline" };
     const out = await jobTurn(
