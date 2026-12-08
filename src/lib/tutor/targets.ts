@@ -7,7 +7,7 @@ export type Target = { bullet_id?: string; entry_id?: string };
 /**
  * The focus the student has attached to their next message. `attached` is what a send carries and what the pane's pill
  * shows. `marker` is the purple "discussing" box on the document (a paragraph id). The tutor's own actions move the
- * marker only: a bullet or entry becomes attached only when the student names it (a click, or a send that names one).
+ * marker only: a bullet becomes attached only when the student names it (a click, or a send that names one).
  */
 export type FocusState = { attached: Target | null; marker: string | null };
 export const NO_FOCUS: FocusState = { attached: null, marker: null };
@@ -24,13 +24,12 @@ export function targetId(t: Target | null | undefined): string | null {
 
 export function focusReduce(state: FocusState, event: FocusEvent): FocusState {
   switch (event.kind) {
-    case "attach": {
-      const attached = pick(event.target);
-      return attached ? { attached, marker: targetId(attached) } : state;
-    }
+    case "attach":
+      return event.target.bullet_id ? { attached: { ...event.target }, marker: event.target.bullet_id } : state;
     case "clear":
       return NO_FOCUS;
     case "mark":
+      if (event.target && !event.target.bullet_id) return { ...state, marker: state.attached?.bullet_id ?? null };
       return { ...state, marker: targetId(event.target) };
     case "unmark":
       return state.marker === event.id ? { ...state, marker: null } : state;

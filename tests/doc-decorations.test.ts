@@ -5,7 +5,7 @@ import type { DocJSON, DocInline, DocParagraph } from "../src/lib/doc/types";
 import { paragraph, paragraphText } from "../src/lib/doc/model";
 import { docFromJSON } from "../src/lib/doc/extensions";
 import type { BulletFeedback } from "../src/lib/analysis";
-import { RATING, bulletInfo } from "../src/components/docDecorations";
+import { DISCUSSING_CLASS, RATING, bulletInfo } from "../src/components/docDecorations";
 import {
   buildHighlights,
   paragraphPlainText,
@@ -181,7 +181,7 @@ describe("changed vs master", () => {
 });
 
 describe("coach focus", () => {
-  const focusNodes = (set: Decoration[]) => set.filter((x) => cls(x) === "doc-focus");
+  const focusNodes = (set: Decoration[]) => set.filter((x) => cls(x) === DISCUSSING_CLASS);
 
   it("the focused paragraph gets one doc-focus node decoration and nothing else changes", () => {
     const without = decos(doc, { feedback: { b1: fb("weak") } });

@@ -113,7 +113,7 @@ function paragraphDecorations(node: PMNode, pos: number, opts: HighlightOptions)
   const master = opts.mode === "master";
 
   if (opts.focusId && id === opts.focusId) {
-    out.push(Decoration.node(pos, pos + node.nodeSize, { class: master ? DISCUSSING_CLASS : "doc-focus" }));
+    out.push(Decoration.node(pos, pos + node.nodeSize, { class: DISCUSSING_CLASS }));
   }
 
   const rewrite = master ? opts.pending?.[id] : undefined;

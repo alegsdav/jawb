@@ -234,8 +234,8 @@ export default function MasterResumePage() {
   const latestDoc = useRef<Resume | null>(null);
   latestDoc.current = resume;
   const onPickInDocument = useCallback((sel: DocSelection) => {
-    if (sel.kind === "section") return;
-    dispatchFocus({ kind: "attach", target: sel.kind === "bullet" ? { entry_id: sel.entryId, bullet_id: sel.bulletId } : { entry_id: sel.entryId } });
+    if (sel.kind !== "bullet") return;
+    dispatchFocus({ kind: "attach", target: { entry_id: sel.entryId, bullet_id: sel.bulletId } });
   }, []);
   const onEmptyCanvasPress = useCallback(() => dispatchFocus({ kind: "clear" }), []);
 

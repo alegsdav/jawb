@@ -49,8 +49,10 @@ describe("focus state (attached bullet): only the student attaches, and only × 
     expect(s).toEqual({ attached: { entry_id: ENTRY, bullet_id: BULLET }, marker: BULLET });
   });
 
-  it("a click on an entry attaches the entry", () => {
-    expect(focusReduce(NO_FOCUS, { kind: "attach", target: { entry_id: ENTRY } })).toEqual({ attached: { entry_id: ENTRY }, marker: ENTRY });
+  it("a click on an entry does nothing: no box, and a bullet already attached stays", () => {
+    expect(focusReduce(NO_FOCUS, { kind: "attach", target: { entry_id: ENTRY } })).toBe(NO_FOCUS);
+    const attached = { attached: { bullet_id: BULLET }, marker: BULLET };
+    expect(focusReduce(attached, { kind: "attach", target: { entry_id: ENTRY } })).toBe(attached);
   });
 
   it("a click on another bullet moves the attachment", () => {
@@ -77,6 +79,13 @@ describe("focus state (attached bullet): only the student attaches, and only × 
     expect(s).toEqual({ attached: null, marker: BULLET });
   });
 
+  it("a tutor mark on an entry draws no box there: the box goes back to the attached bullet, or away", () => {
+    const attached = { attached: { bullet_id: BULLET }, marker: OTHER };
+    expect(focusReduce(attached, { kind: "mark", target: { entry_id: ENTRY } })).toEqual({ attached: { bullet_id: BULLET }, marker: BULLET });
+    const markedOnly = { attached: null, marker: OTHER };
+    expect(focusReduce(markedOnly, { kind: "mark", target: { entry_id: ENTRY } })).toEqual({ attached: null, marker: null });
+  });
+
   it("a tutor marker leaves an existing attachment as it is", () => {
     const s = focusReduce({ attached: { bullet_id: BULLET }, marker: BULLET }, { kind: "mark", target: { bullet_id: OTHER } });
     expect(s).toEqual({ attached: { bullet_id: BULLET }, marker: OTHER });
@@ -94,8 +103,14 @@ describe("focus state (attached bullet): only the student attaches, and only × 
     expect(afterSend(s, undefined)).toBe(s);
   });
 
-  it("a send that names a target attaches it, so follow-ups stay on it", () => {
-    expect(afterSend(NO_FOCUS, { entry_id: ENTRY })).toEqual({ attached: { entry_id: ENTRY }, marker: ENTRY });
+  it("a send that names a bullet attaches it, so follow-ups stay on it", () => {
+    expect(afterSend(NO_FOCUS, { entry_id: ENTRY, bullet_id: BULLET })).toEqual({ attached: { entry_id: ENTRY, bullet_id: BULLET }, marker: BULLET });
+  });
+
+  it("a send that names only an entry leaves the focus as it is", () => {
+    expect(afterSend(NO_FOCUS, { entry_id: ENTRY })).toBe(NO_FOCUS);
+    const s = { attached: { bullet_id: BULLET }, marker: BULLET };
+    expect(afterSend(s, { entry_id: ENTRY })).toBe(s);
   });
 
   it("after the × a send carries no focus (pickSendFocus with nothing attached)", () => {

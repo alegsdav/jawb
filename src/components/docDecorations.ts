@@ -16,8 +16,8 @@ export const RATING: Record<Rating, { label: string; tint: string; text: string;
 };
 
 /**
- * The master page's discussing marker: the neutral accent outline (the job page's `doc-focus` style, in the accent
- * colour) on the bullet or entry the tutor is talking about. Only the master draws it; never printed.
+ * The discussing marker: the accent outline (`doc-focus`) on the bullet the student picked or the tutor is talking
+ * about. The master and job pages both draw it, on bullets only; never printed.
  */
 export const DISCUSSING_CLASS = "doc-discussing doc-focus";
 

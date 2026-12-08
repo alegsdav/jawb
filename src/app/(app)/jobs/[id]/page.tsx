@@ -4,7 +4,7 @@ import { DownloadIcon } from "@/components/icons";
 import { LoadingState } from "@/components/ui/loading-state";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import {
   bulletTextMap, emptyResume, isEmptyResume, normalizeResume, resumeDoc, resumeTextFields, resumeToPlainText, uid, withDoc,
@@ -73,6 +73,7 @@ import { ANALYZING_MAX_MS, claimAnalysis, failAnalysis, finishAnalysis, runState
 import { clearOrbClock, ORB_CLOCK_FRESH_MS, orbClockStart } from "@/lib/orbFill";
 import type { Memory } from "@/lib/tutor/types";
 import { applyPreparedEdit, GONE_BULLET, GONE_ENTRY, prepareEdit } from "@/lib/tutor/docBridge";
+import { focusReduce, NO_FOCUS } from "@/lib/tutor/targets";
 import { applyDocOp, structuralNote, type DocOpContext } from "@/lib/tutor/docOps";
 import { applyJobAction, JobOpError, jobActionNote } from "@/lib/tutor/jobOps";
 import { jobPlan } from "@/lib/tutor/jobPlan";
@@ -97,8 +98,6 @@ const ANALYZING_POLL_MS = 4000;
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 const LOCKED = { ok: false, error: "You've applied with this copy. Turn on “Keep editing” to change it." } as const;
-
-type Selection = { bullet_id?: string; entry_id?: string } | null;
 
 const looksLikeBreakdown = (v: unknown): v is PostingBreakdown =>
   typeof v === "object" && v !== null && Array.isArray((v as { requirements?: unknown }).requirements);
@@ -125,8 +124,7 @@ export default function JobPage() {
   const [latestLine, setLatestLine] = useState<string | null>(null);
   const [prep, setPrep] = useState<Prep>({ kind: "idle" });
   const [breakdown, setBreakdown] = useState<PostingBreakdown | null>(null);
-  const [selection, setSelection] = useState<Selection>(null);
-  const [focusMark, setFocusMark] = useState<Selection>(null);
+  const [focus, dispatchFocus] = useReducer(focusReduce, NO_FOCUS);
   const [rewritten, setRewritten] = useState<Map<string, { text: string; note: string }>>(new Map());
   const libraryRef = useRef<DocOpContext | null>(null);
   const [writing, setWriting] = useState(false);
@@ -738,11 +736,12 @@ export default function JobPage() {
     setError("");
   }
 
-  const onSelection = useCallback((sel: DocSelection | null) => {
-    if (!sel || sel.kind === "section") return;
-    setSelection(sel.kind === "bullet" ? { bullet_id: sel.bulletId } : { entry_id: sel.entryId });
+  const onPick = useCallback((sel: DocSelection) => {
+    if (sel.kind !== "bullet") return;
+    dispatchFocus({ kind: "attach", target: { entry_id: sel.entryId, bullet_id: sel.bulletId } });
     setTab((cur) => (cur === "resume" ? cur : "tutor"));
   }, []);
+  const onEmptyCanvasPress = useCallback(() => dispatchFocus({ kind: "clear" }), []);
 
   async function downloadPdf() {
     if (!resume || !job) return;
@@ -1049,7 +1048,7 @@ export default function JobPage() {
   };
 
   const bridge: DocBridge = {
-    selection,
+    selection: focus.attached,
     bulletText: (bid) => bulletTextMap(docLatest.current ?? emptyResume()).get(bid) ?? null,
     targetText: (t) =>
       t.bullet_id
@@ -1070,11 +1069,8 @@ export default function JobPage() {
       return { ok: true };
     },
     focus: (target, mode = "mark") => {
-      if (!target) {
-        setSelection(null);
-        setFocusMark(null);
-      } else if (mode === "attach") setSelection(target);
-      else setFocusMark(target);
+      if (!target) dispatchFocus({ kind: "clear" });
+      else dispatchFocus(mode === "attach" ? { kind: "attach", target } : { kind: "mark", target });
     },
     pageCount: measure.pages,
     pagesMeasured,
@@ -1292,10 +1288,11 @@ export default function JobPage() {
                     commentSlot={commentEl}
                     reveal={reveal}
                     quiet={quiet}
-                    onSelectionChange={onSelection}
+                    onPick={onPick}
+                    onEmptyPress={onEmptyCanvasPress}
                     commandsRef={commandsRef}
                     onFormatStateChange={setFormatState}
-                    focusId={focusMark?.bullet_id ?? focusMark?.entry_id ?? null}
+                    focusId={focus.marker}
                   />
                 </EditorCanvas>
                 <StatusBar
