@@ -671,7 +671,6 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
         input.text,
         ...history.filter((m) => m.role === "user").slice(-3).map((m) => m.content),
       ];
-      guard.requestTexts = guard.userTexts.filter((t) => asksForEdit(t));
       const cfg = opts.config ?? tutorConfig();
       let vectorsLoad: Promise<TurnVectors> | null = null;
       const loadVectorsCached = () => (vectorsLoad ??= loadVectorsOrEmpty(deps));

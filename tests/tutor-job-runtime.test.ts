@@ -284,19 +284,27 @@ describe("runTutorTurn in job scope", () => {
     expect(actions.map((a) => a.action.type === "add_skill" && a.action.text)).toEqual(["Linux"]);
   });
 
-  it("does not let a skill the student only asked about back an add_skill", async () => {
+  it("adds keywords pasted in one message when the next one says to add them", async () => {
     const store = jobStore();
-    await turn(store, "I've never used Docker, should I learn it?", modelFor(textStream("Maybe.")));
+    await turn(store, "Missing from your resume:Linux\nMissing from your resume:Docker", modelFor(textStream("Want these added?")));
     const onRejected = vi.fn();
     const model = modelFor(
       callsStream([
-        ["add_skill", { text: "Python", fact_ids: [] }],
+        ["add_skill", { text: "Linux", fact_ids: [] }],
         ["add_skill", { text: "Docker", fact_ids: [] }],
       ]),
       textStream("Added."),
     );
-    const actions = await turn(store, "add Python to my skills", model, { onRejected });
-    expect(actions.map((a) => a.action.type === "add_skill" && a.action.text)).toEqual(["Python"]);
+    const actions = await turn(store, "add them to my skills", model, { onRejected });
+    expect(actions.map((a) => a.action.type === "add_skill" && a.action.text)).toEqual(["Linux", "Docker"]);
+    expect(onRejected).not.toHaveBeenCalled();
+  });
+
+  it("adds no skill in a turn where the student only asks a question", async () => {
+    const onRejected = vi.fn();
+    const model = modelFor(callsStream([["add_skill", { text: "Docker", fact_ids: [] }]]), textStream("Maybe."));
+    const actions = await turn(jobStore(), "I've never used Docker, should I learn it?", model, { onRejected });
+    expect(actions).toEqual([]);
     expect(onRejected).toHaveBeenCalledTimes(1);
   });
 

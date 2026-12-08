@@ -10,12 +10,14 @@ So an explicit request from the student is the backing for what it names:
 
 ## What enforces it
 
-- **The student's requests reach validation.** `ValidationContext.requestTexts` (`src/lib/tutor/actions.ts`) holds those of this message and the student's last three that ask for an edit (`asksForEdit`). A question or a pasted posting is not a request, so a skill only mentioned there backs nothing. `src/lib/tutor/runtime.ts` fills it for every turn.
-- **add_skill** (`src/lib/tutor/actions.ts`) is accepted when a cited fact, the resume text or one of `requestTexts` names the skill, using the same whole-word check (`keywordInText`, no plurals). A skill nothing backs is still refused.
+- **The student's words reach validation.** `ValidationContext.userTexts` (`src/lib/tutor/actions.ts`) holds this message and the student's last three. `src/lib/tutor/runtime.ts` fills it for every turn. `add_skill` is a job-only action, so it applies only when the student's current message asks for an edit (`structuralGate`, `asksForEdit`); a question never adds a skill.
+- **add_skill** (`src/lib/tutor/actions.ts`) is accepted when a cited fact, the resume text or one of `userTexts` names the skill, using the same whole-word check (`keywordInText`, no plurals). A skill nothing backs is still refused.
 - **Numbers** go through a fact. A number the student gives is saved with `save_fact` (which must be traceable to their message) and cited, so the number guard (server, `src/lib/tutor/guard.ts`, and the client's `prepareEdit` in `src/lib/tutor/docBridge.ts`) is unchanged. The guard does not read the student's messages directly, which keeps ADR 0010's rule intact: a number is backed by a cited fact, the bullet's own text or the student's answers as saved facts.
 - **The prompt** (`src/lib/promptRules.ts`, `STUDENT_REQUEST_WINS`) tells the tutor to do an explicit request. `NO_INVENTED_FACTS` is unchanged: the tutor never invents. `STUDENT_REQUEST_WINS` is added to the tutor's rules in `src/lib/tutor/prompt.ts`, so the master and job tutors both get it. The master resume review never adds content, so it does not get it.
 
 ## Consequences
+
+- The check matches words, not intent. Once the current message asks for an edit, a skill the student named in any of their recent messages passes, even one they only asked about or took back, and a short name can match an everyday word ("Go ahead…"). This is accepted: the validator's job is to stop terms that only the posting or the model supplied, and the prompt keeps the tutor from adding unrequested skills. Tightening it to parse intent refused real requests, such as a keyword list pasted in one message followed by "add them".
 
 - A student's request to add a skill, change a bullet or claim a number is carried out in the same turn, and the validator accepts it only when the student's own text names it.
 - The tutor's own suggestions keep the old bar: a fact, a resume line or a student message must back them.

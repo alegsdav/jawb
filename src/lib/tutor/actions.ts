@@ -345,7 +345,6 @@ export type ValidationContext = {
   savedBullets: Map<string, string>;
   docText: string;
   userTexts?: string[];
-  requestTexts?: string[];
 };
 
 export type ValidationResult = { ok: true; action: TutorAction } | { ok: false; reason: string };
@@ -485,13 +484,13 @@ function checkAction(action: TutorAction, ctx: ValidationContext): ValidationRes
     case "add_skill": {
       if (!citesOwnFacts(action.fact_ids)) return bad("a cited fact does not exist");
       const skill = action.text.trim().replace(/^\s*(?:missing from your resume|on your resume)\s*:\s*/i, "").trim();
-      if (/[,;]/.test(skill)) return bad("add_skill takes one bare skill name per call");
       const lines = (t: string) => t.split(/\r?\n/);
       const names = (t: string) => skill.length > 0 && lines(t).some((l) => keywordInText(skill, l, { plurals: false }));
-      const backed =
-        action.fact_ids.some((id) => names(ctx.factsById.get(id)?.text ?? "")) ||
-        names(ctx.docText) ||
-        (ctx.requestTexts ?? []).some(names);
+      if (action.fact_ids.some((id) => names(ctx.factsById.get(id)?.text ?? "")) || names(ctx.docText)) {
+        return { ok: true, action: { ...action, text: skill } };
+      }
+      if (/[,;]/.test(skill)) return bad("add_skill takes one bare skill name per call");
+      const backed = (ctx.userTexts ?? []).some(names);
       if (!backed) return bad("a skill needs a cited fact, a resume line or the student's own message that names it");
       return { ok: true, action: { ...action, text: skill } };
     }
