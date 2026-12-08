@@ -73,7 +73,7 @@ export function auditAction(action: TutorAction, input: AuditInput): string[] {
     if (!t.ok) problems.push(`provenance: ${t.reason}`);
   }
   if (action.type === "propose_edit") {
-    const bad = unbackedNumbers(action.after, [...editBacking(action, input.memory, input.master), ...input.userTexts]);
+    const bad = unbackedNumbers(action.after, editBacking(action, input.memory, input.master));
     if (bad.length) problems.push(`unlabeled number(s) ${bad.join(", ")} in propose_edit.after`);
   }
   return problems;

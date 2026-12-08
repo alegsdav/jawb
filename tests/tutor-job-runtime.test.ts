@@ -109,6 +109,15 @@ const callStream = (toolName: string, input: unknown, toolCallId = "call-1") => 
   }),
 });
 
+const callsStream = (calls: Array<[string, unknown]>) => ({
+  stream: simulateReadableStream({
+    chunks: [
+      ...calls.map(([toolName, input], i) => ({ type: "tool-call", toolCallId: `call-${i}`, toolName, input: JSON.stringify(input) })),
+      { type: "finish", finishReason: { unified: "tool-calls", raw: undefined }, logprobs: undefined, usage },
+    ] as never[],
+  }),
+});
+
 const modelFor = (...steps: ReturnType<typeof textStream>[]) => new MockLanguageModelV4({ doStream: steps as never });
 
 async function readActions(res: Response): Promise<TutorActionResult[]> {
@@ -251,6 +260,22 @@ describe("runTutorTurn in job scope", () => {
     const actions = await turn(jobStore(), "Cut that bullet and swap it", model, { onRejected });
     expect(actions.map((a) => a.action.type)).toEqual(["cut"]);
     expect(onRejected).toHaveBeenCalledWith(expect.objectContaining({ reason: `${BULLET_ID} was removed earlier in this turn` }));
+  });
+
+  it("applies every skill the student names in one message, past the three-edit cap", async () => {
+    const onRejected = vi.fn();
+    const model = modelFor(
+      callsStream([
+        ["add_skill", { text: "Linux", fact_ids: [] }],
+        ["add_skill", { text: "Git", fact_ids: [] }],
+        ["add_skill", { text: "Docker", fact_ids: [] }],
+        ["add_skill", { text: "Pandas", fact_ids: [] }],
+      ]),
+      textStream("Added."),
+    );
+    const actions = await turn(jobStore(), "add Linux, Git, Docker and Pandas to my skills", model, { onRejected });
+    expect(actions.map((a) => a.action.type)).toEqual(["add_skill", "add_skill", "add_skill", "add_skill"]);
+    expect(onRejected).not.toHaveBeenCalled();
   });
 
   it("does not offer requirement_ids to the master tutor", async () => {

@@ -286,7 +286,7 @@ describe("swap_bullet", () => {
   });
 });
 
-const NO_SKILL = "a skill needs a cited fact or a resume line that names it";
+const NO_SKILL = "a skill needs a cited fact, a resume line or the student's own message that names it";
 
 describe("add_skill", () => {
   it("accepts a skill named in a fact the student owns", () => {
@@ -360,6 +360,21 @@ describe("add_skill", () => {
   it("accepts a skill that a cited fact names even when the resume does not", () => {
     const ctx = contextFor(resumeWithLines("Shipped C++ firmware"), "job");
     expect(reasonOf({ type: "add_skill", text: "pandas", fact_ids: [ETL_FACT] }, ctx)).toBe("ok");
+  });
+
+  it("strips the keyword chip prefix and returns the bare skill name", () => {
+    const base = contextFor(resumeWithLines("Shipped Python ETL"), "job");
+    const ctx = { ...base, userTexts: ["Missing from your resume:Linux"] };
+    const r = validateAction({ type: "add_skill", text: "Missing from your resume:Linux", fact_ids: [] }, ctx);
+    expect(r.ok && r.action.type === "add_skill" && r.action.text).toBe("Linux");
+    const onResume = validateAction({ type: "add_skill", text: "  on your resume:  Python ", fact_ids: [] }, base);
+    expect(onResume.ok && onResume.action.type === "add_skill" && onResume.action.text).toBe("Python");
+  });
+
+  it("refuses a comma or semicolon list in one add_skill call", () => {
+    const ctx = { ...contextFor(resumeWithLines("Shipped Python ETL"), "job"), userTexts: ["add Linux, Docker to skills"] };
+    expect(reasonOf({ type: "add_skill", text: "Linux, Docker", fact_ids: [] }, ctx)).toBe("add_skill takes one bare skill name per call");
+    expect(reasonOf({ type: "add_skill", text: "Linux; Docker", fact_ids: [] }, ctx)).toBe("add_skill takes one bare skill name per call");
   });
 
   it("accepts skills the student asked for in this message, with no fact", () => {

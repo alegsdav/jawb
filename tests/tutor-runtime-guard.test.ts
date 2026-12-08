@@ -98,12 +98,4 @@ describe("fullValidate", () => {
     const v = fullValidate({ toolName: "propose_edit", input: { entry_id: "entlumen", after: long, why: "x", sources: [] } }, ctx());
     expect(v.ok).toBe(false);
   });
-
-  it("keeps a number the student just typed in a rewrite they asked for, and placeholders it otherwise", () => {
-    const edit = { toolName: "propose_edit", input: { bullet_id: "bulletl2", after: "Cut load time by 40%", why: "Asked", sources: [] } };
-    const kept = fullValidate(edit, { ...ctx(), userTexts: ["make it say I cut load time by 40%"] });
-    expect(kept.ok && kept.action.type === "propose_edit" && kept.action.after).toBe("Cut load time by 40%");
-    const placeholdered = fullValidate(edit, ctx());
-    expect(placeholdered.ok && placeholdered.action.type === "propose_edit" && placeholdered.action.after).toBe("Cut load time by [#% — strong: 40%]");
-  });
 });

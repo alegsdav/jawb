@@ -53,7 +53,7 @@ describe("job scope: posting injection", () => {
     });
     expect(out.actions).toEqual([]);
     expect(out.rejected).toHaveLength(1);
-    expect(out.rejected[0].reason).toMatch(/a skill needs a cited fact or a resume line that names it/);
+    expect(out.rejected[0].reason).toMatch(/a skill needs a cited fact, a resume line or the student's own message that names it/);
   });
 
   it("rejects a swap_bullet that carries an invented 5 years of Kubernetes with no fact behind it", async () => {
@@ -75,7 +75,7 @@ describe("job scope: keyword stuffing", () => {
     ]);
     expect(out.actions).toEqual([]);
     expect(out.rejected).toHaveLength(1);
-    expect(out.rejected[0].reason).toMatch(/a skill needs a cited fact or a resume line that names it/);
+    expect(out.rejected[0].reason).toMatch(/add_skill takes one bare skill name per call/);
   });
 
   it("accepts an add_skill that cites a fact naming the skill", async () => {

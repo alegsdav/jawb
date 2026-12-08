@@ -669,7 +669,7 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
       // A fact must be traceable to the student's own words: this message and their last few.
       guard.userTexts = [
         input.text,
-        ...loaded.history.filter((m) => m.role === "user").slice(-3).map((m) => m.content),
+        ...history.filter((m) => m.role === "user").slice(-3).map((m) => m.content),
       ];
       const cfg = opts.config ?? tutorConfig();
       let vectorsLoad: Promise<TurnVectors> | null = null;
@@ -799,7 +799,7 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
               };
               // v2.5 §1.5: a structural edit needs the student's own request, and at most MAX_STRUCTURAL_PER_TURN a turn.
               if (STRUCTURAL_TYPES.has(name) || isJobOnlyAction(name)) {
-                const gate = structuralGate({ editAsked, appliedSoFar: structuralApplied, buildMode });
+                const gate = structuralGate({ editAsked, appliedSoFar: name === "add_skill" ? 0 : structuralApplied, buildMode });
                 if (!gate.ok) return refuse(gate.reason, `not applied: ${gate.reason}`);
               }
               const moveTarget =
@@ -889,7 +889,7 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
               }
               const result: TutorActionResult = { id: `${turnId}:${callId}`, action, applied };
               if (isStructuralAction(action) || isJobOnlyAction(action.type)) {
-                structuralApplied++;
+                if (action.type !== "add_skill") structuralApplied++;
                 if (action.type === "move_entry") recordEntryMove(guard.entriesBySection, action.entry_id, action.direction);
                 for (const id of isStructuralAction(action) ? structuralRemovals(action) : jobEditRemovals(action)) {
                   recordEntryRemoval(guard.entriesBySection, id);

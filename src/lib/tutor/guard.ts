@@ -56,7 +56,7 @@ export function fullValidate(raw: { toolName: string; input: unknown }, ctx: Gua
     const cited = action.sources.flatMap((s) => (s.kind === "fact" ? [ctx.factsById.get(s.fact_id)?.text ?? ""] : []));
     // The bullet's own current text backs its numbers too; `before` is the master's text, never the model's.
     const current = action.bullet_id ? ctx.bulletTexts.get(action.bullet_id) ?? "" : "";
-    const guarded = guardEditNumbers(action.after, [...cited, ...(ctx.userTexts ?? [])], current);
+    const guarded = guardEditNumbers(action.after, cited, current);
     if (guarded.text.length > 400) return { ok: false, reason: "after is too long once its placeholders are added" };
     const before = action.bullet_id ? ctx.bulletTexts.get(action.bullet_id) ?? action.before : action.before;
     action = { ...action, after: guarded.text, before };
@@ -67,7 +67,7 @@ export function fullValidate(raw: { toolName: string; input: unknown }, ctx: Gua
       action = { ...action, text: saved };
     } else {
       const cited = action.fact_ids.map((id) => ctx.factsById.get(id)?.text ?? "");
-      const guarded = guardEditNumbers(action.text, [...cited, ...(ctx.userTexts ?? [])], ctx.bulletTexts.get(action.bullet_id) ?? "");
+      const guarded = guardEditNumbers(action.text, cited, ctx.bulletTexts.get(action.bullet_id) ?? "");
       if (guarded.text.length > 400) return { ok: false, reason: "text is too long once its placeholders are added" };
       action = { ...action, text: guarded.text };
     }
