@@ -29,7 +29,7 @@ export function focusReduce(state: FocusState, event: FocusEvent): FocusState {
     case "clear":
       return NO_FOCUS;
     case "mark":
-      if (event.target && !event.target.bullet_id) return state;
+      if (event.target && !event.target.bullet_id) return { ...state, marker: state.attached?.bullet_id ?? null };
       return { ...state, marker: targetId(event.target) };
     case "unmark":
       return state.marker === event.id ? { ...state, marker: null } : state;

@@ -79,10 +79,11 @@ describe("focus state (attached bullet): only the student attaches, and only × 
     expect(s).toEqual({ attached: null, marker: BULLET });
   });
 
-  it("a tutor mark on an entry leaves the marker as it is", () => {
-    const marked = { attached: { bullet_id: BULLET }, marker: BULLET };
-    expect(focusReduce(marked, { kind: "mark", target: { entry_id: ENTRY } })).toBe(marked);
-    expect(focusReduce(NO_FOCUS, { kind: "mark", target: { entry_id: ENTRY } })).toBe(NO_FOCUS);
+  it("a tutor mark on an entry draws no box there: the box goes back to the attached bullet, or away", () => {
+    const attached = { attached: { bullet_id: BULLET }, marker: OTHER };
+    expect(focusReduce(attached, { kind: "mark", target: { entry_id: ENTRY } })).toEqual({ attached: { bullet_id: BULLET }, marker: BULLET });
+    const markedOnly = { attached: null, marker: OTHER };
+    expect(focusReduce(markedOnly, { kind: "mark", target: { entry_id: ENTRY } })).toEqual({ attached: null, marker: null });
   });
 
   it("a tutor marker leaves an existing attachment as it is", () => {
