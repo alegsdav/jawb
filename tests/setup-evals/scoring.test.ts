@@ -1,8 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { buildBreakdown, normalizeBreakdown, postingBreakdownSchema, type Requirement } from "@/lib/posting/breakdown";
 import { buildMatchMap, normalizeMatch } from "@/lib/posting/match";
 import { CASES, type SetupCase } from "./cases";
-import { modelFromEnv } from "./models";
+import { GenerateError, geminiModel, modelFromEnv } from "./models";
 import {
   breakdownAnswer,
   costOf,
@@ -51,7 +51,6 @@ describe("setup eval fixtures", () => {
         expect(c.bullets.length).toBeGreaterThanOrEqual(4);
         expect(c.bullets.length).toBeLessThanOrEqual(8);
         expect(c.facts.length).toBeLessThanOrEqual(6);
-        expect(c.facts.length).toBeLessThan(60);
         expect(c.experiences.length).toBeGreaterThanOrEqual(1);
         expect(c.experiences.length).toBeLessThanOrEqual(4);
       });
@@ -96,6 +95,15 @@ describe("setup eval fixtures", () => {
         ]);
         for (const key of keys) {
           if (c.expected.status[key] !== "not_shown") expect(backed.has(key)).toBe(true);
+        }
+      });
+
+      it("keeps each anyOf out of the other requirements in the same case", () => {
+        for (const r of c.breakdown.requirements) {
+          for (const other of c.breakdown.requirements) {
+            if (other === r) continue;
+            for (const a of r.anyOf) expect(other.text.toLowerCase(), `${r.key} anyOf "${a}" in ${other.key}`).not.toContain(a);
+          }
         }
       });
 
@@ -226,6 +234,22 @@ describe("scorers", () => {
     });
   });
 
+  it("matches each model requirement to one expected requirement at most", () => {
+    const full = caseById("sales-account-exec");
+    const c: SetupCase = { ...full, breakdown: { ...full.breakdown, requirements: full.breakdown.requirements.slice(0, 2) } };
+    const [first, second] = c.breakdown.requirements;
+    const merged: Requirement = {
+      id: "r1",
+      kind: "responsibility",
+      text: `${first.text}. ${second.text}`,
+      weight: "must",
+      order: 0,
+      repeated: false,
+    };
+    const b = normalizeBreakdown(breakdownAnswer(c), c.posting, NOW)!;
+    expect(scoreBreakdown(c, { ...b, requirements: [merged] }).requirementRecall).toBe(0.5);
+  });
+
   it("drops recall when a requirement text lacks its keywords", () => {
     const c = caseById("sales-account-exec");
     const b = normalizeBreakdown(breakdownAnswer(c), c.posting, NOW)!;
@@ -267,16 +291,61 @@ describe("scorers", () => {
 
   it("summarizes means, tokens and cost", () => {
     const s = summarize([
-      { caseId: "a", scores: { x: 1, y: 0 }, tokens: 100, cost: 0.5 },
-      { caseId: "b", scores: { x: 0, y: 0.5 }, tokens: 300, cost: 1.5 },
+      { caseId: "a", failed: false, scores: { x: 1, y: 0 }, tokens: 100, cost: 0.5 },
+      { caseId: "b", failed: false, scores: { x: 0, y: 0.5 }, tokens: 300, cost: 1.5 },
     ]);
-    expect(s).toEqual({ cases: 2, means: { x: 0.5, y: 0.25 }, tokens: 400, cost: 2 });
-    expect(summarize([{ caseId: "a", scores: { x: 1 }, tokens: 1, cost: null }]).cost).toBeNull();
+    expect(s).toEqual({ cases: 2, failed: 0, means: { x: 0.5, y: 0.25 }, tokens: 400, cost: 2 });
+    expect(summarize([{ caseId: "a", failed: false, scores: { x: 1 }, tokens: 1, cost: null }]).cost).toBeNull();
   });
 
-  it("reads the model name from the environment and rejects unknown names", () => {
-    expect(typeof modelFromEnv("gemini").generate).toBe("function");
-    expect(() => modelFromEnv("no-such-model")).toThrow(/Unknown SETUP_EVAL_MODEL/);
+  it("leaves failed cases out of the means but keeps their tokens and cost in the totals", () => {
+    const s = summarize([
+      { caseId: "a", failed: false, scores: { x: 1 }, tokens: 100, cost: 0.5 },
+      { caseId: "b", failed: true, scores: {}, tokens: 40, cost: 0.25 },
+    ]);
+    expect(s).toEqual({ cases: 2, failed: 1, means: { x: 1 }, tokens: 140, cost: 0.75 });
+    expect(summarize([{ caseId: "b", failed: true, scores: {}, tokens: 0, cost: 0 }]).means).toEqual({});
+  });
+
+  it("reads the model name from SETUP_EVAL_MODEL and rejects unknown names", () => {
+    vi.stubEnv("SETUP_EVAL_MODEL", "gemini");
+    expect(typeof modelFromEnv().generate).toBe("function");
+    vi.stubEnv("SETUP_EVAL_MODEL", "no-such-model");
+    expect(() => modelFromEnv()).toThrow(/Unknown SETUP_EVAL_MODEL/);
+    vi.unstubAllEnvs();
+  });
+
+  it("defaults to gemini when SETUP_EVAL_MODEL is unset", () => {
+    vi.stubEnv("SETUP_EVAL_MODEL", "");
+    expect(typeof modelFromEnv().generate).toBe("function");
+    vi.unstubAllEnvs();
+  });
+
+  it("keeps the usage of a reply that cannot be parsed on the error", async () => {
+    vi.stubEnv("GEMINI_API_KEY", "test-key");
+    vi.stubGlobal(
+      "fetch",
+      async () =>
+        new Response(
+          JSON.stringify({
+            candidates: [{ content: { parts: [{ text: "not json at all" }] } }],
+            usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 5, totalTokenCount: 15 },
+          }),
+          { status: 200 },
+        ),
+    );
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const err = await geminiModel()
+        .generate("prompt")
+        .catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(GenerateError);
+      expect((err as GenerateError).usage?.totalTokens).toBe(15);
+    } finally {
+      errors.mockRestore();
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
   });
 });
 

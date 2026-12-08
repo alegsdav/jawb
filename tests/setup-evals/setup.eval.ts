@@ -4,7 +4,7 @@ import type { TokenUsage } from "@/lib/gemini";
 import { buildBreakdown } from "@/lib/posting/breakdown";
 import { buildMatchMap } from "@/lib/posting/match";
 import { CASES } from "./cases";
-import { modelFromEnv, type SetupModel } from "./models";
+import { GenerateError, modelFromEnv, type SetupModel } from "./models";
 import {
   embedUnavailable,
   scoreBreakdown,
@@ -13,13 +13,15 @@ import {
   toMatchInput,
   tokensOf,
   totalCost,
+  type BreakdownScores,
+  type MatchScores,
   type Scored,
 } from "./scoring";
 
 const HAS_KEY = Boolean(process.env.GEMINI_API_KEY);
 
 type Call = { json: unknown; usage: TokenUsage | null; error?: string };
-type Run = Scored & { calls: Call[] };
+type Run = Scored & { calls: Call[]; error: string | null };
 
 const breakdownRuns: Run[] = [];
 const matchRuns: Run[] = [];
@@ -36,14 +38,23 @@ function recording(model: SetupModel, calls: Call[]) {
       return out.json;
     } catch (e) {
       call.error = e instanceof Error ? e.message : String(e);
+      if (e instanceof GenerateError) call.usage = e.usage;
       throw e;
     }
   };
 }
 
-function run(caseId: string, scores: Record<string, number>, calls: Call[], model: string): Run {
+function run(caseId: string, scores: Record<string, number> | null, calls: Call[], model: string, error: unknown): Run {
   const usages = calls.map((c) => c.usage);
-  return { caseId, scores, calls, tokens: tokensOf(usages), cost: totalCost(model, usages) };
+  return {
+    caseId,
+    failed: error !== null,
+    error: error === null ? null : error instanceof Error ? error.message : String(error),
+    scores: scores ?? {},
+    calls,
+    tokens: tokensOf(usages),
+    cost: totalCost(model, usages),
+  };
 }
 
 const round = (scores: Record<string, number>) =>
@@ -55,6 +66,7 @@ function table(title: string, runs: Run[]) {
   const total = summarize(runs);
   const rows = runs.map((r) => ({
     case: r.caseId,
+    failed: r.failed,
     ...round(r.scores),
     calls: r.calls.length,
     tokens: r.tokens,
@@ -64,7 +76,8 @@ function table(title: string, runs: Run[]) {
   console.table([
     ...rows,
     {
-      case: "TOTAL (mean)",
+      case: "TOTAL (mean of passing cases)",
+      failed: total.failed,
       ...round(total.means),
       calls: runs.reduce((s, r) => s + r.calls.length, 0),
       tokens: total.tokens,
@@ -97,17 +110,33 @@ describe("Setup: posting breakdown and match map on made-up postings", () => {
       modelName = model.name;
 
       const breakdownCalls: Call[] = [];
-      const breakdown = await buildBreakdown(c.posting, { generate: recording(model, breakdownCalls) });
-      breakdownRuns.push(run(c.id, scoreBreakdown(c, breakdown), breakdownCalls, model.name));
+      let breakdownScores: BreakdownScores | null = null;
+      let breakdownError: unknown = null;
+      try {
+        const breakdown = await buildBreakdown(c.posting, { generate: recording(model, breakdownCalls) });
+        breakdownScores = scoreBreakdown(c, breakdown);
+      } catch (e) {
+        breakdownError = e;
+      }
+      breakdownRuns.push(run(c.id, breakdownScores, breakdownCalls, model.name, breakdownError));
 
       const matchCalls: Call[] = [];
-      const map = await buildMatchMap(toMatchInput(c), {
-        embed: embedUnavailable,
-        factVectors: new Map(),
-        generate: recording(model, matchCalls),
-      });
-      const usable = matchCalls[matchCalls.length - 1].json;
-      matchRuns.push(run(c.id, scoreMatch(c, usable, map), matchCalls, model.name));
+      let matchScores: MatchScores | null = null;
+      let matchError: unknown = null;
+      try {
+        const map = await buildMatchMap(toMatchInput(c), {
+          embed: embedUnavailable,
+          factVectors: new Map(),
+          generate: recording(model, matchCalls),
+        });
+        matchScores = scoreMatch(c, matchCalls[matchCalls.length - 1].json, map);
+      } catch (e) {
+        matchError = e;
+      }
+      matchRuns.push(run(c.id, matchScores, matchCalls, model.name, matchError));
+
+      if (breakdownError !== null) throw breakdownError;
+      if (matchError !== null) throw matchError;
     });
   }
 });

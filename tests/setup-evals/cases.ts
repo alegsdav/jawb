@@ -77,7 +77,8 @@ export const CASES: SetupCase[] = [
         { key: "prospect", kind: "responsibility", weight: "must", text: "Prospect and qualify inbound and outbound leads every day", anyOf: ["prospect"] },
         { key: "cycle", kind: "responsibility", weight: "must", text: "Own the full sales cycle, from first call to close", anyOf: ["full sales cycle"], repeated: true },
         { key: "demo", kind: "responsibility", weight: "must", text: "Run product demos for small business owners over video", anyOf: ["demo"] },
-        { key: "crm", kind: "qualification", weight: "must", text: "Experience with Salesforce or another CRM", anyOf: ["salesforce", "crm"] },
+        { key: "pipeline", kind: "responsibility", weight: "must", text: "Keep every deal and next step current in Salesforce", anyOf: ["every deal"] },
+        { key: "crm", kind: "qualification", weight: "must", text: "Experience with Salesforce or another CRM", anyOf: ["another crm"] },
         { key: "degree", kind: "qualification", weight: "must", text: "Bachelor's degree or equivalent sales experience", anyOf: ["bachelor", "degree"] },
         { key: "presenting", kind: "qualification", weight: "must", text: "Comfortable presenting to executives and decision makers", anyOf: ["presenting", "executives"] },
         { key: "cold", kind: "qualification", weight: "nice", text: "Cold calling experience is a plus", anyOf: ["cold calling"] },
@@ -102,8 +103,8 @@ export const CASES: SetupCase[] = [
       { id: "e2", kind: "education", title: "B.S. Marketing (expected 2027)", org: "Alder Ridge University" },
     ],
     expected: {
-      status: { prospect: "matched", cycle: "partial", demo: "not_shown", crm: "partial", degree: "matched", presenting: "partial", cold: "not_shown", spanish: "not_shown" },
-      bulletBacks: { b1: ["prospect"], b2: ["cycle"], b3: ["crm"], b4: [], b5: [] },
+      status: { prospect: "matched", cycle: "partial", demo: "not_shown", pipeline: "partial", crm: "partial", degree: "matched", presenting: "partial", cold: "not_shown", spanish: "not_shown" },
+      bulletBacks: { b1: ["prospect"], b2: ["cycle"], b3: ["crm", "pipeline"], b4: [], b5: [] },
       factBacks: { f1: ["degree"], f2: ["presenting"] },
     },
   },
@@ -143,8 +144,9 @@ export const CASES: SetupCase[] = [
         { key: "rest", kind: "responsibility", weight: "must", text: "Build small REST endpoints and the query layer behind them", anyOf: ["rest endpoint"] },
         { key: "unittest", kind: "responsibility", weight: "must", text: "Write unit tests with pytest or Jest before every merge", anyOf: ["unit test", "pytest", "jest"] },
         { key: "review", kind: "responsibility", weight: "must", text: "Contribute to code reviews", anyOf: ["code review"] },
+        { key: "commitflow", kind: "responsibility", weight: "must", text: "Use Git and pull requests for all changes, with a clear commit history", anyOf: ["commit history"] },
         { key: "sql", kind: "qualification", weight: "must", text: "Familiarity with SQL databases such as PostgreSQL", anyOf: ["sql", "postgres"] },
-        { key: "git", kind: "qualification", weight: "must", text: "Experience with Git and pull requests", anyOf: ["pull request", "version control"] },
+        { key: "git", kind: "qualification", weight: "must", text: "Experience with Git and pull requests", anyOf: ["experience with git"] },
         { key: "docker", kind: "qualification", weight: "nice", text: "Experience with Docker is a plus", anyOf: ["docker"] },
         { key: "aws", kind: "qualification", weight: "nice", text: "Knowledge of AWS is a plus", anyOf: ["aws"] },
       ],
@@ -169,8 +171,8 @@ export const CASES: SetupCase[] = [
       { id: "e3", kind: "work", title: "Barista", org: "Hilltop Coffee" },
     ],
     expected: {
-      status: { python: "matched", rest: "partial", unittest: "matched", review: "not_shown", sql: "matched", git: "matched", docker: "matched", aws: "partial" },
-      bulletBacks: { b1: ["python", "unittest"], b2: ["python"], b3: ["git"], b4: ["sql", "rest"], b5: [], b6: [] },
+      status: { python: "matched", rest: "partial", unittest: "matched", review: "not_shown", commitflow: "partial", sql: "matched", git: "matched", docker: "matched", aws: "partial" },
+      bulletBacks: { b1: ["python", "unittest"], b2: ["python"], b3: ["git", "commitflow"], b4: ["sql", "rest"], b5: [], b6: [] },
       factBacks: { f1: ["aws"], f2: ["docker"] },
     },
   },
@@ -204,7 +206,7 @@ export const CASES: SetupCase[] = [
     breakdown: {
       overview: "A summer analyst intern who cleans sales data, builds dashboards and presents findings to merchandising managers.",
       requirements: [
-        { key: "clean", kind: "responsibility", weight: "must", text: "Clean and analyze weekly sales datasets in SQL and Excel", anyOf: ["sql", "excel"] },
+        { key: "clean", kind: "responsibility", weight: "must", text: "Clean and analyze weekly sales datasets in SQL and Excel", anyOf: ["sales datasets", "excel"] },
         { key: "dash", kind: "responsibility", weight: "must", text: "Build dashboards in Tableau or Power BI for the merchandising leads", anyOf: ["tableau", "power bi"] },
         { key: "kpi", kind: "responsibility", weight: "must", text: "Track KPIs for the weekly business review, and flag changes early", anyOf: ["kpi"] },
         { key: "present", kind: "responsibility", weight: "must", text: "Present findings to non-technical managers in short, clear slides", anyOf: ["non-technical", "present"], repeated: true },
@@ -336,7 +338,7 @@ export const CASES: SetupCase[] = [
     breakdown: {
       overview: "A coordinator who runs social, newsletter and campaign reporting for a bakery group.",
       requirements: [
-        { key: "social", kind: "responsibility", weight: "must", text: "Plan and schedule social media posts across three channels each week", anyOf: ["social media"], repeated: true },
+        { key: "social", kind: "responsibility", weight: "must", text: "Plan and schedule social media posts across three channels each week", anyOf: ["schedule social media"], repeated: true },
         { key: "news", kind: "responsibility", weight: "must", text: "Write email newsletters and short blog posts", anyOf: ["newsletter", "blog"] },
         { key: "analytics", kind: "responsibility", weight: "must", text: "Track campaign results in Google Analytics and report them monthly", anyOf: ["google analytics"] },
         { key: "freelance", kind: "responsibility", weight: "must", text: "Coordinate with freelance photographers and graphic designers", anyOf: ["freelance"] },
@@ -603,7 +605,7 @@ export const CASES: SetupCase[] = [
     breakdown: {
       overview: "A summer FP&A intern who builds variance reports, supports forecasts and reconciles payables.",
       requirements: [
-        { key: "variance", kind: "responsibility", weight: "must", text: "Build monthly variance reports that explain spending against plan", anyOf: ["variance"] },
+        { key: "variance", kind: "responsibility", weight: "must", text: "Build monthly variance reports that explain spending against plan", anyOf: ["monthly variance"] },
         { key: "forecast", kind: "responsibility", weight: "must", text: "Support the budget forecast cycle with regional data", anyOf: ["forecast"] },
         { key: "recon", kind: "responsibility", weight: "must", text: "Reconcile accounts payable entries against vendor statements", anyOf: ["reconcile"] },
         { key: "erp", kind: "responsibility", weight: "must", text: "Pull data from the ERP system, SAP or Oracle", anyOf: ["erp system", "sap", "oracle"] },
@@ -810,7 +812,8 @@ export const CASES: SetupCase[] = [
         { key: "fea", kind: "responsibility", weight: "must", text: "Run finite element analysis (FEA) simulations on proposed designs", anyOf: ["finite element", "fea simulation"] },
         { key: "proto", kind: "responsibility", weight: "must", text: "Support prototype testing and log data from each test rig", anyOf: ["prototype"] },
         { key: "machinist", kind: "responsibility", weight: "must", text: "Work with machinists on fixture design and tolerance checks", anyOf: ["machinist"] },
-        { key: "gdt", kind: "qualification", weight: "nice", text: "Experience with GD&T is a plus", anyOf: ["gd&t"], repeated: true },
+        { key: "drawings", kind: "responsibility", weight: "must", text: "Apply GD&T to drawings that go to the shop floor", anyOf: ["drawings"] },
+        { key: "gdt", kind: "qualification", weight: "nice", text: "Experience with GD&T is a plus", anyOf: ["experience with gd&t"] },
         { key: "degree", kind: "qualification", weight: "must", text: "Enrolled in a mechanical engineering program, pursuing a bachelor's degree", anyOf: ["mechanical engineering"] },
         { key: "python", kind: "qualification", weight: "nice", text: "Familiarity with Python for test scripts is a plus", anyOf: ["python"] },
       ],
@@ -834,7 +837,7 @@ export const CASES: SetupCase[] = [
       { id: "e3", kind: "other", title: "Community garden volunteer", org: "Campus garden" },
     ],
     expected: {
-      status: { cad: "partial", fea: "not_shown", proto: "partial", machinist: "not_shown", gdt: "not_shown", degree: "matched", python: "not_shown" },
+      status: { cad: "partial", fea: "not_shown", proto: "partial", machinist: "not_shown", drawings: "not_shown", gdt: "not_shown", degree: "matched", python: "not_shown" },
       bulletBacks: { b1: [], b2: [], b3: [], b4: ["cad"], b5: [], b6: ["proto"] },
       factBacks: { f1: ["degree"] },
     },

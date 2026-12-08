@@ -35,6 +35,7 @@ export type MatchScores = {
 
 export type Scored = {
   caseId: string;
+  failed: boolean;
   scores: Record<string, number>;
   tokens: number;
   cost: number | null;
@@ -42,6 +43,7 @@ export type Scored = {
 
 export type Summary = {
   cases: number;
+  failed: number;
   means: Record<string, number>;
   tokens: number;
   cost: number | null;
@@ -187,9 +189,12 @@ export function perfectMatchAnswer(c: SetupCase): unknown {
 }
 
 export function scoreBreakdown(c: SetupCase, b: PostingBreakdown): BreakdownScores {
+  const used = new Set<number>();
   const found = c.breakdown.requirements.flatMap((expected) => {
-    const hit = b.requirements.find((m) => expected.anyOf.some((a) => m.text.toLowerCase().includes(a)));
-    return hit ? [{ expected, hit }] : [];
+    const index = b.requirements.findIndex((m, i) => !used.has(i) && expected.anyOf.some((a) => m.text.toLowerCase().includes(a)));
+    if (index < 0) return [];
+    used.add(index);
+    return [{ expected, hit: b.requirements[index] }];
   });
   const terms = new Set(b.screening_terms.map((t) => t.toLowerCase()));
   const items = [...b.requirements.map((r) => r.text), ...b.screening_terms].map((t) => t.toLowerCase());
@@ -300,11 +305,13 @@ export function tokensOf(usages: (TokenUsage | null)[]): number {
 }
 
 export function summarize(rows: Scored[]): Summary {
-  const names = rows.length === 0 ? [] : Object.keys(rows[0].scores);
-  const means = Object.fromEntries(names.map((n) => [n, mean(rows.map((r) => r.scores[n]))]));
+  const scored = rows.filter((r) => !r.failed);
+  const names = scored.length === 0 ? [] : Object.keys(scored[0].scores);
+  const means = Object.fromEntries(names.map((n) => [n, mean(scored.map((r) => r.scores[n]))]));
   const costs = rows.map((r) => r.cost);
   return {
     cases: rows.length,
+    failed: rows.length - scored.length,
     means,
     tokens: rows.reduce((sum, r) => sum + r.tokens, 0),
     cost: costs.some((c) => c === null) ? null : costs.reduce<number>((sum, c) => sum + (c ?? 0), 0),
