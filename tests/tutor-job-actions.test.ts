@@ -361,6 +361,27 @@ describe("add_skill", () => {
     const ctx = contextFor(resumeWithLines("Shipped C++ firmware"), "job");
     expect(reasonOf({ type: "add_skill", text: "pandas", fact_ids: [ETL_FACT] }, ctx)).toBe("ok");
   });
+
+  it("accepts skills the student asked for in this message, with no fact", () => {
+    const base = contextFor(resumeWithLines("Shipped Python ETL"), "job");
+    const ctx = { ...base, userTexts: ["add C++ and Linux to skills"] };
+    expect(reasonOf({ type: "add_skill", text: "C++", fact_ids: [] }, ctx)).toBe("ok");
+    expect(reasonOf({ type: "add_skill", text: "Linux", fact_ids: [] }, ctx)).toBe("ok");
+    expect(reasonOf({ type: "add_skill", text: "C", fact_ids: [] }, ctx)).toBe(NO_SKILL);
+  });
+
+  it("accepts a skill copied from a keyword chip's prefix once the bare name is sent", () => {
+    const base = contextFor(resumeWithLines("Shipped Python ETL"), "job");
+    const ctx = { ...base, userTexts: ["Missing from your resume:Linux"] };
+    expect(reasonOf({ type: "add_skill", text: "Linux", fact_ids: [] }, ctx)).toBe("ok");
+  });
+
+  it("refuses a skill that neither a fact, the resume nor the student's words name", () => {
+    const base = contextFor(resumeWithLines("Shipped Python ETL"), "job");
+    const ctx = { ...base, userTexts: ["add Linux to skills"] };
+    expect(reasonOf({ type: "add_skill", text: "Kubernetes", fact_ids: [] }, ctx)).toBe(NO_SKILL);
+    expect(reasonOf({ type: "add_skill", text: "Kubernetes", fact_ids: [] }, base)).toBe(NO_SKILL);
+  });
 });
 
 function resumeWithLines(...texts: string[]): Resume {

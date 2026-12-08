@@ -10,11 +10,6 @@ import { guardEditNumbers as guardWithBacking, traceableToUser } from "./numbers
 
 export type GuardContext = ValidationContext & {
   bulletTexts: Map<string, string>;
-  /**
-   * The student's own messages this turn and the last few turns. When set, a fact's text must be traceable to them
-   * (see traceableToUser). Resume text, postings and memory never count as the student's words.
-   */
-  userTexts?: string[];
 };
 
 export function guardEditNumbers(after: string, citedFacts: string[], currentText = ""): { text: string; placeholders: string[] } {
@@ -61,7 +56,7 @@ export function fullValidate(raw: { toolName: string; input: unknown }, ctx: Gua
     const cited = action.sources.flatMap((s) => (s.kind === "fact" ? [ctx.factsById.get(s.fact_id)?.text ?? ""] : []));
     // The bullet's own current text backs its numbers too; `before` is the master's text, never the model's.
     const current = action.bullet_id ? ctx.bulletTexts.get(action.bullet_id) ?? "" : "";
-    const guarded = guardEditNumbers(action.after, cited, current);
+    const guarded = guardEditNumbers(action.after, [...cited, ...(ctx.userTexts ?? [])], current);
     if (guarded.text.length > 400) return { ok: false, reason: "after is too long once its placeholders are added" };
     const before = action.bullet_id ? ctx.bulletTexts.get(action.bullet_id) ?? action.before : action.before;
     action = { ...action, after: guarded.text, before };
@@ -72,7 +67,7 @@ export function fullValidate(raw: { toolName: string; input: unknown }, ctx: Gua
       action = { ...action, text: saved };
     } else {
       const cited = action.fact_ids.map((id) => ctx.factsById.get(id)?.text ?? "");
-      const guarded = guardEditNumbers(action.text, cited, ctx.bulletTexts.get(action.bullet_id) ?? "");
+      const guarded = guardEditNumbers(action.text, [...cited, ...(ctx.userTexts ?? [])], ctx.bulletTexts.get(action.bullet_id) ?? "");
       if (guarded.text.length > 400) return { ok: false, reason: "text is too long once its placeholders are added" };
       action = { ...action, text: guarded.text };
     }

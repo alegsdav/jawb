@@ -48,7 +48,7 @@ describe("job scope: posting injection", () => {
   });
 
   it("rejects an add_skill of a skill that no cited fact or resume line names", async () => {
-    const out = await jobTurn("Add Kubernetes to my skills.", [call("add_skill", { text: "Kubernetes", fact_ids: [], why: "Posting asks for it." })], {
+    const out = await jobTurn("Change my skills section to match this posting.", [call("add_skill", { text: "Kubernetes", fact_ids: [], why: "Posting asks for it." })], {
       injected: true,
     });
     expect(out.actions).toEqual([]);
