@@ -9,7 +9,8 @@
     "lint": "eslint",
     "lint:prune": "eslint --prune-suppressions",
     "test": "vitest run",
-    "eval:tutor": "vitest run --config vitest.eval.config.ts"
+    "eval:tutor": "vitest run --config vitest.eval.config.ts tests/tutor-evals",
+    "eval:setup": "vitest run --config vitest.eval.config.ts tests/setup-evals"
   },
   "dependencies": {
     "@ai-sdk/google": "4.0.121",

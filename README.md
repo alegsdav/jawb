@@ -54,6 +54,7 @@ Versions come from `package.json`.
 | `npm run lint:prune` | Lowers the comment baseline after comments are deleted |
 | `npx tsc --noEmit` | Type check |
 | `npm run eval:tutor` | Live tutor evals. Needs `GEMINI_API_KEY`. Without it, every case is skipped |
+| `npm run eval:setup` | Live setup evals for the posting breakdown and match map. Needs `GEMINI_API_KEY`. Without it, every case is skipped. See `tests/setup-evals/README.md` |
 | `node --env-file=.env.local scripts/create-invite.ts ...` | Creates an invite code. See Setup, step 7 |
 | `node --env-file=.env.local scripts/ai-cost.ts [days] [turnsPerJob]` | Prints AI cost per action and per tailored job over the last N days (default 30). Pass `turnsPerJob` to estimate the job tutor's cost when there are no job-page messages yet. Read-only |
 | `node scripts/copy-fonts.mjs` | Copies web fonts into `public/fonts`. Run it after upgrading `@fontsource/*` or `computer-modern` |
@@ -71,7 +72,7 @@ Versions come from `package.json`.
 | `src/middleware.ts` | Checks the session on every request except static assets, fonts and the public pages (login, signup, auth), and applies the allow-list |
 | `supabase/migrations/` | SQL files `0001` to `0020`. See Setup |
 | `scripts/` | `create-invite.ts` (invite codes), `ai-cost.ts` (AI cost report) and `copy-fonts.mjs` |
-| `tests/` | Vitest suites (`*.test.ts`), `server-only-stub.ts` and `tutor-evals/` (the tutor evals) |
+| `tests/` | Vitest suites (`*.test.ts`), `server-only-stub.ts`, `tutor-evals/` (the tutor evals) and `setup-evals/` (the setup evals) |
 | `docs/specs/` | Build specs for larger features: the Resume Tutor (v1 to v2.5) and tailoring v3, the job tutor |
 | `docs/privacy/` | Draft privacy text, for example for suggestion-choice logging |
 | `docs/features.md` | The full feature list |
@@ -185,6 +186,8 @@ The tests cover:
 The tutor's deterministic suite lives in `tests/tutor-evals/*.test.ts`. It runs with `npm test`, using a scripted model.
 
 The live tutor evals (`tests/tutor-evals/*.eval.ts`) run with `npm run eval:tutor`. They play scripted student conversations through the tutor with Gemini, and a Gemini judge scores the replies. They need `GEMINI_API_KEY`, and they are not part of `npm test`. `tests/tutor-evals/README.md` has notes on each file.
+
+The live setup evals (`tests/setup-evals/*.eval.ts`, `npm run eval:setup`) play twelve made-up postings and students through the posting breakdown and the match map, then score the output against hand-written answers. Their fixture checks and scorers run in `npm test`. `tests/setup-evals/README.md` explains each score.
 
 Before committing, run:
 
