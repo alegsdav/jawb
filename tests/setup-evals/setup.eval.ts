@@ -1,0 +1,113 @@
+import { writeFileSync } from "node:fs";
+import { afterAll, describe, it } from "vitest";
+import type { TokenUsage } from "@/lib/gemini";
+import { buildBreakdown } from "@/lib/posting/breakdown";
+import { buildMatchMap } from "@/lib/posting/match";
+import { CASES } from "./cases";
+import { modelFromEnv, type SetupModel } from "./models";
+import {
+  embedUnavailable,
+  scoreBreakdown,
+  scoreMatch,
+  summarize,
+  toMatchInput,
+  tokensOf,
+  totalCost,
+  type Scored,
+} from "./scoring";
+
+const HAS_KEY = Boolean(process.env.GEMINI_API_KEY);
+
+type Call = { json: unknown; usage: TokenUsage | null; error?: string };
+type Run = Scored & { calls: Call[] };
+
+const breakdownRuns: Run[] = [];
+const matchRuns: Run[] = [];
+let modelName = "";
+
+function recording(model: SetupModel, calls: Call[]) {
+  return async (prompt: string): Promise<unknown> => {
+    const call: Call = { json: null, usage: null };
+    calls.push(call);
+    try {
+      const out = await model.generate(prompt);
+      call.json = out.json;
+      call.usage = out.usage;
+      return out.json;
+    } catch (e) {
+      call.error = e instanceof Error ? e.message : String(e);
+      throw e;
+    }
+  };
+}
+
+function run(caseId: string, scores: Record<string, number>, calls: Call[], model: string): Run {
+  const usages = calls.map((c) => c.usage);
+  return { caseId, scores, calls, tokens: tokensOf(usages), cost: totalCost(model, usages) };
+}
+
+const round = (scores: Record<string, number>) =>
+  Object.fromEntries(Object.entries(scores).map(([k, v]) => [k, Number(v.toFixed(3))]));
+
+const money = (v: number | null) => (v === null ? "n/a" : `$${v.toFixed(5)}`);
+
+function table(title: string, runs: Run[]) {
+  const total = summarize(runs);
+  const rows = runs.map((r) => ({
+    case: r.caseId,
+    ...round(r.scores),
+    calls: r.calls.length,
+    tokens: r.tokens,
+    cost: money(r.cost),
+  }));
+  console.log(`${title} (${modelName})`);
+  console.table([
+    ...rows,
+    {
+      case: "TOTAL (mean)",
+      ...round(total.means),
+      calls: runs.reduce((s, r) => s + r.calls.length, 0),
+      tokens: total.tokens,
+      cost: money(total.cost),
+    },
+  ]);
+}
+
+describe("Setup: posting breakdown and match map on made-up postings", () => {
+  if (!HAS_KEY) {
+    console.warn("[eval:setup] GEMINI_API_KEY is not set. Skipping the live setup evals. Set the key to run them.");
+  }
+
+  afterAll(() => {
+    if (breakdownRuns.length === 0 && matchRuns.length === 0) return;
+    table("Posting breakdown", breakdownRuns);
+    table("Match map", matchRuns);
+    const out = process.env.SETUP_EVAL_OUT;
+    if (out) {
+      writeFileSync(
+        out,
+        JSON.stringify({ model: modelName, generatedAt: new Date().toISOString(), breakdown: breakdownRuns, match: matchRuns }, null, 2),
+      );
+    }
+  });
+
+  for (const c of CASES) {
+    it.skipIf(!HAS_KEY)(c.id, async () => {
+      const model = modelFromEnv();
+      modelName = model.name;
+
+      const breakdownCalls: Call[] = [];
+      const breakdown = await buildBreakdown(c.posting, { generate: recording(model, breakdownCalls) });
+      breakdownRuns.push(run(c.id, scoreBreakdown(c, breakdown), breakdownCalls, model.name));
+
+      const matchCalls: Call[] = [];
+      const map = await buildMatchMap(toMatchInput(c), {
+        embed: embedUnavailable,
+        factVectors: new Map(),
+        generate: recording(model, matchCalls),
+      });
+      const usable = matchCalls[matchCalls.length - 1].json;
+      matchRuns.push(run(c.id, scoreMatch(c, usable, map), matchCalls, model.name));
+    });
+  }
+});

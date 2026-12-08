@@ -10,7 +10,7 @@ export default defineConfig({
   },
   test: {
     environment: "node",
-    include: ["tests/tutor-evals/**/*.eval.ts"],
+    include: ["tests/tutor-evals/**/*.eval.ts", "tests/setup-evals/**/*.eval.ts"],
     testTimeout: 300_000,
     maxConcurrency: 3,
   },
