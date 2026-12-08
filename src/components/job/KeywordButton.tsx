@@ -53,26 +53,17 @@ export function KeywordButton({ items }: { items: KeywordItem[] }) {
         className="flex h-11 w-11 items-center justify-center rounded-full bg-surface-2 text-muted hover:bg-border hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
       >
         <TagIcon className="h-5 w-5" />
-        {missing > 0 && (
-          <span
-            aria-hidden="true"
-            className="absolute -right-0.5 -top-0.5 min-w-4 h-4 rounded-full bg-bad px-1 text-center text-[10px] font-semibold leading-4 text-white"
-          >
-            {missing}
-          </span>
-        )}
       </button>
       {open && (
         <div
           ref={dialog}
           role="dialog"
           tabIndex={-1}
-          aria-label="Keywords from the posting"
+          aria-label="Keywords"
           id={id}
           className="float-dark absolute bottom-full right-0 z-40 mb-2 max-h-[50dvh] w-72 max-w-[calc(100vw-2rem)] overflow-y-auto p-3"
         >
-          <p className="mb-2 text-xs font-medium">Keywords from the posting</p>
-          <p className="float-muted mb-2 text-[11px]">Green is on this copy. Red is missing: ask the tutor to work it in.</p>
+          <p className="mb-2 text-xs font-medium">Keywords</p>
           <KeywordChips items={items} tone="dark" />
         </div>
       )}
