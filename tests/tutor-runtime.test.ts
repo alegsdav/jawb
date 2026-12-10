@@ -1357,6 +1357,7 @@ describe("save_skill (JAWB-109): About Me → Skills from the master tutor", () 
     expect(store.state.profile.skills).toEqual(["c++", "C", "Linux"]);
     const cpp = actions.find((a) => a.action.type === "save_skill" && a.action.text === "C++");
     expect(cpp?.applied?.duplicate).toBe(true);
+    expect(JSON.stringify(model.doStreamCalls[1].prompt)).toContain("nothing was added, so do not say you added it");
   });
 
   it("refuses a skill the student did not name: nothing is saved and the reason is reported", async () => {

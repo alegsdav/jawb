@@ -119,7 +119,7 @@ export const SetGoalInput = z.object({
   goals: z.array(text(200)).max(10),
 });
 
-export const SaveSkillInput = z.object({ text: text(60) });
+export const SaveSkillInput = z.object({ text: text(120) });
 
 export const AddEntryInput = z.object({
   section_id: docId,
@@ -349,6 +349,7 @@ export type ValidationContext = {
   savedBullets: Map<string, string>;
   docText: string;
   userTexts?: string[];
+  editAsked?: boolean;
 };
 
 export type ValidationResult = { ok: true; action: TutorAction } | { ok: false; reason: string };
@@ -496,10 +497,11 @@ function checkAction(action: TutorAction, ctx: ValidationContext): ValidationRes
     case "save_skill": {
       const skill = bareSkill(action.text);
       if (!skill) return bad("a skill needs a name");
+      if (skill.length > 60) return bad("a skill name is at most 60 characters");
       if (/[,;]/.test(skill)) return bad("save_skill takes one bare skill name per call");
-      if (!(ctx.userTexts ?? []).some((t) => namesSkill(skill, t))) {
-        return bad("a skill is saved only when the student's own message names it");
-      }
+      const [current = "", ...earlier] = ctx.userTexts ?? [];
+      const named = namesSkill(skill, current) || (ctx.editAsked === true && earlier.some((t) => namesSkill(skill, t)));
+      if (!named) return bad("a skill is saved only when the student's own message names it");
       return { ok: true, action: { ...action, text: skill } };
     }
     case "add_skill": {

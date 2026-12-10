@@ -674,6 +674,7 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
         input.text,
         ...history.filter((m) => m.role === "user").slice(-3).map((m) => m.content),
       ];
+      guard.editAsked = asksForEdit(input.text, chip);
       const cfg = opts.config ?? tutorConfig();
       let vectorsLoad: Promise<TurnVectors> | null = null;
       const loadVectorsCached = () => (vectorsLoad ??= loadVectorsOrEmpty(deps));
@@ -763,7 +764,7 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
       const emitted: TutorStoredAction[] = [];
       const done = deferred<void>();
       // v2.5 §1.5: structural edits apply only when the student's own latest message asks for one (or a chip does).
-      const editAsked = asksForEdit(input.text, chip);
+      const editAsked = guard.editAsked;
       // Build mode: the student's answers are the request, so structural edits need no ask (the cap still applies).
       let structuralApplied = 0;
       let skillWrites: Promise<unknown> = Promise.resolve();
@@ -827,6 +828,7 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
                 if (gone) return refuse(`${gone} was removed earlier in this turn`, `not applied: ${gone} was removed earlier in this message. ${RETRY_HINT}`);
               }
               let applied: TutorActionResult["applied"];
+              let skillDuplicate = false;
               // An auto-link question that follows this action's card (written after it, so the card comes first).
               let followUp: TutorActionResult | undefined;
               try {
@@ -884,6 +886,7 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
                   const saved = await write;
                   if (saved.full) return refuse("your Skills list is full (50 skills)", "");
                   applied = saved.added ? undefined : { duplicate: true };
+                  if (!saved.added) skillDuplicate = true;
                 } else if (isStructuralAction(action)) {
                   // Applied on arrival by the client (v2.5 §1.1). Nothing is written here: the note is what the chat shows.
                   applied = { auto: true, note: structuralNote(action, noteNamesFor(loaded.master, knownExperiences)) };
@@ -916,6 +919,7 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
                 accepted.push(followUp);
                 emitted.push(followUp);
               }
+              if (skillDuplicate) return { ok: true, reason: "already in About Me → Skills; nothing was added, so do not say you added it" };
               return { ok: true };
             };
 

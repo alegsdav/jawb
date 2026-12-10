@@ -48,6 +48,26 @@ describe("save_skill: validation", () => {
     expect(r).toEqual({ ok: false, reason: "a skill needs a name" });
   });
 
+  it("refuses a skill only an earlier message named when this message asks for no edit", () => {
+    const r = validateAction(save("Docker"), ctx({ userTexts: ["ok, what else?", "Do I need Docker for this job?"], editAsked: false }));
+    expect(r).toEqual({ ok: false, reason: "a skill is saved only when the student's own message names it" });
+  });
+
+  it("accepts a skill an earlier message named when this message asks for the edit", () => {
+    const r = validateAction(save("Docker"), ctx({ userTexts: ["add them to my skills", "Docker\nKubernetes"], editAsked: true }));
+    expect(r).toEqual({ ok: true, action: { type: "save_skill", text: "Docker" } });
+  });
+
+  it("checks the length of the bare name, after a keyword-chip prefix is stripped", () => {
+    const name = "Certified Kubernetes Application Developer";
+    expect(validateAction(save(`Missing from your resume: ${name}`), ctx({ userTexts: [`add ${name}`] }))).toEqual({
+      ok: true,
+      action: { type: "save_skill", text: name },
+    });
+    const long = "x".repeat(61);
+    expect(validateAction(save(long), ctx({ userTexts: [long] }))).toEqual({ ok: false, reason: "a skill name is at most 60 characters" });
+  });
+
   it("checks the same way in a job's scope", () => {
     const r = validateAction(save("Linux"), ctx({ scope: "job", userTexts: ["I know Linux"] }));
     expect(r.ok).toBe(true);

@@ -8,4 +8,4 @@ A job copy is a throwaway version of the master, cut down for one posting. If it
 
 - Cutting an entry or bullet from a job copy keeps it in About Me and on the master.
 - A job tutor action that brings in a saved bullet reads the library but never writes it.
-- One exception, by the student's word rather than a document edit: a skill the student says they have is saved to About Me → Skills with `save_skill`, from either tutor (JAWB-109). Edits to the job copy itself still never write About Me.
+- One exception, by the student's word rather than a document edit: a skill the student says they have is saved to About Me → Skills with `save_skill`, from either tutor (JAWB-109). The student's current message must name the skill, or ask for the edit after an earlier message named it. Edits to the job copy itself still never write About Me.
