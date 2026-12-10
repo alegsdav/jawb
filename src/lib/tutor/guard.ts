@@ -10,11 +10,6 @@ import { guardEditNumbers as guardWithBacking, traceableToUser } from "./numbers
 
 export type GuardContext = ValidationContext & {
   bulletTexts: Map<string, string>;
-  /**
-   * The student's own messages this turn and the last few turns. When set, a fact's text must be traceable to them
-   * (see traceableToUser). Resume text, postings and memory never count as the student's words.
-   */
-  userTexts?: string[];
 };
 
 export function guardEditNumbers(after: string, citedFacts: string[], currentText = ""): { text: string; placeholders: string[] } {
@@ -50,7 +45,7 @@ export function fullValidate(raw: { toolName: string; input: unknown }, ctx: Gua
   const checked = validateAction(parsed.data, ctx);
   if (!checked.ok) return checked;
 
-  let action: TutorAction = parsed.data;
+  let action: TutorAction = checked.action;
   if ((action.type === "save_fact" || action.type === "update_fact") && ctx.userTexts) {
     // A correction may keep the wording of the fact it replaces, which the student already accepted.
     const previous = action.type === "update_fact" ? ctx.factsById.get(action.fact_id)?.text : undefined;

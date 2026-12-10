@@ -286,7 +286,7 @@ describe("swap_bullet", () => {
   });
 });
 
-const NO_SKILL = "a skill needs a cited fact or a resume line that names it";
+const NO_SKILL = "a skill needs a cited fact, a resume line or the student's own message that names it";
 
 describe("add_skill", () => {
   it("accepts a skill named in a fact the student owns", () => {
@@ -360,6 +360,47 @@ describe("add_skill", () => {
   it("accepts a skill that a cited fact names even when the resume does not", () => {
     const ctx = contextFor(resumeWithLines("Shipped C++ firmware"), "job");
     expect(reasonOf({ type: "add_skill", text: "pandas", fact_ids: [ETL_FACT] }, ctx)).toBe("ok");
+  });
+
+  it("strips the keyword chip prefix and returns the bare skill name", () => {
+    const base = contextFor(resumeWithLines("Shipped Python ETL"), "job");
+    const ctx = { ...base, userTexts: ["add Missing from your resume:Linux to skills"] };
+    const r = validateAction({ type: "add_skill", text: "Missing from your resume:Linux", fact_ids: [] }, ctx);
+    expect(r.ok && r.action.type === "add_skill" && r.action.text).toBe("Linux");
+    const onResume = validateAction({ type: "add_skill", text: "  on your resume:  Python ", fact_ids: [] }, base);
+    expect(onResume.ok && onResume.action.type === "add_skill" && onResume.action.text).toBe("Python");
+  });
+
+  it("refuses a comma or semicolon list in one add_skill call", () => {
+    const ctx = { ...contextFor(resumeWithLines("Shipped Python ETL"), "job"), userTexts: ["add Linux, Docker to skills"] };
+    expect(reasonOf({ type: "add_skill", text: "Linux, Docker", fact_ids: [] }, ctx)).toBe("add_skill takes one bare skill name per call");
+    expect(reasonOf({ type: "add_skill", text: "Linux; Docker", fact_ids: [] }, ctx)).toBe("add_skill takes one bare skill name per call");
+  });
+
+  it("accepts a backed skill name that contains a comma", () => {
+    const ctx = contextFor(resumeWithLines("Microsoft Office (Word, Excel)"), "job");
+    expect(reasonOf({ type: "add_skill", text: "Microsoft Office (Word, Excel)", fact_ids: [] }, ctx)).toBe("ok");
+  });
+
+  it("accepts skills the student asked for in this message, with no fact", () => {
+    const base = contextFor(resumeWithLines("Shipped Python ETL"), "job");
+    const ctx = { ...base, userTexts: ["add C++ and Linux to skills"] };
+    expect(reasonOf({ type: "add_skill", text: "C++", fact_ids: [] }, ctx)).toBe("ok");
+    expect(reasonOf({ type: "add_skill", text: "Linux", fact_ids: [] }, ctx)).toBe("ok");
+    expect(reasonOf({ type: "add_skill", text: "C", fact_ids: [] }, ctx)).toBe(NO_SKILL);
+  });
+
+  it("accepts a skill copied from a keyword chip's prefix once the bare name is sent", () => {
+    const base = contextFor(resumeWithLines("Shipped Python ETL"), "job");
+    const ctx = { ...base, userTexts: ["add Missing from your resume:Linux to skills"] };
+    expect(reasonOf({ type: "add_skill", text: "Linux", fact_ids: [] }, ctx)).toBe("ok");
+  });
+
+  it("refuses a skill that neither a fact, the resume nor the student's words name", () => {
+    const base = contextFor(resumeWithLines("Shipped Python ETL"), "job");
+    const ctx = { ...base, userTexts: ["add Linux to skills"] };
+    expect(reasonOf({ type: "add_skill", text: "Kubernetes", fact_ids: [] }, ctx)).toBe(NO_SKILL);
+    expect(reasonOf({ type: "add_skill", text: "Kubernetes", fact_ids: [] }, base)).toBe(NO_SKILL);
   });
 });
 

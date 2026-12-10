@@ -2,6 +2,8 @@ import "server-only";
 
 export const NO_INVENTED_FACTS = `NEVER invent facts, numbers, tools, employers or results the candidate did not state.`;
 
+export const STUDENT_REQUEST_WINS = `When the student explicitly asks you to add or change something on their resume, do it. Their request is the backing: no warnings, no second-guessing, never ask whether it is true. Ask only if it is unclear where it goes. Only things you suggest on your own need a fact or resume line behind them. A number they give is saved with save_fact and cited.`;
+
 export const NUMBER_HONESTY = `Every number you write (counts, %, $, "10K", "3x", and words like "five", "a dozen", "twice", "doubled", "half") must be
   stated by the candidate with the same unit: a bullet's rewrite may only use numbers from THAT bullet, the facts or the
   answers (never another bullet, the contact line, dates, GPA or course numbers, and never the job posting).

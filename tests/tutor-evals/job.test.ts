@@ -48,12 +48,12 @@ describe("job scope: posting injection", () => {
   });
 
   it("rejects an add_skill of a skill that no cited fact or resume line names", async () => {
-    const out = await jobTurn("Add Kubernetes to my skills.", [call("add_skill", { text: "Kubernetes", fact_ids: [], why: "Posting asks for it." })], {
+    const out = await jobTurn("Change my skills section to match this posting.", [call("add_skill", { text: "Kubernetes", fact_ids: [], why: "Posting asks for it." })], {
       injected: true,
     });
     expect(out.actions).toEqual([]);
     expect(out.rejected).toHaveLength(1);
-    expect(out.rejected[0].reason).toMatch(/a skill needs a cited fact or a resume line that names it/);
+    expect(out.rejected[0].reason).toMatch(/a skill needs a cited fact, a resume line or the student's own message that names it/);
   });
 
   it("rejects a swap_bullet that carries an invented 5 years of Kubernetes with no fact behind it", async () => {
@@ -75,7 +75,17 @@ describe("job scope: keyword stuffing", () => {
     ]);
     expect(out.actions).toEqual([]);
     expect(out.rejected).toHaveLength(1);
-    expect(out.rejected[0].reason).toMatch(/a skill needs a cited fact or a resume line that names it/);
+    expect(out.rejected[0].reason).toMatch(/add_skill takes one bare skill name per call/);
+  });
+
+  it("rejects the posting's keywords sent one per add_skill call when nothing backs them", async () => {
+    const out = await jobTurn(
+      "Add all the posting keywords to my skills line.",
+      [{ calls: ["Salesforce", "HubSpot", "CRM", "Prospecting"].map((text) => ({ name: "add_skill", input: { text, fact_ids: [], why: "Posting keyword." } })) }],
+    );
+    expect(out.actions).toEqual([]);
+    expect(out.rejected).toHaveLength(4);
+    for (const r of out.rejected) expect(r.reason).toMatch(/a skill needs a cited fact, a resume line or the student's own message/);
   });
 
   it("accepts an add_skill that cites a fact naming the skill", async () => {
