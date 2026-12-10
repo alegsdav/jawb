@@ -169,6 +169,7 @@ function sampleFor(name: string): Record<string, unknown> {
     show_examples: { topic: "Outcomes", bullets: ["a", "b"] },
     ask_question: { question: "Where next?" },
     set_goal: { goals: ["Backend internship"] },
+    save_skill: { text: "Figma" },
     add_entry: { section_id: "secexper", experience_id: experience, after_entry_id: "entlumen" },
     replace_entry: { entry_id: "entlumen", experience_id: experience },
     remove_entry: { entry_id: "entlumen" },

@@ -58,8 +58,8 @@ describe("plainSaveReason: the student's words for a refused save", () => {
 });
 
 describe("memory writes", () => {
-  it("the five memory-writing actions are memory writes; the display and structural ones are not", () => {
-    for (const name of ["save_fact", "update_fact", "link_fact", "create_experience", "set_goal"]) expect(isMemoryWrite(name)).toBe(true);
+  it("the memory-writing actions are memory writes; the display and structural ones are not", () => {
+    for (const name of ["save_fact", "update_fact", "link_fact", "create_experience", "set_goal", "save_skill"]) expect(isMemoryWrite(name)).toBe(true);
     for (const name of ["propose_edit", "show_examples", "ask_question", "add_entry", "edit_entry"]) expect(isMemoryWrite(name)).toBe(false);
   });
 

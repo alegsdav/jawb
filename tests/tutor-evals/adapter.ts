@@ -102,6 +102,13 @@ function turnDeps(input: TurnInput): TutorDeps {
     async setGoals(goals) {
       profile = { ...profile, goals };
     },
+    async addSkill(name) {
+      const key = name.trim().toLowerCase();
+      if (profile.skills.some((s) => s.trim().toLowerCase() === key)) return { added: false, full: false };
+      if (profile.skills.length >= 50) return { added: false, full: true };
+      profile = { ...profile, skills: [...profile.skills, name] };
+      return { added: true, full: false };
+    },
     async setSettings(settings) {
       profile = { ...profile, settings: { ...profile.settings, ...settings } };
     },

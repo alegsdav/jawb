@@ -86,6 +86,13 @@ function fakeStore(over: Partial<TutorContextData> & { profile?: Partial<TutorPr
     linkFact: vi.fn(async (id: string, experience_id: string) => ({ ...(state.facts.find((f) => f.id === id) as Fact), experience_id })),
     createExperience: vi.fn(async (e: { kind: Experience["kind"]; title: string }) => ({ ...EXPERIENCE, id: uid(0x960), entry_id: null, kind: e.kind, title: e.title })),
     setGoals: vi.fn(async () => {}),
+    addSkill: vi.fn(async (name: string) => {
+      const key = name.trim().toLowerCase();
+      if (state.profile.skills.some((s) => s.trim().toLowerCase() === key)) return { added: false, full: false };
+      if (state.profile.skills.length >= 50) return { added: false, full: true };
+      state.profile = { ...state.profile, skills: [...state.profile.skills, name] };
+      return { added: true, full: false };
+    }),
     setSettings: vi.fn(async (s: TutorProfile["settings"]) => {
       state.profile = { ...state.profile, settings: { ...state.profile.settings, ...s } };
     }),
@@ -1305,5 +1312,75 @@ describe("honest saves", () => {
     const model = modelFor(textStream("You saved 400+ hours on the Lumen pipeline, which is worth a bullet."));
     await turn(store, "What do you think of my Lumen bullet?", model);
     expect(store.messages.at(-1)?.content).not.toContain(SAVE_CLAIM_NOTE);
+  });
+});
+
+describe("save_skill (JAWB-109): About Me → Skills from the master tutor", () => {
+  const SKILLS_MESSAGE = "I know C, C++ and Linux, add them to my skills";
+  const offered = (model: MockLanguageModelV4) =>
+    ((model.doStreamCalls[0] as unknown as { tools?: { name: string }[] }).tools ?? []).map((t) => t.name);
+
+  it("offers save_skill to the master tutor", async () => {
+    const model = modelFor(textStream("Hi."));
+    await turnWith(fakeStore(), "Hi", model);
+    expect(offered(model)).toContain("save_skill");
+  });
+
+  it("saves each skill the student names, one call each, in order", async () => {
+    const store = fakeStore({ profile: { ...FIXTURE_PROFILE, skills: [] } });
+    const model = modelFor(
+      callsStream([
+        ["save_skill", { text: "C" }],
+        ["save_skill", { text: "C++" }],
+        ["save_skill", { text: "Linux" }],
+      ]),
+      textStream("Saved."),
+    );
+    const { actions, rejected } = await turnWith(store, SKILLS_MESSAGE, model);
+    expect(rejected).toEqual([]);
+    expect(actions.map((a) => a.action.type)).toEqual(["save_skill", "save_skill", "save_skill"]);
+    expect(store.state.profile.skills).toEqual(["C", "C++", "Linux"]);
+    expect(store.raw.addSkill).toHaveBeenCalledTimes(3);
+  });
+
+  it("does not add a skill already in the list, ignoring case, and says so", async () => {
+    const store = fakeStore({ profile: { ...FIXTURE_PROFILE, skills: ["c++"] } });
+    const model = modelFor(
+      callsStream([
+        ["save_skill", { text: "C" }],
+        ["save_skill", { text: "C++" }],
+        ["save_skill", { text: "Linux" }],
+      ]),
+      textStream("Saved."),
+    );
+    const { actions } = await turnWith(store, SKILLS_MESSAGE, model);
+    expect(store.state.profile.skills).toEqual(["c++", "C", "Linux"]);
+    const cpp = actions.find((a) => a.action.type === "save_skill" && a.action.text === "C++");
+    expect(cpp?.applied?.duplicate).toBe(true);
+    expect(JSON.stringify(model.doStreamCalls[1].prompt)).toContain("nothing was added, so do not say you added it");
+  });
+
+  it("refuses a skill the student did not name: nothing is saved and the reason is reported", async () => {
+    const store = fakeStore({ profile: { ...FIXTURE_PROFILE, skills: [] } });
+    const model = modelFor(callsStream([["save_skill", { text: "Rust" }]]), textStream("Okay."));
+    const { actions, rejected } = await turnWith(store, "I know Linux", model);
+    expect(actions).toEqual([]);
+    expect(store.state.profile.skills).toEqual([]);
+    expect(rejected).toHaveLength(1);
+    expect(rejected[0].reason).toMatch(/own message names it/);
+    expect(JSON.stringify(model.doStreamCalls[1].prompt)).toContain("NOT saved");
+  });
+
+  it("refuses a save once the list holds 50 skills, and the student sees it", async () => {
+    const full = Array.from({ length: 50 }, (_, i) => `Skill ${i}`);
+    const store = fakeStore({ profile: { ...FIXTURE_PROFILE, skills: full } });
+    const model = modelFor(callsStream([["save_skill", { text: "Rust" }]]), textStream("Okay."));
+    const { actions, rejected } = await turnWith(store, "I know Rust", model);
+    expect(actions).toEqual([]);
+    expect(store.state.profile.skills).toHaveLength(50);
+    expect(rejected[0].reason).toMatch(/Skills list is full/);
+    expect(store.messages.at(-1)?.actions).toContainEqual(
+      expect.objectContaining({ rejected: expect.objectContaining({ name: "save_skill", reason: expect.stringMatching(/Skills list is full/) }) }),
+    );
   });
 });

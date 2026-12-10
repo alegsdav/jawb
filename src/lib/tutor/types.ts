@@ -49,7 +49,7 @@ export type TutorProfile = {
   onboarded_at: string | null;
 };
 
-export type MemoryWriteName = "save_fact" | "update_fact" | "link_fact" | "create_experience" | "set_goal";
+export type MemoryWriteName = "save_fact" | "update_fact" | "link_fact" | "create_experience" | "set_goal" | "save_skill";
 
 /**
  * A memory write the server refused. Shown as "Couldn't save: <reason>" and stored with the message, so it survives a
