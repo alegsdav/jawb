@@ -119,6 +119,8 @@ export const SetGoalInput = z.object({
   goals: z.array(text(200)).max(10),
 });
 
+export const SaveSkillInput = z.object({ text: text(60) });
+
 export const AddEntryInput = z.object({
   section_id: docId,
   experience_id: z.uuid(),
@@ -180,6 +182,7 @@ export const ACTION_TOOL_SCHEMAS = {
   show_examples: ShowExamplesInput,
   ask_question: AskQuestionInput,
   set_goal: SetGoalInput,
+  save_skill: SaveSkillInput,
   add_entry: AddEntryInput,
   replace_entry: ReplaceEntryInput,
   remove_entry: RemoveEntryInput,
@@ -249,6 +252,7 @@ export const TutorActionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("show_examples"), ...ShowExamplesInput.shape }),
   z.object({ type: z.literal("ask_question"), ...AskQuestionInput.shape }),
   z.object({ type: z.literal("set_goal"), ...SetGoalInput.shape }),
+  z.object({ type: z.literal("save_skill"), ...SaveSkillInput.shape }),
   z.object({ type: z.literal("add_entry"), ...AddEntryInput.shape }),
   z.object({ type: z.literal("replace_entry"), ...ReplaceEntryInput.shape }),
   z.object({ type: z.literal("remove_entry"), ...RemoveEntryInput.shape }),
@@ -385,6 +389,14 @@ function movesOutOfNewestFirst(entryId: string, direction: "up" | "down", ctx: V
   return isNewestFirst(keysOf(move.before)) && !isNewestFirst(keysOf(move.after));
 }
 
+export function bareSkill(text: string): string {
+  return text.trim().replace(/^\s*(?:missing from your resume|on your resume)\s*:\s*/i, "").trim();
+}
+
+export function namesSkill(skill: string, text: string): boolean {
+  return skill.length > 0 && text.split(/\r?\n/).some((l) => keywordInText(skill, l, { plurals: false }));
+}
+
 export function validateAction(action: TutorAction, ctx: ValidationContext): ValidationResult {
   if (ctx.scope === "master" && "requirement_ids" in action && action.requirement_ids !== undefined) {
     return checkAction({ ...action, requirement_ids: undefined }, ctx);
@@ -481,11 +493,19 @@ function checkAction(action: TutorAction, ctx: ValidationContext): ValidationRes
     case "move_section":
       if (!ctx.masterSectionIds.has(action.section_id)) return bad("section_id is not on the resume");
       return { ok: true, action };
+    case "save_skill": {
+      const skill = bareSkill(action.text);
+      if (!skill) return bad("a skill needs a name");
+      if (/[,;]/.test(skill)) return bad("save_skill takes one bare skill name per call");
+      if (!(ctx.userTexts ?? []).some((t) => namesSkill(skill, t))) {
+        return bad("a skill is saved only when the student's own message names it");
+      }
+      return { ok: true, action: { ...action, text: skill } };
+    }
     case "add_skill": {
       if (!citesOwnFacts(action.fact_ids)) return bad("a cited fact does not exist");
-      const skill = action.text.trim().replace(/^\s*(?:missing from your resume|on your resume)\s*:\s*/i, "").trim();
-      const lines = (t: string) => t.split(/\r?\n/);
-      const names = (t: string) => skill.length > 0 && lines(t).some((l) => keywordInText(skill, l, { plurals: false }));
+      const skill = bareSkill(action.text);
+      const names = (t: string) => namesSkill(skill, t);
       if (action.fact_ids.some((id) => names(ctx.factsById.get(id)?.text ?? "")) || names(ctx.docText)) {
         return { ok: true, action: { ...action, text: skill } };
       }

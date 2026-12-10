@@ -193,6 +193,7 @@ export type TutorDeps = {
   saveExperienceVector?(experience_id: string, vector: number[]): Promise<void>;
   createExperience(experience: CreateExperience): Promise<Experience>;
   setGoals(goals: string[]): Promise<void>;
+  addSkill(name: string): Promise<{ added: boolean; full: boolean }>;
   setSettings(settings: TutorSettings): Promise<void>;
   setDaySummary(summary: string): Promise<void>;
   /**
@@ -358,6 +359,8 @@ const ACTION_DESCRIPTIONS: Record<MasterActionName, string> = {
     "Show 2 to 4 example bullets to teach what strong looks like on a topic. Set for_bullet_id (the [b:ID]) to show a stronger version of that bullet, or for_entry_id (the [e:ID]) for a new bullet under that entry. They are examples, not the student's facts.",
   ask_question: "End your reply with one question, with up to 3 short chips the student can tap.",
   set_goal: "Store the student's target roles or industries. Send the FULL list each time.",
+  save_skill:
+    "Save one skill the STUDENT says they have to About Me → Skills, as a bare name (\"C++\", \"Figma\"). One call per skill. Only skills named in the student's own messages; never a skill you or a posting suggested unless the student then names it.",
   // Structural edits (v2.5 §1). Each applies at once in the student's document, but only when the student's own latest
   // message asked for that edit; otherwise the call is refused and you propose or ask instead.
   add_entry:
@@ -763,6 +766,7 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
       const editAsked = asksForEdit(input.text, chip);
       // Build mode: the student's answers are the request, so structural edits need no ask (the cap still applies).
       let structuralApplied = 0;
+      let skillWrites: Promise<unknown> = Promise.resolve();
       const turnRemoved = new Set<string>();
       const orderRefused = new Set<string>();
 
@@ -873,6 +877,13 @@ export function runTutorTurn(deps: TutorDeps, input: MessageRequest, model: Lang
                   if (sources.length) applied = { sources };
                 } else if (action.type === "set_goal") {
                   await deps.setGoals(action.goals);
+                } else if (action.type === "save_skill") {
+                  const skill = action.text;
+                  const write: Promise<{ added: boolean; full: boolean }> = skillWrites.catch(() => {}).then(() => deps.addSkill(skill));
+                  skillWrites = write;
+                  const saved = await write;
+                  if (saved.full) return refuse("your Skills list is full (50 skills)", "");
+                  applied = saved.added ? undefined : { duplicate: true };
                 } else if (isStructuralAction(action)) {
                   // Applied on arrival by the client (v2.5 §1.1). Nothing is written here: the note is what the chat shows.
                   applied = { auto: true, note: structuralNote(action, noteNamesFor(loaded.master, knownExperiences)) };

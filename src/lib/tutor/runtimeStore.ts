@@ -151,6 +151,8 @@ export function jobOpenerMessageId(userId: string, jobId: string): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-${variant}${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 }
 
+export const SKILLS_LIMIT = 50;
+
 export function createSupabaseTutorDeps(supabase: SupabaseClient, userId: string, scope: TutorScope = MASTER_SCOPE): TutorDeps {
   const profileRow = async () => {
     const { data, error } = await supabase.from("tutor_profile").select(PROFILE_COLS).maybeSingle();
@@ -293,6 +295,15 @@ export function createSupabaseTutorDeps(supabase: SupabaseClient, userId: string
 
     async setGoals(goals) {
       await upsertProfile({ goals });
+    },
+
+    async addSkill(name) {
+      const current = (((await profileRow())?.skills as string[] | null) ?? []).filter((s): s is string => typeof s === "string");
+      const key = name.trim().toLowerCase();
+      if (current.some((s) => s.trim().toLowerCase() === key)) return { added: false, full: false };
+      if (current.length >= SKILLS_LIMIT) return { added: false, full: true };
+      await upsertProfile({ skills: [...current, name] });
+      return { added: true, full: false };
     },
 
     async setSettings(settings) {

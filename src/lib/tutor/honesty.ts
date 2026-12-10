@@ -15,6 +15,7 @@ export const MEMORY_WRITE: ReadonlySet<string> = new Set<MemoryWriteName>([
   "link_fact",
   "create_experience",
   "set_goal",
+  "save_skill",
 ]);
 
 export const isMemoryWrite = (name: string): name is MemoryWriteName => MEMORY_WRITE.has(name);
@@ -33,6 +34,8 @@ export function plainSaveReason(reason: string): string {
   if (r.includes("from the student's words") || r.includes("not the student's words")) {
     return "it didn't match what you said closely enough — try saying it again or add it in About Me";
   }
+  if (r.includes("skills list is full")) return "your Skills list is full (50 skills) — remove one in About Me to add another";
+  if (r.includes("own message names it")) return "it isn't in your own words — say the skill yourself and it will be added";
   if (r.startsWith("schema:")) return "the details didn't come through clearly — try saying it again or add it in About Me";
   if (r.includes("not the student's") || r.includes("isn't in your") || r.includes("not on the resume")) {
     return "it points at something that isn't in your About Me — add it in About Me instead";

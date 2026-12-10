@@ -390,6 +390,8 @@ function ActionView({
       return <ActionNote>Added {action.title} to About Me, not on the resume.</ActionNote>;
     case "set_goal":
       return action.goals.length > 0 ? <ActionNote>Goal saved: {action.goals.join("; ")}</ActionNote> : null;
+    case "save_skill":
+      return <ActionNote>{applied?.duplicate ? `${action.text} is already in About Me → Skills.` : `Saved to About Me → Skills: ${action.text}`}</ActionNote>;
     case "link_fact":
       return null;
     case "add_entry":

@@ -55,6 +55,7 @@ const JOB: JobTutorData = {
 
 function jobStore(job: JobTutorData | null = JOB) {
   const messages: TutorMessage[] = [];
+  const skills: string[] = [];
   let n = 0;
   const profile = { ...FIXTURE_PROFILE, onboarded_at: "2026-11-01T09:00:00.000Z", settings: {} } as TutorProfile;
   const context = (): TutorContextData => ({
@@ -79,9 +80,16 @@ function jobStore(job: JobTutorData | null = JOB) {
     hasAnyMessage: vi.fn(async () => false),
     setDaySummary: vi.fn(async () => {}),
     setSettings: vi.fn(async () => {}),
+    addSkill: vi.fn(async (name: string) => {
+      const key = name.trim().toLowerCase();
+      if (skills.some((s) => s.trim().toLowerCase() === key)) return { added: false, full: false };
+      if (skills.length >= 50) return { added: false, full: true };
+      skills.push(name);
+      return { added: true, full: false };
+    }),
     withBudget: vi.fn(async <T,>(_action: string, fn: (m: typeof meter) => Promise<T>): Promise<T> => fn(meter)),
   };
-  return { deps: deps as unknown as TutorDeps, raw: deps, messages };
+  return { deps: deps as unknown as TutorDeps, raw: deps, messages, skills };
 }
 
 const usage = {
@@ -333,5 +341,27 @@ describe("job chips in master scope", () => {
     const res = await runTutorTurn(jobStore().deps, { text: "Fix the red ones", chip: "fix_red" }, model as never, { schedule: () => {} });
     await res.text();
     expect(JSON.stringify(model.doStreamCalls[0])).toContain(CHIP_INTENTS.fix_red);
+  });
+});
+
+describe("save_skill (JAWB-109): About Me → Skills from the job tutor", () => {
+  it("offers save_skill and writes the student's skill to About Me", async () => {
+    const store = jobStore();
+    const model = modelFor(callsStream([["save_skill", { text: "Figma" }]]), textStream("Saved."));
+    const actions = await turn(store, "I know Figma, save it to my skills", model);
+    expect(offeredNames(model)).toContain("save_skill");
+    expect(actions.map((a) => a.action.type)).toEqual(["save_skill"]);
+    expect(store.raw.addSkill).toHaveBeenCalledWith("Figma");
+    expect(store.skills).toEqual(["Figma"]);
+  });
+
+  it("refuses a skill the student did not name, and writes nothing", async () => {
+    const store = jobStore();
+    const onRejected = vi.fn();
+    const model = modelFor(callsStream([["save_skill", { text: "Rust" }]]), textStream("Okay."));
+    const actions = await turn(store, "I know Figma", model, { onRejected });
+    expect(actions).toEqual([]);
+    expect(store.skills).toEqual([]);
+    expect(onRejected).toHaveBeenCalledWith(expect.objectContaining({ reason: expect.stringMatching(/own message names it/) }));
   });
 });
