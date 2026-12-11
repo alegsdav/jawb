@@ -7,7 +7,7 @@ import { buildTutorContext, openerPrompt } from "@/lib/tutor/prompt";
 import { buildReactPrompt } from "@/lib/tutor/react";
 import type { Memory } from "@/lib/tutor/types";
 import { visibleFacts } from "@/lib/tutor/visibleFacts";
-import { fakeMemoryStore } from "./tutor-memory-fake";
+import { CREATED, fakeMemoryStore } from "./tutor-memory-fake";
 
 /**
  * The product rule: About Me is the full source of truth. Whatever the tutor reads (the prompt, and the re-check and
@@ -182,7 +182,7 @@ describe("MemoryPatch: priorities and today's note", () => {
     state.profiles.push({
       user_id: ME, summary: "", goals: [], avoid: [], skills: [], settings: {},
       priorities: { strengths: ["old strength"], gaps: ["old gap"], weakest_bullet_ids: ["b1"] },
-      day_summary: "", day_summary_at: null, data_consent: false, onboarded_at: null,
+      day_summary: "", day_summary_at: null, data_consent: false, onboarded_at: null, updated_at: CREATED,
     });
     await applyPatch(store, ME, { op: "profile", priorities: { gaps: ["new gap"] } }, FIXTURE_MASTER);
     expect((await loadMemory(store, ME)).profile.priorities).toEqual({
@@ -194,7 +194,7 @@ describe("MemoryPatch: priorities and today's note", () => {
     const { store, state } = fakeMemoryStore();
     state.profiles.push({
       user_id: ME, summary: "", goals: [], avoid: [], skills: [], settings: {}, priorities: {},
-      day_summary: "", day_summary_at: null, data_consent: false, onboarded_at: null,
+      day_summary: "", day_summary_at: null, data_consent: false, onboarded_at: null, updated_at: CREATED,
     });
     await applyPatch(store, ME, { op: "profile", day_summary: "  Asked about the Lumen bullet.  " }, FIXTURE_MASTER);
     expect((await loadMemory(store, ME)).day_summary).toBe("Asked about the Lumen bullet.");

@@ -32,6 +32,7 @@ export type ProfileRow = {
   day_summary_at: string | null;
   data_consent: boolean;
   onboarded_at: string | null;
+  updated_at: string;
 };
 
 export type ProfileUpdate = Partial<
@@ -55,7 +56,7 @@ export type FactUpdate = Partial<Pick<Fact, "text" | "active" | "experience_id" 
 export interface MemoryStore {
   ensureProfile(userId: string): Promise<void>;
   getProfile(userId: string): Promise<ProfileRow | null>;
-  updateProfile(userId: string, patch: ProfileUpdate): Promise<void>;
+  updateProfile(userId: string, patch: ProfileUpdate, ifUpdatedAt?: string): Promise<boolean>;
   deleteProfile(userId: string): Promise<void>;
 
   listExperiences(userId: string): Promise<Experience[]>;
@@ -126,9 +127,16 @@ export function supabaseMemoryStore(supabase: SupabaseClient): MemoryStore {
       if (error) fail(error);
       return (data as ProfileRow | null) ?? null;
     },
-    async updateProfile(userId, patch) {
-      const { error } = await t("tutor_profile").update(patch).eq("user_id", userId);
+    async updateProfile(userId, patch, ifUpdatedAt) {
+      const write = t("tutor_profile").update(patch).eq("user_id", userId);
+      if (ifUpdatedAt === undefined) {
+        const { error } = await write;
+        if (error) fail(error);
+        return true;
+      }
+      const { data, error } = await write.eq("updated_at", ifUpdatedAt).select("user_id");
       if (error) fail(error);
+      return (data ?? []).length > 0;
     },
     async deleteProfile(userId) {
       const { error } = await t("tutor_profile").delete().eq("user_id", userId);

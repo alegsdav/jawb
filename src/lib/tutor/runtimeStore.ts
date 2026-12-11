@@ -25,7 +25,7 @@ import { MASTER_SCOPE, type Experience, type TutorMessage, type TutorPriorities,
 
 const EXPERIENCE_COLS = "id, kind, title, org, dates, location, entry_id, created_at, updated_at";
 const MESSAGE_COLS = "id, role, content, actions, created_at";
-const PROFILE_COLS = "summary, goals, avoid, skills, settings, priorities, data_consent, onboarded_at, day_summary";
+const PROFILE_COLS = "summary, goals, avoid, skills, settings, priorities, data_consent, onboarded_at, day_summary, updated_at";
 const CONTENT_CAP = 20000;
 const HISTORY_FETCH = 20;
 
@@ -153,6 +153,13 @@ export function jobOpenerMessageId(userId: string, jobId: string): string {
 
 export const SKILLS_LIMIT = 50;
 
+export async function retryOnLostRace(attempt: () => Promise<boolean>, attempts = 3): Promise<boolean> {
+  for (let i = 0; i < attempts; i++) {
+    if (await attempt()) return true;
+  }
+  return false;
+}
+
 export function createSupabaseTutorDeps(supabase: SupabaseClient, userId: string, scope: TutorScope = MASTER_SCOPE): TutorDeps {
   const profileRow = async () => {
     const { data, error } = await supabase.from("tutor_profile").select(PROFILE_COLS).maybeSingle();
@@ -162,6 +169,16 @@ export function createSupabaseTutorDeps(supabase: SupabaseClient, userId: string
   const upsertProfile = async (patch: Row) => {
     const { error } = await supabase.from("tutor_profile").upsert({ user_id: userId, ...patch }, { onConflict: "user_id" });
     check(error, "save your tutor profile");
+  };
+  const updateProfileIfUnchanged = async (updatedAt: string, patch: Row): Promise<boolean> => {
+    const { data, error } = await supabase
+      .from("tutor_profile")
+      .update(patch)
+      .eq("user_id", userId)
+      .eq("updated_at", updatedAt)
+      .select("user_id");
+    check(error, "save your tutor profile");
+    return (data ?? []).length > 0;
   };
 
   return {
@@ -298,17 +315,41 @@ export function createSupabaseTutorDeps(supabase: SupabaseClient, userId: string
     },
 
     async addSkill(name) {
-      const current = (((await profileRow())?.skills as string[] | null) ?? []).filter((s): s is string => typeof s === "string");
-      const key = name.trim().toLowerCase();
-      if (current.some((s) => s.trim().toLowerCase() === key)) return { added: false, full: false };
-      if (current.length >= SKILLS_LIMIT) return { added: false, full: true };
-      await upsertProfile({ skills: [...current, name] });
-      return { added: true, full: false };
+      let result = { added: false, full: false };
+      const saved = await retryOnLostRace(async () => {
+        const row = await profileRow();
+        const current = ((row?.skills as string[] | null) ?? []).filter((s): s is string => typeof s === "string");
+        const key = name.trim().toLowerCase();
+        if (current.some((s) => s.trim().toLowerCase() === key)) return true;
+        if (current.length >= SKILLS_LIMIT) {
+          result = { added: false, full: true };
+          return true;
+        }
+        const skills = [...current, name];
+        if (!row) {
+          await upsertProfile({ skills });
+          result = { added: true, full: false };
+          return true;
+        }
+        const written = await updateProfileIfUnchanged(row.updated_at as string, { skills });
+        if (written) result = { added: true, full: false };
+        return written;
+      });
+      if (!saved) throw new Error("save your skills");
+      return result;
     },
 
     async setSettings(settings) {
-      const current = await profileRow();
-      await upsertProfile({ settings: { ...((current?.settings as TutorSettings) ?? {}), ...settings } });
+      const saved = await retryOnLostRace(async () => {
+        const row = await profileRow();
+        const merged = { ...((row?.settings as TutorSettings) ?? {}), ...settings };
+        if (!row) {
+          await upsertProfile({ settings: merged });
+          return true;
+        }
+        return updateProfileIfUnchanged(row.updated_at as string, { settings: merged });
+      });
+      if (!saved) throw new Error("save your settings");
     },
 
     async setDaySummary(summary) {

@@ -19,6 +19,9 @@ export const newUuid = () => `00000000-0000-4000-8000-${(++seq).toString(16).pad
 
 export const CREATED = "2026-11-12T17:40:00.000Z";
 
+let tick = 0;
+const nextUpdatedAt = () => new Date(Date.parse(CREATED) + ++tick * 1000).toISOString();
+
 const dbError = (code: string, message: string) => Object.assign(new Error(message), { code });
 
 export function fakeMemoryStore() {
@@ -32,15 +35,18 @@ export function fakeMemoryStore() {
       if (state.profiles.some((p) => p.user_id === userId)) return;
       state.profiles.push({
         user_id: userId, summary: "", goals: [], avoid: [], skills: [], settings: {}, priorities: {},
-        day_summary: "", day_summary_at: null, data_consent: false, onboarded_at: null,
+        day_summary: "", day_summary_at: null, data_consent: false, onboarded_at: null, updated_at: nextUpdatedAt(),
       });
     },
     async getProfile(userId) {
       return mine(state.profiles, userId)[0] ?? null;
     },
-    async updateProfile(userId, patch: ProfileUpdate) {
+    async updateProfile(userId, patch: ProfileUpdate, ifUpdatedAt?: string) {
       const row = mine(state.profiles, userId)[0];
-      if (row) Object.assign(row, patch);
+      if (!row) return false;
+      if (ifUpdatedAt !== undefined && row.updated_at !== ifUpdatedAt) return false;
+      Object.assign(row, patch, { updated_at: nextUpdatedAt() });
+      return true;
     },
     async deleteProfile(userId) {
       state.profiles = state.profiles.filter((p) => p.user_id !== userId);

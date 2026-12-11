@@ -22,6 +22,8 @@ export const DUPLICATE_COSINE = 0.92;
 
 export const MIGRATION_0012_MESSAGE = "Run supabase/migrations/0012_tutor.sql first.";
 
+export const LIST_CONFLICT = "About Me changed somewhere else.";
+
 export class MemoryError extends Error {
   readonly status: 400 | 404 | 409;
   constructor(status: 400 | 404 | 409, message: string) {
@@ -37,13 +39,15 @@ const onResume = (fix: string) => new MemoryError(409, `It's on your resume, so 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const isUuid = (v: unknown): v is string => typeof v === "string" && UUID_RE.test(v);
 
-export function memoryFailure(e: unknown): { status: number; error: string } | null {
-  if (e instanceof MemoryError) return { status: e.status, error: e.message };
+export function memoryFailure(e: unknown): { status: number; error: string; conflict?: true } | null {
+  if (e instanceof MemoryError) return { status: e.status, error: e.message, ...(e.message === LIST_CONFLICT ? { conflict: true as const } : {}) };
   const dbErr = (e ?? {}) as { code?: string; message?: string };
   if (isMissingRelation(dbErr) || isMissingColumn(dbErr)) return { status: 503, error: MIGRATION_0012_MESSAGE };
   if (isUniqueViolation(dbErr)) return { status: 409, error: "That entry already has an experience." };
   return null;
 }
+
+const sameList = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
@@ -124,12 +128,13 @@ export async function applyPatch(store: MemoryStore, userId: string, patch: Memo
   switch (patch.op) {
     case "profile": {
       const row = await ensureProfileRow(store, userId);
+      const stored = toProfile(row);
       const update: Parameters<MemoryStore["updateProfile"]>[1] = {};
       if (patch.summary !== undefined) update.summary = patch.summary;
       if (patch.goals !== undefined) update.goals = patch.goals;
       if (patch.avoid !== undefined) update.avoid = patch.avoid;
       if (patch.skills !== undefined) update.skills = patch.skills;
-      if (patch.settings !== undefined) update.settings = patch.settings;
+      if (patch.settings !== undefined) update.settings = { ...stored.settings, ...patch.settings };
       if (patch.data_consent !== undefined) update.data_consent = patch.data_consent;
       if (patch.priorities !== undefined) {
         const current = toPriorities(row?.priorities);
@@ -144,7 +149,22 @@ export async function applyPatch(store: MemoryStore, userId: string, patch: Memo
         update.day_summary = text;
         update.day_summary_at = text ? new Date().toISOString().slice(0, 10) : null;
       }
-      if (Object.keys(update).length) await store.updateProfile(userId, update);
+      if (Object.keys(update).length === 0) return {};
+      const base = patch.base;
+      if (base === undefined) {
+        await store.updateProfile(userId, update);
+        return {};
+      }
+      const lists: [string[] | undefined, string[] | undefined, string[]][] = [
+        [patch.goals, base.goals, stored.goals],
+        [patch.avoid, base.avoid, stored.avoid],
+        [patch.skills, base.skills, stored.skills],
+        [patch.priorities?.strengths, base.strengths, stored.priorities.strengths],
+        [patch.priorities?.gaps, base.gaps, stored.priorities.gaps],
+      ];
+      const moved = lists.some(([sent, seen, now]) => sent !== undefined && seen !== undefined && !sameList(seen, now));
+      if (moved) throw new MemoryError(409, LIST_CONFLICT);
+      if (!(await store.updateProfile(userId, update, row?.updated_at))) throw new MemoryError(409, LIST_CONFLICT);
       return {};
     }
 

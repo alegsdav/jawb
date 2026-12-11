@@ -20,7 +20,8 @@ import {
 import type { NudgeLevel } from "@/lib/tutor/config";
 import { CHECKIN_NEEDS_NUDGES } from "@/lib/tutor/checkin";
 import { NUDGE_LEVELS, NUDGES_CHANGED_EVENT, nudgeLevelOf, withNudgeLevel } from "@/lib/tutor/nudges";
-import type { Experience, ExperienceKind, Memory, SavedBullet, TutorProfile } from "@/lib/tutor/types";
+import type { Experience, ExperienceKind, Memory, SavedBullet, TutorProfile, TutorSettings } from "@/lib/tutor/types";
+import { rebaseListOp, withListBase, withListsApplied } from "@/lib/tutor/listMerge";
 
 const NUDGE_OPTIONS: readonly (readonly [NudgeLevel, string])[] = [
   ["on", "On"],
@@ -51,6 +52,7 @@ const LIST_NOUN: Record<ListKey, string> = { goals: "goal", skills: "skill", avo
 /** Today's note is stored at most this long (the server's limit for day_summary). */
 const DAY_NOTE_LIMIT = 1000;
 const RESUME_LOCK = "It's on your resume. Click its dot to take it off first.";
+const LIST_RETRY_FAILED = "About Me changed in another tab, so that change didn't save. Try again.";
 
 const EMPTY_PROFILE: TutorProfile = {
   summary: "",
@@ -83,6 +85,11 @@ const listChange = (list: ListKey, items: string[]): Change =>
         ops: [{ op: "profile", priorities: list === "strengths" ? { strengths: items } : { gaps: items } }],
       }
     : profileChange(listPatch(list, items));
+
+const settingsChange = (settings: Partial<TutorSettings>): Change => ({
+  optimistic: (m) => ({ ...m, profile: { ...m.profile, settings: { ...m.profile.settings, ...settings } } }),
+  ops: [{ op: "profile", settings }],
+});
 
 const dayNoteChange = (text: string): Change => ({
   optimistic: (m) => ({ ...m, day_summary: text }),
@@ -262,7 +269,7 @@ export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: bool
     }
 
     let latest: Memory | undefined;
-    for (const op of change.ops) {
+    for (const op of change.ops.map((o) => withListBase(o, snapshot.profile))) {
       if (own && !map.has(own) && temporaryIdsIn(op).includes(own)) {
         const real = latest ? change.creates?.find(snapshot, latest) : undefined;
         if (!real) {
@@ -271,8 +278,24 @@ export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: bool
         }
         map.set(own, real);
       }
-      const reqId = sequencer.next();
-      const res = await patchApi<Memory>("/api/tutor/memory", remapIds(op, map));
+      let reqId = sequencer.next();
+      let sent = remapIds(op, map);
+      let res = await patchApi<Memory>("/api/tutor/memory", sent);
+      if (res.conflict && sent.op === "profile") {
+        const fresh = await getApi<Memory>("/api/tutor/memory");
+        if (!fresh.data) {
+          if (sequencer.isLatest(reqId)) setAll(snapshot);
+          return fail(LIST_RETRY_FAILED);
+        }
+        sent = rebaseListOp(sent, fresh.data);
+        setAll(withListsApplied(fresh.data, sent));
+        reqId = sequencer.next();
+        res = await patchApi<Memory>("/api/tutor/memory", sent);
+        if (!res.data) {
+          setAll(fresh.data);
+          return fail(LIST_RETRY_FAILED);
+        }
+      }
       if (!res.data) {
         if (sequencer.isLatest(reqId)) setAll(snapshot);
         return fail(res.error ?? GENERIC_MESSAGE);
@@ -329,13 +352,11 @@ export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: bool
   };
 
   const setBrutal = (on: boolean) => {
-    const settings = memoryRef.current?.profile.settings ?? {};
-    void commit(profileChange({ settings: { ...settings, brutal: on } }));
+    void commit(settingsChange({ brutal: on }));
   };
 
   const setCheckin = (on: boolean) => {
-    const settings = memoryRef.current?.profile.settings ?? {};
-    void commit(profileChange({ settings: { ...settings, checkin: on ? "on" : "off" } }));
+    void commit(settingsChange({ checkin: on ? "on" : "off" }));
   };
 
   const saveFact = (fact: Fact, text: string) => {
@@ -487,10 +508,9 @@ export function AboutMe(props: AboutMeProps & { initial?: Memory; offline?: bool
     void commit(profileChange({ data_consent: !current }));
   };
 
-  /** Nudge level (spec v2 §1.3): the settings are replaced whole on the server, so the other settings go along. */
+  /** Nudge level (spec v2 §1.3): the server merges the settings sent, so only the nudge level is sent. */
   const setNudgeLevel = (level: NudgeLevel) => {
-    const settings = memoryRef.current?.profile.settings ?? {};
-    void commit(profileChange({ settings: { ...settings, nudges: level } }));
+    void commit(settingsChange({ nudges: level }));
   };
 
   useEffect(() => {

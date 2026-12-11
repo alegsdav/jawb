@@ -2,7 +2,7 @@
 
 /**
  * The client's calls for nudges: the re-check after an edit, and the nudge level (read and saved through the memory
- * route, which replaces tutor_profile.settings as a whole, so the other settings are sent along).
+ * route, which merges the settings sent into tutor_profile.settings).
  */
 import { getApi, patchApi, postApi } from "@/lib/api";
 import type { NudgeLevel } from "./config";
@@ -32,9 +32,7 @@ export async function loadNudgeLevel(): Promise<NudgeLevel> {
 }
 
 export async function saveTutorSettings(patch: Partial<TutorSettings>): Promise<boolean> {
-  const settings = await loadTutorSettings();
-  if (!settings) return false;
-  const res = await patchApi<MemoryResponse>(MEMORY_API, { op: "profile", settings: { ...settings, ...patch } });
+  const res = await patchApi<MemoryResponse>(MEMORY_API, { op: "profile", settings: patch });
   return !res.error;
 }
 

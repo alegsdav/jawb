@@ -10,6 +10,7 @@ export type ApiResult<T> = {
   closed?: true;
   listing?: true;
   unreadable?: true;
+  conflict?: true;
 };
 
 export const API_CALLED_EVENT = "jp:api-called";
@@ -65,6 +66,7 @@ async function readApi<T>(res: Response): Promise<ApiResult<T>> {
         ...(json.closed === true ? { closed: true as const } : {}),
         ...(json.listing === true ? { listing: true as const } : {}),
         ...(json.unreadable === true ? { unreadable: true as const } : {}),
+        ...(res.status === 409 && json.conflict === true ? { conflict: true as const } : {}),
       };
     }
     if (res.status === 504) return { error: "The AI took too long to respond. Try again in a moment." };

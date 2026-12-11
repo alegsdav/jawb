@@ -67,7 +67,7 @@ export function ExamplesCard({ action, bridge, selection }: { action: ShowExampl
       ) : (
         <p className="mt-2 text-xs text-muted">Applied to your resume.</p>
       )}
-      {askSettings && picked !== null ? <ConsentCard settings={askSettings} onAnswered={() => setAskSettings(null)} /> : null}
+      {askSettings && picked !== null ? <ConsentCard onAnswered={() => setAskSettings(null)} /> : null}
       {hint && picked === null ? (
         <p role="status" className="mt-2 text-xs text-muted">
           {PICK_TARGET_HINT}
