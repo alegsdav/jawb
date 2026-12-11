@@ -79,6 +79,18 @@ describe("withListBase", () => {
   });
 });
 
+describe("undo of a removal", () => {
+  it("merges with a list another tab moved, instead of restoring the stale list", () => {
+    const op = withListBase({ op: "profile", goals: ["A", "B"] }, profile({ goals: ["A", "C"] }), { goals: ["A"] });
+    expect(op).toEqual({ op: "profile", goals: ["A", "B"], base: { goals: ["A"] } });
+    expect(rebaseListOp(op as ProfileOp, memoryWith(profile({ goals: ["A", "C"] })))).toEqual({
+      op: "profile",
+      goals: ["A", "C", "B"],
+      base: { goals: ["A", "C"] },
+    });
+  });
+});
+
 describe("rebaseListOp", () => {
   it("merges the edit into the fresh list and makes the fresh list the new base", () => {
     const op: ProfileOp = { op: "profile", skills: ["SQL", "Figma"], base: { skills: ["SQL"] } };

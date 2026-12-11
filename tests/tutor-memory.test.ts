@@ -529,6 +529,44 @@ describe("applyPatch: profile settings and list compare-and-set", () => {
     expect((await loadMemory(store, ME)).profile.skills).toEqual(["Figma"]);
   });
 
+  it("retries a settings write that lost a race, and keeps the key the other write set", async () => {
+    const { store } = fakeMemoryStore();
+    await applyPatch(store, ME, { op: "profile", settings: { brutal: true } }, FIXTURE_MASTER);
+    let raced = false;
+    const racing: typeof store = {
+      ...store,
+      async updateProfile(userId, patch, ifUpdatedAt) {
+        if (!raced) {
+          raced = true;
+          await store.updateProfile(userId, { settings: { ...(await loadMemory(store, userId)).profile.settings, nudges: "low" } });
+        }
+        return store.updateProfile(userId, patch, ifUpdatedAt);
+      },
+    };
+    await applyPatch(racing, ME, { op: "profile", settings: { build_mode: true } }, FIXTURE_MASTER);
+    expect((await loadMemory(store, ME)).profile.settings).toEqual({ brutal: true, nudges: "low", build_mode: true });
+  });
+
+  it("a list write that loses a race to an unrelated change retries and does not return a 409", async () => {
+    const { store } = fakeMemoryStore();
+    await applyPatch(store, ME, { op: "profile", goals: ["A"] }, FIXTURE_MASTER);
+    let raced = false;
+    const racing: typeof store = {
+      ...store,
+      async updateProfile(userId, patch, ifUpdatedAt) {
+        if (!raced) {
+          raced = true;
+          await store.updateProfile(userId, { day_summary: "Asked about SQL." });
+        }
+        return store.updateProfile(userId, patch, ifUpdatedAt);
+      },
+    };
+    await expect(applyPatch(racing, ME, { op: "profile", goals: ["A", "B"], base: { goals: ["A"] } }, FIXTURE_MASTER)).resolves.toEqual({});
+    const memory = await loadMemory(store, ME);
+    expect(memory.profile.goals).toEqual(["A", "B"]);
+    expect(memory.day_summary).toBe("Asked about SQL.");
+  });
+
   it("refuses when the profile row changes between the read and the write", async () => {
     const { store } = fakeMemoryStore();
     await applyPatch(store, ME, { op: "profile", goals: ["A"] }, FIXTURE_MASTER);

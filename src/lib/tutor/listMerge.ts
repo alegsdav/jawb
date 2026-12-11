@@ -37,10 +37,10 @@ function setList(op: ProfileOp, list: ListName, items: string[]): void {
   else op[list] = items;
 }
 
-export function withListBase(op: MemoryPatch, profile: TutorProfile): MemoryPatch {
+export function withListBase(op: MemoryPatch, profile: TutorProfile, changeBase?: Partial<Record<ListName, string[]>>): MemoryPatch {
   if (op.op !== "profile") return op;
   const base: Bases = {};
-  for (const list of LISTS) if (sentList(op, list) !== undefined) base[list] = serverList(profile, list);
+  for (const list of LISTS) if (sentList(op, list) !== undefined) base[list] = changeBase?.[list] ?? serverList(profile, list);
   return Object.keys(base).length ? { ...op, base } : op;
 }
 

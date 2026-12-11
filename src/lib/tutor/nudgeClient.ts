@@ -1,9 +1,5 @@
 "use client";
 
-/**
- * The client's calls for nudges: the re-check after an edit, and the nudge level (read and saved through the memory
- * route, which merges the settings sent into tutor_profile.settings).
- */
 import { getApi, patchApi, postApi } from "@/lib/api";
 import type { NudgeLevel } from "./config";
 import type { ReactRequest, ReactResponse, MemoryResponse } from "./api-contract";
