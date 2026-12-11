@@ -12,7 +12,7 @@ import { loadMasterResume, supabaseMemoryStore } from "@/lib/tutor/memoryStore";
 
 function failure(e: unknown, fallback: string) {
   const known = memoryFailure(e);
-  if (known) return NextResponse.json({ error: known.error }, { status: known.status });
+  if (known) return NextResponse.json({ error: known.error, ...(known.conflict ? { conflict: true } : {}) }, { status: known.status });
   console.error("tutor memory failed:", e);
   return NextResponse.json({ error: friendlyError(e, fallback) }, { status: 500 });
 }

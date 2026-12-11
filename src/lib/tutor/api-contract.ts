@@ -104,6 +104,7 @@ export type MemoryPatch =
       /** What the tutor is focusing on: each list replaces the stored one; the other priorities (bullet ids) are kept. */
       priorities?: { strengths?: string[]; gaps?: string[] };
       day_summary?: string;
+      base?: { goals?: string[]; avoid?: string[]; skills?: string[]; strengths?: string[]; gaps?: string[] };
     }
   | { op: "experience.upsert"; experience: Partial<Experience> & { kind: ExperienceKind; title: string } }
   | { op: "experience.delete"; id: string }
@@ -148,6 +149,16 @@ export const MemoryPatchSchema = z.discriminatedUnion("op", [
     data_consent: z.boolean().optional(),
     priorities: z.object({ strengths: priorityList.optional(), gaps: priorityList.optional() }).strict().optional(),
     day_summary: z.string().max(1000).optional(),
+    base: z
+      .object({
+        goals: shortList.optional(),
+        avoid: shortList.optional(),
+        skills: shortList.optional(),
+        strengths: priorityList.optional(),
+        gaps: priorityList.optional(),
+      })
+      .strict()
+      .optional(),
   }),
   z.object({
     op: z.literal("experience.upsert"),

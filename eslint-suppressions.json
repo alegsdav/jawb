@@ -161,7 +161,7 @@
   },
   "src/components/tutor/AboutMe.tsx": {
     "jawb/no-comments": {
-      "count": 7
+      "count": 6
     }
   },
   "src/components/tutor/AboutMeTree.tsx": {
@@ -541,7 +541,7 @@
   },
   "src/lib/tutor/nudgeClient.ts": {
     "jawb/no-comments": {
-      "count": 2
+      "count": 1
     }
   },
   "src/lib/tutor/nudges.ts": {

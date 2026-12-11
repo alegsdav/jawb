@@ -11,7 +11,7 @@ import { masterEntryIds } from "./backfill";
 import { normalizeForDedupe } from "./dedupeText";
 import { clampPriorityList } from "./priorities";
 import type { MemoryPatch } from "./api-contract";
-import { parseVector, type FactUpdate, type MemoryStore, type NewExperience, type ProfileRow } from "./memoryStore";
+import { parseVector, type FactUpdate, type MemoryStore, type NewExperience, type ProfileRow, type ProfileUpdate } from "./memoryStore";
 import type { Experience, Memory, SavedBullet, TutorPriorities, TutorProfile } from "./types";
 
 /** Today's note is stored at most this long (the schema's limit, api-contract.ts). */
@@ -21,6 +21,8 @@ const DAY_SUMMARY_MAX = 1000;
 export const DUPLICATE_COSINE = 0.92;
 
 export const MIGRATION_0012_MESSAGE = "Run supabase/migrations/0012_tutor.sql first.";
+
+export const LIST_CONFLICT = "About Me changed somewhere else.";
 
 export class MemoryError extends Error {
   readonly status: 400 | 404 | 409;
@@ -37,12 +39,52 @@ const onResume = (fix: string) => new MemoryError(409, `It's on your resume, so 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const isUuid = (v: unknown): v is string => typeof v === "string" && UUID_RE.test(v);
 
-export function memoryFailure(e: unknown): { status: number; error: string } | null {
-  if (e instanceof MemoryError) return { status: e.status, error: e.message };
+export function memoryFailure(e: unknown): { status: number; error: string; conflict?: true } | null {
+  if (e instanceof MemoryError) return { status: e.status, error: e.message, ...(e.message === LIST_CONFLICT ? { conflict: true as const } : {}) };
   const dbErr = (e ?? {}) as { code?: string; message?: string };
   if (isMissingRelation(dbErr) || isMissingColumn(dbErr)) return { status: 503, error: MIGRATION_0012_MESSAGE };
   if (isUniqueViolation(dbErr)) return { status: 409, error: "That entry already has an experience." };
   return null;
+}
+
+const sameList = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
+
+const PROFILE_WRITE_ATTEMPTS = 3;
+
+type ProfilePatch = Extract<MemoryPatch, { op: "profile" }>;
+
+function listsMoved(patch: ProfilePatch, base: NonNullable<ProfilePatch["base"]>, stored: TutorProfile): boolean {
+  const lists: [string[] | undefined, string[] | undefined, string[]][] = [
+    [patch.goals, base.goals, stored.goals],
+    [patch.avoid, base.avoid, stored.avoid],
+    [patch.skills, base.skills, stored.skills],
+    [patch.priorities?.strengths, base.strengths, stored.priorities.strengths],
+    [patch.priorities?.gaps, base.gaps, stored.priorities.gaps],
+  ];
+  return lists.some(([sent, seen, now]) => sent !== undefined && seen !== undefined && !sameList(seen, now));
+}
+
+function profileUpdate(patch: ProfilePatch, stored: TutorProfile): ProfileUpdate {
+  const update: ProfileUpdate = {};
+  if (patch.summary !== undefined) update.summary = patch.summary;
+  if (patch.goals !== undefined) update.goals = patch.goals;
+  if (patch.avoid !== undefined) update.avoid = patch.avoid;
+  if (patch.skills !== undefined) update.skills = patch.skills;
+  if (patch.settings !== undefined) update.settings = { ...stored.settings, ...patch.settings };
+  if (patch.data_consent !== undefined) update.data_consent = patch.data_consent;
+  if (patch.priorities !== undefined) {
+    update.priorities = {
+      ...stored.priorities,
+      ...(patch.priorities.strengths !== undefined ? { strengths: patch.priorities.strengths } : {}),
+      ...(patch.priorities.gaps !== undefined ? { gaps: patch.priorities.gaps } : {}),
+    };
+  }
+  if (patch.day_summary !== undefined) {
+    const text = patch.day_summary.trim().slice(0, DAY_SUMMARY_MAX);
+    update.day_summary = text;
+    update.day_summary_at = text ? new Date().toISOString().slice(0, 10) : null;
+  }
+  return update;
 }
 
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
@@ -123,29 +165,21 @@ async function ownedFact(store: MemoryStore, userId: string, id: string): Promis
 export async function applyPatch(store: MemoryStore, userId: string, patch: MemoryPatch, master: Resume | null): Promise<PatchResult> {
   switch (patch.op) {
     case "profile": {
-      const row = await ensureProfileRow(store, userId);
-      const update: Parameters<MemoryStore["updateProfile"]>[1] = {};
-      if (patch.summary !== undefined) update.summary = patch.summary;
-      if (patch.goals !== undefined) update.goals = patch.goals;
-      if (patch.avoid !== undefined) update.avoid = patch.avoid;
-      if (patch.skills !== undefined) update.skills = patch.skills;
-      if (patch.settings !== undefined) update.settings = patch.settings;
-      if (patch.data_consent !== undefined) update.data_consent = patch.data_consent;
-      if (patch.priorities !== undefined) {
-        const current = toPriorities(row?.priorities);
-        update.priorities = {
-          ...current,
-          ...(patch.priorities.strengths !== undefined ? { strengths: patch.priorities.strengths } : {}),
-          ...(patch.priorities.gaps !== undefined ? { gaps: patch.priorities.gaps } : {}),
-        };
+      for (let attempt = 0; attempt < PROFILE_WRITE_ATTEMPTS; attempt++) {
+        const row = await ensureProfileRow(store, userId);
+        const stored = toProfile(row);
+        if (patch.base !== undefined && !row) throw new Error("Couldn't save your profile.");
+        if (patch.base !== undefined && listsMoved(patch, patch.base, stored)) throw new MemoryError(409, LIST_CONFLICT);
+        const update = profileUpdate(patch, stored);
+        if (Object.keys(update).length === 0) return {};
+        if (!row) {
+          await store.updateProfile(userId, update);
+          return {};
+        }
+        if (await store.updateProfile(userId, update, row.updated_at)) return {};
       }
-      if (patch.day_summary !== undefined) {
-        const text = patch.day_summary.trim().slice(0, DAY_SUMMARY_MAX);
-        update.day_summary = text;
-        update.day_summary_at = text ? new Date().toISOString().slice(0, 10) : null;
-      }
-      if (Object.keys(update).length) await store.updateProfile(userId, update);
-      return {};
+      if (patch.base !== undefined) throw new MemoryError(409, LIST_CONFLICT);
+      throw new Error("Couldn't save your profile.");
     }
 
     case "experience.upsert": {

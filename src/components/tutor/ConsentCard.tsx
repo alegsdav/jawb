@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import type { MemoryPatch } from "@/lib/tutor/api-contract";
-import type { TutorSettings } from "@/lib/tutor/types";
 import { parseConsentState, type ConsentState } from "@/lib/tutor/consent";
 
 export { consentToAsk, parseConsentState, type ConsentState } from "@/lib/tutor/consent";
@@ -24,8 +23,8 @@ export async function readConsentState(): Promise<ConsentState | null> {
   }
 }
 
-async function saveConsent(granted: boolean, settings: TutorSettings): Promise<boolean> {
-  const patch: MemoryPatch = { op: "profile", data_consent: granted, settings: { ...settings, consent_asked: true } };
+async function saveConsent(granted: boolean): Promise<boolean> {
+  const patch: MemoryPatch = { op: "profile", data_consent: granted, settings: { consent_asked: true } };
   try {
     const res = await fetch("/api/tutor/memory", {
       method: "PATCH",
@@ -50,14 +49,14 @@ export function sendChoice(shown: string[], picked: number): void {
   }
 }
 
-export function ConsentCard({ settings, onAnswered }: { settings: TutorSettings; onAnswered: () => void }) {
+export function ConsentCard({ onAnswered }: { onAnswered: () => void }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const answer = async (granted: boolean) => {
     setSaving(true);
     setError(null);
-    const ok = await saveConsent(granted, settings);
+    const ok = await saveConsent(granted);
     setSaving(false);
     if (ok) onAnswered();
     else setError("Couldn't save that. Try again.");

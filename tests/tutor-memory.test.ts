@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { FIXTURE_MASTER } from "@/lib/tutor/fixtures";
-import { applyPatch, deleteAllMemory, loadMemory, memoryFailure, MemoryError, saveTutorFact, undoFact, updateFactText } from "@/lib/tutor/memory";
+import { applyPatch, deleteAllMemory, LIST_CONFLICT, loadMemory, memoryFailure, MemoryError, saveTutorFact, undoFact, updateFactText } from "@/lib/tutor/memory";
 import { MemoryPatchSchema, type MemoryPatch } from "@/lib/tutor/api-contract";
 import { fakeMemoryStore, seedBullet, seedExperience, seedFact, seedMessage } from "./tutor-memory-fake";
 
@@ -481,5 +481,122 @@ describe("MemoryPatchSchema: facts.fromMaterial limits", () => {
     expect(parse({ facts: [fact("x".repeat(401))] }).success).toBe(false);
     expect(parse({ facts: [{ text: "Built a checker", experience_id: "not-a-uuid" }] }).success).toBe(false);
     expect(parse({ facts: [{ text: "Built a checker", experience_id: null }] }).success).toBe(true);
+  });
+});
+
+describe("applyPatch: profile settings and list compare-and-set", () => {
+  it("merges settings into the stored ones, so a patch with one key keeps the rest", async () => {
+    const { store } = fakeMemoryStore();
+    await applyPatch(store, ME, { op: "profile", settings: { brutal: true, nudges: "low" } }, FIXTURE_MASTER);
+    await applyPatch(store, ME, { op: "profile", settings: { build_mode: true } }, FIXTURE_MASTER);
+    expect((await loadMemory(store, ME)).profile.settings).toEqual({ brutal: true, nudges: "low", build_mode: true });
+  });
+
+  it("writes a list when the base matches the stored list", async () => {
+    const { store } = fakeMemoryStore();
+    await applyPatch(store, ME, { op: "profile", goals: ["A"] }, FIXTURE_MASTER);
+    await applyPatch(store, ME, { op: "profile", goals: ["A", "B"], base: { goals: ["A"] } }, FIXTURE_MASTER);
+    expect((await loadMemory(store, ME)).profile.goals).toEqual(["A", "B"]);
+  });
+
+  it("refuses a list whose base is stale, and writes nothing from that patch", async () => {
+    const { store } = fakeMemoryStore();
+    await applyPatch(store, ME, { op: "profile", goals: ["A"] }, FIXTURE_MASTER);
+    const stale: MemoryPatch = { op: "profile", goals: ["X", "B"], base: { goals: ["X"] }, settings: { checkin: "off" } };
+    const err = await applyPatch(store, ME, stale, FIXTURE_MASTER).then(() => null, (e: unknown) => e);
+    expect(err).toBeInstanceOf(MemoryError);
+    expect((err as MemoryError).status).toBe(409);
+    expect((err as MemoryError).message).toBe(LIST_CONFLICT);
+    const profile = (await loadMemory(store, ME)).profile;
+    expect(profile.goals).toEqual(["A"]);
+    expect(profile.settings).toEqual({});
+  });
+
+  it("refuses a priority list whose base is stale", async () => {
+    const { store } = fakeMemoryStore();
+    await applyPatch(store, ME, { op: "profile", priorities: { gaps: ["Tests"] } }, FIXTURE_MASTER);
+    await expectStatus(
+      applyPatch(store, ME, { op: "profile", priorities: { gaps: ["Docs"] }, base: { gaps: [] } }, FIXTURE_MASTER),
+      409,
+    );
+    expect((await loadMemory(store, ME)).profile.priorities.gaps).toEqual(["Tests"]);
+  });
+
+  it("writes a list patch without a base unconditionally", async () => {
+    const { store } = fakeMemoryStore();
+    await applyPatch(store, ME, { op: "profile", skills: ["SQL"] }, FIXTURE_MASTER);
+    await applyPatch(store, ME, { op: "profile", skills: ["Figma"] }, FIXTURE_MASTER);
+    expect((await loadMemory(store, ME)).profile.skills).toEqual(["Figma"]);
+  });
+
+  it("retries a settings write that lost a race, and keeps the key the other write set", async () => {
+    const { store } = fakeMemoryStore();
+    await applyPatch(store, ME, { op: "profile", settings: { brutal: true } }, FIXTURE_MASTER);
+    let raced = false;
+    const racing: typeof store = {
+      ...store,
+      async updateProfile(userId, patch, ifUpdatedAt) {
+        if (!raced) {
+          raced = true;
+          await store.updateProfile(userId, { settings: { ...(await loadMemory(store, userId)).profile.settings, nudges: "low" } });
+        }
+        return store.updateProfile(userId, patch, ifUpdatedAt);
+      },
+    };
+    await applyPatch(racing, ME, { op: "profile", settings: { build_mode: true } }, FIXTURE_MASTER);
+    expect((await loadMemory(store, ME)).profile.settings).toEqual({ brutal: true, nudges: "low", build_mode: true });
+  });
+
+  it("a list write that loses a race to an unrelated change retries and does not return a 409", async () => {
+    const { store } = fakeMemoryStore();
+    await applyPatch(store, ME, { op: "profile", goals: ["A"] }, FIXTURE_MASTER);
+    let raced = false;
+    const racing: typeof store = {
+      ...store,
+      async updateProfile(userId, patch, ifUpdatedAt) {
+        if (!raced) {
+          raced = true;
+          await store.updateProfile(userId, { day_summary: "Asked about SQL." });
+        }
+        return store.updateProfile(userId, patch, ifUpdatedAt);
+      },
+    };
+    await expect(applyPatch(racing, ME, { op: "profile", goals: ["A", "B"], base: { goals: ["A"] } }, FIXTURE_MASTER)).resolves.toEqual({});
+    const memory = await loadMemory(store, ME);
+    expect(memory.profile.goals).toEqual(["A", "B"]);
+    expect(memory.day_summary).toBe("Asked about SQL.");
+  });
+
+  it("refuses when the profile row changes between the read and the write", async () => {
+    const { store } = fakeMemoryStore();
+    await applyPatch(store, ME, { op: "profile", goals: ["A"] }, FIXTURE_MASTER);
+    const racing: typeof store = {
+      ...store,
+      async updateProfile(userId, patch, ifUpdatedAt) {
+        await store.updateProfile(userId, { summary: "written elsewhere" });
+        return store.updateProfile(userId, patch, ifUpdatedAt);
+      },
+    };
+    await expectStatus(applyPatch(racing, ME, { op: "profile", goals: ["A", "B"], base: { goals: ["A"] } }, FIXTURE_MASTER), 409);
+    expect((await loadMemory(store, ME)).profile.goals).toEqual(["A"]);
+  });
+});
+
+describe("updateProfile with ifUpdatedAt", () => {
+  it("writes only when the row still has that updated_at", async () => {
+    const { store } = fakeMemoryStore();
+    await store.ensureProfile(ME);
+    const current = (await store.getProfile(ME))!.updated_at;
+    expect(await store.updateProfile(ME, { summary: "stale" }, "1999-01-01T00:00:00.000Z")).toBe(false);
+    expect(await store.updateProfile(ME, { summary: "fresh" }, current)).toBe(true);
+    expect((await store.getProfile(ME))!.summary).toBe("fresh");
+  });
+
+  it("bumps updated_at on every write", async () => {
+    const { store } = fakeMemoryStore();
+    await store.ensureProfile(ME);
+    const before = (await store.getProfile(ME))!.updated_at;
+    await store.updateProfile(ME, { summary: "x" });
+    expect((await store.getProfile(ME))!.updated_at).not.toBe(before);
   });
 });
